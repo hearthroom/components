@@ -20,7 +20,6 @@ const TEXT = {
     failed: '這一步沒有完成，沒有扣點。', stopped: '已停止。',
     failedCharged: (c) => `這一步沒有完成，已用掉的部分扣了 ${c} 點。`,
     unknown: '這一步沒有完成，是否扣點以港務長分頁的紀錄為準。',
-    missing: '找不到這段對話的存檔。要開新的一局嗎？',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
     newer: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。',
   },
@@ -36,7 +35,6 @@ const TEXT = {
     failed: 'This step did not finish. No credits were charged.', stopped: 'Stopped.',
     failedCharged: (c) => `This step did not finish. ${c} credits were charged for what it used.`,
     unknown: 'This step did not finish. Check the harbormaster tab for whether credits were charged.',
-    missing: 'No save was found for this chat. Start a new game?',
     loadFailed: 'The game did not load. Reload the page and try again.',
     newer: "There's newer game progress. Reload the page, or leave and reopen this card.",
   },
@@ -107,7 +105,9 @@ async function start() {
     // the "can't play here" panel instead of a game that cannot finish. Back with the
     // stage open, or a chat switch, closes the stage; the barrier's return entry
     // above the composer mounts the engine again into the same root.
-    barrier = createBarrier({ sdk, game, root, mount: () => adapter.mount(host, game), unmount: () => adapter.unmount() });
+    // After a rewind, fork or chat switch with no save, the barrier offers to restore from
+    // the chat history or start a new game (a new chat's first load just starts fresh).
+    barrier = createBarrier({ sdk, game, root, mount: () => adapter.mount(host, game), unmount: () => adapter.unmount(), onNewGame: () => startFresh() });
     await barrier.whenPlayable();
     if (ENGINE === 'three') {
       const { THREE, createThreeAdapter } = await import(url('engine/three'));
@@ -157,10 +157,6 @@ async function start() {
     if (e.error === 'newer_progress') { draw(); say(t.newer); return; }
     if (e.channel !== 'main') say(t.unknown);
   });
-  // A new chat has no save yet, so only ask after the player moved to another chat
-  // or rewound; the first restore on page load just keeps the fresh game.
-  let booting = true;
-  game.on('save:missing', () => { if (!booting) say(t.missing, [[t.newGame, () => { game.save.startNew(); say(''); }]]); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkpoint(); });
 
   function report(result) {
@@ -196,11 +192,14 @@ async function start() {
       busy = false; draw();
     }
   });
-  fresh.addEventListener('click', () => {
-    if (busy || game.locked) return;
+  function startFresh() {
     game.save.startNew();
     game.dispatch('start', {}, { source: 'system' });
     say('');
+  }
+  fresh.addEventListener('click', () => {
+    if (busy || game.locked) return;
+    startFresh();
   });
   mute.addEventListener('click', () => {
     muted = !muted;
@@ -209,7 +208,6 @@ async function start() {
   });
 
   await game.save.restore().catch(() => false);
-  booting = false;
   draw();
   try {
     await adapter.mount(host, game);

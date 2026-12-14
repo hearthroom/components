@@ -26,7 +26,11 @@ for (const card of cards) {
 
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const fixed = { '/smoke.html': 'test/card/smoke.html', '/barrier.html': 'test/barrier/barrier.html', '/barrier/index.mjs': 'components/game-barrier/dist/index.mjs' }[pathname];
+  const fixed = {
+    '/smoke.html': 'test/card/smoke.html', '/barrier.html': 'test/barrier/barrier.html', '/barrier/index.mjs': 'components/game-barrier/dist/index.mjs',
+    '/phaser-resize.html': 'test/engine/phaser-resize.html', '/engine-phaser/index.mjs': 'components/engine-phaser/dist/index.mjs',
+    '/engine-phaser/phaser.esm.min.js': 'components/engine-phaser/dist/phaser.esm.min.js',
+  }[pathname];
   const file = fixed ? path.join(root, fixed) : path.join(work, pathname.replace(/^\/gh\//, '/'));
   if (!fixed && !file.startsWith(work + path.sep)) { res.writeHead(403).end(); return; }
   try {
@@ -61,6 +65,13 @@ try {
   console.log(`${barrier.out && !bad.length ? 'ok  ' : 'FAIL'} game-barrier cases=${barrier.out ? barrier.out.cases.length : 0}`);
   if (!barrier.out) console.log('page did not finish: ' + barrier.text.slice(0, 400));
   else for (const c of bad) console.log(`  ${c.name}: ${c.error}`);
+
+  const resize = await page('/phaser-resize.html');
+  const badResize = resize.out ? resize.out.cases.filter((c) => !c.ok) : null;
+  if (!resize.out || badResize.length || resize.out.cases.length === 0) failed = true;
+  console.log(`${resize.out && !badResize.length ? 'ok  ' : 'FAIL'} engine-phaser resize cases=${resize.out ? resize.out.cases.length : 0}`);
+  if (!resize.out) console.log('page did not finish: ' + resize.text.slice(0, 400));
+  else for (const c of badResize) console.log(`  ${c.name}: ${c.error}`);
 
   for (const card of cards) {
     const { text, out } = await page(`/smoke.html?card=${card}`);

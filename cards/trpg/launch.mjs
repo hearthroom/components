@@ -44,7 +44,6 @@ const markup = `
       <textarea disabled aria-label="${ui.inputAria}" maxlength="60" rows="${locale === 'en' ? 3 : 2}" autocomplete="off"></textarea>
       <div class="strip"><span></span>${skills.map((skill) => '<button>' + t('stickerBtn', { skill: names[skill] }) + '</button>').join('')}</div>
     </div>
-    <button class="restore" hidden>${ui.restore}</button>
     <button class="secondary" hidden>${ui.peek}</button>
     <div class="peek"></div>
     <div class="pricing" hidden>${ui.retryHint}</div>
@@ -114,6 +113,9 @@ async function open(root) {
       draw();
     },
     unmount: () => adapter?.unmount(),
+    onNewGame: () => {
+      if (missing) startFresh();
+    },
   });
   await barrier.whenPlayable();
   const { THREE, createThreeAdapter } = await load('engine/' + engine);
@@ -193,7 +195,7 @@ async function open(root) {
       say.textContent = game.locked === 'newer_progress' ? ui.newerProgress : ui.progressUnverified;
       hint.textContent = ui.paused;
       primary.setAttribute('aria-busy', 'false');
-      for (const control of [primary, abandon, more, find('.restore'), checkHint, find('.planning')])
+      for (const control of [primary, abandon, more, checkHint, find('.planning')])
         control.hidden = true;
       peek.textContent = ledger.textContent = '';
       return;
@@ -219,11 +221,10 @@ async function open(root) {
     peek.textContent = '';
     primary.disabled = blocked();
     if (!ready) return;
-    find('.restore').hidden = !missing || restoring;
     // An unconfirmed charge can outlive the journal when no admission was found.
     const canCheck = recovery && (checking || Boolean(game.turn.pending()));
     abandon.hidden = !recovery || restoring || missing;
-    primary.hidden = !abandon.hidden && !canCheck;
+    primary.hidden = missing || (!abandon.hidden && !canCheck);
     checkHint.hidden = abandon.hidden || !canCheck;
     abandon.disabled = busy;
     primary.setAttribute('aria-busy', String(checking));
@@ -231,10 +232,13 @@ async function open(root) {
       say.textContent = ui.loadingSay;
       hint.textContent = ui.paused;
       primary.textContent = ui.loading;
-    } else if (missing || recovery) {
-      say.textContent = missing ? ui.missingSave : canCheck ? recoveryText : ui.unconfirmed;
+    } else if (missing) {
+      say.textContent = '';
       hint.textContent = ui.paused;
-      primary.textContent = missing ? ui.newGame : checking ? ui.reconciling : ui.reconcile;
+    } else if (recovery) {
+      say.textContent = canCheck ? recoveryText : ui.unconfirmed;
+      hint.textContent = ui.paused;
+      primary.textContent = checking ? ui.reconciling : ui.reconcile;
       primary.disabled = busy;
     } else if (busy) {
       say.textContent = ui.rewrite;
@@ -425,23 +429,27 @@ async function open(root) {
     if (stale() || !ready || !recovery || busy || restoring || barrier.blocked) return;
     return run(() => game.turn.cancel(), { abandon: true });
   };
-  primary.onclick = () => {
+  function startFresh() {
     if (stale() || !ready || busy || flying || restoring || barrier.blocked) return;
+    if (!game.save.startNew()) {
+      missing = true;
+      draw();
+      if (!stale()) barrier.offerRestore();
+      return;
+    }
+    ledger.textContent = '';
+    save();
+  }
+  primary.onclick = () => {
+    if (missing || stale() || !ready || busy || flying || restoring || barrier.blocked) return;
     const s = game.state;
     if (recovery) {
       checking = true;
       ledger.textContent = '';
       return run(() => recover(game, { manual: true }));
     }
-    if (missing || s.over) {
-      // Only a successful start emits the restore event that resets the panel.
-      if (!game.save.startNew()) {
-        missing = true;
-        draw();
-        return;
-      }
-      ledger.textContent = '';
-      save();
+    if (s.over) {
+      startFresh();
     } else if (s.phase === 'plan') {
       if (reestimate) {
         reestimate = false;
@@ -458,13 +466,6 @@ async function open(root) {
       notice = '';
       game.dispatch('next', {});
     }
-  };
-  find('.restore').onclick = async () => {
-    if (stale() || restoring || busy) return;
-    restoring = true;
-    draw();
-    await game.save.restore(undefined, { manual: true });
-    if (stale()) draw();
   };
   input.oninput = quote;
   stickers.forEach(
@@ -493,7 +494,7 @@ async function open(root) {
   };
   game.on('state:change', (e) => {
     if (e.reason === 'restore') {
-      checkPending = restoring;
+      checkPending = restoring || missing;
       restoring = false;
       missing = false;
       reestimate = false;
@@ -538,8 +539,10 @@ async function open(root) {
   await adapter.mount(host, game);
   barrier.mounted();
   ready = true;
-  if (missing || stale()) draw();
-  else await run(() => recover(game));
+  if (missing || stale()) {
+    draw();
+    if (!stale()) barrier.offerRestore();
+  } else await run(() => recover(game));
 }
 
 if (sdk?.stage) {
