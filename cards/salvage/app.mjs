@@ -56,7 +56,10 @@ export async function play(sdk, manifest) {
     note.textContent = text;
   };
   sea.append(host, clock, turn);
-  sheet.append(mast, talk, sea, panel, note);
+  const saving = div('note saving', t.notSaved);
+  saving.setAttribute('role', 'status');
+  saving.hidden = true;
+  sheet.append(mast, saving, talk, sea, panel, note);
   root.append(style, sheet);
   sdk.stage.el().replaceChildren(root);
   say(t.diving);
@@ -326,7 +329,11 @@ export async function play(sdk, manifest) {
     missing = false;
     receipt = draft = selected = '';
     const token = obsolete;
-    if (!(await begin(game, key)) && token === obsolete) say(t.notSaved);
+    // startNew redraws immediately. The core may still be waiting for its
+    // save quota, so keep play available and signal when it is safe to leave.
+    saving.hidden = false;
+    const saved = await begin(game, key).catch(() => false);
+    if (token === obsolete && saved) saving.hidden = true;
   }
   async function settle(run) {
     const token = obsolete;
@@ -336,6 +343,7 @@ export async function play(sdk, manifest) {
       const r = result?.rows?.at(-1);
       if (r) {
         blocked = r.status === 'unknown';
+        if (r.status === 'applied') saving.hidden = true;
         const charge =
           r.settled === true && Number.isFinite(r.charged)
             ? format(t.charged, { n: r.charged })
@@ -424,6 +432,7 @@ export async function play(sdk, manifest) {
   function switched() {
     scene.invalidate();
     obsolete++;
+    saving.hidden = true;
     missing = true;
     busy = false;
     blocked = false;

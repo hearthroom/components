@@ -33,6 +33,7 @@ export default `.salvage {
 .salvage .stack{display:grid;gap:12px;align-content:center}
 .salvage .row>*{flex:1}
 .salvage .note{font-size:14px;color:var(--mist)}
+.salvage .saving{color:var(--gold);font-weight:700}
 .salvage .bag,.salvage .kicker{color:var(--mint);font-weight:750;font-size:14px}
 .salvage .panel{background:#103348;padding:16px;border-radius:18px;display:grid;gap:12px}
 .salvage .title{font-weight:900;font-size:23px;line-height:1.26}
@@ -48,7 +49,9 @@ export default `.salvage {
 @media(min-width:860px){
  .salvage .sheet.fishing{grid-template-columns: minmax(300px,360px) minmax(416px,580px);max-width:970px;gap:20px 26px}
  .salvage .fishing .mast{grid-column:1/-1}
+ .salvage .fishing .saving{grid-column:1/-1}
  .salvage .fishing .sea{grid-column:2;grid-row:2/4;align-self:center}
+ .salvage .fishing:has(.saving:not([hidden])) .sea{grid-row:3/5}
  .salvage .fishing .talk{min-height:184px;align-self:end}
  .salvage .fishing .stack{align-self:start}
  .salvage .fishing .face{width:44%}
