@@ -84,12 +84,13 @@
       "sub": "兇手其實就是你",
       "loading": "管家正在點燈…",
       "busyCheckSave": "正在查找這段對話的存檔…",
-      "busyRecord": "正在記錄發言，存檔繁忙時可能要等一分鐘…",
+      "busyRecord": "正在記錄發言…",
       "busyDismiss": "正在放棄未確認的發言…",
       "busyReconcile": "正在核對上次發言…",
       "busyQuote": "正在核對存檔與預估…",
       "unconfirmedOpen": "上一次發言是否已預留積分還沒確認。請先核對餘額與積分記錄，放棄這次發言後才能重新預估。",
       "refused": "積分不足，這次沒有送出。補足積分後請重新預估。",
+      "expired": "預估已過期，這次沒有送出。請重新預估並確認。",
       "receiptUncertain": "是否扣了積分還沒確認。請先查看積分記錄，再核對這一回合。",
       "stepFailed": "這一步沒有完成，請檢查積分與模型後重新預估。",
       "fallbackNotice": "這次沒有有效發言，改讀目擊原文。",
@@ -163,8 +164,7 @@
       "watchHunt": "紅斗篷是你，先看清巡邏路線。",
       "watchLit": "{names}照到你了！",
       "watchHidden": "藏在暗處，點地面移動。",
-      "loadFail": "公會暫時無法開啟。請重新整理頁面再試。",
-      "expired": "預估已過期，這次沒有送出。請重新預估並確認。"
+      "loadFail": "公會暫時無法開啟。請重新整理頁面再試。"
     }
   },
   "zh-Hans": {
@@ -252,12 +252,13 @@
       "sub": "凶手其实就是你",
       "loading": "管家正在点灯…",
       "busyCheckSave": "正在查找这段对话的存盘…",
-      "busyRecord": "正在记录发言，存盘繁忙时可能要等一分钟…",
+      "busyRecord": "正在记录发言…",
       "busyDismiss": "正在放弃未确认的发言…",
       "busyReconcile": "正在核对上次发言…",
       "busyQuote": "正在核对存盘与预估…",
       "unconfirmedOpen": "上一次发言是否已预留积分还没确认。请先核对余额与积分记录，放弃这次发言后才能重新预估。",
       "refused": "积分不足，这次没有送出。补足积分后请重新预估。",
+      "expired": "预估已过期，这次没有送出。请重新预估并确认。",
       "receiptUncertain": "是否扣了积分还没确认。请先查看积分记录，再核对这一回合。",
       "stepFailed": "这一步没有完成，请检查积分与模型后重新预估。",
       "fallbackNotice": "这次没有有效发言，改读目击原文。",
@@ -331,8 +332,7 @@
       "watchHunt": "红斗篷是你，先看清巡逻路线。",
       "watchLit": "{names}照到你了！",
       "watchHidden": "藏在暗处，点地面移动。",
-      "loadFail": "公会暂时无法打开。请刷新页面再试。",
-      "expired": "预估已过期，这次没有发送。请重新预估并确认。"
+      "loadFail": "公会暂时无法打开。请刷新页面再试。"
     }
   },
   "en": {
@@ -420,12 +420,13 @@
       "sub": "The culprit is you",
       "loading": "The butler is lighting the lamps…",
       "busyCheckSave": "Looking up this chat's save…",
-      "busyRecord": "Recording the statement. If saving is busy, this can take up to a minute…",
+      "busyRecord": "Recording the statement…",
       "busyDismiss": "Dropping the unconfirmed statement…",
       "busyReconcile": "Checking the last statement…",
       "busyQuote": "Checking the save and the estimate…",
       "unconfirmedOpen": "It isn't confirmed whether credits were reserved for the last statement. Check your balance and credit history. You can request a new estimate after dropping this statement.",
       "refused": "Not enough credits, so nothing was sent. Top up and request the estimate again.",
+      "expired": "The estimate expired, so nothing was sent. Request a new estimate and confirm it.",
       "receiptUncertain": "It isn't confirmed whether credits were charged. Check the credit history, then verify this round.",
       "stepFailed": "This step didn't finish. Check your credits and the model, then request the estimate again.",
       "fallbackNotice": "No valid statement came back, so the witness record is read as is.",
@@ -499,8 +500,7 @@
       "watchHunt": "You're Red Cloak. Learn the patrol routes first.",
       "watchLit": "{names} caught you in the light!",
       "watchHidden": "You're in the dark. Tap the floor to move.",
-      "loadFail": "The guild can't open right now. Refresh the page and try again.",
-      "expired": "This estimate expired. Nothing was sent. Get a new estimate and confirm it."
+      "loadFail": "The guild can't open right now. Refresh the page and try again."
     }
   },
   "ja": {
@@ -588,12 +588,13 @@
       "sub": "犯人は実はあなた",
       "loading": "執事が明かりを灯しています…",
       "busyCheckSave": "この会話のセーブデータを探しています…",
-      "busyRecord": "発言を記録しています。セーブが混み合っていると1分ほどかかることがあります…",
+      "busyRecord": "発言を記録しています…",
       "busyDismiss": "未確認の発言を取り下げています…",
       "busyReconcile": "前回の発言を確認しています…",
       "busyQuote": "セーブデータと見積もりを確認しています…",
       "unconfirmedOpen": "前回の発言でポイントが確保されたかどうかが確認できていません。残高とポイント履歴を確認してください。この発言を取り下げると、見積もりをやり直せます。",
       "refused": "ポイントが足りないため、送信されませんでした。ポイントを補充してから見積もりをやり直してください。",
+      "expired": "見積もりの有効期限が切れたため、送信されませんでした。見積もりをやり直して、確認してください。",
       "receiptUncertain": "ポイントが減ったかどうかがまだ確認できていません。先にポイント履歴を確認してから、このラウンドを照合してください。",
       "stepFailed": "このステップは完了しませんでした。ポイントとモデルを確認して、見積もりをやり直してください。",
       "fallbackNotice": "有効な発言がなかったため、目撃記録をそのまま読みます。",
@@ -667,8 +668,7 @@
       "watchHunt": "あなたは赤いマント。まず巡回ルートを見極めよう。",
       "watchLit": "{names}に照らされた！",
       "watchHidden": "暗がりに隠れています。床をタップして移動しよう。",
-      "loadFail": "ギルドを開けませんでした。ページを再読み込みしてください。",
-      "expired": "見積もりの有効期限が切れました。送信されていません。もう一度見積もりを確認してください。"
+      "loadFail": "ギルドを開けませんでした。ページを再読み込みしてください。"
     }
   },
   "ko": {
@@ -756,12 +756,13 @@
       "sub": "범인은 사실 당신",
       "loading": "집사가 등불을 켜는 중이에요…",
       "busyCheckSave": "이 대화의 저장 데이터를 찾는 중…",
-      "busyRecord": "발언을 기록하는 중이에요. 저장이 몰리면 1분쯤 걸릴 수 있어요…",
+      "busyRecord": "발언을 기록하는 중…",
       "busyDismiss": "확인되지 않은 발언을 포기하는 중…",
       "busyReconcile": "지난 발언을 확인하는 중…",
       "busyQuote": "저장 데이터와 예상 포인트를 확인하는 중…",
       "unconfirmedOpen": "지난 발언에 포인트가 확보됐는지 아직 확인하지 못했어요. 잔액과 포인트 내역을 확인하세요. 이번 발언을 포기하면 예상 포인트를 다시 받을 수 있어요.",
       "refused": "포인트가 부족해서 보내지 않았어요. 포인트를 채운 뒤 예상 포인트를 다시 확인하세요.",
+      "expired": "예상 포인트가 만료돼서 보내지 않았어요. 예상 포인트를 다시 받아 확인하세요.",
       "receiptUncertain": "포인트가 차감됐는지 아직 확인하지 못했어요. 먼저 포인트 내역을 확인한 뒤 이번 라운드를 대조하세요.",
       "stepFailed": "이 단계가 끝나지 않았어요. 포인트와 모델을 확인하고 예상 포인트를 다시 받으세요.",
       "fallbackNotice": "유효한 발언이 없어서 목격 기록을 그대로 읽어요.",
@@ -835,8 +836,7 @@
       "watchHunt": "당신은 빨간 망토예요. 먼저 순찰 경로를 파악하세요.",
       "watchLit": "{names}의 불빛에 들켰어요!",
       "watchHidden": "어둠 속에 숨어 있어요. 바닥을 눌러 이동하세요.",
-      "loadFail": "길드를 열지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
-      "expired": "예상 금액이 만료되어 전송되지 않았습니다. 다시 예상 금액을 확인해 주세요."
+      "loadFail": "길드를 열지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요."
     }
   }
 }
