@@ -45,7 +45,9 @@ window.sdk = {
 const emit = (e, p) => { for (const cb of listeners.get(e) || []) cb(p); };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(label, test, tries = 300) {
+// Headless virtual time races ahead while the engine parses and decodes, so the
+// budget is generous; the runner's own process timeout is the real limit.
+async function until(label, test, tries = 4000) {
   for (let i = 0; i < tries; i++) { if (test()) return; await wait(50); }
   throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText());
 }
@@ -72,6 +74,10 @@ try {
   await launch();
   await until('first draw', () => /0\/10/.test(status()));
   await until('canvas', () => !!stage.querySelector('canvas'));
+  // The status line draws before the engine finishes; the turn button waits for the scene.
+  await until('ready to ask', () => buttons()[0] && !buttons()[0].disabled);
+  // A new chat has no save: the first load must not ask about a missing one.
+  if (buttons().length !== 3 || noteText()) throw new Error('unexpected prompt on first load: ' + noteText());
   out.steps.push({ step: 'loaded', status: status() });
 
   buttons()[0].click();

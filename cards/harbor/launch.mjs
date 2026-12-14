@@ -18,6 +18,7 @@ const TEXT = {
     applied: (c) => `港務長的預報已生效${c == null ? '' : `，扣了 ${c} 點`}。`,
     fallback: (c) => `港務長沒給出有效的預報，改照航海規則換天氣${c == null ? '' : `，扣了 ${c} 點`}。`,
     failed: '這一步沒有完成，沒有扣點。', stopped: '已停止。',
+    failedCharged: (c) => `這一步沒有完成，已用掉的部分扣了 ${c} 點。`,
     unknown: '這一步沒有完成，是否扣點以港務長分頁的紀錄為準。',
     noContexts: '這個站台目前不能請港務長預報，開船與賣貨照常可玩。',
     missing: '找不到這段對話的存檔。要開新的一局嗎？',
@@ -33,6 +34,7 @@ const TEXT = {
     applied: (c) => `The forecast is in${c == null ? '' : `, ${c} credits charged`}.`,
     fallback: (c) => `No valid forecast came back, so the sailing rules set the weather${c == null ? '' : `; ${c} credits charged`}.`,
     failed: 'This step did not finish. No credits were charged.', stopped: 'Stopped.',
+    failedCharged: (c) => `This step did not finish. ${c} credits were charged for what it used.`,
     unknown: 'This step did not finish. Check the harbormaster tab for whether credits were charged.',
     noContexts: 'This site cannot ask the harbormaster yet. Sailing and selling still work.',
     missing: 'No save was found for this chat. Start a new game?',
@@ -57,7 +59,7 @@ function el(tag, style, text) {
   return node;
 }
 
-const BUTTON = 'font:inherit;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(10,24,40,.72);color:#fff;cursor:pointer';
+const BUTTON = 'font:inherit;min-height:44px;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(10,24,40,.72);color:#fff;cursor:pointer';
 
 async function start() {
   if (!sdk || !sdk.stage) return;
@@ -137,13 +139,19 @@ async function start() {
   game.on('weather:changed', (e) => { line = typeof e.line === 'string' ? e.line : ''; });
   game.on('capability:missing', (e) => { if (e.capability === 'contexts') say(t.noContexts); draw(); });
   game.on('turn:needs-attention', () => say(t.unknown));
-  game.on('save:missing', () => say(t.missing, [[t.newGame, () => { game.save.startNew(); say(''); }]]));
+  // A new chat has no save yet, so only ask after the player moved to another chat
+  // or rewound; the first restore on page load just keeps the fresh game.
+  let booting = true;
+  game.on('save:missing', () => { if (!booting) say(t.missing, [[t.newGame, () => { game.save.startNew(); say(''); }]]); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkpoint(); });
 
   function report(result) {
     const row = result && result.rows && result.rows[0];
     if (!row) return;
-    const text = { applied: t.applied(row.charged), fallback: t.fallback(row.charged), failed: t.failed, stopped: t.stopped, unknown: t.unknown }[row.status];
+    // Only a settled zero charge may be described as free.
+    const unfinished = row.charged === 0 && row.settled !== false ? t.failed
+      : Number.isFinite(row.charged) && row.settled !== false ? t.failedCharged(row.charged) : t.unknown;
+    const text = { applied: t.applied(row.charged), fallback: t.fallback(row.charged), failed: unfinished, stopped: row.status === 'stopped' && row.charged === 0 ? t.stopped : unfinished, unknown: t.unknown }[row.status];
     if (text) say(row.status === 'applied' && line ? line + '\n' + text : text);
     line = '';
   }
@@ -151,16 +159,20 @@ async function start() {
   ask.addEventListener('click', async () => {
     if (busy) return;
     busy = true; draw();
+    // Planning never spends. Once run starts, an error says nothing about the charge,
+    // so the player is sent to the context record instead of being told it was free.
+    let running = false;
     try {
       const quote = await game.turn.plan([{ step: 'forecast' }]);
       if (!quote.steps.every((s) => s.ok)) { say(t.noContexts); return; }
       const proceed = await new Promise((resolve) => say(t.quote(quote.expectedCharge ?? quote.maxCharge, quote.maxCharge), [[t.cancel, () => resolve(false)], [t.confirm, () => resolve(true)]]));
       if (!proceed) { say(''); return; }
       say(t.asking);
+      running = true;
       report(await game.turn.run(quote, { maxCharge: quote.maxCharge }));
     } catch (error) {
       console.warn('[harbor] turn', error);
-      say(t.failed);
+      say(running ? t.unknown : t.failed);
     } finally {
       busy = false; draw();
     }
@@ -178,7 +190,15 @@ async function start() {
   });
 
   await game.save.restore().catch(() => false);
-  await adapter.mount(host, game);
+  booting = false;
+  draw();
+  try {
+    await adapter.mount(host, game);
+  } catch (error) {
+    console.warn('[harbor] mount failed', error);
+    say(t.loadFailed);
+    return;
+  }
   report(await game.turn.resume().catch(() => null));
   draw();
 }

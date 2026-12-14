@@ -43,8 +43,8 @@ try {
         ...(process.env.CI ? ['--no-sandbox'] : []),
         '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
         '--user-data-dir=' + profile, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required',
-        '--virtual-time-budget=60000', '--dump-dom', `http://127.0.0.1:${server.address().port}/smoke.html?card=${card}`,
-      ], { timeout: 120000, maxBuffer: 8 << 20 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
+        '--virtual-time-budget=600000', '--dump-dom', `http://127.0.0.1:${server.address().port}/smoke.html?card=${card}`,
+      ], { timeout: 240000, maxBuffer: 8 << 20 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
     } finally {
       await rm(profile, { recursive: true, force: true });
     }
