@@ -27,7 +27,10 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   cost. Keep secrets, author-only information and private data out of command
   arguments. Only adopted commands are stored in this envelope. Replay stops
   at the last recoverable context record when no matching snapshot is present.
-- Use game.assets.url for all URLs and game.assets.preload for required groups.
+- Use game.assets.url for URL-based loaders and game.assets.preload for required
+  groups. An adapter that decodes audio should pass await game.assets.audioBytes(key)
+  to decodeAudioData. This shares the preload download and works before audio
+  playback is unlocked. Resume the audio context from the player’s gesture.
   The browser bundle is self-contained. It does not load code from external
   package CDNs.
 

@@ -4,18 +4,16 @@ import relayErrors from '../../../contracts/relay-errors.json' with { type: 'jso
 const knownErrors = new Set(Object.keys(relayErrors));
 const TIMEOUT = 8000;
 
-function loadMedia(kind, url) {
+function loadImage(url) {
   return new Promise((resolve, reject) => {
-    const media = kind === 'image' ? new Image() : new Audio();
-    const ready = kind === 'image' ? 'load' : 'canplaythrough';
+    const image = new Image();
     const timer = setTimeout(() => finish(new Error('Asset timed out')), TIMEOUT);
     function finish(error) {
       clearTimeout(timer);
-      media.removeEventListener(ready, loaded);
-      media.removeEventListener('error', failed);
+      image.removeEventListener('load', loaded);
+      image.removeEventListener('error', failed);
       if (error) {
-        media.removeAttribute('src');
-        if (kind === 'audio') media.load();
+        image.removeAttribute('src');
         reject(error);
       } else {
         resolve();
@@ -23,10 +21,10 @@ function loadMedia(kind, url) {
     }
     const loaded = () => finish();
     const failed = () => finish(new Error('Asset could not load'));
-    media.addEventListener(ready, loaded, { once: true });
-    media.addEventListener('error', failed, { once: true });
-    media.crossOrigin = 'anonymous';
-    media.src = url;
+    image.addEventListener('load', loaded, { once: true });
+    image.addEventListener('error', failed, { once: true });
+    image.crossOrigin = 'anonymous';
+    image.src = url;
   });
 }
 
@@ -58,7 +56,7 @@ export function assetApi(input, emit) {
     return resolved.href;
   }
 
-  async function fetchAsset(address) {
+  async function requestAsset(address) {
     const response = await fetch(address, {
       credentials: 'omit', signal: AbortSignal.timeout(TIMEOUT),
     });
@@ -67,24 +65,35 @@ export function assetApi(input, emit) {
       await response.body?.cancel();
       throw new Error(knownErrors.has(code) ? code : 'asset_load_failed');
     }
+    return response;
+  }
+
+  async function fetchAsset(address) {
+    const response = await requestAsset(address);
     // Consume the body so a response interrupted after headers still fails.
     for await (const _chunk of response.body ?? []) { /* warm the browser cache */ }
   }
 
+  async function fetchAudio(address) {
+    return (await requestAsset(address)).arrayBuffer();
+  }
+
   async function preloadEntry(key, found) {
     const address = url(key);
-    const native = (found.kind === 'image' && typeof Image === 'function') ||
-      (found.kind === 'audio' && typeof Audio === 'function');
-    if (!native) return fetchAsset(address);
+    const image = found.kind === 'image' && typeof Image === 'function';
+    const audio = found.kind === 'audio';
+    if (!image && !audio) return fetchAsset(address);
+    const load = image ? loadImage : fetchAudio;
     try {
-      await loadMedia(found.kind, address);
+      return await load(address);
     } catch (firstError) {
       if (!found.url.startsWith('/gh/')) throw firstError;
       if (!forceRelay) emit('asset:fallback', { key });
       forceRelay = true;
       const proxied = url(key);
+      if (audio) return load(proxied);
       try {
-        await loadMedia(found.kind, proxied);
+        await load(proxied);
       } catch {
         await fetchAsset(proxied);
         throw new Error('asset_decode_failed');
@@ -92,20 +101,30 @@ export function assetApi(input, emit) {
     }
   }
 
-  async function preload(group) {
-    const members = Object.entries(manifest.assets).filter(([, value]) => value.group === group);
-    await Promise.all(members.map(([key, found]) => {
-      if (!loaded.has(key)) {
-        const task = preloadEntry(key, found).catch((error) => {
-          loaded.delete(key);
-          emit('asset:missing', { key, code: error.message });
-          throw error;
-        });
-        loaded.set(key, task);
-      }
-      return loaded.get(key);
-    }));
+  function preloadKey(key, found) {
+    if (!loaded.has(key)) {
+      const task = preloadEntry(key, found).catch((error) => {
+        loaded.delete(key);
+        emit('asset:missing', { key, code: error.message });
+        throw error;
+      });
+      loaded.set(key, task);
+    }
+    return loaded.get(key);
   }
 
-  return { url, preload, manifest: () => clone(manifest) };
+  async function preload(group) {
+    const members = Object.entries(manifest.assets).filter(([, value]) => value.group === group);
+    await Promise.all(members.map(([key, found]) => preloadKey(key, found)));
+  }
+
+  async function audioBytes(key) {
+    const found = entry(key);
+    if (found?.kind !== 'audio') throw new Error('Expected an audio asset');
+    const bytes = await preloadKey(key, found);
+    // Web Audio detaches the buffer passed to decodeAudioData.
+    return bytes.slice(0);
+  }
+
+  return { url, preload, audioBytes, manifest: () => clone(manifest) };
 }
