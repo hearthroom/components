@@ -2,6 +2,7 @@ import { canonical, clone, executionId } from './state.mjs';
 import { readHistory } from './saves.mjs';
 
 const MAX_STEPS = 16;
+const USER_CANCEL = Symbol('player cancelled');
 const RECONCILE_ATTEMPTS = 2;
 const modelFailures = new Set(['interrupted', 'stopped', 'failed', 'moderated', 'discarded']);
 const deniedBeforeSend = new Set(['UNAUTHORIZED', 'INVALID_ARGS', 'NOT_SUPPORTED', 'BUSY', 'tool_mode_unsupported']);
@@ -333,7 +334,17 @@ export function turnSystem(runtime, saves) {
     return result;
   }
 
+  function unresolvedResult(task) {
+    const provisional = row(task, task.offset, 'unknown', null, null, 'confirmation_unavailable');
+    emit('turn:needs-attention', { ...provisional });
+    return resultOf({ ...task, rows: [...task.rows, provisional] });
+  }
+
   async function advance(task, epoch) {
+    if (task.cancelledPending) {
+      runtime.machine.turn = task.turn;
+      return unresolvedResult(task);
+    }
     if (!task.batch) {
       if (task.offset === 0 && !task.inFlight) {
         const opened = await sdk.batch.open({ maxCharge: task.maxCharge, idempotencyKey: key(task, 'batch', 0) });
@@ -353,9 +364,11 @@ export function turnSystem(runtime, saves) {
         await contextStep(task, step, item, offset, epoch);
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (status === 'unknown') {
-        const provisional = row(task, offset, 'unknown', null, null, 'confirmation_unavailable');
-        emit('turn:needs-attention', { ...provisional });
-        return resultOf({ ...task, rows: [...task.rows, provisional] });
+        if (controller.signal.reason === USER_CANCEL) {
+          task.cancelledPending = true;
+          await persist(task, epoch);
+        }
+        return unresolvedResult(task);
       }
       if (status === 'stopped') {
         note(task, row(task, offset, 'stopped', 0, true, 'cancelled'));
@@ -460,7 +473,7 @@ export function turnSystem(runtime, saves) {
 
   async function cancel({ discardPending = true } = {}) {
     if (controller) {
-      controller.abort();
+      controller.abort(discardPending ? USER_CANCEL : undefined);
       return;
     }
     if (!discardPending || !runtime.capabilities().saves) return;

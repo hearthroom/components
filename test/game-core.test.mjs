@@ -475,3 +475,22 @@ test('retry quote restores the confirmed-not-sent step input and never sends by 
     ['original step input', 'original step input']);
   await assert.rejects(game.turn.retryQuote(), /confirmed as unsent/);
 });
+
+test('an acknowledged cancelled attempt stays unknown after reload without another SDK invocation', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const run = f.sdk.context.run;
+  f.sdk.context.run = async (...args) => {
+    await run(...args);
+    await game.turn.cancel();
+    throw Object.assign(new Error('Connection dropped before admission could be confirmed'), { code: 'NETWORK' });
+  };
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(result.rows.at(-1).status, 'unknown');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal((await reopened.turn.resume()).rows.at(-1).status, 'unknown');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+  assert.equal(reopened.state.value, 0);
+});
