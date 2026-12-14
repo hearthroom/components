@@ -168,9 +168,9 @@ async function start() {
   function report(result) {
     const row = result && result.rows && result.rows[0];
     if (!row) return;
-    // Only a settled zero charge may be described as free.
-    const unfinished = row.charged === 0 && row.settled !== false ? t.failed
-      : Number.isFinite(row.charged) && row.settled !== false ? t.failedCharged(row.charged) : t.unknown;
+    // Only a settled zero charge may be described as free; settled is true or null.
+    const unfinished = row.charged === 0 && row.settled === true ? t.failed
+      : Number.isFinite(row.charged) && row.settled === true ? t.failedCharged(row.charged) : t.unknown;
     const text = { applied: t.applied(row.charged), fallback: t.fallback(row.charged), failed: unfinished, stopped: row.status === 'stopped' && row.charged === 0 ? t.stopped : unfinished, unknown: t.unknown }[row.status];
     if (text) say(row.status === 'applied' && line ? line + '\n' + text : text);
     line = '';
