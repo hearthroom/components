@@ -127,6 +127,8 @@ export interface SaveApi {
 export interface AssetApi {
   url(key: string): string;
   preload(group: string): Promise<void>;
+  /** Copy of the audio bytes shared with group preload. Safe to pass to decodeAudioData. */
+  audioBytes(key: string): Promise<ArrayBuffer>;
   manifest(): AssetManifest;
 }
 
