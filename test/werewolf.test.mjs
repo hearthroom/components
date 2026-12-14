@@ -651,6 +651,17 @@ test('missing paid history blocks the next hearing without a useless settlement 
   assert.equal(page.game.state.calls, 1);
   assert.equal(runs.length, 1);
   assert.deepEqual(effects, []);
-  assert.equal(recoveryAction(result.rows, page.game.locked, page.game.turn.pending()), 'unverified');
-  assert.equal(recoveryAction([], 'progress_unverified'), 'unverified');
+  assert.equal(recoveryAction(result.rows, page.game.locked), 'unverified');
+  assert.equal(recoveryAction([], page.game.locked), 'unverified');
+
+  const leaving = hearingSession(createGame, guild, sdk).game;
+  assert.equal(await leaving.save.restore(), true);
+  const locks = [];
+  leaving.on('turn:needs-attention', () => locks.push(leaving.locked));
+  assert.ok(leaving.dispatch('leave', {}).ok);
+  assert.equal((await leaving.save.checkpoint()).ok, false);
+  assert.deepEqual(locks, ['progress_unverified']);
+  assert.equal(leaving.save.startNew(), false);
+  assert.deepEqual(effects, []);
+  assert.equal(runs.length, 1);
 });

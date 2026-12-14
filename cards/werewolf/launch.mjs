@@ -185,6 +185,10 @@ async function start(root) {
     busy = '';
     draw();
   });
+  // A checkpoint or history restore can lock the page outside a hearing.
+  game.on('turn:needs-attention', () => {
+    if (game.locked) draw();
+  });
   game.on('state:change', (event) => {
     if (event.reason === 'restore' && (navigating || missing)) {
       navigating = false;
@@ -205,7 +209,7 @@ async function start(root) {
     if (provisionalRows) receipts.splice(-provisionalRows);
     const skipped = row.status === 'fallback' && row.error === 'budget_exceeded';
     const retried = result.rows.length > 1 && !skipped;
-    recovery = recoveryAction(result.rows, game.locked, game.turn.pending());
+    recovery = recoveryAction(result.rows, game.locked);
     if (reloadRequired()) return;
     for (const attempt of result.rows) {
       const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
@@ -374,12 +378,22 @@ async function start(root) {
     }
     return group('panel stack scoreboard', label(ui.scoreHeader), meter);
   }
-  function leave() {
+  async function leave() {
     if (busy || recovery || missing) return;
+    const token = generation;
+    busy = ui.busyCheckSave;
     quote = null;
     notice = '';
     lie = '';
-    if (game.dispatch('leave', {}).ok) void game.save.checkpoint();
+    draw();
+    try {
+      if (game.dispatch('leave', {}).ok) await game.save.checkpoint();
+    } finally {
+      if (token === generation) {
+        busy = '';
+        draw();
+      }
+    }
   }
   function talk(s, body) {
     const table = s.phase === 'table';
@@ -423,6 +437,7 @@ async function start(root) {
     }
   }
   function draw() {
+    if (game.locked) recovery = recoveryAction([], game.locked);
     if (barrier.blocked && !reloadRequired()) return;
     spread.classList.toggle('stale', reloadRequired());
     if (reloadRequired()) {
