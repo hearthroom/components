@@ -31,6 +31,7 @@ export function createPhaserAdapter({ Phaser, sdk, scene, config = {} }) {
   let ctx = null;
   let muted = false;
   let paused = false;
+  let syncSize = null;
   const cleanups = [];
   const pendingEvents = [];
 
@@ -94,12 +95,16 @@ export function createPhaserAdapter({ Phaser, sdk, scene, config = {} }) {
       if (gen !== mounted) return;
 
       // Container size: the platform sends no resize event, so watch the stage itself.
+      // This is the check Phaser's scale manager runs on its own every 500 ms: re-read the
+      // parent box and, if it changed, refresh. In RESIZE mode refresh sizes the canvas from
+      // that box within the author's scale.min/max (a fixed buffer when min equals max).
+      syncSize = () => {
+        if (!phaser || gen !== mounted || !phaser.scale.getParentBounds()) return false;
+        phaser.scale.refresh();
+        return true;
+      };
       if (typeof ResizeObserver === 'function') {
-        const ro = new ResizeObserver(() => {
-          if (!phaser || gen !== mounted) return;
-          const s = size();
-          phaser.scale.resize(s.w, s.h);
-        });
+        const ro = new ResizeObserver(() => syncSize?.());
         ro.observe(el);
         cleanups.push(() => ro.disconnect());
       }
@@ -125,6 +130,10 @@ export function createPhaserAdapter({ Phaser, sdk, scene, config = {} }) {
         }
       }
     },
+
+    // A turn can open input before ResizeObserver reports a layout change (a view that
+    // comes back from display:none). Call this after the layout change, before input.
+    resize() { syncSize?.(); },
 
     onEvents(events) {
       if (!ctx || !ctx.scene) { pendingEvents.push(...events); return; }
@@ -172,6 +181,7 @@ export function createPhaserAdapter({ Phaser, sdk, scene, config = {} }) {
       }
       phaser = null;
       ctx = null;
+      syncSize = null;
       paused = false;
       pendingEvents.length = 0;
     },

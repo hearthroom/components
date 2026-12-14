@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>engine-phaser resize cases</title>
+<style>body{margin:0}.stage{position:relative}</style>
+<div id="host"></div>
+<pre id="result">pending</pre>
+<script type="module">
+// Real Phaser 4 through the published adapter. A view hidden while another one shows
+// (a meeting over the map) comes back at a new size; a card calls adapter.resize()
+// before opening input, and the canvas must already match at that moment.
+import { createPhaserAdapter } from '/engine-phaser/index.mjs';
+const Phaser = (await import('/engine-phaser/phaser.esm.min.js')).default;
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const game = { state: {}, on: () => () => {}, dispatch: () => ({ ok: true, events: [] }), assets: { manifest: () => ({ assets: {} }), url: () => '' } };
+const sdk = { on() {} };
+const results = [];
+
+async function run(name, { config = {}, expect }) {
+  const el = document.createElement('div');
+  el.className = 'stage';
+  el.style.cssText = 'width:358px;height:358px';
+  document.getElementById('host').append(el);
+  const adapter = createPhaserAdapter({ Phaser, sdk, scene: { create() {} }, config });
+  try {
+    await adapter.mount(el, game);
+    el.style.display = 'none';
+    await wait(700); // longer than Phaser's own 500 ms parent check
+    el.style.display = '';
+    el.style.width = '575px';
+    el.style.height = '575px';
+    adapter.resize();
+    const c = adapter.phaser.canvas;
+    const got = { buffer: [c.width, c.height], display: [Math.round(c.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height)] };
+    const ok = JSON.stringify(got) === JSON.stringify(expect);
+    results.push({ name, ok, ...(ok ? {} : { error: JSON.stringify({ got, expect }) }) });
+  } catch (e) {
+    results.push({ name, ok: false, error: String(e && e.stack || e) });
+  } finally {
+    adapter.unmount();
+    el.remove();
+  }
+}
+
+await run('a view shown again at a new size is aligned before input', { expect: { buffer: [575, 575], display: [575, 575] } });
+await run('a fixed buffer (scale min = max) keeps its size', { config: { scale: { min: { width: 800, height: 680 }, max: { width: 800, height: 680 } } }, expect: { buffer: [800, 680], display: [800, 680] } });
+document.getElementById('result').textContent = JSON.stringify({ cases: results });
+</script>
