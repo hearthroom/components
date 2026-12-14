@@ -23,7 +23,7 @@ const TEXT = {
     noContexts: '這個站台目前不能請港務長預報，開船與賣貨照常可玩。',
     missing: '找不到這段對話的存檔。要開新的一局嗎？',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
-    resume: '回到遊戲', resumeFailed: '遊戲沒有打開，再按一次試試。',
+    resume: '回到遊戲', resumeFailed: '沒能回到遊戲，請再試一次。',
   },
   en: {
     weather: { calm: 'calm', fog: 'fog', storm: 'storm' },
@@ -40,7 +40,7 @@ const TEXT = {
     noContexts: 'This site cannot ask the harbormaster yet. Sailing and selling still work.',
     missing: 'No save was found for this chat. Start a new game?',
     loadFailed: 'The game did not load. Reload the page and try again.',
-    resume: 'Back to game', resumeFailed: 'The game did not open. Try again.',
+    resume: 'Back to game', resumeFailed: "Couldn't get back to the game. Try again.",
   },
 };
 
