@@ -137,9 +137,12 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.equal(calls, 1);
 });
 
-for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'refused recovery', 'repair', 'double invalid', 'cap'])
+for (const scenario of [
+  'batch denied', 'context denied', 'lost receipt', 'refused recovery', 'newer progress',
+  'repair', 'double invalid', 'cap',
+])
   test('declaration charges and recovery: ' + scenario, async () => {
-    const admitted = ['lost receipt', 'refused recovery'].includes(scenario);
+    const admitted = ['lost receipt', 'refused recovery', 'newer progress'].includes(scenario);
     const crash = scenario === 'context denied' || admitted;
     const repair = ['repair', 'double invalid', 'cap'].includes(scenario);
     const keys = [];
@@ -219,6 +222,24 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'refus
     funds = true;
     const reboot = createGame(trpg, sdk);
     await reboot.save.restore();
+    if (scenario === 'newer progress') {
+      const { observeTurn } = await import('../cards/trpg/quote.mjs');
+      const later = structuredClone(entries[0]);
+      later.seq++;
+      later.callId = 'later';
+      later.vars.hg.operation += ':next';
+      entries.push(later);
+      const baseline = structuredClone(saved);
+      for (const op of [game => recover(game), game => recover(game, { manual: true }), game => game.turn.cancel()]) {
+        const stale = createGame(trpg, sdk);
+        await stale.save.restore();
+        const outcome = await observeTurn(stale, () => op(stale));
+        assert.equal(outcome.newerProgress, true);
+        assert.deepEqual(saved, baseline);
+        assert.deepEqual([opens, runs], [1, 1]);
+      }
+      return;
+    }
     const result = await recover(reboot);
     if (scenario === 'refused recovery') {
       assert.equal(result.rows.at(-1).status, 'unknown');

@@ -27,6 +27,21 @@ export async function offer(game, action) {
   };
 }
 
+// cancel() has no result row. Only its attention event can signal that the
+// old page must stop using its save cache. Scope the listener to this operation.
+export async function observeTurn(game, operation) {
+  let newerProgress = false;
+  const off = game.on('turn:needs-attention', (row) => {
+    if (row.error === 'newer_progress') newerProgress = true;
+  });
+  try {
+    const result = await operation();
+    return { result, newerProgress };
+  } finally {
+    off();
+  }
+}
+
 // The core owns admission, replay and the original idempotency key.
 export async function recover(game, { manual = false } = {}) {
   if (!game.turn.pending()) return null;

@@ -1,6 +1,6 @@
 import { definition, skills, outcomes, weakness, check, walkable } from './game.mjs';
 import { tabletop } from './scene.mjs';
-import { offer, recover, needsRestoreChoice } from './quote.mjs';
+import { offer, recover, observeTurn, needsRestoreChoice } from './quote.mjs';
 import css from './style.mjs';
 
 const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
@@ -89,6 +89,7 @@ async function open(root) {
     busy = false,
     flying = false,
     restoring = false,
+    stale = false,
     missing = false,
     recovery = false,
     checking = false,
@@ -118,7 +119,7 @@ async function open(root) {
   await barrier.whenPlayable();
   const { THREE, createThreeAdapter } = await load('engine/' + engine);
   adapter = createThreeAdapter({ THREE, sdk, scene });
-  const blocked = () => !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
+  const blocked = () => stale || !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 
   function invalidate() {
     clearTimeout(timer);
@@ -186,6 +187,16 @@ async function open(root) {
 
   function draw() {
     finish.hidden = blocked() || Boolean(game.state.over);
+    if (stale) {
+      find('.voice').classList.remove('busy');
+      say.textContent = ui.newerProgress;
+      hint.textContent = ui.paused;
+      primary.setAttribute('aria-busy', 'false');
+      for (const control of [primary, abandon, more, find('.restore'), checkHint, find('.planning')])
+        control.hidden = true;
+      peek.textContent = ledger.textContent = '';
+      return;
+    }
     if (flying) {
       primary.disabled = true;
       primary.textContent = ui.rolling;
@@ -329,7 +340,7 @@ async function open(root) {
       .checkpoint()
       .catch(() => null)
       .then((r) => {
-        if (at === route && !r?.ok) ledger.textContent += ui.saveFail;
+        if (at === route && !stale && !r?.ok) ledger.textContent += ui.saveFail;
       });
   }
   function receipt(result) {
@@ -360,21 +371,30 @@ async function open(root) {
     if (game.state.phase === 'throw' || row?.status === 'fallback') input.value = '';
   }
   function afterRestore() {
-    if (!busy && !restoring && ready && checkPending) {
+    if (!stale && !busy && !restoring && ready && checkPending) {
       checkPending = false;
       if (game.turn.pending()) return run(() => recover(game));
     }
     draw();
   }
-  async function run(task) {
+  async function run(task, { abandon = false } = {}) {
+    if (stale) return;
     const at = route;
     busy = true;
     if (!recovery) checked = false;
     invalidate();
     draw();
     try {
-      const result = await task();
-      if (at === route) receipt(result);
+      const { result, newerProgress } = await observeTurn(game, task);
+      if (at !== route) return;
+      if (newerProgress) {
+        // The save cache belongs to the whole card. A conversation switch
+        // does not refresh it, so only a new page can lift this block.
+        stale = true;
+      } else if (abandon) {
+        recovery = false;
+        ledger.textContent = ui.noResend;
+      } else receipt(result);
     } catch (error) {
       const wait = waitMessage(error);
       if (at === route && (wait || error?.code === 'INSUFFICIENT')) {
@@ -400,19 +420,11 @@ async function open(root) {
     }
   }
   abandon.onclick = () => {
-    if (!ready || !recovery || busy || restoring || barrier.blocked) return;
-    return run(async () => {
-      const at = route;
-      await game.turn.cancel();
-      if (at === route) {
-        recovery = false;
-        ledger.textContent = ui.noResend;
-      }
-      return null;
-    });
+    if (stale || !ready || !recovery || busy || restoring || barrier.blocked) return;
+    return run(() => game.turn.cancel(), { abandon: true });
   };
   primary.onclick = () => {
-    if (!ready || busy || flying || restoring || barrier.blocked) return;
+    if (stale || !ready || busy || flying || restoring || barrier.blocked) return;
     const s = game.state;
     if (recovery) {
       checking = true;
@@ -445,7 +457,7 @@ async function open(root) {
     }
   };
   find('.restore').onclick = async () => {
-    if (restoring || busy) return;
+    if (stale || restoring || busy) return;
     restoring = true;
     draw();
     await game.save.restore();
