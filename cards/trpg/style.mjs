@@ -19,6 +19,8 @@ export default `.trpg {
 .trpg button:disabled {cursor:default}
 .trpg button:not(:disabled):active {transform:translateY(1px)}
 .trpg .sheet {height:100%;min-height:595px;margin:auto;max-width:665px;display:grid;grid-template-rows:auto minmax(258px,1fr) auto auto}
+.trpg[data-game-strip="shown"] header {margin-bottom:var(--hr-game-strip-h)}
+.trpg .hr-game-resume--hint {max-width:665px;margin-inline:auto}
 .trpg header {display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--night);border-bottom:2px solid var(--edge)}
 .trpg header b {color:#ffda90;font: bold 19px/1.4 Georgia,serif;letter-spacing:1px}
 .trpg header small {display:block;font-size:13px}
@@ -56,6 +58,7 @@ export default `.trpg {
     grid-template-columns:minmax(0,1.7fr) minmax(335px,1fr);grid-template-rows:auto minmax(0,1fr) auto;
     border:2px solid var(--edge);border-radius:18px;overflow:hidden;box-shadow:0 16px 36px #08050780}
   .trpg header {grid-column:1/3}
+  .trpg .hr-game-resume--hint {max-width:min(1316px,100% - 44px)}
   .trpg .panel {grid-area:2/2/4/3;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;padding:clamp(15px,2vw,36px);border:0}
   .trpg .hint {grid-area:3/1;padding:14px}
   .trpg .voice {align-items:start;flex-direction:column;margin-bottom:18px}

@@ -327,11 +327,9 @@ for (const scenario of [
       const history = sdk.history.list;
       sdk.history.list = async () => { throw new Error('offline'); };
       const offline = createGame(trpg, sdk);
-      let mounted = false;
-      let offered = false;
-      offline.on('save:missing', () => { offered = mounted; });
-      await openBoard(offline, sdk, () => { mounted = true; }, () => true);
-      assert.equal(offered, true);
+      const before = structuredClone(saved);
+      await openBoard(offline, { whenPlayable: async () => {}, restoreOffered: true }, () => true);
+      assert.deepEqual(saved, before);
       sdk.history.list = history;
       assert.equal(await offline.save.restore(), true);
       assert.equal(offline.state.phase, 'throw');
@@ -477,50 +475,25 @@ test('rate limit messages handle missing seconds and nested SDK delays in all la
   }
 });
 
-test('a save in another chat does not turn a fork hint into a blocking dialog', async () => {
+test('opening a fork waits for the shared history check and never starts over an active restore', async () => {
   const { openBoard } = await import('../cards/trpg/quote.mjs');
-  const quoteCalls = [];
-  const stored = new Map();
-  const sdk = {
-    capabilities: () => ({ contexts: true }),
-    history: {
-      capabilities: () => ({ available: true }),
-      list: async () => ({ revision: '1', conversationKey: 'a', complete: true, items: [] }),
-    },
-    save: {
-      keys: () => [...stored.keys()],
-      get: (k) => stored.get(k),
-      set: async (k, v) => stored.set(k, structuredClone(v)),
-      remove: async (k) => stored.delete(k),
-    },
-    batch: {},
-    context: {
-      instances: async () => [{ context: 'host', instance: '', source: 'card' }],
-      list: async () => ({ entries: [] }),
-      quoteMany: async () => quoteCalls.push('quote'),
-      run: async () => quoteCalls.push('run'),
-    },
-  };
-  const a = createGame(trpg, sdk);
-  assert.equal((await a.save.checkpoint()).ok, true);
-  const before = structuredClone(stored);
-  sdk.history.list = async () => ({ revision: '1', conversationKey: 'fork', complete: true, items: [] });
-  const fork = createGame(trpg, sdk);
-  const events = [];
-  fork.on('save:missing', e => events.push(e.localSlotMismatch ? 'rewind' : 'probe'));
-  await openBoard(fork, sdk, () => events.push('mounted'), () => true);
-  assert.deepEqual(events, ['mounted', 'probe']);
-  assert.equal(await fork.save.historyAvailable(), false);
-  sdk.context.list = async () => ({
-    entries: [{ role: 'user', seq: 1, callId: 'old', vars: { hg: { operation: 'hg:trpg:trace' } } }],
-  });
-  assert.equal(await fork.save.historyAvailable(), true);
-  sdk.history.list = async () => { throw new Error('offline'); };
-  const offline = createGame(trpg, sdk);
-  let read = false;
-  offline.on('save:missing', () => { read = true; });
-  await openBoard(offline, sdk, () => {}, () => false);
-  assert.equal(read, false);
-  assert.deepEqual(stored, before);
-  assert.deepEqual(quoteCalls, []);
+  for (const mode of ['fresh', 'saved', 'rewound', 'navigated', 'locked']) {
+    const events = [];
+    const game = {
+      save: {
+        restore: async () => { events.push('restore'); return mode === 'saved'; },
+        startNew: () => { events.push('start'); return true; },
+      },
+      locked: mode === 'locked' ? 'progress_unverified' : null,
+    };
+    const barrier = {
+      async whenPlayable() {
+        await Promise.resolve();
+        events.push('checked');
+        this.restoreOffered = mode === 'rewound';
+      },
+    };
+    await openBoard(game, barrier, () => mode !== 'navigated');
+    assert.deepEqual(events, mode === 'fresh' ? ['restore', 'checked', 'start'] : ['restore', 'checked'], mode);
+  }
 });

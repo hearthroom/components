@@ -45,11 +45,10 @@ export async function recover(game, { manual = false } = {}) {
   return result;
 }
 
-// With existing local data, let the mounted barrier handle an unknown
-// position as a choice. A second history read cannot prove a restore landed.
-export async function openBoard(game, sdk, mount, current) {
-  const saved = game.capabilities.saves && sdk.save.keys().length > 0;
-  if (!saved) await game.save.restore();
-  await mount();
-  if (saved && current()) await game.save.restore();
+// Starting a new session invalidates an outstanding history check.
+export async function openBoard(game, barrier, current) {
+  const restored = await game.save.restore();
+  await barrier.whenPlayable();
+  if (restored || !current() || needsReload(game) || barrier.restoreOffered) return;
+  if (!game.save.startNew() && !needsReload(game)) barrier.offerRestore();
 }

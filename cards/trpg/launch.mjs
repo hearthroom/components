@@ -103,6 +103,13 @@ async function open(root) {
     notice = '',
     route = 0;
   const scene = tabletop({ move, roll, landed, canvasAria: ui.canvasAria });
+  const header = find('header');
+  const positionStrip = () => {
+    root.style.setProperty('--hr-game-strip-top', header.offsetTop + header.offsetHeight + 'px');
+  };
+  const layout = new ResizeObserver(positionStrip);
+  layout.observe(root);
+  layout.observe(header);
   const barrier = createBarrier({
     sdk,
     game,
@@ -113,13 +120,14 @@ async function open(root) {
       draw();
     },
     unmount: () => adapter?.unmount(),
+    onStripChange: () => {
+      positionStrip();
+      adapter?.resize();
+    },
     onNewGame: () => {
       if (missing) startFresh(false);
     },
   });
-  await barrier.whenPlayable();
-  const { THREE, createThreeAdapter } = await load('engine/' + engine);
-  adapter = createThreeAdapter({ THREE, sdk, scene });
   const stale = () => needsReload(game);
   const blocked = () => stale() || !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 
@@ -533,6 +541,7 @@ async function open(root) {
   sdk.on('dispose', () => {
     ready = false;
     invalidate();
+    layout.disconnect();
     barrier.dispose();
   });
   game.on('turn:needs-attention', () => {
@@ -547,13 +556,12 @@ async function open(root) {
   });
   const openingRoute = route;
   restoring = true;
-  await openBoard(game, sdk, async () => {
-    await adapter.mount(host, game);
-    barrier.mounted();
-    ready = true;
-    if (openingRoute === route && !barrier.restoreOffered) missing = false;
-    draw();
-  }, () => openingRoute === route && ready);
+  await openBoard(game, barrier, () => openingRoute === route);
+  const { THREE, createThreeAdapter } = await load('engine/' + engine);
+  adapter = createThreeAdapter({ THREE, sdk, scene });
+  await adapter.mount(host, game);
+  barrier.mounted();
+  ready = true;
   if (openingRoute !== route && missing && !barrier.restoreOffered && !stale()) {
     // Navigation during the first mount has no automatic onNewGame callback.
     barrier.offerRestore();
