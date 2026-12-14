@@ -213,6 +213,8 @@ async function start() {
   });
 
   await game.save.restore().catch(() => false);
+  // Holds until the barrier knows whether this chat's history has earlier progress.
+  await barrier.whenPlayable();
   draw();
   try {
     await adapter.mount(host, game);
