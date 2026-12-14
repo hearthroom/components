@@ -342,7 +342,8 @@ async function start(root) {
     return group('panel stack scoreboard', label(ui.scoreHeader), meter);
   }
   function leave() {
-    if (busy || uncertain || quote || missing) return;
+    if (busy || uncertain || missing) return;
+    quote = null;
     notice = '';
     lie = '';
     if (game.dispatch('leave', {}).ok) void game.save.checkpoint();
@@ -461,7 +462,8 @@ async function start(root) {
       );
     } else if (s.end === 'left') {
       body.append(label(ui.finishHeader), title(ui.finishTitle), hint(tr('finishReport', s)));
-      if (s.out.length) body.append(hint(tr('endExiled', { names: s.out.map((id) => names[id]).join(ui.listSep) })));
+      if (s.out.length)
+        body.append(hint(tr('endExiled', { names: s.out.map((id) => names[id]).join(ui.listSep) })));
       body.append(strong(ui.again, restart));
     } else if (s.phase === 'end') {
       body.append(
@@ -486,7 +488,7 @@ async function start(root) {
       const drop = s.drops.find((d) => d.round === s.round);
       if (drop) body.append(hint(tr('lostItem', dropVars(drop))));
       talk(s, body);
-      if (!quote) body.append(button(ui.finishEarly, leave));
+      body.append(button(ui.finishEarly, leave));
     }
     if (notice) body.append(node('div', 'notice', notice));
     if (s.phase !== 'intro' && s.end !== 'locked') side.append(scores(s));
