@@ -342,20 +342,15 @@ export async function play(sdk, manifest) {
             : t.checkCharge;
         receipt =
           (r.status === 'applied' ? '' : blocked ? t.unclear : (reason(r.error) ?? t.notDone)) +
-          (r.error === 'UNSENT' ? '' : charge);
+          charge;
       }
     } catch (error) {
       if (token !== obsolete) return;
       blocked = true;
       receipt = t.checkThen;
-      if (reason(error.code)) {
-        try {
-          const result = await recoverQuestion(game, sdk);
-          if (token === obsolete && (!result || result.rows.at(-1)?.error === 'UNSENT')) {
-            blocked = false;
-            receipt = reason(error.code);
-          }
-        } catch {}
+      if (reason(error.code) && !game.turn.pending()) {
+        blocked = false;
+        receipt = reason(error.code);
       }
     } finally {
       if (token === obsolete) {
@@ -367,7 +362,7 @@ export async function play(sdk, manifest) {
   async function recover() {
     busy = true;
     blocked = false;
-    await settle(() => recoverQuestion(game, sdk));
+    await settle(() => recoverQuestion(game));
   }
   const ui = {
     draw,

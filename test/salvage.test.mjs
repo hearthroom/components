@@ -251,13 +251,14 @@ test('a refused budget cannot turn into a first model call after a top-up and re
     throw Object.assign(new Error('insufficient'), { code: 'INSUFFICIENT' });
   };
   await assert.rejects(g.turn.run(quote, { maxCharge: quote.maxCharge }), { code: 'INSUFFICIENT' });
+  assert.equal(g.turn.pending(), null);
   sdk.batch.open = open;
   const next = game();
   await next.save.restore();
-  await recoverQuestion(next, sdk);
+  await recoverQuestion(next);
   assert.equal(calls.length, 0);
   assert.equal(next.state.phase, 'ask');
-  assert.ok(sdk.save.get('hg-pending') == null);
+  assert.equal(next.turn.pending(), null);
   const confirmed = await next.turn.plan([{ step: 'question', input }]);
   await next.turn.run(confirmed, { maxCharge: confirmed.maxCharge });
   assert.equal(calls.length, 1);
@@ -288,7 +289,9 @@ test('on a network interruption reconciliation uses only the original key', asyn
   assert.equal((await g.turn.run(quote, { maxCharge: quote.maxCharge })).rows[0].status, 'unknown');
   const next = game();
   await next.save.restore();
-  assert.equal((await recoverQuestion(next, sdk)).rows[0].status, 'applied');
+  assert.equal(next.turn.pending().state, 'in-flight');
+  assert.equal((await recoverQuestion(next)).rows[0].status, 'applied');
+  assert.equal(next.turn.pending(), null);
   assert.equal(keys.length, 3);
   assert.equal(new Set(keys).size, 1);
   assert.equal(next.state.rounds.length, 1);

@@ -1,6 +1,6 @@
 export default `.salvage {
   --night:#0a2036;--ink:#142a40;--paper:#fff2d7;--gold:#ffd074;--mist:#b8d4de;--mint:#80f2d8;
-  height:100%;width:100%;overflow:auto;color:#fff9ec;background:
+  position:relative;height:100%;width:100%;overflow:auto;color:#fff9ec;background:
   radial-gradient(ellipse at 14% 25%,#1b5361,transparent 50%),radial-gradient(ellipse at 93% 92%,#16475c,transparent 54%),var(--night);
   font:500 16px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;
   padding: max(10px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
@@ -16,11 +16,13 @@ export default `.salvage {
 .salvage .sheet{margin:auto;display:grid;max-width:514px;gap:12px;align-content:center;min-height:100%}
 .salvage .mast,.salvage .row,.salvage .talk{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .salvage .mast{font-size:13px;color:var(--mist);font-weight:700;letter-spacing:.06em}
+.salvage .mast>:last-child{white-space:nowrap;letter-spacing:normal}
+.salvage:lang(en) .brand{font-size:clamp(15px,4vw,19px);letter-spacing:normal;text-wrap:balance}
 .salvage .brand{font-size:19px;font-weight:950;color:var(--gold);letter-spacing:.05em}
 .salvage .talk{background:linear-gradient(105deg,#123547,#235167);border-radius:20px;overflow:hidden;position:relative;padding:12px 12px 12px 0;min-height:124px}
 .salvage .face{width:34%;max-width:190px;flex:none;align-self:end;margin:0 -5px -13px -3px}
 .salvage svg{display:block;width:100%}
-.salvage .bubble{position:relative;background:var(--paper);color:var(--ink);border-radius:15px 15px 15px 3px;font-weight:700;padding:11px 13px;flex:1}
+.salvage .bubble{text-wrap:balance;position:relative;background:var(--paper);color:var(--ink);border-radius:15px 15px 15px 3px;font-weight:700;padding:11px 13px;flex:1}
 .salvage .bubble:before{content:'';position:absolute;bottom:0;left:-10px;border:6px solid transparent;border-right-color:var(--paper);border-bottom-color:var(--paper)}
 .salvage .who{display:block;font-size:12px;color:#914527;margin-bottom:3px;font-weight:850;letter-spacing:.09em}
 .salvage .sea{position:relative;overflow:hidden;aspect-ratio:400/340;border-radius:20px;border:2px solid #51b5b6;box-shadow:0 5px 0 #052033;touch-action:none}

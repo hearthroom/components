@@ -31,20 +31,11 @@ export function cashier(turn) {
   };
 }
 
-// The v1 journal is written before batch.open. Never let a reload open
-// a batch or initiate an unsent step. Only the core writes the journal.
-export async function recoverQuestion(game, sdk) {
-  if (!game.capabilities.saves) return null;
-  const task = sdk.save.get('hg-pending');
-  if (!task) return null;
-  if (task.game !== 'salvage' || task.version !== 1) throw Error('Unsupported journal');
-  if (task.offset === 0 && !task.inFlight) {
-    await game.turn.cancel();
-    if (sdk.save.get('hg-pending')) throw Error('Unresolved question');
-    return { rows: [{ status: 'stopped', error: 'UNSENT', settled: null, charged: null }] };
-  }
+// The core clears refused holds and reconciles interrupted calls with their original key.
+export async function recoverQuestion(game) {
+  if (!game.turn.pending()) return null;
   const result = await game.turn.resume();
-  if (!result && sdk.save.get('hg-pending')) throw Error('Unresolved question');
+  if (!result && game.turn.pending()) throw Error('Unresolved question');
   return result;
 }
 
@@ -83,13 +74,6 @@ const issues = {
     'Above this card’s limit. Try another model.',
     '上限を超えました。別のモデルでお試しください。',
     '한도를 초과했어요. 다른 모델을 선택해 주세요.',
-  ],
-  UNSENT: [
-    '上一問未送出，請重新估價並確認。',
-    '上次未发送，请重新估价并确认。',
-    'Question not sent. Get a fresh estimate and confirm.',
-    '未送信です。再見積もりして確認してください。',
-    '질문이 전송되지 않았어요. 다시 견적을 확인하세요.',
   ],
 };
 export function reason(code, lang = 'zh-Hant') {

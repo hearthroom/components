@@ -125,7 +125,7 @@ function bubble(p, o, x, y, label) {
   if (label) {
     p.font = 'bold 13px system-ui,sans-serif';
     p.textAlign = 'center';
-    const limit = o.kind === 'gold' ? 154 : o.kind === 'clue' ? 132 : o.kind === 'cup' ? 79 : 102;
+    const limit = o.kind === 'gold' ? 154 : o.kind === 'clue' ? 132 : o.kind === 'cup' ? 86 : 102;
     const w = Math.min(limit, p.measureText(o.name).width + 12);
     p.translate(Math.max(w / 2 + 2 - x, Math.min(0, 398 - w / 2 - x)), 0);
     p.fillStyle = '#06243dda';
