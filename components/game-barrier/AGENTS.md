@@ -48,6 +48,28 @@ barrier.mounted();
   for example the player went back to a chat that has a save). It never shows while
   `game.locked` is set, or when your optional `canRestore()` returns false (use it for
   a card-level lock the core does not know about).
+- The barrier reads `save:missing` itself; cards do not inspect it:
+  - `localSlotMismatch: true` (a save is here but no longer matches this place, as
+    after a rewind or a reopen after one): R, also on the first load. Do not start a
+    new game on the first load in this case.
+  - no save here: the barrier asks `game.save.historyAvailable()` (read-only). After
+    the first mount: earlier progress → `onNewGame()` plus a quiet strip above the
+    composer ("Restore from chat history"); none → `onNewGame()` only; unknown → R. On
+    the first load the card starts its own game and the barrier only adds the strip.
+  - The strip yields to the return entry, follows the same locks as R, and goes away
+    on a landed restore, a chat switch or the player's first command. A failed restore
+    shows a muted one-line notice for about four seconds.
+  - `barrier.offerHistoryRestore()` shows the strip by hand.
+- `newer_progress` and `progress_unverified` locks take R and the strip away at once,
+  also when a manual restore ends in one; the card shows its reload line.
+- R belongs to the chat it was shown in: switching chats takes it away (the core then
+  reads the next chat and says `save:missing` again if that chat has none), and a restore
+  still running from the previous chat never changes the next chat's screen. If the site
+  panel (A) covers R, R comes back once the card is playable again.
+- R closes by itself when any restore lands (`state:change` with `reason: 'restore'`,
+  for example the player went back to a chat that has a save). It never shows while
+  `game.locked` is set, or when your optional `canRestore()` returns false (use it for
+  a card-level lock the core does not know about).
 - `barrier.offerHistoryRestore()` shows a quiet strip above the composer (hint + "Restore
   from chat history") for a forked chat whose history has earlier progress but no save
   here; start the game as new anyway. The strip yields to the return entry, follows the
