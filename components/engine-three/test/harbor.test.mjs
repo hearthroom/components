@@ -74,3 +74,21 @@ test('worst case scene fits budget and reuses all meshes across turns and restor
   scene.rebuild(ctx);
   assert.deepEqual(meshes().map(m => m.uuid), before.map(m => m.uuid));
 });
+
+test('a failed art preload leaves geometry playable without another round of asset requests', async () => {
+  const { ctx, game } = await start();
+  const attempts = [];
+  const fallback = harborScene();
+  const art = { group: 'art' };
+  ctx.game = { state: game.state, assets: {
+    manifest: () => ({ assets: { water: art, crate: art, 'sfx-pick': art } }),
+    async preload(group) { attempts.push(group); throw new Error('missing'); },
+  } };
+  ctx.active = () => true;
+  ctx.texture = ctx.audio = async k => { attempts.push(k); throw new Error('unexpected retry'); };
+  fallback.create(ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(attempts, ['art']);
+  fallback.key(ctx, { key: 'ArrowDown', preventDefault() {} });
+  assert.equal(game.state.fuel, 29);
+});

@@ -196,7 +196,11 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
       };
       const onKey = (e) => {
-        if (!scene.key || paused || lost || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (!scene.key || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (paused || lost || e.repeat) {
+          if (e.key?.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+          return;
+        }
         unlock();
         scene.key(ctx, e);
       };
@@ -247,7 +251,7 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
       if (renderer) {
         renderer.setAnimationLoop(null);
         if (ctx) {
-          scene.dispose?.(ctx);
+          try { scene.dispose?.(ctx); } catch { /* still release GPU and audio resources */ }
           disposeScene(ctx.scene);
           ctx.listener.gain?.disconnect();
         }

@@ -74,7 +74,10 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
     const { THREE: T, game } = ctx;
     const assets = game.assets.manifest().assets;
     const group = assets[waterKey]?.group;
-    if (group) await game.assets.preload(group).catch(() => {});
+    if (group) {
+      try { await game.assets.preload(group); }
+      catch { return; } // The core already attempted relay and reported the failure.
+    }
     if (!ctx.active?.()) return;
     async function apply(key, use) {
       if (!assets[key]) return;
@@ -176,7 +179,9 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
     },
     resize(ctx, w, h) {
       frameBoard(ctx, w, h);
-      pier.rotation.y = w > h * 1.1 ? Math.PI / 2 : 0;
+      const wide = w > h * 1.35;
+      pier.rotation.y = wide ? 2.23 : 0;
+      pier.scale.y = wide ? .79 : 1;
     },
     update(ctx, dt) {
       if (reduced) return;

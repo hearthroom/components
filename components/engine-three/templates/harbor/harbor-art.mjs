@@ -68,7 +68,7 @@ export function coast(T) {
     island(-6.1, 2.3, 1.6);
     island(-3.6, 6.4, 1.8);
     island(4.1, 7, 1.9);
-    for (const [x, z, scale] of [[-4.2,-1,.46],[4,-3.3,.58],[2.1,4.8,.45],[-1.8,5.6,.29],[1.3,-5,.31]]) {
+    for (const [x, z, scale] of [[-5.2,-.4,.42],[4,-3.3,.58],[2.1,4.8,.45],[-1.8,5.6,.29],[1.3,-5,.31]]) {
       for (let i = 0; i < 3; i++) {
         const r = scale * (1 - .22*i);
         const px = x + i * scale, pz = z + Math.sin(i*4)*scale;

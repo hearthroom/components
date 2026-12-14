@@ -207,3 +207,23 @@ test('concurrent requests for the same texture share one allocation and one disp
   t.adapter.unmount();
   assert.equal(t.f.log.disposed.filter(x => x.endsWith('/water')).length, 1);
 });
+
+test('an error in the optional scene disposer cannot strand the renderer', async () => {
+  const t = setup({ dispose() { throw new Error('scene cleanup failed'); } });
+  await t.adapter.mount(t.el, t.game);
+  t.sdk.emit('stage:close');
+  const r = t.f.log.renderers[0];
+  assert.ok(r.disposedRenderer && r.removed);
+  assert.ok(t.f.log.disposed.includes('geo'));
+  assert.equal(t.adapter.renderer, null);
+});
+
+test('a navigation key during context loss cannot scroll the board under later touches', async () => {
+  const t = setup({ key() { assert.fail('inactive'); } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  canvas.dispatchEvent(new Event('webglcontextlost'));
+  const arrow = Object.assign(new Event('keydown', { cancelable: true }), { key: 'ArrowDown' });
+  canvas.dispatchEvent(arrow);
+  assert.ok(arrow.defaultPrevented);
+});
