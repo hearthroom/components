@@ -33,6 +33,7 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
   let game = null;
   let el = null;
   let mounted = 0;
+  let syncSize = null;
   let paused = false;
   let lost = false;
   let last = 0;
@@ -193,17 +194,25 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         await scene.create(ctx);
         if (gen !== mounted) return;
         ready = true;
+        let width, height, ratio;
         const resize = () => {
           if (gen !== mounted) return;
           const { w, h } = size();
-          renderer.setPixelRatio(pixelRatio(w, h));
+          const nextRatio = pixelRatio(w, h);
+          if (width === w && height === h && ratio === nextRatio) return;
+          width = w;
+          height = h;
+          ratio = nextRatio;
+          renderer.setPixelRatio(ratio);
           renderer.setSize(w, h);
           camera.aspect = w / h;
           scene.resize?.(ctx, w, h);
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld?.();
+          return true;
         };
         resize();
+        syncSize = resize;
         if (typeof ResizeObserver === 'function') {
           const ro = new ResizeObserver(resize);
           ro.observe(el);
@@ -262,6 +271,11 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
       cleanups.push(game.on('state:change', onStateChange));
     },
 
+    // A turn can become interactive before ResizeObserver delivers its next callback.
+    resize() {
+      if (syncSize?.() && !paused && !lost) renderer.render(ctx.scene, ctx.camera);
+    },
+
     onEvents(events) { if (ctx && scene.onEvents) scene.onEvents(ctx, events); },
 
     rebuild(state) {
@@ -281,6 +295,7 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
 
     unmount() {
       mounted++;
+      syncSize = null;
       while (cleanups.length) try { cleanups.pop()(); } catch (e) { /* keep tearing down */ }
       if (renderer) {
         renderer.setAnimationLoop(null);

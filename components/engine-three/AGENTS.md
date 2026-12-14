@@ -14,6 +14,9 @@ the card's asset manifest and mount on the stage:
   the decoded buffer for this mount. Decode failures warn and reject ctx.audio.
   Only older cores without audioBytes use AudioLoader. Get all
   URLs from game.assets.url.
+- Call adapter.resize() after changing the viewport layout and before enabling
+  input for a new turn. It synchronizes the buffer and camera immediately.
+  ResizeObserver handles later changes.
 - Build meshes from game.state. Turn pointer picks into ctx.dispatch(name, args).
 - onEvents receives the events of one command; rebuild runs after a restore
   (load, rewind, conversation switch). Redraw everything there.
