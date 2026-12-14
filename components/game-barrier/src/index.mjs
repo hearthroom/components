@@ -145,6 +145,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     playable = new Promise((resolve) => { release = resolve; });
     clearPanel();
     hideResume();
+    hideHint();
     // Lost while playing: put the engine and its sound away under the panel.
     if (ready) { try { unmount(); } catch { /* nothing mounted */ } }
     panel = node('div', 'hr-game-barrier hr-game-barrier--site');
@@ -293,6 +294,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   // The strip shares the return entry's place above the composer; the return entry wins.
   let hint = null;
   let hintTimer = null;
+  let hintAtMount = false;
   // A progress lock means only a fresh page can continue: no restore, no new game.
   function dropRestore() {
     wantRestore = false;
@@ -419,7 +421,12 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     try { asked = probe.call(game.save); } catch { asked = null; }
     Promise.resolve(asked).catch(() => null).then((found) => {
       if (disposed || mine !== chat || restoring || game.locked) return;
-      if (found === true) { if (!first) onNewGame(); showHint(); }
+      if (typeof canRestore === 'function' && !canRestore()) return;
+      // Under the site panel nothing starts by itself; the player chooses once playable.
+      if (blocked) { if (!first) wantRestore = true; return; }
+      // The card's own first start (startNew) reads as a restore and would close the
+      // strip at once, so on the first load it waits for mounted().
+      if (found === true) { if (!first) { onNewGame(); showHint(); } else if (ready) showHint(); else hintAtMount = true; }
       else if (found === false) { if (!first) onNewGame(); }
       else if (!first) showRestore();
     });
@@ -441,6 +448,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     chat++;
     restoring = false;
     wantRestore = false;
+    hintAtMount = false;
     hideHint();
     if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
   });
@@ -478,10 +486,14 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       if (disposed || blocked) return;
       ready = true;
       poll();
+      if (hintAtMount) { hintAtMount = false; showHint(); }
       if (!sdk.stage.visible()) { unmount(); showResume(false); }
     },
     // Shows R now, for a card that knows a save should exist before its first mount.
     offerRestore() { showRestore(); },
+    // True while R is up or waiting under the site panel: on the first load, do not
+    // start your own game then; R lets the player choose.
+    get restoreOffered() { return wantRestore; },
     // Shows the quiet strip, for a forked chat whose history has earlier progress.
     offerHistoryRestore() { showHint(); },
     dispose,

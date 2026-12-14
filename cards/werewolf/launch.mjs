@@ -97,6 +97,8 @@ async function start(root) {
   const { game, execute } = hearingSession(createGame, guild, sdk, { assetManifest: MANIFEST });
   let adapter;
   let recovery = null;
+  let navigating = false;
+  let missing = false;
   const reloadRequired = () => recovery === 'reload' || recovery === 'unverified';
   const mount = async () => adapter.mount(host, game);
   const barrier = createBarrier({
@@ -106,7 +108,8 @@ async function start(root) {
     mount,
     unmount: () => adapter?.unmount(),
     onNewGame: restart,
-    canRestore: () => !reloadRequired(),
+    // Ignore a late history hint once the player has entered the guild.
+    canRestore: () => !reloadRequired() && (navigating || missing || game.state.phase === 'intro'),
     needs: ['contexts'],
   });
   await barrier.whenPlayable();
@@ -118,9 +121,7 @@ async function start(root) {
     quote = null,
     target = '',
     lie = '',
-    generation = 0,
-    missing = false;
-  let navigating = false;
+    generation = 0;
   let provisionalRows = 0;
   let receipts = [],
     ready = false,
@@ -579,8 +580,10 @@ async function start(root) {
     watch.classList.toggle('danger', !!s.lit.length);
     if (s.phase === 'dark') side.querySelector('.scoreboard')?.replaceWith(scores(s));
   }
-  await game.save.restore();
-
+  // A new guild already starts in the intro. Only the player's Enter action
+  // starts the clock. Do not reset the game while the history probe is pending.
+  const restored = await game.save.restore();
+  if (!restored && barrier.restoreOffered) missing = true;
   await reconcile();
   await mount();
   ready = true;
