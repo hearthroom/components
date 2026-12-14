@@ -176,7 +176,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     });
   }
   function draw() {
-    if (!active || missing) return;
+    if (!active || missing || gate.running) return;
     clearTimeout(timer);
     const s = game.state,
       r = tally(s.history);
@@ -195,7 +195,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     status.hidden = !receipt;
     // A legacy unfinished turn can precede its local room snapshot. Keep
     // the door locked until the player checks it, even on the initial board.
-    if (game.turn.pending() && !gate.running) {
+    if (game.turn.pending()) {
       failure ||= t('unknown');
       if (mode !== 'door') door(s);
       return;
@@ -211,9 +211,21 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     } else if (s.phase === 'door' && mode !== 'door' && !gate.running) door(s);
     else if (s.phase === 'report' && mode !== 'report') report(s);
   }
+  function checkButton() {
+    add(sheet, 'div', 'line', t('reconcileHint'));
+    form.reconcile = button(sheet, t('reconcile'), () => gate.reconcile(), 'primary');
+    form.reconcile.dataset.reconcile = 'true';
+  }
   function door(s) {
     modal('door');
     form = {};
+    if (s.phase !== 'door') {
+      // The initial board is only a placeholder until manual recovery.
+      world.style.visibility = 'hidden';
+      add(sheet, 'div', 'alert', failure);
+      checkButton();
+      return;
+    }
     const final = s.index === 3;
     add(sheet, 'h2', '', s.stats.rescue ? t('rescued') : t('door', { n: s.index + 1 }));
     add(sheet, 'div', 'label', guesses[s.seal.kind] + ' · ' + t(s.seal.opened ? 'opened' : 'lost'));
@@ -257,10 +269,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       if (game.turn.pending()) {
         form.retry.hidden = true;
         form.confirm.hidden = true;
-        add(sheet, 'div', 'line', t('reconcileHint'));
-        form.reconcile = button(sheet, t('reconcile'), () => gate.reconcile(), 'primary');
-        form.reconcile.dataset.reconcile = 'true';
-        form.cost.hidden = true;
+        checkButton();
         for (const el of form.fields) el.disabled = true;
       }
     } else gate.edit(draft, true);
@@ -439,7 +448,6 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       if (initialized && !gate.running && game.turn.pending()) {
         active = sdk.stage.visible();
         modal('pending');
-        add(sheet, 'div', 'line', t('reconciling'));
         void gate.restore();
         return;
       }
