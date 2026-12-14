@@ -1,0 +1,57 @@
+# official/game-barrier
+
+Player barriers and the "Back to game" entry for game cards. One call wires them to
+the game core and the sandbox sdk; the card keeps its own HUD and status line.
+
+## Use
+
+```js
+const { createBarrier } = await import(url('barrier'));
+const barrier = createBarrier({
+  sdk, game, root,                       // root: the card's element inside the stage
+  mount: () => adapter.mount(host, game), // called again when the player comes back
+  unmount: () => adapter.unmount(),
+  onRetry: async () => {                  // optional; enables "Try again" on B1
+    const quote = await game.turn.retryQuote();
+    if (await confirmCost(quote)) await game.turn.run(quote, { maxCharge: quote.maxCharge });
+  },
+  needs: ['contexts'],                    // default; pass [] for a main-chat-only card
+});
+if (barrier.blocked) return;              // A is showing: skip loading the engine
+await game.save.restore();
+await adapter.mount(host, game);
+barrier.mounted();
+```
+
+- Create the barrier before `game.save.restore()` and `game.turn.resume()`: a reload
+  with a main-chat step in flight raises B2 during boot.
+- `root` must be positioned (`position: relative` or absolute); panels cover it.
+- `onRetry` must resolve when the player cancels the cost prompt. A throw shows B2.
+- `mount` takes no arguments; close over your own host element.
+
+## What it shows
+
+| Case | When | Shows |
+|---|---|---|
+| A | a capability in `needs` is missing at creation, or `capability:missing` names it | Full panel, `role="alert"`, no buttons. The host's back button is the way out. |
+| B1 | `turn:step` on `channel: 'main'` with `delivery: 'not_sent'`, shown after `turn:done` | Dialog: not charged, Agent hint, Try again (when `onRetry`), Back to game |
+| B2 | `turn:needs-attention` on `channel: 'main'`, or a retry that throws | Dialog: check chat history for the charge, Agent hint, Back to game |
+| Return | `stage:close` after `mounted()` | Bar above `[data-chat="composer"]`; reopens the stage and calls `mount` |
+
+Context steps never raise a barrier. Show their outcome in the card's own status
+line: only a settled zero charge may be called free.
+
+Escape closes B1 and B2. A cannot be closed. Focus moves to the primary button of a
+dialog, to the A panel, and to the return button after the stage closes.
+
+## Language and colour
+
+The copy is the signed wording in zh-Hant, zh-Hans, en, ja and ko, chosen from
+`sdk.user.get().locale` with the sandbox shell's mapping. `text` overrides keys of
+`BARRIER_TEXT`. Colours read the shell's `--chat-*` and `--chat-modal-*` variables;
+the only fixed colours are the primary button label (`#17171c`, no on-accent
+variable exists) and the red dot on the return failure line (`#e5484d`, no warning
+variable exists).
+
+Global CSS is injected once into `document.head` as `#hr-game-barrier-css`, because
+the shell prefixes card `<style>` rules for the message layer.

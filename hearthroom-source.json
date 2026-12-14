@@ -12,6 +12,7 @@
     "components/game-core",
     "components/engine-phaser",
     "components/engine-three",
-    "components/template-harbor"
+    "components/template-harbor",
+    "components/game-barrier"
   ]
 }

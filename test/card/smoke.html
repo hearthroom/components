@@ -11,6 +11,8 @@
 // The core accepts only https library URLs, so this page serves the card's assets
 // as same-origin /gh/ paths; that exercises the runtime origin resolution as well.
 const card = new URLSearchParams(location.search).get('card');
+// contexts=0: a site without contexts gets the barrier's "can't play here" panel only.
+const noContexts = new URLSearchParams(location.search).get('contexts') === '0';
 const stage = document.getElementById('stage');
 const stored = new Map();
 const calls = [];
@@ -22,7 +24,8 @@ const quote = { expectedCharge: 2, maxCharge: 3, expiresAt: '2099-12-31T12:00:00
 
 window.sdk = {
   version: 'smoke',
-  capabilities: () => ({ contexts: true }),
+  capabilities: () => ({ contexts: !noContexts }),
+  user: { get: () => ({ nickname: 'smoke', avatarUrl: '', locale: 'zh-TW' }) },
   message: { capabilities: () => ({ tools: true }), async send() { calls.push('send'); } },
   model: { get: () => ({ capabilities: { tools: 'supported', forcedTools: 'supported' } }) },
   history: { capabilities: () => ({ available: true }), async list() { return { conversationKey: 'h-1', revision: '1', complete: true, cursor: null, items: [] }; } },
@@ -84,6 +87,17 @@ addEventListener('error', (e) => out.errors.push(String(e.message)));
 addEventListener('unhandledrejection', (e) => out.errors.push(String(e.reason && e.reason.message || e.reason)));
 try {
   await launch();
+  if (noContexts) {
+    await until('blocked panel', () => stage.querySelector('.hr-game-barrier[role="alert"]'));
+    await wait(1000);
+    if (stage.querySelector('canvas') || calls.some((c) => c.startsWith('run:') || c === 'quote')) throw new Error('engine or turn started on a blocked site');
+    sdk.stage.close();
+    emit('stage:close');
+    await wait(100);
+    if (resumeBar()) throw new Error('return entry shown on a blocked site');
+    out.steps.push({ step: 'blocked', text: stage.querySelector('.hr-game-barrier').textContent });
+    throw 'done';
+  }
   await until('first draw', () => /0\/10/.test(status()));
   await until('canvas', () => !!stage.querySelector('canvas'));
   // The status line draws before the engine finishes; the turn button waits for the scene.
@@ -164,7 +178,7 @@ try {
   resumeButton().click();
   await until('resumed after boot race', () => !resumeBar() && !!stage.querySelector('canvas') && /storm|暴風/.test(status()));
   out.steps.push({ step: 'race-boot', status: status() });
-} catch (e) { out.errors.push(String(e && e.stack || e)); }
+} catch (e) { if (e !== 'done') out.errors.push(String(e && e.stack || e)); }
 out.calls = calls;
 document.getElementById('result').textContent = JSON.stringify(out);
 </script>
