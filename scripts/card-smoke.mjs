@@ -30,6 +30,8 @@ const server = createServer(async (req, res) => {
     '/smoke.html': 'test/card/smoke.html', '/barrier.html': 'test/barrier/barrier.html', '/barrier/index.mjs': 'components/game-barrier/dist/index.mjs',
     '/phaser-resize.html': 'test/engine/phaser-resize.html', '/engine-phaser/index.mjs': 'components/engine-phaser/dist/index.mjs',
     '/engine-phaser/phaser.esm.min.js': 'components/engine-phaser/dist/phaser.esm.min.js',
+    '/real-core.html': 'test/barrier/real-core.html', '/game-core/index.mjs': 'components/game-core/dist/index.mjs',
+    '/fixture.mjs': 'components/game-core/conformance/fixture.mjs',
   }[pathname];
   const file = fixed ? path.join(root, fixed) : path.join(work, pathname.replace(/^\/gh\//, '/'));
   if (!fixed && !file.startsWith(work + path.sep)) { res.writeHead(403).end(); return; }
@@ -65,6 +67,13 @@ try {
   console.log(`${barrier.out && !bad.length ? 'ok  ' : 'FAIL'} game-barrier cases=${barrier.out ? barrier.out.cases.length : 0}`);
   if (!barrier.out) console.log('page did not finish: ' + barrier.text.slice(0, 400));
   else for (const c of bad) console.log(`  ${c.name}: ${c.error}`);
+
+  const real = await page('/real-core.html');
+  const badReal = real.out ? real.out.cases.filter((c) => !c.ok) : null;
+  if (!real.out || badReal.length || real.out.cases.length === 0) failed = true;
+  console.log(`${real.out && !badReal.length ? 'ok  ' : 'FAIL'} game-barrier with game-core cases=${real.out ? real.out.cases.length : 0}`);
+  if (!real.out) console.log('page did not finish: ' + real.text.slice(0, 400));
+  else for (const c of badReal) console.log(`  ${c.name}: ${c.error}`);
 
   const resize = await page('/phaser-resize.html');
   const badResize = resize.out ? resize.out.cases.filter((c) => !c.ok) : null;

@@ -14,7 +14,7 @@ const results = [];
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 
-function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000, newGame = false, canRestore } = {}) {
+function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000, newGame = false, canRestore, history } = {}) {
   stageEl.textContent = '';
   document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
   const listeners = new Map();
@@ -31,10 +31,12 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
       log.push('restore:' + JSON.stringify([slot ?? null, options ?? null]));
       if (game.restoreGate) await game.restoreGate;
       if (!game.restoreResult) for (const fn of [...(listeners.get('save:missing') || [])]) fn({ type: 'save:missing' });
+      if (game.lockOnRestore) game.locked = game.lockOnRestore;
       return game.restoreResult;
     } },
     on(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); return () => listeners.get(type).delete(fn); },
   };
+  if (history !== undefined) game.save.historyAvailable = async () => { log.push('history'); return typeof history === 'function' ? history() : history; };
   const sdk = {
     user: { get: () => ({ nickname: 'x', avatarUrl: '', locale }) },
     stage: {
@@ -81,6 +83,7 @@ const NEWER_MAIN = { step: 'say', channel: 'main', status: 'unknown', charged: n
 const NEWER_CONTEXT = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null, error: 'newer_progress' };
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const HINT = () => document.querySelector('.hr-game-resume[data-barrier="restore-hint"]');
 const RESTORE = (s) => s.root.querySelector('[data-barrier="restore"]');
 const restoreButtons = (s) => [...s.root.querySelectorAll('[data-barrier="restore"] button')];
 
@@ -159,6 +162,232 @@ const cases = {
     b.emit('save:missing', {});
     check(RESTORE(b), 'card guard says yes');
     b.barrier.dispose();
+  },
+  async 'a forked chat gets a quiet restore strip above the composer'() {
+    const s = setup({ newGame: true });
+    s.barrier.offerHistoryRestore();
+    const strip = HINT();
+    check(strip && !RESTORE(s), 'a strip, not a dialog');
+    check(strip.textContent.includes(BARRIER_TEXT['zh-Hant'].restoreHint) && strip.querySelector('button').textContent === BARRIER_TEXT['zh-Hant'].restore, 'hint and action');
+    check(!s.log.some((x) => x.startsWith('restore')), 'nothing read before the press');
+    let open;
+    s.game.restoreGate = new Promise((r) => { open = r; });
+    const button = strip.querySelector('button');
+    button.click();
+    check(button.disabled && button.getAttribute('aria-busy') === 'true' && button.textContent === BARRIER_TEXT['zh-Hant'].restoring, 'busy');
+    open();
+    await settle(0);
+    check(s.log.includes('restore:[null,{"manual":true}]') && !HINT(), 'restored and gone');
+    s.barrier.dispose();
+  },
+  async 'a failed strip restore says so politely, then goes away'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.barrier.offerHistoryRestore();
+    s.game.restoreResult = false;
+    HINT().querySelector('button').click();
+    await settle(0);
+    const live = HINT()?.querySelector(".hr-game-resume__note[aria-live=\"polite\"]");
+    check(live && live.textContent === BARRIER_TEXT['zh-Hant'].restoreFailed && !HINT().querySelector('button'), 'failure line, no button');
+    check(!RESTORE(s), 'the failed restore does not raise R');
+    await settle(4300);
+    check(!HINT(), 'gone after about four seconds');
+    s.barrier.dispose();
+  },
+  'the strip goes away on the first player command, a landed restore or a chat switch'() {
+    for (const [what, act] of [
+      ['player command', (s) => s.emit('state:change', { reason: 'command', source: 'player', events: [] })],
+      ['restore', (s) => s.emit('state:change', { reason: 'restore', events: [] })],
+      ['chat switch', (s) => s.shell('conversation:switch')],
+    ]) {
+      const s = setup({ newGame: true });
+      s.barrier.offerHistoryRestore();
+      s.emit('state:change', { reason: 'command', source: 'system', events: [] });
+      check(HINT(), what + ': a system start keeps it');
+      act(s);
+      check(!HINT(), what + ': gone');
+      s.barrier.dispose();
+    }
+  },
+  'the return entry wins over the strip, and locks keep the strip away'() {
+    const s = setup({ newGame: true });
+    s.barrier.offerHistoryRestore();
+    s.barrier.mounted();
+    s.back();
+    check(s.bar() && !HINT(), 'only back to game');
+    s.barrier.dispose();
+    const l = setup({ newGame: true });
+    l.game.locked = 'newer_progress';
+    l.barrier.offerHistoryRestore();
+    check(!HINT(), 'locked');
+    l.barrier.dispose();
+  },
+  'switching chats takes the previous chat\'s R away'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'shown in chat B');
+    s.shell('conversation:switch', { conversationId: 'a' });
+    check(!RESTORE(s) && !s.log.includes('new-game'), 'gone on the way back to A');
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'a later chat without a save still gets R');
+    s.barrier.dispose();
+  },
+  async 'a restore still running when the chat switches does not touch the next chat'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    let open;
+    s.game.restoreGate = new Promise((r) => { open = r; });
+    s.game.restoreResult = false;
+    RESTORE(s).querySelector('.hr-game-barrier__btn--primary').click();
+    s.shell('conversation:switch', { conversationId: 'c' });
+    check(!RESTORE(s), 'the old dialog goes with the old chat');
+    s.emit('save:missing', {});
+    const fresh = RESTORE(s);
+    check(fresh && fresh.textContent.includes(BARRIER_TEXT['zh-Hant'].missingBody), 'the new chat gets its own R while the old restore runs');
+    open();
+    await settle(0);
+    const now = RESTORE(s);
+    const again = now?.querySelector('.hr-game-barrier__btn--primary');
+    check(now && now.textContent.includes(BARRIER_TEXT['zh-Hant'].missingBody) && again?.textContent === BARRIER_TEXT['zh-Hant'].restore && !again.disabled, 'the old failure does not turn the new chat\'s R into a failure');
+    s.barrier.dispose();
+  },
+  'R comes back after the site capability returns'() {
+    const s = setup({ newGame: true, pollMs: 20 });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'shown');
+    s.game.capabilities = {};
+    s.emit('capability:missing', { capability: 'contexts' });
+    check(s.barrier.blocked && !RESTORE(s), 'blocked panel instead');
+    s.game.capabilities = { contexts: true };
+    return settle(80).then(() => {
+      check(!s.barrier.blocked && RESTORE(s), 'R again once playable');
+      s.barrier.dispose();
+    });
+  },
+  'a save that no longer matches its place shows R even on the first load'() {
+    const s = setup({ newGame: true });
+    s.emit('save:missing', { localSlotMismatch: true });
+    check(RESTORE(s) && !s.log.includes('new-game'), 'R before mount, no new game');
+    s.barrier.dispose();
+  },
+  async 'a chat with no save here: earlier progress in its history starts new with the strip'() {
+    const s = setup({ newGame: true, history: true });
+    s.barrier.mounted();
+    s.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(s.log.includes('history') && s.log.includes('new-game'), 'probed and started new');
+    check(HINT() && !RESTORE(s), 'strip, no dialog');
+    check(!s.log.some((x) => x.startsWith('restore')), 'nothing restored until pressed');
+    s.barrier.dispose();
+  },
+  async 'a chat with no save and no earlier progress just starts new'() {
+    const s = setup({ newGame: true, history: false });
+    s.barrier.mounted();
+    s.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(s.log.includes('new-game') && !HINT() && !RESTORE(s), 'new game only');
+    s.barrier.dispose();
+  },
+  async 'an unknown history answer lets the player choose'() {
+    const s = setup({ newGame: true, history: null });
+    s.barrier.mounted();
+    s.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(RESTORE(s) && !s.log.includes('new-game'), 'R, no new game');
+    s.barrier.dispose();
+  },
+  async 'the first load leaves the start to the card and only adds the strip'() {
+    const s = setup({ newGame: true, history: true });
+    s.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(!HINT() && !s.log.includes('new-game'), 'the card starts first');
+    s.emit('state:change', { reason: 'restore', events: [] });
+    s.barrier.mounted();
+    check(HINT() && !RESTORE(s) && !s.log.includes('new-game'), 'strip once mounted, no new game');
+    s.barrier.dispose();
+  },
+  async 'a history answer for the previous chat is dropped'() {
+    let answer;
+    const s = setup({ newGame: true, history: () => new Promise((r) => { answer = r; }) });
+    s.barrier.mounted();
+    s.emit('save:missing', { localSlotMismatch: false });
+    s.shell('conversation:switch', { conversationId: 'b' });
+    answer(true);
+    await settle(0);
+    check(!HINT() && !s.log.includes('new-game'), 'nothing from the old chat');
+    s.barrier.dispose();
+  },
+  async 'a card guard or the site panel stops the automatic new game'() {
+    const g = setup({ newGame: true, history: false, canRestore: () => false });
+    g.barrier.mounted();
+    g.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(!g.log.includes('new-game') && !RESTORE(g), 'card guard: nothing');
+    g.barrier.dispose();
+    const b = setup({ newGame: true, history: true, pollMs: 20 });
+    b.barrier.mounted();
+    b.game.capabilities = {};
+    b.emit('capability:missing', { capability: 'contexts' });
+    b.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(!b.log.includes('new-game') && !HINT(), 'blocked: no new game, no strip');
+    b.game.capabilities = { contexts: true };
+    await settle(80);
+    check(RESTORE(b) && !b.log.includes('new-game'), 'the player chooses once playable');
+    b.barrier.dispose();
+  },
+  'the site panel takes the strip away'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.barrier.offerHistoryRestore();
+    s.game.capabilities = {};
+    s.emit('capability:missing', { capability: 'contexts' });
+    check(!HINT(), 'gone under A');
+    s.barrier.dispose();
+  },
+  'restoreOffered tells a card not to start its own first game'() {
+    const s = setup({ newGame: true });
+    check(s.barrier.restoreOffered === false, 'nothing yet');
+    s.emit('save:missing', { localSlotMismatch: true });
+    check(s.barrier.restoreOffered === true, 'R is up');
+    s.shell('conversation:switch', { conversationId: 'x' });
+    check(s.barrier.restoreOffered === false, 'cleared with the chat');
+    s.barrier.dispose();
+  },
+  'a progress lock takes R and the strip away'() {
+    for (const error of ['newer_progress', 'progress_unverified']) {
+      const s = setup({ newGame: true });
+      s.barrier.mounted();
+      s.barrier.offerHistoryRestore();
+      s.emit('save:missing', { localSlotMismatch: true });
+      check(RESTORE(s) && HINT(), error + ': both up');
+      s.game.locked = error;
+      s.emit('turn:needs-attention', { channel: 'game', error });
+      check(!RESTORE(s) && !HINT(), error + ': both gone');
+      s.barrier.dispose();
+    }
+  },
+  async 'a restore that ends in a lock leaves no new-game button'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.emit('save:missing', { localSlotMismatch: true });
+    s.game.restoreResult = false;
+    s.game.lockOnRestore = 'progress_unverified';
+    RESTORE(s).querySelector('.hr-game-barrier__btn--primary').click();
+    await settle(0);
+    check(!RESTORE(s), 'no dialog left');
+    const t = setup({ newGame: true });
+    t.barrier.offerHistoryRestore();
+    t.game.restoreResult = false;
+    t.game.lockOnRestore = 'progress_unverified';
+    HINT().querySelector('button').click();
+    await settle(0);
+    check(!HINT(), 'no strip left');
+    t.barrier.dispose();
+    s.barrier.dispose();
   },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });
