@@ -85,7 +85,7 @@ test('only the game can expel a suspect, evidence and deltas cannot be forged', 
   assert.ok(Object.values(g.state.scores).every((n) => n >= 0 && n <= 10));
 });
 
-import { planHearing, hearingSession } from '../cards/werewolf/hearing.mjs';
+import { planHearing, hearingSession, recoveryAction } from '../cards/werewolf/hearing.mjs';
 import { readFileSync } from 'node:fs';
 function fixture() {
   const stored = new Map(),
@@ -514,6 +514,7 @@ test('only the player can check an admitted hearing again after a refused lookup
   assert.equal((await execute(await planHearing(g, 'table', ''))).rows.at(-1).status, 'unknown');
   const paused = await execute();
   assert.equal(paused.rows.at(-1).retryAfter, 5);
+  assert.equal(recoveryAction(paused.rows), 'check');
   const reopened = hearingSession(createGame, guild, sdk);
   await reopened.game.save.restore();
   assert.equal((await reopened.execute()).rows.at(-1).status, 'unknown');
@@ -527,4 +528,49 @@ test('only the player can check an admitted hearing again after a refused lookup
   assert.equal(reopened.game.state.calls, 1);
   assert.equal(reopened.game.turn.pending(), null);
   assert.equal(await reopened.execute(), null);
+});
+
+test('a stale meeting asks for reload and never replaces a later paid statement', async () => {
+  const { g, sdk, execute, runs } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const entries = [];
+  let stale;
+  sdk.context.instances = async () => [...new Set(entries.map(e => e.context))].map(context => ({
+    context, instance: '', source: 'card',
+  }));
+  sdk.context.list = async (context) => ({
+    entries: structuredClone(entries.filter(e => e.context === context)), nextAfterSeq: 0,
+  });
+  const run = sdk.context.run;
+  sdk.context.run = async (context, vars, opts) => {
+    if (!stale) stale = new Map(sdk.save.keys().map(k => [k, structuredClone(sdk.save.get(k))]));
+    const callId = 'statement-' + entries.length;
+    entries.push({ context, callId, seq: 1, role: 'user', vars: structuredClone(vars) });
+    const response = await run(context, vars, opts);
+    if (context !== 'table') response.toolCall.args = { ...reply, votes };
+    return { ...response, callId };
+  };
+  await execute(await planHearing(g, 'table', ''));
+  await execute(await planHearing(g, 'seer', '我一直在廚房。'));
+  assert.equal(g.state.calls, 2);
+  const writes = [];
+  const old = hearingSession(createGame, guild, {
+    ...sdk,
+    save: {
+      keys: () => [...stale.keys()],
+      get: k => stale.get(k),
+      set: async k => writes.push(k),
+      remove: async k => writes.push(k),
+    },
+  });
+  await old.game.save.restore();
+  const result = await old.execute();
+  assert.equal(result.rows.at(-1).error, 'newer_progress');
+  assert.deepEqual(writes, []);
+  assert.equal(runs.length, 2);
+  const fresh = hearingSession(createGame, guild, sdk);
+  assert.equal(await fresh.game.save.restore(), true);
+  assert.equal(fresh.game.state.calls, 2);
+  assert.equal(recoveryAction(result.rows), 'reload');
 });

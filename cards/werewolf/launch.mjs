@@ -1,6 +1,6 @@
 import { guild, rules, actors, room, evidence, moving, alive } from './game.mjs';
 import { guildScene, colors } from './scene.mjs';
-import { planHearing, hearingSession } from './hearing.mjs';
+import { planHearing, hearingSession, recoveryAction } from './hearing.mjs';
 import { style } from './style.mjs';
 
 // prettier-ignore
@@ -116,7 +116,7 @@ async function start(root) {
     lie = '',
     generation = 0,
     missing = false,
-    uncertain = false;
+    recovery = null;
   let navigating = false;
   let provisionalRows = 0;
   let receipts = [],
@@ -126,7 +126,7 @@ async function start(root) {
   const Phaser = (await import(asset('engine/phaser'))).default;
   const { createPhaserAdapter } = await import(asset('engine/adapter'));
   const active = () =>
-    ready && !busy && !uncertain && !missing && !barrier.blocked && sdk.stage.visible() && !document.hidden;
+    ready && !busy && !recovery && !missing && !barrier.blocked && sdk.stage.visible() && !document.hidden;
   adapter = createPhaserAdapter({
     Phaser,
     sdk,
@@ -144,13 +144,13 @@ async function start(root) {
     lie = '';
     provisionalRows = 0;
     receipts = [];
-    uncertain = false;
+    recovery = null;
     missing = false;
     lastPhase = '';
     lastDrop = -1;
   }
   function restart() {
-    if (busy || uncertain) return;
+    if (busy || recovery) return;
     clearPage();
     game.save.startNew();
     draw();
@@ -198,10 +198,10 @@ async function start(root) {
     if (provisionalRows) receipts.splice(-provisionalRows);
     const skipped = row.status === 'fallback' && row.error === 'budget_exceeded';
     const retried = result.rows.length > 1 && !skipped;
-    uncertain = false;
+    recovery = recoveryAction(result.rows);
+    if (recovery === 'reload') return;
     for (const attempt of result.rows) {
       const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
-      if (!confirmed || attempt.status === 'unknown') uncertain = true;
       const status =
         {
           applied: ui.statusApplied,
@@ -217,8 +217,8 @@ async function start(root) {
         }),
       );
     }
-    provisionalRows = uncertain ? result.rows.length : 0;
-    if (uncertain) notice = [ui.receiptUncertain, refusalText(row, true)].filter(Boolean).join(' ');
+    provisionalRows = recovery ? result.rows.length : 0;
+    if (recovery) notice = [ui.receiptUncertain, refusalText(row, true)].filter(Boolean).join(' ');
     else if (['failed', 'stopped'].includes(row.status)) notice = refusalText(row) || ui.stepFailed;
     else if (row.status === 'fallback') {
       notice = skipped ? ui.repairSkipped : retried ? ui.fallbackNotice : ui.stepFailed;
@@ -239,12 +239,12 @@ async function start(root) {
     try {
       const result = await execute(undefined, options);
       if (token !== generation) return;
-      uncertain = false;
+      recovery = null;
       notice = '';
       report(result);
     } catch {
       if (token === generation) {
-        uncertain = true;
+        recovery = 'check';
         notice = ui.reconcilePending;
       }
     } finally {
@@ -255,7 +255,7 @@ async function start(root) {
     }
   }
   async function ask(id) {
-    if (busy || quote || uncertain) return;
+    if (busy || quote || recovery) return;
     const token = generation;
     busy = ui.busyQuote;
     notice = '';
@@ -276,7 +276,7 @@ async function start(root) {
     }
   }
   async function confirm() {
-    if (busy || !quote || uncertain) return;
+    if (busy || !quote || recovery) return;
     const agreed = quote,
       token = generation;
     quote = null;
@@ -287,7 +287,7 @@ async function start(root) {
       if (token === generation) report(result);
     } catch {
       if (token === generation) {
-        uncertain = true;
+        recovery = 'check';
         notice = ui.resultUnknown;
       }
     } finally {
@@ -368,7 +368,7 @@ async function start(root) {
     return group('panel stack scoreboard', label(ui.scoreHeader), meter);
   }
   function leave() {
-    if (busy || uncertain || missing) return;
+    if (busy || recovery || missing) return;
     quote = null;
     notice = '';
     lie = '';
@@ -417,7 +417,17 @@ async function start(root) {
   }
   function draw() {
     if (barrier.blocked) return;
-    if (busy || uncertain) {
+    spread.classList.toggle('stale', recovery === 'reload');
+    if (recovery === 'reload') {
+      clock.replaceChildren();
+      log.replaceChildren();
+      const status = group('panel', hint(ui.newerProgress));
+      status.setAttribute('role', 'status');
+      side.replaceChildren(status);
+      root.scrollTop = 0;
+      return;
+    }
+    if (busy || recovery) {
       lastPhase = '';
       const box = group('panel stack', label(ui.panelTitle), hint(busy || notice));
       box.setAttribute('role', 'status');

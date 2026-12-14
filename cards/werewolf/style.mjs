@@ -72,7 +72,8 @@ export const style = `
 .guild .notice {color:#ffdfac;white-space:pre-line}
 .guild:lang(en) .charges p:has(.term) {display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:baseline}
 .guild summary {cursor:pointer;min-height:44px;line-height:1.5;padding:10px 0}
-.guild .spread.meeting .board {display:none}
+.guild .spread.stale {display:block}
+.guild .spread.stale .board,.guild .spread.stale .log,.guild .spread.meeting .board {display:none}
 .guild .spread:not(.meeting) .log {display:none}
 .guild .legend {border-top:1px solid var(--rail);padding-top:12px}
 @container (max-width:760px) {

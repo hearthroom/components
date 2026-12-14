@@ -173,7 +173,8 @@
       "pausedCheck": "目前暫停中，暫時無法核對。請稍後自行再核對上次發言。",
       "pausedCheckWait": "目前暫停中，約 {sec} 秒後可以再核對。到時請自行再核對上次發言。",
       "rateLimitedCheck": "核對次數已達上限，暫時無法核對。請稍後自行再核對上次發言。",
-      "rateLimitedCheckWait": "核對次數已達上限，約 {sec} 秒後可以再核對。到時請自行再核對上次發言。"
+      "rateLimitedCheckWait": "核對次數已達上限，約 {sec} 秒後可以再核對。到時請自行再核對上次發言。",
+      "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
     }
   },
   "zh-Hans": {
@@ -350,7 +351,8 @@
       "pausedCheck": "目前暂停中，暂时无法核对。请稍后自行再核对上次发言。",
       "pausedCheckWait": "目前暂停中，约 {sec} 秒后可以再核对。到时请自行再核对上次发言。",
       "rateLimitedCheck": "核对次数已达上限，暂时无法核对。请稍后自行再核对上次发言。",
-      "rateLimitedCheckWait": "核对次数已达上限，约 {sec} 秒后可以再核对。到时请自行再核对上次发言。"
+      "rateLimitedCheckWait": "核对次数已达上限，约 {sec} 秒后可以再核对。到时请自行再核对上次发言。",
+      "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。"
     }
   },
   "en": {
@@ -527,7 +529,8 @@
       "pausedCheck": "Paused right now, so the last statement can't be checked. Check it again yourself a little later.",
       "pausedCheckWait": "Paused right now. You can check again in about {sec} sec. Check the last statement again then.",
       "rateLimitedCheck": "The check limit has been reached, so the last statement can't be checked. Check it again yourself a little later.",
-      "rateLimitedCheckWait": "The check limit has been reached. You can check again in about {sec} sec. Check the last statement again then."
+      "rateLimitedCheckWait": "The check limit has been reached. You can check again in about {sec} sec. Check the last statement again then.",
+      "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card."
     }
   },
   "ja": {
@@ -704,7 +707,8 @@
       "pausedCheck": "現在は一時停止中のため確認できません。しばらくしてから、もう一度前回の発言を確認してください。",
       "pausedCheckWait": "現在は一時停止中です。約{sec}秒後に再確認できます。そのときに、もう一度前回の発言を確認してください。",
       "rateLimitedCheck": "確認回数が上限に達したため確認できません。しばらくしてから、もう一度前回の発言を確認してください。",
-      "rateLimitedCheckWait": "確認回数が上限に達しています。約{sec}秒後に再確認できます。そのときに、もう一度前回の発言を確認してください。"
+      "rateLimitedCheckWait": "確認回数が上限に達しています。約{sec}秒後に再確認できます。そのときに、もう一度前回の発言を確認してください。",
+      "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
     }
   },
   "ko": {
@@ -881,7 +885,8 @@
       "pausedCheck": "지금은 일시 중지 중이라 확인할 수 없어요. 잠시 뒤에 지난 발언을 다시 확인하세요.",
       "pausedCheckWait": "지금은 일시 중지 중이에요. 약 {sec}초 뒤에 다시 확인할 수 있어요. 그때 지난 발언을 다시 확인하세요.",
       "rateLimitedCheck": "확인 횟수가 한도에 도달해서 확인할 수 없어요. 잠시 뒤에 지난 발언을 다시 확인하세요.",
-      "rateLimitedCheckWait": "확인 횟수가 한도에 도달했어요. 약 {sec}초 뒤에 다시 확인할 수 있어요. 그때 지난 발언을 다시 확인하세요."
+      "rateLimitedCheckWait": "확인 횟수가 한도에 도달했어요. 약 {sec}초 뒤에 다시 확인할 수 있어요. 그때 지난 발언을 다시 확인하세요.",
+      "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
     }
   }
 }
