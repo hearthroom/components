@@ -144,6 +144,13 @@ async function interruptedDoor(cancelled) {
   assert.deepEqual(seen, []);
   assert.deepEqual(sdk.save.get('hg-pending'), snapshot);
   assert.equal(restored.turn.pending().state, cancelled ? 'finished' : 'not-sent');
+  if (!cancelled) {
+    // A stale confirmation can race a pending journal. The failed run must
+    // not cancel or clear the outstanding operation on the player's behalf.
+    const q = await restored.turn.plan([{ step: 'design', input: { locale: 'en', next: 'again' } }]);
+    await runDoor(restored, sdk, q);
+    assert.deepEqual(sdk.save.get('hg-pending'), snapshot);
+  }
   await resumeDoor(restored, { manual: true });
   assert.ok(!seen.includes('run'));
   assert.equal(restored.state.phase, 'door');

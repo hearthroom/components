@@ -105,7 +105,8 @@
     "endRunAria": "結束這局",
     "tryLater": "請稍後再試。",
     "waitSeconds": "請在 {n} 秒後再試。",
-    "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
+    "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
+    "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -213,7 +214,8 @@
     "endRunAria": "结束这局",
     "tryLater": "请稍后再试。",
     "waitSeconds": "请在 {n} 秒后再试。",
-    "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。"
+    "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。",
+    "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。"
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -321,7 +323,8 @@
     "endRunAria": "End this run",
     "tryLater": "Try again a little later.",
     "waitSeconds": "Try again in {n} sec.",
-    "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card."
+    "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card.",
+    "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card."
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -429,7 +432,8 @@
     "endRunAria": "このゲームを終了",
     "tryLater": "しばらくしてからもう一度お試しください。",
     "waitSeconds": "{n}秒後にもう一度お試しください。",
-    "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
+    "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
+    "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -537,6 +541,7 @@
     "endRunAria": "이번 판 종료",
     "tryLater": "잠시 뒤에 다시 시도하세요.",
     "waitSeconds": "{n}초 뒤에 다시 시도하세요.",
-    "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
+    "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
+    "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
   }
 }

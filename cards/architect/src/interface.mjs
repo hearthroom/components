@@ -379,11 +379,13 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     );
   }
   function showProgressLock() {
-    if (game.locked !== 'newer_progress') return false;
+    const lock = game.locked;
+    if (lock !== 'newer_progress' && lock !== 'progress_unverified') return false;
     if (mode !== 'reload') {
       leave();
       modal('reload');
-      add(sheet, 'div', 'alert', t('newerProgress')).setAttribute('role', 'alert');
+      const key = lock === 'newer_progress' ? 'newerProgress' : 'progressUnverified';
+      add(sheet, 'div', 'alert', t(key)).setAttribute('role', 'alert');
     }
     return true;
   }
@@ -418,7 +420,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     missing = true;
     modal('pending');
   }
-  // Both resume and cancel can discover later progress. Cancel has no result row.
+  // Only the core can distinguish a newer paid position from an unverifiable one.
   game.on('turn:needs-attention', showProgressLock);
   sdk.on('stage:close', () => {
     save();

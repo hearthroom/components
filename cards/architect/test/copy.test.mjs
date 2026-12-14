@@ -13,6 +13,7 @@ test('reconciliation, credit denial and the free final report are available in f
   for (const dict of Object.values(messages)) {
     for (const key of [
       'newerProgress',
+      'progressUnverified',
       'earlyNote',
       'tryLater',
       'waitSeconds',

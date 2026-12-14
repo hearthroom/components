@@ -63,7 +63,7 @@ export async function runDoor(game, sdk, quote) {
       // An open succeeded but saving its id may have failed. No context
       // request was accepted, so release any live batch before retrying.
       if (attempt.batch) await sdk.batch.close(attempt.batch);
-      await game.turn.cancel();
+      // Leave the stored intent intact for a player-initiated check.
       return unknown();
     }
     if (!attempt.started && !entry) return { saveFailed: true };
