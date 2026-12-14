@@ -45,16 +45,11 @@ export async function recover(game, { manual = false } = {}) {
   return result;
 }
 
-// The barrier handles rewinds and checks for fork history. A different chat's
-// keys alone say nothing about this one. If even the chat is unavailable,
-// keep existing saves behind an explicit choice until the player can retry.
-export async function needsRestoreChoice(game, sdk) {
-  if (await game.save.restore() || needsReload(game)) return false;
-  if (!game.capabilities.saves || !sdk.save.keys().length) return false;
-  try {
-    const page = await sdk.history.list({ limit: 1, content: false });
-    return !page.conversationKey;
-  } catch {
-    return true;
-  }
+// With existing local data, let the mounted barrier handle an unknown
+// position as a choice. A second history read cannot prove a restore landed.
+export async function openBoard(game, sdk, mount, current) {
+  const saved = game.capabilities.saves && sdk.save.keys().length > 0;
+  if (!saved) await game.save.restore();
+  await mount();
+  if (saved && current()) await game.save.restore();
 }

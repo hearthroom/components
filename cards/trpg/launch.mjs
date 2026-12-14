@@ -1,6 +1,6 @@
 import { definition, skills, outcomes, weakness, check, walkable } from './game.mjs';
 import { tabletop } from './scene.mjs';
-import { offer, recover, observeTurn, needsReload, needsRestoreChoice } from './quote.mjs';
+import { offer, recover, observeTurn, needsReload, openBoard } from './quote.mjs';
 import css from './style.mjs';
 
 const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
@@ -497,8 +497,11 @@ async function open(root) {
     if (e.reason === 'restore') {
       checkPending = !busy || restoring || missing;
       invalidate();
-      recovery = false;
-      ledger.textContent = '';
+      // A manual check can adopt its baseline while the request is still busy.
+      if (checkPending) {
+        recovery = false;
+        ledger.textContent = '';
+      }
       restoring = false;
       missing = false;
       reestimate = false;
@@ -535,23 +538,27 @@ async function open(root) {
   game.on('turn:needs-attention', () => {
     if (ready && stale()) draw();
   });
-  game.on('save:missing', ({ localSlotMismatch }) => {
-    // A failed optional history lookup leaves the playable board in place.
-    if (!restoring && (ready || !localSlotMismatch)) return;
+  game.on('save:missing', () => {
+    // An unsuccessful optional restore leaves the current board playable.
+    if (!restoring) return;
     restoring = false;
     missing = true;
     if (ready) draw();
   });
   const openingRoute = route;
-  const offline = await needsRestoreChoice(game, sdk);
-  if (openingRoute === route && offline) missing = true;
-  await adapter.mount(host, game);
-  barrier.mounted();
-  ready = true;
-  if (missing || stale()) {
+  restoring = true;
+  await openBoard(game, sdk, async () => {
+    await adapter.mount(host, game);
+    barrier.mounted();
+    ready = true;
+    if (openingRoute === route && !barrier.restoreOffered) missing = false;
     draw();
-    if (!stale() && offline && openingRoute === route) barrier.offerRestore();
-  } else afterRestore();
+  }, () => openingRoute === route && ready);
+  if (openingRoute !== route && missing && !barrier.restoreOffered && !stale()) {
+    // Navigation during the first mount has no automatic onNewGame callback.
+    barrier.offerRestore();
+  }
+  afterRestore();
 }
 
 if (sdk?.stage) {

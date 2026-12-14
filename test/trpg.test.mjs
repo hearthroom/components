@@ -323,13 +323,17 @@ for (const scenario of [
       assert.ok(keys[0]);
       assert.equal(keys[0], keys[1]);
       assert.equal(await recover(reboot), null);
-      const { needsRestoreChoice } = await import('../cards/trpg/quote.mjs');
+      const { openBoard } = await import('../cards/trpg/quote.mjs');
       const history = sdk.history.list;
       sdk.history.list = async () => { throw new Error('offline'); };
       const offline = createGame(trpg, sdk);
-      assert.equal(await needsRestoreChoice(offline, sdk), true);
+      let mounted = false;
+      let offered = false;
+      offline.on('save:missing', () => { offered = mounted; });
+      await openBoard(offline, sdk, () => { mounted = true; }, () => true);
+      assert.equal(offered, true);
       sdk.history.list = history;
-      assert.equal(await needsRestoreChoice(offline, sdk), false);
+      assert.equal(await offline.save.restore(), true);
       assert.equal(offline.state.phase, 'throw');
       assert.equal(runs, 2);
       return;
@@ -474,7 +478,7 @@ test('rate limit messages handle missing seconds and nested SDK delays in all la
 });
 
 test('a save in another chat does not turn a fork hint into a blocking dialog', async () => {
-  const { needsRestoreChoice } = await import('../cards/trpg/quote.mjs');
+  const { openBoard } = await import('../cards/trpg/quote.mjs');
   const quoteCalls = [];
   const stored = new Map();
   const sdk = {
@@ -501,9 +505,22 @@ test('a save in another chat does not turn a fork hint into a blocking dialog', 
   assert.equal((await a.save.checkpoint()).ok, true);
   const before = structuredClone(stored);
   sdk.history.list = async () => ({ revision: '1', conversationKey: 'fork', complete: true, items: [] });
-  assert.equal(await needsRestoreChoice(createGame(trpg, sdk), sdk), false);
-  sdk.history.list = async () => ({ revision: '2', conversationKey: 'a', complete: true, items: [] });
-  assert.equal(await needsRestoreChoice(createGame(trpg, sdk), sdk), false);
+  const fork = createGame(trpg, sdk);
+  const events = [];
+  fork.on('save:missing', e => events.push(e.localSlotMismatch ? 'rewind' : 'probe'));
+  await openBoard(fork, sdk, () => events.push('mounted'), () => true);
+  assert.deepEqual(events, ['mounted', 'probe']);
+  assert.equal(await fork.save.historyAvailable(), false);
+  sdk.context.list = async () => ({
+    entries: [{ role: 'user', seq: 1, callId: 'old', vars: { hg: { operation: 'hg:trpg:trace' } } }],
+  });
+  assert.equal(await fork.save.historyAvailable(), true);
+  sdk.history.list = async () => { throw new Error('offline'); };
+  const offline = createGame(trpg, sdk);
+  let read = false;
+  offline.on('save:missing', () => { read = true; });
+  await openBoard(offline, sdk, () => {}, () => false);
+  assert.equal(read, false);
   assert.deepEqual(stored, before);
   assert.deepEqual(quoteCalls, []);
 });
