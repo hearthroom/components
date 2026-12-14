@@ -124,13 +124,21 @@ const assetManifest = { version: 1, assets };
 const bootManifest = opts.hosting === 'library'
   ? { version: 1, assets: Object.fromEntries(Object.entries(assets).map(([k, v]) => [k, { ...v, url: 'assets/' + v.path }])) }
   : assetManifest;
-// The markers are replaced before bundling: the bundler drops ordinary comments.
+// The markers become string placeholders before bundling, because the bundler drops
+// comments and would reformat the JSON. The manifest goes back in verbatim afterwards,
+// so the CLI sees each asset URL exactly as it is in assets/manifest.json.
+const PLACEHOLDER = { manifest: '__hr_manifest_placeholder__', engine: '__hr_engine_placeholder__' };
 const source = (await readFile(at(CARD, 'launch.mjs'), 'utf8'))
-  .replace(/\/\*hr:manifest\*\/[\s\S]*?\/\*\/hr:manifest\*\//, () => `/*hr:manifest*/${JSON.stringify(bootManifest)}/*/hr:manifest*/`)
-  .replace(/\/\*hr:engine\*\/[\s\S]*?\/\*\/hr:engine\*\//, () => `/*hr:engine*/${JSON.stringify(opts.engine)}/*/hr:engine*/`);
+  .replace(/\/\*hr:manifest\*\/[\s\S]*?\/\*\/hr:manifest\*\//, () => JSON.stringify(PLACEHOLDER.manifest))
+  .replace(/\/\*hr:engine\*\/[\s\S]*?\/\*\/hr:engine\*\//, () => JSON.stringify(PLACEHOLDER.engine));
 const bundled = await build({ stdin: { contents: source, resolveDir: at(CARD), sourcefile: 'launch.mjs', loader: 'js' },
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', legalComments: 'inline', logLevel: 'error' });
-const launch = bundled.outputFiles[0].text;
+let launch = bundled.outputFiles[0].text;
+for (const [name, value] of [['manifest', bootManifest], ['engine', opts.engine]]) {
+  const token = JSON.stringify(PLACEHOLDER[name]);
+  if (launch.split(token).length !== 2) throw new Error(`launch.mjs must contain the hr:${name} marker exactly once`);
+  launch = launch.replace(token, () => `/*hr:${name}*/${JSON.stringify(value)}/*/hr:${name}*/`);
+}
 if (launch.includes('</script')) throw new Error('launch.mjs must not contain a closing script tag');
 
 const card = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8'));
