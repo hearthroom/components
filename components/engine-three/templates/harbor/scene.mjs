@@ -1,11 +1,11 @@
 import { SIZE, DOCK, crateCells } from '../../../template-harbor/src/harbor.mjs';
-import { coast, model, ripples, tug } from './harbor-art.mjs';
+import { beacon, ocean, coast, model, ripples, tug } from './harbor-art.mjs';
 
 const DIRS = [
   ['n', 0, -1, 'ArrowUp'], ['s', 0, 1, 'ArrowDown'],
   ['e', 1, 0, 'ArrowRight'], ['w', -1, 0, 'ArrowLeft'],
 ];
-const SEA = { calm: 0x1baec5, fog: 0x7dabb4, storm: 0x48558a };
+const SEA = { calm: 0xffffff, fog: 0xbfc7cf, storm: 0x8569bd };
 const center = (SIZE - 1) / 2;
 const inside = n => n >= 0 && n < SIZE;
 
@@ -13,7 +13,7 @@ const inside = n => n >= 0 && n < SIZE;
 // shared card's status row and its forecast prompt. North stays at the top.
 function frameBoard({ camera }, w, h) {
   const top = w < 600 ? 104 : 60, bottom = 102;
-  const elevation = Math.PI * (w < 600 ? .38 : .32);
+  const elevation = Math.PI * (w < 600 ? .33 : .29);
   const distance = 22, cos = Math.cos(elevation), sin = Math.sin(elevation);
   const fit = Math.max(1, Math.min(w * .945, (h - top - bottom) / sin));
   const focal = fit / SIZE * (distance - SIZE/2 * cos);
@@ -37,7 +37,7 @@ function navigate(ctx, dx, dy) {
 }
 
 export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = 'sfx-pick', autoStart = true } = {}) {
-  let boat, sea, foam, waves, berth, pickup, clock;
+  let boat, pier, sea, foam, waves, berth, pickup, clock;
   let crates, guides, reduced, destination, heading;
   function sync(ctx, moving = false) {
     const s = ctx.game.state;
@@ -62,6 +62,7 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
     guides.forEach((arrow, i) => {
       const [, dx, dy] = DIRS[i];
       arrow.visible = !s.over && s.started && inside(x+dx) && inside(y+dy);
+      arrow.userData.tile = { x: x + dx, y: y + dy };
       arrow.position.set(x+dx*.68-center, .21, y+dy*.68-center);
     });
     berth.visible = !s.over && !!s.cargo;
@@ -106,10 +107,10 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
       if (autoStart && !ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
       clock = 0;
       reduced = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      scene.background = new T.Color(SEA.calm);
-      scene.add(new T.HemisphereLight(0xfff9e6, 0x8fb9df, 2));
-      const sun = new T.DirectionalLight(0xfff1d9, 2.15);
-      sun.position.set(-4, 8, 3);
+      scene.background = new T.Color(0x28bdd0);
+      scene.add(new T.HemisphereLight(0xfff9e6, 0x8fb9df, 1.7));
+      const sun = new T.DirectionalLight(0xfff1d9, 2.75);
+      sun.position.set(-7, 8, 2);
       scene.add(sun, coast(T));
       function plane(size, material, height) {
         const mesh = new T.Mesh(new T.PlaneGeometry(size, size), material);
@@ -118,9 +119,11 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
         scene.add(mesh);
         return mesh;
       }
-      sea = plane(100, new T.MeshBasicMaterial(), 0);
-      sea.userData.board = true;
-      waves = plane(SIZE, new T.MeshBasicMaterial({ transparent: true, opacity: .32, depthWrite: false }), .008);
+      sea = ocean(T);
+      pier = beacon(T);
+      pier.position.set(DOCK.x-center, 0, DOCK.y-center);
+      scene.add(sea, pier);
+      waves = plane(SIZE, new T.MeshBasicMaterial({ transparent: true, opacity: .21, depthWrite: false }), .008);
       waves.visible = false;
       scene.add(model(T, ({ box }) => {
         for (let i = 0; i <= SIZE; i++) {
@@ -138,10 +141,16 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
       berth.rotation.x = -Math.PI/2;
       berth.position.set(DOCK.x-center, .22, DOCK.y-center);
       scene.add(berth);
+      const shadow = new T.CircleGeometry(.405, 12);
+      const shade = new T.MeshBasicMaterial({ color: 0x043950, transparent: true, opacity: .4, depthWrite: false });
       const wood = new T.MeshLambertMaterial({ color: 0xffad36 });
       const cube = new T.BoxGeometry(.55, .55, .55);
       crates = Array.from({ length: SIZE }, (_, i) => {
         const mesh = new T.Mesh(cube, wood);
+        const pool = new T.Mesh(shadow, shade);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(.07, -.238, .05);
+        mesh.add(pool);
         mesh.rotation.y = i % 2 ? .16 : -.18;
         scene.add(mesh);
         return mesh;
@@ -153,6 +162,11 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
             box(0xfffcce, side*.087, .02, 0, .25, .02, .082, -side*.67);
           }
         });
+        // A crate in the next cell must not hide its navigation cue.
+        arrow.material.depthTest = false;
+        arrow.material.depthWrite = false;
+        arrow.material.transparent = true;
+        arrow.renderOrder = 2;
         arrow.rotation.y = Math.atan2(-dx, -dy);
         scene.add(arrow);
         return arrow;
@@ -160,7 +174,10 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
       sync(ctx);
       void load(ctx);
     },
-    resize: frameBoard,
+    resize(ctx, w, h) {
+      frameBoard(ctx, w, h);
+      pier.rotation.y = w > h * 1.1 ? Math.PI / 2 : 0;
+    },
     update(ctx, dt) {
       if (reduced) return;
       clock += dt;
@@ -191,7 +208,8 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
       navigate(ctx, dir?.[1] || 0, dir?.[2] || 0);
     },
     pick(ctx, hits) {
-      const hit = hits.find(h => h.object.visible && (h.object.userData.tile || h.object.userData.board));
+      const hit = hits.find(h => h.object.visible && guides.includes(h.object))
+        ?? hits.find(h => h.object.visible && (h.object.userData.tile || h.object.userData.board));
       if (!hit) return;
       const t = hit.object.userData.tile ?? { x: Math.round(hit.point.x + center), y: Math.round(hit.point.z + center) };
       const s = ctx.game.state;

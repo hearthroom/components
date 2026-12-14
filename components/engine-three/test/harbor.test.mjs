@@ -55,3 +55,22 @@ test('real ray hits, keyboard and returning to port all use the same game comman
   assert.equal(game.state.coins, 2);
   assert.equal(game.state.fuel, 28);
 });
+
+test('worst case scene fits budget and reuses all meshes across turns and restores', async () => {
+  const { scene, ctx } = await start();
+  ctx.game = { state: { ...ctx.game.state, cargo: 1, boat: { x: 2, y: 3 },
+    crates: ['0,1','0,2','1,3','3,3','2,4','5,5'] } };
+  scene.rebuild(ctx);
+  function meshes() {
+    const result = [];
+    ctx.scene.traverseVisible(o => { if (o.isMesh) result.push(o); });
+    return result;
+  }
+  const before = meshes();
+  const triangles = before.reduce((sum, { geometry: g }) => sum + (g.index?.count ?? g.attributes.position.count) / 3, 0);
+  assert.ok(before.length + 1 <= 24, 'draw calls including the loaded water texture: ' + (before.length + 1));
+  assert.ok(triangles + 2 <= 20000, 'triangles: ' + (triangles + 2));
+  scene.onEvents(ctx, [{ type: 'weather:changed' }]);
+  scene.rebuild(ctx);
+  assert.deepEqual(meshes().map(m => m.uuid), before.map(m => m.uuid));
+});

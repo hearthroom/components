@@ -198,3 +198,12 @@ test('caps framebuffer pixels on high density large screens', async () => {
   await t.adapter.mount(t.el, t.game);
   assert.ok(t.adapter.renderer.pixelRatio ** 2 * 1920 * 1080 <= 2400001);
 });
+
+test('concurrent requests for the same texture share one allocation and one disposal', async () => {
+  let pair;
+  const t = setup({ async create(ctx) { pair = await Promise.all([ctx.texture('water'), ctx.texture('water')]); } });
+  await t.adapter.mount(t.el, t.game);
+  assert.equal(pair[0], pair[1]);
+  t.adapter.unmount();
+  assert.equal(t.f.log.disposed.filter(x => x.endsWith('/water')).length, 1);
+});

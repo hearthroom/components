@@ -28,14 +28,14 @@
   "files": [
     {
       "path": "dist/index.mjs",
-      "bytes": 754907,
-      "sha256": "9775cec2be5d33a5d2f5a557454e654975c5773eea4c8f18de384c505fa0ca45",
+      "bytes": 755062,
+      "sha256": "76d444fe024317936c3039f8cdea76900b5b1434e085ebd6e62beaf9a2a98b57",
       "license": "MIT"
     },
     {
       "path": "dist/templates/harbor.mjs",
-      "bytes": 10137,
-      "sha256": "67d5d091c737deee09c3a01c0ad090c494bfa21833427147928a26d06de1d8e1",
+      "bytes": 11402,
+      "sha256": "dbd634f407b8857927c2b9aaffcdee30653a0575410ec927f7fd6cdbacc29ed1",
       "license": "MIT"
     }
   ],

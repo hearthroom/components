@@ -36,6 +36,8 @@ export function tug(T) {
     box(navy, 0, .32, -.055, .34, .17, .28);
     for (const x of [-.16, 0, .16]) box(ivory, x, .32, -.055, .028, .17, .30);
     box(gold, 0, .43, -.055, .43, .065, .37);
+    box(ivory, 0, .475, -.055, .26, .015, .06);
+    box(ivory, 0, .475, -.055, .06, .015, .24);
     drum(navy, 0, .41, .19, .073, .085, .36);
     drum(red, 0, .55, .19, .081, .081, .07);
     for (const side of [-1, 1]) for (const z of [-.12, .12]) {
@@ -74,8 +76,28 @@ export function coast(T) {
         add(new T.DodecahedronGeometry(r).rotateZ(i+.3), i ? 0x79919c : 0x556c83, px, .025, pz);
       }
     }
+    for (const [bx, bz] of [[-5.1,.65], [4.7,-1.56], [1.4,5.65], [-.52,-5.8]]) {
+      for (let i = 0; i < 3; i++) {
+        const x = bx + .62*i, z = bz + .31*i;
+        // A small flock of gulls, with their shadows moving over the reef.
+        for (const side of [-1,1]) {
+          box(0x126e8a,x+side*.08,.022,z+.12,.19,.01,.035,-side*.48);
+          box(ivory,x+side*.08,.52,z,.19,.03,.05,-side*.48);
+        }
+      }
+    }
+    for (const [bx,bz] of [[-3.19,3.19],[3.19,3.19],[3.19,-3.19]]) {
+      drum(red,bx,.09,bz,.095,.16,.17);
+      drum(ivory,bx,.23,bz,.05,.09,.15);
+      drum(red,bx,.35,bz,.042,.042,.1);
+    }
+  });
+}
+
+export function beacon(T) {
+  return model(T, ({ box, drum }) => {
     // The beacon stands outside the playable cells. Planks lead to the berth.
-    const x = -2.5, z = -4.2;
+    const x = 0, z = -1.7;
     drum(0xf6cf8a, x,.06,z,.74,.88,.24);
     drum(0x737485, x,.22,z,.56,.62,.2);
     for (let i = 0; i < 4; i++) {
@@ -87,15 +109,10 @@ export function coast(T) {
     drum(red,x,2.31,z,.025,.41,.32);
     drum(gold,x,2.52,z,.04,.04,.18);
     box(red,x+.19,2.6,z,.38,.17,.045);
-    for (let i = 0; i < 10; i++) box(i % 2 ? 0xd38a49 : 0xf4b764, x,.085,-3.68+i*.161,.96,.12,.148);
-    for (const dx of [-.44,.44]) for (const dz of [-3.48,-2.15]) {
+    for (let i = 0; i < 10; i++) box(i % 2 ? 0xd38a49 : 0xf4b764, x,.085,-1.18+i*.161,.96,.12,.148);
+    for (const dx of [-.44,.44]) for (const dz of [-.98,.35]) {
       drum(0x704432,x+dx,.15,dz,.065,.075,.34);
       drum(ivory,x+dx,.33,dz,.069,.069,.03);
-    }
-    for (const [bx,bz] of [[-3.19,3.19],[3.19,3.19],[3.19,-3.19]]) {
-      drum(red,bx,.09,bz,.095,.16,.17);
-      drum(ivory,bx,.23,bz,.05,.09,.15);
-      drum(red,bx,.35,bz,.042,.042,.1);
     }
   });
 }
@@ -108,4 +125,24 @@ export function ripples(T) {
       box(i % 4 ? 0x6fd7da : 0xcbffef, x, .015, z, .1 + .055*(i%6), .006, .026, .06);
     }
   });
+}
+
+// A shallow reef around a deep channel. Sample once on the CPU, interpolate
+// per vertex on the GPU. Weather multiplies the same mesh's colour.
+export function ocean(T) {
+  const geometry = new T.PlaneGeometry(32, 32, 48, 48);
+  const p = geometry.getAttribute('position'), colors = [];
+  const deep = new T.Color(0x086790), surf = new T.Color(0x53e7cf);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getY(i);
+    const depth = .18 + .11*Math.sin(x*2+z) + .06*Math.cos(z*3-x)
+      + Math.min(.66, Math.max(0, Math.hypot(x,z)-1) * .12);
+    const c = deep.clone().lerp(surf, depth);
+    colors.push(c.r, c.g, c.b);
+  }
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.userData.board = true;
+  return mesh;
 }

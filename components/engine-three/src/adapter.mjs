@@ -39,7 +39,6 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
   let muted = false;
   const cleanups = [];
   const textures = new Map();
-  const audioBuffers = new Map();
 
   function size() { return { w: Math.max(1, el.clientWidth || 1), h: Math.max(1, el.clientHeight || 1) }; }
 
@@ -52,14 +51,16 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
   }
 
   function disposeScene(root) {
+    const handles = new Set();
     root.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry) handles.add(obj.geometry);
       const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
       for (const m of mats) {
-        for (const v of Object.values(m)) if (v && v.isTexture && !textures.has(v.userData.hrKey)) v.dispose();
-        m.dispose();
+        for (const v of Object.values(m)) if (v && v.isTexture && textures.get(v.userData.hrKey) !== v) handles.add(v);
+        handles.add(m);
       }
     });
+    for (const handle of handles) handle.dispose();
     root.clear();
   }
 
@@ -102,6 +103,19 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
       const raycaster = new THREE.Raycaster();
       const pointer = new THREE.Vector2();
 
+      // Scope in-flight requests to one mount. A late rejection may not
+      // evict a subsequent mount's successful asset.
+      const images = new Map(), sounds = new Map();
+      function once(cache, key, load) {
+        if (gen !== mounted) return Promise.reject(new Error('Scene closed'));
+        if (!cache.has(key)) {
+          cache.set(key, load().catch(error => {
+            cache.delete(key);
+            throw error;
+          }));
+        }
+        return cache.get(key);
+      }
       ctx = {
         THREE,
         game,
@@ -115,10 +129,10 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         url: (key) => g.assets.url(key),
         // Image textures load through image elements with CORS, which keeps them usable in WebGL.
         texture(key) {
-          if (textures.has(key)) return Promise.resolve(textures.get(key));
-          const loader = new THREE.TextureLoader();
-          loader.setCrossOrigin('anonymous');
-          return loader.loadAsync(g.assets.url(key)).then((tex) => {
+          return once(images, key, async () => {
+            const loader = new THREE.TextureLoader();
+            loader.setCrossOrigin('anonymous');
+            const tex = await loader.loadAsync(g.assets.url(key));
             if (gen !== mounted) { tex.dispose(); throw new Error('Scene closed'); }
             tex.userData.hrKey = key;
             tex.colorSpace = THREE.SRGBColorSpace;
@@ -126,12 +140,10 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
             return tex;
           });
         },
-        // Audio is fetched and decoded once per key; play with new THREE.Audio(listener).setBuffer(buf).
         audio(key) {
-          if (audioBuffers.has(key)) return Promise.resolve(audioBuffers.get(key));
-          return new THREE.AudioLoader().loadAsync(g.assets.url(key, 'fetch')).then((buf) => {
+          return once(sounds, key, async () => {
+            const buf = await new THREE.AudioLoader().loadAsync(g.assets.url(key, 'fetch'));
             if (gen !== mounted) throw new Error('Scene closed');
-            audioBuffers.set(key, buf);
             return buf;
           });
         },
@@ -210,7 +222,6 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
 
       // Core → screen: one state:change per dispatch carries that dispatch's events.
       cleanups.push(game.on('state:change', onStateChange));
-
     },
 
     onEvents(events) { if (ctx && scene.onEvents) scene.onEvents(ctx, events); },
@@ -242,7 +253,6 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         }
         for (const tex of textures.values()) tex.dispose();
         textures.clear();
-        audioBuffers.clear();
         renderer.dispose();
         renderer.domElement.remove();
       }
