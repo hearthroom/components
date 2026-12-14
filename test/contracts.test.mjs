@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
 
-const names = ['shared', 'hearthroom-source', 'component', 'hearthroom.lock', 'assets-manifest', 'card'];
+const names = ['shared', 'hearthroom-source', 'hearthroom-index', 'component', 'hearthroom.lock', 'assets-manifest', 'card'];
 const schemas = new Ajv({ allErrors: true });
 const validators = Object.fromEntries(names.map((name) => {
   const schema = JSON.parse(readFileSync(new URL(`../contracts/schemas/${name}.schema.json`, import.meta.url)));
@@ -115,4 +115,48 @@ test('the official source manifest and relay status table are readable by consum
     bad_request: 400, not_registered: 403, blocked: 451, type_not_allowed: 415, hash_mismatch: 409,
     source_missing: 404, source_rate_limited: 503, too_large: 413, source_unavailable: 502,
   });
+});
+
+test('promo images are optional ordered local PNG, JPEG or WebP paths', () => {
+  const withImages = (promoImages) => ({
+    game: { engine: 'three', howToPlay: 'Move the boat', promoImages },
+    hosting: { assets: 'github', github },
+  });
+  checks('card', [
+    withImages(undefined),
+    withImages(['promo/開場.WEBP', 'promo/2.jpeg', 'promo/3.JPG', '港口.png']),
+    withImages(Array.from({ length: 8 }, (_, n) => 'promo/' + n + '.jpg')),
+  ], [[], null, ['https://assets.example.test/cover.webp'], ['/gh/cover.webp'], ['C:/promo/cover.png'], ['promo/../cover.webp'],
+    ['promo/video.mp4'], ['promo/cover.svg'], ['promo/cover.png?x=y'],
+    Array.from({ length: 9 }, (_, n) => 'promo/' + n + '.jpg')].map(withImages));
+});
+
+test('only trusted catalog sources may use platform names and gh is never a source', () => {
+  checks('hearthroom-source', [
+    source, { ...source, name: 'community' }, { ...source, name: 'private-library' },
+  ], [{ ...source, name: 'gh' }]);
+  const validatePersonal = schemas.getSchema(validators.shared + '#/definitions/personalSourceName');
+  assert.ok(validatePersonal('private-library'));
+  for (const name of ['official', 'community', 'gh', 'Official', 'community\n']) {
+    assert.equal(validatePersonal(name), false);
+  }
+  checks('component', [{ ...component, id: 'community/core' }], [{ ...component, id: 'gh/core' }]);
+});
+
+test('source indexes are bounded text projections with normalized component paths', () => {
+  const row = {
+    id: 'third-party/demo', version: '1.0.0', kind: 'template', engine: 'three', title: labels,
+    summary: labels, rating: 'R', license: 'MIT', dir: 'components/demo',
+  };
+  const index = (components) => ({ protocol: 1, components });
+  checks('hearthroom-index', [index([row]), index([])], [
+    { ...index([row]), protocol: 2 },
+    index([{ ...row, cover: 'media/banner.webp' }]),
+    index([{ ...row, dir: 'components/../demo' }]),
+    index([{ ...row, version: 'main' }]),
+    index([{ ...row, title: { en: 'Only English' } }]),
+    index([{ ...row, id: 'gh/demo' }]),
+    index([{ ...row, license: undefined }]),
+    index(Array.from({ length: 201 }, (_, n) => ({ ...row, id: 'third-party/demo-' + n }))),
+  ]);
 });

@@ -1,4 +1,6 @@
 export type Engine = 'phaser' | 'three' | 'dom' | 'none';
+export type ComponentKind = 'core' | 'engine-adapter' | 'ui' | 'template' | 'asset-pack';
+export type ReservedSourceName = 'official' | 'community' | 'gh';
 export type Rating = 'G' | 'P' | 'PG12' | 'PG15' | 'R';
 export type ComponentCapability = 'contexts' | 'cardTools' | 'saves' | 'archive' | 'shared';
 export type LocalizedText = Record<string, string> & { 'zh-Hant': string; en: string };
@@ -20,14 +22,19 @@ export interface GitHubHosting {
 }
 export type CardHosting = { assets: 'library' } | { assets: 'github'; github: GitHubHosting };
 export interface GameCardFields {
-  game?: { engine: Engine; howToPlay: string };
+  game?: {
+    engine: Engine;
+    howToPlay: string;
+    /** Ordered image paths relative to the card folder. */
+    promoImages?: string[];
+  };
   hosting?: CardHosting;
 }
 
 export interface ComponentManifest {
   id: string;
   version: string;
-  kind: 'core' | 'engine-adapter' | 'ui' | 'template' | 'asset-pack';
+  kind: ComponentKind;
   engine: Engine;
   license?: string;
   authors: string[];
@@ -53,6 +60,16 @@ export interface ComponentManifest {
   };
   saveVersion: number;
   agentGuide: string;
+}
+
+export interface SourceIndex {
+  protocol: 1;
+  components: SourceIndexEntry[];
+}
+
+export interface SourceIndexEntry extends Pick<ComponentManifest, 'id' | 'version' | 'kind' | 'engine' | 'title' | 'summary' | 'rating'> {
+  license: string;
+  dir: string;
 }
 
 export interface ComponentLock {
