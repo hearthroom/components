@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "name": "港口（示範）",
+  "summary": "開船載貨、回港賣錢，港務長決定下一段的天氣。",
+  "tags": ["遊戲"],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": { "folder": "harbor-demo" },
+  "game": {
+    "engine": "phaser",
+    "howToPlay": "點相鄰的格子開船，經過貨箱就會裝上船。\n開回左上角的碼頭再點一次船，賣掉貨物；先賺到 10 金幣就贏。\n按「問港務長」並確認報價，天氣改變後，售價、載貨量或耗油會跟著變。"
+  }
+}
