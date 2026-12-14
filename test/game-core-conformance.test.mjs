@@ -17,6 +17,7 @@ test('first interactive canvas proof rejects stale CSS and backing-buffer dimens
   assert.throws(() => verifyPlayableCanvas({ before, first: { ...first, display: before.display } }), /CSS width/);
   assert.throws(() => verifyPlayableCanvas({ before, first: { ...first, buffer: before.buffer } }), /buffer width/);
   assert.throws(() => verifyPlayableCanvas({ before, first: { ...first, attached: false } }), /attached canvas/);
+  assert.throws(() => verifyPlayableCanvas({ before, first: { ...first, attached: 'false' } }), /attached canvas/);
   assert.throws(() => verifyPlayableCanvas({ before, first: { ...before, turn: 2 } }), /Resize the viewport/);
   assert.throws(() => verifyPlayableCanvas({ before, first: { ...first, turn: 1 } }), /new turn/);
   assert.throws(() => verifyPlayableCanvas({ before, first: { ...first, turn: '1' } }), /new turn/);
