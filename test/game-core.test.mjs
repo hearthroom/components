@@ -193,6 +193,10 @@ test('fork recovery uses the custom initial seed and fails closed on a gap or mi
   fork.on('save:missing', (event) => missing.push(event));
   assert.equal(await fork.save.restore(), false);
   assert.equal(missing.length, 1);
+  hg.commands[0].g = 1;
+  hg.base = { kind: 'snapshot', g: 0, hash: 'a'.repeat(64) };
+  assert.equal(await fork.save.restore(), false);
+  assert.equal(missing.length, 2);
 });
 
 test('snapshot index is written last, rejects oversized saves and checks rollback positions', async () => {
@@ -341,4 +345,48 @@ test('switching to an empty conversation prevents the previous route from being 
   assert.equal(game.save.startNew('route-b'), true);
   assert.deepEqual(game.state, { seed: 'route-b', value: 0 });
   assert.equal((await game.save.checkpoint()).ok, true);
+});
+
+test('relay media retries once and exposes a deterministic relay error when it remains missing', async () => {
+  const original = { Image: globalThis.Image, location: globalThis.location, fetch: globalThis.fetch };
+  const addresses = [];
+  class SyntheticImage extends EventTarget {
+    set src(address) {
+      addresses.push(address);
+      queueMicrotask(() => this.dispatchEvent(new Event('error')));
+    }
+    removeAttribute() {}
+  }
+  globalThis.Image = SyntheticImage;
+  globalThis.location = { origin: 'https://c123.example.test' };
+  globalThis.fetch = async (address) => {
+    addresses.push(address);
+    return new Response('{"error":{"code":"source_missing"}}', {
+      status: 404, headers: { 'X-HR-Relay-Error': 'source_missing' },
+    });
+  };
+  try {
+    const hash = 'b'.repeat(64);
+    const base = '/gh/fixture/assets/' + 'a'.repeat(40);
+    const path = base + '/map.webp?h=' + hash + '&n=42&s=' + 'a'.repeat(43);
+    const game = createGame(definition(), {}, {
+      assetManifest: { version: 1, assets: { map: { path: 'map.webp', group: 'start', kind: 'image', url: path,
+        bytes: 42, sha256: hash, aiGenerated: false } } },
+    });
+    const events = [];
+    game.on('asset:fallback', (event) => events.push(event.type));
+    game.on('asset:missing', (event) => events.push(event.code));
+    await assert.rejects(game.assets.preload('start'), /source_missing/);
+    assert.equal(addresses.length, 3);
+    assert.equal(new URL(addresses[0]).searchParams.has('relay'), false);
+    assert.equal(new URL(addresses[1]).searchParams.get('relay'), '1');
+    assert.equal(addresses[2], addresses[1]);
+    assert.equal(game.assets.url('map'), addresses[1]);
+    assert.deepEqual(events, ['asset:fallback', 'source_missing']);
+  } finally {
+    for (const [key, prior] of Object.entries(original)) {
+      if (prior === undefined) delete globalThis[key];
+      else globalThis[key] = prior;
+    }
+  }
 });
