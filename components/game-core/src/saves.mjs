@@ -90,6 +90,7 @@ export function saveSystem(runtime) {
   // One monotonic paid position per context scope and conversation. A settled
   // receipt outranks its earlier admission even when the request seq is equal.
   const paidByConversation = new Map();
+  const mainByConversation = new Map();
   let statePosition;
   let lastChecked;
 
@@ -107,6 +108,53 @@ export function saveSystem(runtime) {
       const before = known.get(identity);
       if (!before || (cursor.settled && !before.settled)) known.set(identity, cursor);
     }
+  }
+
+  function observeMainReceipt(position) {
+    if (!position?.conversation || !position.mainReceipt) return;
+    const main = mainByConversation.get(position.conversation) ?? { ranks: new Map() };
+    if (!main.receipt || includesMain(position, main)) {
+      main.receipt = position.mainReceipt;
+      main.revision = position.mainReceiptRevision ?? main.revision;
+    }
+    mainByConversation.set(position.conversation, main);
+  }
+
+  function observePosition(position) {
+    observePaid(position);
+    observeMainReceipt(position);
+  }
+
+  function rememberMain(position, history) {
+    if (!history) return;
+    const known = mainByConversation.get(position.conversation);
+    const operation = runtime.capabilities().saves ? currentJournal(position)?.inFlight : null;
+    if (!known && operation?.channel !== 'main') return;
+    const main = known ?? { ranks: new Map() };
+    for (const [rank, item] of history.items.entries()) main.ranks.set(item.id, rank);
+    if (operation?.channel === 'main' && operation.conversationKey === position.historyKey) {
+      const after = operation.historyTail === null ? -1 : history.items.findIndex(item => item.id === operation.historyTail);
+      if (after !== -1 || operation.historyTail === null) {
+        const next = history.items.slice(after + 1);
+        const users = new Set(next.filter(item => item.role === 'user' && item.complete).map(item => item.id));
+        const reply = next.findLast(item => item.role === 'ai' && item.complete && users.has(item.replyTo));
+        if (reply) {
+          mainByConversation.set(position.conversation, main);
+          observeMainReceipt({ ...position, mainReceipt: reply.id, mainReceiptRevision: history.revision });
+        }
+      }
+    }
+    mainByConversation.set(position.conversation, main);
+  }
+
+  function includesMain(position, main) {
+    if (!main?.receipt) return true;
+    const receipt = Object.hasOwn(position, 'mainReceipt') ? position.mainReceipt : position.message;
+    if (receipt === main.receipt) return true;
+    if (receipt && /^\d+$/.test(position.mainReceiptRevision ?? '') && /^\d+$/.test(main.revision ?? '') &&
+        BigInt(position.mainReceiptRevision) > BigInt(main.revision)) return true;
+    const floor = main.ranks.get(main.receipt);
+    return floor !== undefined && (main.ranks.get(receipt) ?? -1) > floor;
   }
 
   function latestPaid(cursors) {
@@ -154,9 +202,9 @@ export function saveSystem(runtime) {
   function paidConflict(position, operation, allowSettledReceipt = false) {
     if (!position) return null;
     if (runtime.capabilities().saves) {
-      observePaid(currentJournal(position)?.position);
+      observePosition(currentJournal(position)?.position);
       for (const entry of index().entries) {
-        if (entry.position && sameRoute(entry.position, position)) observePaid(entry.position);
+        if (entry.position && sameRoute(entry.position, position)) observePosition(entry.position);
       }
     }
     let ownSettled = false;
@@ -172,6 +220,18 @@ export function saveSystem(runtime) {
     return ownSettled ? 'settled_pending' : null;
   }
 
+  function ambiguousOperation(position, operation) {
+    const scope = contextKey({ context: operation.context, instance: operation.instance });
+    const cursors = paidByConversation.get(position.conversation)?.values() ?? [];
+    let seen = false;
+    for (const cursor of cursors) {
+      if (cursor.key !== scope || cursor.operation !== operation.key) continue;
+      if (seen) return true;
+      seen = true;
+    }
+    return false;
+  }
+
   function hasVerifiedAnchors(position) {
     return !position || !lastChecked || !sameRoute(position, lastChecked.position) ||
       contextAnchorsMatch(position, lastChecked);
@@ -182,18 +242,79 @@ export function saveSystem(runtime) {
     if (conflict) throw Object.assign(new Error('Paid progress could not be preserved by the write'), { code: conflict });
   }
 
-  function guardStateWrite(position, operation) {
-    guardPaid(position, operation, statePosition ?? position);
+  function newerBundle() {
+    return Object.assign(new Error('The complete save would replace known paid progress'), { code: 'newer_progress' });
+  }
+
+  function knownConversations() {
+    return new Set([
+      ...paidByConversation.keys(),
+      ...[...mainByConversation].filter(([, main]) => main.receipt).map(([id]) => id),
+    ]);
+  }
+
+  function coversKnownProgress(position, conversation) {
+    return position && includesMain(position, mainByConversation.get(conversation)) &&
+      [...(paidByConversation.get(conversation)?.values() ?? [])].every(cursor => includesPaid(position, cursor));
+  }
+
+  async function savedProgress(entries, conversation) {
+    for (const entry of entries.toReversed()) {
+      if (entry.conversation !== conversation) continue;
+      if (coversKnownProgress(entry.position, conversation) ||
+          coversKnownProgress((await readSnapshot(entry))?.record.position, conversation)) return entry;
+    }
+    return null;
+  }
+
+  function observeStoredProgress(records, entries) {
+    for (const task of records) if (task.game === def.id) observePosition(task.position);
+    for (const entry of entries) observePosition(entry.position);
+  }
+
+  async function guardBundle(records, entries, position, checkpoint = false) {
+    const previousEntries = index().entries;
+    observeStoredProgress(journals(), previousEntries);
+
+    const retainedRoutes = new Set();
+    for (const task of records) {
+      if (task.game !== def.id) continue;
+      const conflict = paidConflict(task.position, task.inFlight);
+      if (!includesMain(task.position, mainByConversation.get(task.position.conversation))) throw newerBundle();
+      if (conflict) {
+        if (sameRoute(task.position, position) && conflict === 'settled_pending') {
+          guardPaid(task.position, task.inFlight);
+        }
+        throw newerBundle();
+      }
+      retainedRoutes.add(task.position.conversation);
+    }
+
+    for (const conversation of knownConversations()) {
+      if (retainedRoutes.has(conversation) || await savedProgress(entries, conversation)) continue;
+      if (checkpoint && await savedProgress(previousEntries, conversation)) {
+        throw Object.assign(new Error('The checkpoint index cannot retain all paid saves'), { code: 'save_over_budget' });
+      }
+      throw newerBundle();
+    }
+  }
+
+  async function guardStateWrite(task) {
+    guardPaid(task.position, task.inFlight, statePosition ?? task.position);
+    await guardBundle(journalsWith(task), index().entries, task.position);
   }
 
   function representedPosition(position, source = statePosition) {
     const paid = [...(paidByConversation.get(position?.conversation)?.values() ?? [])];
-    return { ...position, paid: latestPaid(paid.filter(cursor => sameRoute(source, position) && includesPaid(source, cursor))) };
+    const current = sameRoute(source, position) ? source : undefined;
+    return { ...position, mainReceipt: current && Object.hasOwn(current, 'mainReceipt') ? current.mainReceipt : current?.message ?? null,
+      mainReceiptRevision: current?.mainReceiptRevision ?? null,
+      paid: latestPaid(paid.filter(cursor => current && includesPaid(current, cursor))) };
   }
 
   function adoptPosition(position) {
     statePosition = position;
-    observePaid(position);
+    observePosition(position);
   }
 
   function stateBehind() {
@@ -202,14 +323,17 @@ export function saveSystem(runtime) {
   }
 
   function settlePosition(position, operation) {
-    const paid = (position.paid ?? []).map(cursor => cursor.operation === operation.key
-      ? { ...cursor, settled: true } : cursor);
+    const paid = (position.paid ?? []).map(cursor => {
+      const alreadySettled = sameRoute(statePosition, position) &&
+        includesPaid(statePosition, { ...cursor, settled: true });
+      return cursor.operation === operation.key || alreadySettled ? { ...cursor, settled: true } : cursor;
+    });
     const settled = { ...position, paid };
     adoptPosition(settled);
     return settled;
   }
 
-  function set(key, value, position, operation, { remove = false, source = position } = {}) {
+  function set(key, value, position, operation, { remove = false, source = position, entries } = {}) {
     const epoch = runtime.epoch;
     const next = writeQueue.then(async () => {
       while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
@@ -218,7 +342,17 @@ export function saveSystem(runtime) {
         while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
       }
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
-      guardPaid(position, operation, source);
+      try {
+        guardPaid(position, operation, source);
+        await guardBundle(key === PENDING ? unpackJournals(value) : journals(),
+          entries ?? (key === META ? value.entries : index().entries), position, key !== PENDING);
+      } catch (error) {
+        if (error?.code === 'newer_progress' || error?.code === 'progress_unverified') {
+          error.progressResult = runtime.lockProgress(error.code);
+        }
+        throw error;
+      }
+      if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (remove) {
         await sdk.save.remove(key);
       } else {
@@ -234,10 +368,25 @@ export function saveSystem(runtime) {
     return sdk.save?.get(key);
   }
 
-  function journals() {
-    const saved = get(PENDING);
+  function unpackJournals(saved) {
     if (saved?.journals) return saved.journals;
     return saved?.position ? [saved] : [];
+  }
+
+  function journals() {
+    return unpackJournals(get(PENDING));
+  }
+
+  function hasLocalJournal(position) {
+    const saved = get(PENDING);
+    if (saved == null) return false;
+    const records = Array.isArray(saved.journals) ? saved.journals : [saved];
+    if (records.some(task => typeof task?.position?.conversation !== 'string')) return null;
+    return records.some(task => task.game === def.id && task.position.conversation === position.conversation);
+  }
+
+  function journalsWith(task) {
+    return [...journals().filter(old => !sameConversation(old, task.position)), clone(task)];
   }
 
   const sameConversation = (task, position) => task.game === def.id &&
@@ -281,6 +430,7 @@ export function saveSystem(runtime) {
         lastChecked = observed;
       }
       currentPosition = position;
+      rememberMain(position, history);
     }
     return observed;
   }
@@ -349,7 +499,16 @@ export function saveSystem(runtime) {
     const now = await capture();
     if (!now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
     const position = representedPosition(now.position, framePosition);
-    if (paidConflict(position) || !hasVerifiedAnchors(framePosition)) return { ok: false, reason: 'denied' };
+    if (paidConflict(position)) {
+      if (paidConflict(position, currentJournal(now.position)?.inFlight) === 'newer_progress') {
+        runtime.lockProgress('newer_progress');
+      }
+      return { ok: false, reason: 'denied' };
+    }
+    if (!hasVerifiedAnchors(framePosition)) {
+      runtime.lockProgress('progress_unverified');
+      return { ok: false, reason: 'denied' };
+    }
     const stateHash = await hashState(frame.machine.state);
     const record = { ...frame, stateHash, position, ...(completion ? { completion } : {}) };
     const text = canonical(record);
@@ -363,8 +522,17 @@ export function saveSystem(runtime) {
       // Preserve every indexed chunk until the next index commits. Like the
       // seed's retained store, evict the least recent checkpoints as capacity
       // fills. Keep a full bank free for the next atomic replacement.
-      const protectedSlots = new Set(journals().filter((task) => !task.completed &&
+      const records = journals();
+      observeStoredProgress(records, old.entries);
+      const protectedSlots = new Set(records.filter((task) => !task.completed &&
         (!completion || !sameConversation(task, now.position))).map((task) => task.slot));
+      for (const conversation of knownConversations()) {
+        if (position.conversation === conversation && coversKnownProgress(position, conversation)) continue;
+        if (records.some(task => task.position.conversation === conversation &&
+            !paidConflict(task.position, task.inFlight) && includesMain(task.position, mainByConversation.get(conversation)))) continue;
+        const entry = await savedProgress(old.entries, conversation);
+        if (entry) protectedSlots.add(entry.slot);
+      }
       const occupied = new Set(old.entries.flatMap((entry) => entry.keys));
       const keys = KEYS.filter((key) => !occupied.has(key)).slice(0, chunks.length);
       const protectedChunks = old.entries.filter((entry) => protectedSlots.has(entry.slot))
@@ -384,19 +552,28 @@ export function saveSystem(runtime) {
       }
       const entry = {
         slot: executionId(), keys, bytes: byteLength(text), conversation: position.conversation,
-        position: { conversation: position.conversation, historyKey: position.historyKey, paid: position.paid },
+        position: { conversation: position.conversation, historyKey: position.historyKey, paid: position.paid,
+          mainReceipt: position.mainReceipt, mainReceiptRevision: position.mainReceiptRevision },
         turn: frame.machine.turn, integrity: await hashState(record),
         ...(label === undefined ? {} : { label: String(label).slice(0, 100) }),
       };
+      entries.push(entry);
       for (let i = 0; i < keys.length; i++) {
         if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-        await set(keys[i], chunks[i], position, undefined, { source: framePosition });
+        await set(keys[i], chunks[i], position, undefined, { source: framePosition, entries });
       }
       if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-      await set(META, { ...old, entries: [...entries, entry] }, position, undefined, { source: framePosition });
+      await set(META, { ...old, entries }, position, undefined, { source: framePosition });
       emit('save:written', { slot: entry.slot, bytes: entry.bytes });
       return { ok: true, bytes: entry.bytes, entry, record };
-    } catch {
+    } catch (error) {
+      if (error?.code === 'save_over_budget') {
+        emit('save:over-budget', { bytes: byteLength(text) });
+        return { ok: false, reason: 'over-budget' };
+      }
+      if (!error?.progressResult && (error?.code === 'newer_progress' || error?.code === 'progress_unverified')) {
+        runtime.lockProgress(error.code);
+      }
       return { ok: false, reason: 'denied' };
     }
   }
@@ -414,7 +591,14 @@ export function saveSystem(runtime) {
     if (runtime.busy || runtime.progressLock) return { ok: false, reason: 'denied' };
     const epoch = runtime.epoch;
     const result = await checkpoint(label);
-    if (result.ok && epoch === runtime.epoch && currentJournal()?.completed) await clearPending(currentPosition, true);
+    if (result.ok && epoch === runtime.epoch && currentJournal()?.completed) {
+      try {
+        await clearPending(currentPosition, true);
+      } catch (error) {
+        if (!error?.progressResult) throw error;
+        return { ok: false, reason: 'denied' };
+      }
+    }
     return result.ok ? { ok: true, bytes: result.bytes } : result;
   }
 
@@ -472,18 +656,25 @@ export function saveSystem(runtime) {
 
   async function restore(slot, { manual = false } = {}) {
     if (runtime.busy || runtime.progressLock) return false;
+    runtime.missingSave = null;
     const epoch = ++runtime.epoch;
+    let hasLocal = false;
+    let matchesLocal = false;
     try {
       const now = await capture({ context: manual === true });
       const entries = runtime.capabilities().saves ? index().entries.toReversed() : [];
       const available = [];
-      const journal = !slot && runtime.capabilities().saves ? currentJournal(now?.position) : null;
-      if (journal?.compact && journal.game === def.id && positionMatches(journal.position, now) && await pendingBase(journal, now, epoch)) {
-        return true;
-      }
+      const journal = now && runtime.capabilities().saves ? currentJournal(now.position) : null;
+      const journalMatches = Boolean(journal && positionMatches(journal.position, now));
+      hasLocal = Boolean(now && runtime.capabilities().saves && hasLocalJournal(now.position));
+      matchesLocal = journalMatches;
+      if (!slot && journal?.compact && journalMatches && await pendingBase(journal, now, epoch)) return true;
       for (const entry of entries) {
         const found = await readSnapshot(entry);
-        if (!found || !positionMatches(found.record.position, now)) continue;
+        if (!found) continue;
+        if (now && found.record.position.conversation === now.position.conversation) hasLocal = true;
+        if (!positionMatches(found.record.position, now)) continue;
+        matchesLocal = true;
         available.push(found);
         if (slot && entry.slot !== slot) continue;
         if (runtime.epoch !== epoch) return false;
@@ -495,14 +686,53 @@ export function saveSystem(runtime) {
       if (!slot && manual === true) {
         const result = await coldReplay(now, available);
         if (result && runtime.epoch === epoch) {
+          if (paidConflict(result.position)) {
+            runtime.lockProgress('progress_unverified');
+            return false;
+          }
           adoptPosition(result.position);
           runtime.adopt(result.machine, result.base, result.rows, result.replayBase);
           return true;
         }
       }
     } catch { /* invalid or unavailable storage has no authoritative state */ }
-    if (runtime.epoch === epoch) emit('save:missing', {});
+    if (runtime.epoch === epoch) {
+      const localSlotMismatch = hasLocal && !matchesLocal;
+      runtime.missingSave = { type: 'save:missing', localSlotMismatch };
+      emit('save:missing', { localSlotMismatch });
+    }
     return false;
+  }
+
+  async function historyAvailable() {
+    if (runtime.busy || runtime.progressLock || !currentPosition || !runtime.capabilities().saves ||
+        !sdk.context?.instances || !sdk.context.list || !sdk.capabilities?.().contexts) return null;
+    const position = currentPosition;
+    const epoch = runtime.epoch;
+    const current = () => epoch === runtime.epoch && sameRoute(position, currentPosition);
+    const prefix = `hg:${def.id}:`;
+    try {
+      if (hasLocalJournal(position) !== false ||
+          index().entries.some(entry => entry.conversation === position.conversation)) return null;
+      const scopes = await sdk.context.instances();
+      if (!current()) return null;
+      for (const { context, instance, source } of scopes) {
+        if ((source ?? 'card') !== 'card') continue;
+        let afterSeq = 0;
+        for (;;) {
+          const page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
+          if (!current()) return null;
+          if (page.entries.some(entry => entry.role === 'user' &&
+              typeof entry.vars?.hg?.operation === 'string' && entry.vars.hg.operation.startsWith(prefix))) return true;
+          if (page.entries.length < PAGE_LIMIT) break;
+          if (!Number.isSafeInteger(page.nextAfterSeq) || page.nextAfterSeq <= afterSeq) return null;
+          afterSeq = page.nextAfterSeq;
+        }
+      }
+      return false;
+    } catch {
+      return null;
+    }
   }
 
   async function completed(task, now, epoch) {
@@ -533,9 +763,7 @@ export function saveSystem(runtime) {
   }
 
   async function writePending(task) {
-    const records = journals().filter((old) => !sameConversation(old, task.position));
-    records.push(clone(task));
-    const packed = packJournals(records);
+    const packed = packJournals(journalsWith(task));
     const bytes = byteLength(canonical(packed));
     if (bytes > MAX_VALUE) {
       emit('save:over-budget', { bytes });
@@ -614,11 +842,11 @@ export function saveSystem(runtime) {
   }
 
   return {
-    api: { checkpoint: guardedCheckpoint, restore, slots, startNew,
+    api: { checkpoint: guardedCheckpoint, restore, historyAvailable, slots, startNew,
       export: () => canonical(snapshot()),
       import: importSnapshot },
     capture, positionMatches, pendingBase, completed, writePending, clearPending, packet, checkpoint, turnFrame, baseline,
-    adoptPosition, settlePosition, representedPosition, paidConflict, guardStateWrite, stateBehind,
+    adoptPosition, settlePosition, representedPosition, paidConflict, ambiguousOperation, guardStateWrite, stateBehind,
     pending: (position) => {
       const task = currentJournal(position);
       return task?.completed ? null : task;

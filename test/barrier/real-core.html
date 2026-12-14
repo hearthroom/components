@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>game-barrier with the real game-core</title>
+<!-- The barrier's restore routing against the published game-core, not a fake: the
+     save:missing payload, historyAvailable() and a manual restore after the barrier's
+     own new game. Run by scripts/card-smoke.mjs. -->
+<div data-chat="root"><div id="stage" style="width:390px;height:600px"></div><div data-chat="composer"></div></div>
+<pre id="result"></pre>
+<script type="module">
+import { createGame } from '/game-core/index.mjs';
+import { createBarrier } from '/barrier/index.mjs';
+import { definition, fixture, model, planSteps } from '/fixture.mjs';
+
+const stageEl = document.getElementById('stage');
+const check = (ok, what) => { if (!ok) throw new Error(what); };
+const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
+const HINT = () => document.querySelector('[data-barrier="restore-hint"]');
+const RESTORE = () => stageEl.querySelector('[data-barrier="restore"]');
+
+// A chat with one paid turn in its Context history, made the way the core records it.
+async function playedChat() {
+  const f = fixture();
+  const first = createGame(definition(), f.sdk, { seed: 'restore seed' });
+  const run = f.sdk.context.run;
+  first.dispatch('roll', {});
+  f.sdk.context.run = async (...args) => {
+    f.transcript.contexts.push({ seq: 1, role: 'user', vars: structuredClone(args[1]) });
+    await run(...args);
+    return { ...model(), toolCall: null, status: 'failed' };
+  };
+  const def = definition();
+  def.steps.resolve.fallback = () => null;
+  await createGame(def, f.sdk).save.restore();
+  await first.turn.run(await first.turn.plan(planSteps), { maxCharge: 3 });
+  f.sdk.context.run = run;
+  return { f, def, history: f.transcript.contexts.splice(0) };
+}
+
+function card(f, def, log) {
+  stageEl.textContent = '';
+  document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
+  let open = true;
+  f.sdk.user = { get: () => ({ locale: 'zh-TW' }) };
+  f.sdk.stage = { open() { open = true; }, close() { open = false; }, el: () => stageEl, visible: () => open };
+  const game = createGame(def, f.sdk, { seed: 'card' });
+  const root = document.createElement('div');
+  stageEl.append(root);
+  const barrier = createBarrier({
+    sdk: f.sdk, game, root, mount: () => {}, unmount: () => {},
+    onNewGame: () => { log.push('new-game'); game.save.startNew(); game.dispatch('roll', {}, { source: 'system' }); },
+  });
+  return { game, barrier };
+}
+
+const cases = {
+  async 'a fork with earlier progress: first load adds the strip, and restoring after the start works'() {
+    const { f, def, history } = await playedChat();
+    f.transcript.id = 'fork';
+    f.stored.clear();
+    f.transcript.contexts.push(...history);
+    const log = [];
+    const { game, barrier } = card(f, def, log);
+    check(await game.save.restore() === false, 'no save here');
+    await settle();
+    check(!RESTORE() && !log.includes('new-game'), 'the card starts its own game');
+    game.save.startNew();
+    check(game.dispatch('roll', {}, { source: 'system' }).ok, 'the card started');
+    barrier.mounted();
+    check(HINT() && !game.locked, 'strip kept by a system start, no lock: hint=' + !!HINT() + ' locked=' + game.locked);
+    HINT().querySelector('button').click();
+    await settle();
+    check(!HINT() && !game.locked, 'restored after the start, strip gone, no lock');
+    barrier.dispose();
+  },
+  async 'switching to a fork after mount starts new and offers the strip'() {
+    const { f, def, history } = await playedChat();
+    f.transcript.id = 'fresh';
+    f.stored.clear();
+    const log = [];
+    const { game, barrier } = card(f, def, log);
+    await game.save.restore();
+    await settle();
+    check(!HINT() && !RESTORE(), 'a new chat without history: nothing');
+    game.save.startNew();
+    game.dispatch('roll', {}, { source: 'system' });
+    barrier.mounted();
+    f.transcript.id = 'fork';
+    f.transcript.contexts.push(...history);
+    f.emit('conversation:switch', { conversationId: 'fork' });
+    await settle();
+    check(log.includes('new-game') && HINT() && !RESTORE() && !game.locked, 'new game plus strip, no lock');
+    HINT().querySelector('button').click();
+    await settle();
+    check(!HINT() && !game.locked, 'restored, no lock');
+    barrier.dispose();
+  },
+  async 'switching to a chat without history after mount just starts new'() {
+    const { f, def } = await playedChat();
+    f.transcript.id = 'a';
+    f.stored.clear();
+    const log = [];
+    const { game, barrier } = card(f, def, log);
+    await game.save.restore();
+    game.save.startNew();
+    game.dispatch('roll', {}, { source: 'system' });
+    barrier.mounted();
+    f.transcript.id = 'b';
+    f.emit('conversation:switch', { conversationId: 'b' });
+    await settle();
+    check(log.includes('new-game') && !HINT() && !RESTORE() && !game.locked, 'new game only');
+    barrier.dispose();
+  },
+  async 'a save that no longer matches its place shows R on the first load'() {
+    const f = fixture();
+    const def = definition();
+    f.transcript.messages = [{ id: 'before', role: 'user', complete: true, replyTo: null }];
+    check((await createGame(def, f.sdk).save.checkpoint()).ok, 'saved');
+    f.transcript.messages = [];
+    const log = [];
+    const { game, barrier } = card(f, def, log);
+    check(await game.save.restore() === false, 'mismatch');
+    await settle();
+    check(RESTORE() && !HINT() && !log.includes('new-game'), 'R before mount, no new game');
+    barrier.dispose();
+  },
+};
+
+const results = [];
+for (const [name, run] of Object.entries(cases)) {
+  try { await run(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, error: String(e && e.message || e) }); }
+}
+document.getElementById('result').textContent = JSON.stringify({ cases: results });
+</script>

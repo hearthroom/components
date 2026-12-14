@@ -39,8 +39,8 @@ export interface Game<S> {
   readonly derived?: unknown;
   readonly turnNo: number;
   readonly capabilities: Record<Capability, boolean>;
-  /** A fresh page is required when newer progress has been found. */
-  readonly locked: 'newer_progress' | null;
+  /** A fresh page is required for either progress lock. */
+  readonly locked: 'newer_progress' | 'progress_unverified' | null;
   dispatch(name: string, args: unknown, opts?: { source?: CommandSource }):
     { ok: true; events: GameEvent[] } | { ok: false; error: string };
   on<T extends string>(type: T, cb: (event: GameEventFor<T>) => void): () => void;
@@ -122,7 +122,9 @@ export interface TurnResult {
 export type CoreFeedbackEvent =
   | ({ type: 'turn:step' | 'turn:needs-attention' } & TurnRow)
   | { type: 'capability:missing'; capability: Capability; step?: string }
-  | { type: 'save:missing' };
+  | { type: 'save:missing'; localSlotMismatch: boolean }
+  | { type: 'state:change'; reason: 'command'; source: CommandSource; events: GameEvent[] }
+  | { type: 'state:change'; reason: 'restore'; events: GameEvent[] };
 
 export type GameEventFor<T extends string> =
   T extends CoreFeedbackEvent['type'] ? CoreFeedbackEvent & { type: T } : GameEvent;
@@ -138,6 +140,8 @@ export interface SaveApi {
   checkpoint(label?: string): Promise<{ ok: true; bytes: number } | { ok: false; reason: 'over-budget' | 'denied' }>;
   /** Default restore uses a local checkpoint. Set manual only for player-initiated Context-history recovery. */
   restore(slot?: string, options?: { manual?: boolean }): Promise<boolean>;
+  /** Probe read-only Context history on a verified route with no local save. Null means no definite answer. */
+  historyAvailable(): Promise<boolean | null>;
   startNew(seed?: string): boolean;
   slots(): Array<{ slot: string; turn: number; label?: string; bytes: number; conversation?: string }>;
   export(): string;
