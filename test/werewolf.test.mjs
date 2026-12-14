@@ -617,3 +617,40 @@ test('a stale meeting asks for reload and never replaces a later paid statement'
   assert.equal(recoveryAction([], fresh.game.locked), null);
   assert.equal(recoveryAction(result.rows), 'reload');
 });
+
+test('missing paid history blocks the next hearing without a useless settlement check', async () => {
+  const { g, sdk, execute, runs } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const history = [];
+  sdk.context.instances = async () => history.length ? [{ context: 'table', instance: '', source: 'card' }] : [];
+  sdk.context.list = async () => ({ entries: structuredClone(history), nextAfterSeq: 0 });
+  const run = sdk.context.run;
+  sdk.context.run = async (context, vars, opts) => {
+    const callId = 'table-first';
+    const response = await run(context, vars, opts);
+    history.push(
+      { seq: 1, callId, role: 'user', vars: structuredClone(vars) },
+      { seq: 2, callId, role: 'assistant', settled: response.settled },
+    );
+    return { ...response, callId };
+  };
+  assert.equal((await execute(await planHearing(g, 'table', ''))).rows.at(-1).status, 'applied');
+  history.length = 0;
+  const effects = [];
+  sdk.batch.open = async () => { effects.push('open'); return { batchId: 'unexpected' }; };
+  sdk.save.set = async () => effects.push('write');
+  sdk.save.remove = async () => effects.push('remove');
+  const calls = trackContext(sdk.context);
+  const page = hearingSession(createGame, guild, sdk);
+  assert.equal(await page.game.save.restore(), true);
+  assert.equal(await page.execute(), null);
+  assert.deepEqual(calls, []);
+  const result = await page.execute(await planHearing(page.game, 'seer', '我在廚房。'));
+  assert.equal(page.game.turn.pending(), null);
+  assert.equal(page.game.state.calls, 1);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(effects, []);
+  assert.equal(recoveryAction(result.rows, page.game.locked, page.game.turn.pending()), 'unverified');
+  assert.equal(recoveryAction([], 'progress_unverified'), 'unverified');
+});

@@ -156,11 +156,13 @@ async function start(root) {
     draw();
     root.scrollTop = 0;
   }
+  const reloadRequired = () => recovery === 'reload' || recovery === 'unverified';
   function changeChat() {
+    if (reloadRequired()) return draw();
     clearPage();
     // A locked instance never sends a restore or save:missing event.
     recovery = recoveryAction([], game.locked);
-    if (recovery === 'reload') return draw();
+    if (reloadRequired()) return draw();
     navigating = true;
     busy = ui.busyCheckSave;
     side.replaceChildren(hint(busy));
@@ -201,8 +203,8 @@ async function start(root) {
     if (provisionalRows) receipts.splice(-provisionalRows);
     const skipped = row.status === 'fallback' && row.error === 'budget_exceeded';
     const retried = result.rows.length > 1 && !skipped;
-    recovery = recoveryAction(result.rows, game.locked);
-    if (recovery === 'reload') return;
+    recovery = recoveryAction(result.rows, game.locked, game.turn.pending());
+    if (reloadRequired()) return;
     for (const attempt of result.rows) {
       const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
       const status =
@@ -419,12 +421,12 @@ async function start(root) {
     }
   }
   function draw() {
-    if (barrier.blocked && recovery !== 'reload') return;
-    spread.classList.toggle('stale', recovery === 'reload');
-    if (recovery === 'reload') {
+    if (barrier.blocked && !reloadRequired()) return;
+    spread.classList.toggle('stale', reloadRequired());
+    if (reloadRequired()) {
       clock.replaceChildren();
       log.replaceChildren();
-      const status = group('panel', hint(ui.newerProgress));
+      const status = group('panel', hint(recovery === 'unverified' ? ui.progressUnverified : ui.newerProgress));
       status.setAttribute('role', 'status');
       side.replaceChildren(status);
       root.scrollTop = 0;

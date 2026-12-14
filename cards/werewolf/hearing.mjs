@@ -1,7 +1,12 @@
 import { alive } from './game.mjs';
 
-export function recoveryAction(rows, locked) {
+export function recoveryAction(rows, locked, pending) {
   if (locked === 'newer_progress' || rows.some((row) => row.error === 'newer_progress')) return 'reload';
+  if (
+    locked === 'progress_unverified' ||
+    rows.some((row) => row.error === 'progress_unverified') ||
+    (pending === null && rows.some((row) => row.status === 'unknown' && row.error === 'confirmation_unavailable'))
+  ) return 'unverified';
   return rows.some((row) => row.status === 'unknown' || row.settled !== true || !Number.isFinite(row.charged))
     ? 'check'
     : null;
