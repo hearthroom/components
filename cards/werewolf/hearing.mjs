@@ -53,6 +53,9 @@ export function hearingSession(createGame, guild, sdk, options) {
     unknownOpen = false;
   }
   async function execute(quote) {
+    if (quote?.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) {
+      return { rows: [], refused: 'EXPIRED' };
+    }
     denied = false;
     unknownOpen = false;
     try {

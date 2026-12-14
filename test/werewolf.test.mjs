@@ -258,3 +258,18 @@ test('a null resume with unresolved storage never unlocks paid actions', async (
   await assert.rejects(execute(), /unresolved/i);
   assert.ok(sdk.save.get('hg-pending'));
 });
+
+test('expired quote stays unsent, keeps the meeting and requires fresh approval', async () => {
+  const { g, sdk, runs, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  sdk.context.quoteMany = async () => [
+    { ok: true, quote: { expectedCharge: 17, maxCharge: 25, expiresAt: '2000-01-01T00:00:00Z' } },
+  ];
+  const quote = await planHearing(g, 'table', '');
+  assert.equal((await execute(quote)).refused, 'EXPIRED');
+  assert.equal(runs.length, 0);
+  assert.equal(g.state.phase, 'table');
+  assert.equal(g.turnNo, 0);
+  assert.equal(sdk.save.get('hg-pending'), undefined);
+});

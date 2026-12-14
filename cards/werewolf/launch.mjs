@@ -6,7 +6,7 @@ import { style } from './style.mjs';
 // prettier-ignore
 const MANIFEST = /*hr:manifest*/{version:1,assets:{}}; /*/hr:manifest*/
 // prettier-ignore
-const ENGINE = /*hr:engine*/'phaser'/*/hr:engine*/;
+const ENGINE = /*hr:engine*/'phaser'; /*/hr:engine*/
 const sdk = window.sdk;
 function node(tag, cls = '', value) {
   const el = document.createElement(tag);
@@ -147,7 +147,10 @@ async function start(root) {
       return;
     }
     if (result?.refused) {
-      notice = '點數不足，這次沒有送出。補足餘額後請重新估價。';
+      notice =
+        result.refused === 'EXPIRED'
+          ? '報價已過期，這次沒有送出。請重新估價並確認。'
+          : '點數不足，這次沒有送出。補足餘額後請重新估價。';
       return;
     }
     const row = result?.rows?.at(-1);
