@@ -74,26 +74,20 @@ export function assetApi(input, emit) {
     for await (const _chunk of response.body ?? []) { /* warm the browser cache */ }
   }
 
-  async function fetchAudio(address) {
-    return (await requestAsset(address)).arrayBuffer();
-  }
-
   async function preloadEntry(key, found) {
     const address = url(key);
-    const image = found.kind === 'image' && typeof Image === 'function';
-    const audio = found.kind === 'audio';
-    if (!image && !audio) return fetchAsset(address);
-    const load = image ? loadImage : fetchAudio;
+    // The relay already proxies fetch requests regardless of region.
+    if (found.kind === 'audio') return (await requestAsset(address)).arrayBuffer();
+    if (found.kind !== 'image' || typeof Image !== 'function') return fetchAsset(address);
     try {
-      return await load(address);
+      await loadImage(address);
     } catch (firstError) {
       if (!found.url.startsWith('/gh/')) throw firstError;
       if (!forceRelay) emit('asset:fallback', { key });
       forceRelay = true;
       const proxied = url(key);
-      if (audio) return load(proxied);
       try {
-        await load(proxied);
+        await loadImage(proxied);
       } catch {
         await fetchAsset(proxied);
         throw new Error('asset_decode_failed');
