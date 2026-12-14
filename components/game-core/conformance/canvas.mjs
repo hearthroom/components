@@ -18,7 +18,7 @@ export function verifyPlayableCanvas(evidence) {
   const { before, first } = evidence ?? {};
   for (const sample of [before, first]) {
     const turn = sample?.turn;
-    if (!sample?.attached || !(Number.isSafeInteger(turn) || (typeof turn === 'string' && turn.length > 0))) {
+    if (sample?.attached !== true || !(Number.isSafeInteger(turn) || (typeof turn === 'string' && turn.length > 0))) {
       throw new Error('Expected an attached canvas with a turn identifier');
     }
     const { display, buffer, viewport, pixelRatio, fixedBuffer } = sample;

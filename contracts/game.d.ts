@@ -69,7 +69,7 @@ export interface StepDef<S> {
 export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
   run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
-  /** Use manual only for a player-initiated settlement check after a refusal. */
+  /** Without manual, reads the local pending turn. Set manual only on an explicit player settlement check. */
   resume(options?: { manual?: boolean }): Promise<TurnResult | null>;
   /** Read the current local journal without invoking the SDK's network operations. */
   pending(): PendingTurn | null;
@@ -136,7 +136,8 @@ export interface AiApi {
 
 export interface SaveApi {
   checkpoint(label?: string): Promise<{ ok: true; bytes: number } | { ok: false; reason: 'over-budget' | 'denied' }>;
-  restore(slot?: string): Promise<boolean>;
+  /** Default restore uses a local checkpoint. Set manual only for player-initiated Context-history recovery. */
+  restore(slot?: string, options?: { manual?: boolean }): Promise<boolean>;
   startNew(seed?: string): boolean;
   slots(): Array<{ slot: string; turn: number; label?: string; bytes: number; conversation?: string }>;
   export(): string;
@@ -192,7 +193,7 @@ export interface Sdk {
     }): Promise<{ status: string; text: string; charged: number; settled: boolean; callId?: string; toolCall?: ToolCall | null }>;
     instances?(): Promise<Array<{ context: string; instance: string; source: string }>>;
     list?(id: string, options?: { instance?: string; source?: string; afterSeq?: number; limit?: number }): Promise<{
-      entries: Array<{ seq: number; callId?: string; role?: string; vars?: unknown }>;
+      entries: Array<{ seq: number; callId?: string; role?: string; vars?: unknown; settled?: boolean }>;
       nextAfterSeq: number;
     }>;
   };

@@ -132,6 +132,20 @@ function fixture() {
   const session = hearingSession(createGame, guild, sdk, { seed: 'night' });
   return { sdk, g: session.game, execute: session.execute, requests, runs };
 }
+
+// Instrument the SDK boundary so a read-only history lookup also fails the
+// page-open assertion, even if no model invocation follows it.
+function trackContext(context) {
+  const calls = [];
+  for (const method of Object.keys(context)) {
+    const original = context[method];
+    context[method] = (...args) => {
+      calls.push(method);
+      return original.apply(context, args);
+    };
+  }
+  return calls;
+}
 test('one repair keeps private testimony isolated and invalid replies never use a question', async () => {
   const { g, requests, runs, execute } = fixture();
   enter(g);
@@ -266,7 +280,11 @@ test('a null resume with unresolved storage never unlocks paid actions', async (
   sdk.context.instances = async () => {
     throw new Error('offline');
   };
-  await assert.rejects(execute(), /unresolved/i);
+  const calls = trackContext(sdk.context);
+  assert.equal(recoveryAction((await execute()).rows), 'check');
+  assert.deepEqual(calls, []);
+  await assert.rejects(execute(undefined, { manual: true }), /unresolved/i);
+  assert.ok(calls.includes('instances'));
   assert.ok(g.turn.pending());
 });
 
@@ -412,10 +430,15 @@ test('a hearing lost after delivery survives another conversation and counts its
   const secondQuote = await planHearing(second.game, 'table', '');
   assert.equal((await second.execute(secondQuote)).rows[0].status, 'applied');
   assert.equal(other.runs.length, 1);
+  const calls = trackContext(sdk.context);
   const reopened = hearingSession(createGame, guild, sdk);
-  await reopened.game.save.restore();
   online = true;
-  assert.equal((await reopened.execute()).charged, 17);
+  await reopened.game.save.restore();
+  assert.equal(recoveryAction((await reopened.execute()).rows), 'check');
+  assert.deepEqual(calls, []);
+  const attempts = attemptKeys.length;
+  assert.equal((await reopened.execute(undefined, { manual: true })).charged, 17);
+  assert.equal(attemptKeys.length, attempts + 1);
   assert.equal(await reopened.execute(), null);
   assert.ok(attemptKeys[0] && attemptKeys.length >= 2);
   assert.equal(new Set(attemptKeys).size, 1);
@@ -512,6 +535,7 @@ test('only the player can check an admitted hearing again after a refused lookup
     return run(id, vars, opts);
   };
   assert.equal((await execute(await planHearing(g, 'table', ''))).rows.at(-1).status, 'unknown');
+  const calls = trackContext(sdk.context);
   const paused = await execute();
   assert.equal(paused.rows.at(-1).retryAfter, 5);
   assert.equal(recoveryAction(paused.rows), 'check');
@@ -520,6 +544,7 @@ test('only the player can check an admitted hearing again after a refused lookup
   assert.equal((await reopened.execute()).rows.at(-1).status, 'unknown');
   assert.equal(reopened.game.state.calls, 0);
   assert.equal(keys.length, 2);
+  assert.deepEqual(calls, []);
   const checked = await reopened.execute(undefined, { manual: true });
   assert.equal(checked.rows.at(-1).status, 'applied');
   assert.ok(keys[0]);
@@ -548,11 +573,12 @@ test('a stale meeting asks for reload and never replaces a later paid statement'
     const callId = 'statement-' + entries.length;
     entries.push({ context, callId, seq: 1, role: 'user', vars: structuredClone(vars) });
     const response = await run(context, vars, opts);
+    entries.push({ context, callId, seq: 2, role: 'assistant', settled: response.settled });
     if (context !== 'table') response.toolCall.args = { ...reply, votes };
     return { ...response, callId };
   };
-  await execute(await planHearing(g, 'table', ''));
-  await execute(await planHearing(g, 'seer', '我一直在廚房。'));
+  assert.equal((await execute(await planHearing(g, 'table', ''))).rows.at(-1).status, 'applied');
+  assert.equal((await execute(await planHearing(g, 'seer', '我一直在廚房。'))).rows.at(-1).status, 'applied');
   assert.equal(g.state.calls, 2);
   const writes = [];
   const listeners = new Map();
@@ -566,8 +592,13 @@ test('a stale meeting asks for reload and never replaces a later paid statement'
       remove: async k => writes.push(k),
     },
   });
+  const calls = trackContext(sdk.context);
   await old.game.save.restore();
-  const result = await old.execute();
+  assert.equal(recoveryAction((await old.execute()).rows), 'check');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(writes, []);
+  const result = await old.execute(undefined, { manual: true });
+  assert.ok(calls.includes('list'));
   assert.equal(result.rows.at(-1).error, 'newer_progress');
   listeners.get('conversation:switch')({ conversationId: 'other' });
   assert.equal(await old.game.save.restore(), false);
@@ -577,8 +608,11 @@ test('a stale meeting asks for reload and never replaces a later paid statement'
   assert.equal(old.game.save.startNew(), false);
   assert.deepEqual(writes, []);
   assert.equal(runs.length, 2);
+  calls.length = 0;
   const fresh = hearingSession(createGame, guild, sdk);
   assert.equal(await fresh.game.save.restore(), true);
+  assert.equal(await fresh.execute(), null);
+  assert.deepEqual(calls, []);
   assert.equal(fresh.game.state.calls, 2);
   assert.equal(recoveryAction([], fresh.game.locked), null);
   assert.equal(recoveryAction(result.rows), 'reload');

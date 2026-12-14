@@ -71,7 +71,7 @@ test('unsettled context stops unknown, recovers with the same key, then a new ro
   assert.equal(new Set(keys()).size, 1);
   canReadSettlement = true;
   const reopened = createGame(definition(), f.sdk, { seed: 'different' });
-  const resumed = await reopened.turn.resume();
+  const resumed = await reopened.turn.resume({ manual: true });
   assert.equal(resumed.rows.at(-1).status, 'applied');
   assert.equal(resumed.charged, 2);
   assert.equal(reopened.state.value, 2);
@@ -180,7 +180,7 @@ test('a late same-text conflict before the final history check stays unresolved'
   assert.equal(result.rows[0].error, 'confirmation_timeout');
   assert.equal(game.state.value, 0);
   const reopened = createGame(definition(), f.sdk);
-  assert.equal((await reopened.turn.resume()).rows[0].status, 'unknown');
+  assert.equal((await reopened.turn.resume({ manual: true })).rows[0].status, 'unknown');
   assert.equal(reopened.state.value, 0);
 });
 
@@ -232,17 +232,17 @@ test('fork recovery uses the custom initial seed and fails closed on a gap or mi
   f.transcript.id = 'fork';
   f.stored.clear();
   const fork = createGame(def, f.sdk, { seed: 'irrelevant' });
-  assert.equal(await fork.save.restore(), true);
+  assert.equal(await fork.save.restore(undefined, { manual: true }), true);
   assert.deepEqual(fork.state, expected);
   const hg = f.transcript.contexts[0].vars.hg;
   hg.commands[0].g = 2;
   const missing = [];
   fork.on('save:missing', (event) => missing.push(event));
-  assert.equal(await fork.save.restore(), false);
+  assert.equal(await fork.save.restore(undefined, { manual: true }), false);
   assert.equal(missing.length, 1);
   hg.commands[0].g = 1;
   hg.base = { kind: 'snapshot', g: 0, hash: 'a'.repeat(64) };
-  assert.equal(await fork.save.restore(), false);
+  assert.equal(await fork.save.restore(undefined, { manual: true }), false);
   assert.equal(missing.length, 2);
 });
 
@@ -271,7 +271,7 @@ test('snapshot index is written last, rejects oversized saves and checks rollbac
   game.dispatch('fill', {});
   assert.deepEqual(await game.save.checkpoint('huge'), { ok: false, reason: 'over-budget' });
   f.transcript.messages.pop();
-  assert.equal(await game.save.restore(after), false);
+  assert.equal(await game.save.restore(after, { manual: true }), false);
   assert.equal(await game.save.restore(), true);
   assert.equal(game.state.value, 0);
 });
@@ -571,8 +571,9 @@ test('a completed checkpoint keeps its original seed and adopted commands availa
   await play(reopened);
   const forkSdk = fixture({ transcript: { ...f.transcript, id: 'fork' } }).sdk;
   const fork = createGame(def, forkSdk);
-  assert.equal(await fork.save.restore(), true);
+  assert.equal(await fork.save.restore(undefined, { manual: true }), true);
   assert.deepEqual(fork.state, { seed: 'chosen-seed', value: 2 });
+  assert.deepEqual(await fork.save.checkpoint(), { ok: false, reason: 'denied' });
 });
 
 test('a private replay step saves its anchor with the submitted key and sends no private command parameters', async () => {
@@ -662,7 +663,7 @@ test('a turn in another conversation preserves the original submitted key for re
   assert.equal((await restored).reason, 'restore');
   assert.deepEqual(game.turn.pending(), { step: 'resolve', channel: 'context', state: 'in-flight' });
   originalReady = true;
-  assert.equal((await game.turn.resume()).rows[0].status, 'applied');
+  assert.equal((await game.turn.resume({ manual: true })).rows[0].status, 'applied');
   assert.equal(f.calls.filter(([kind]) => kind === 'run').at(-1)[3].idempotencyKey, originalKey);
   assert.equal(game.state.value, 2);
   assert.equal(debits.size, 2);
@@ -717,7 +718,7 @@ test('a stale not-sent journal cannot start the next step after refusal persiste
   await assert.rejects(game.turn.run(priced, { maxCharge: 6 }), /Terminal save failed/);
   const next = fixture({ stored: structuredClone(f.stored), transcript: f.transcript });
   const reopened = createGame(definition(), next.sdk);
-  const result = await reopened.turn.resume();
+  const result = await reopened.turn.resume({ manual: true });
   assert.deepEqual(result.rows.map(row => row.status), ['applied', 'stopped']);
   assert.equal(result.rows[1].error, 'confirmation_required');
   assert.equal(reopened.state.value, 2);
@@ -738,7 +739,7 @@ test('a recovered invalid reply uses the free fallback without sending a paid re
   const replays = [];
   f.sdk.context.run = async (_, __, options) => { replays.push(options.idempotencyKey); return { ...model(0), callId }; };
   const reopened = createGame(definition(), f.sdk);
-  assert.equal((await reopened.turn.resume()).rows.at(-1).status, 'fallback');
+  assert.equal((await reopened.turn.resume({ manual: true })).rows.at(-1).status, 'fallback');
   assert.equal(reopened.state.value, 1);
   assert.deepEqual(replays, [key]);
 });
@@ -835,12 +836,12 @@ test('main recovery recognizes its recorded player message and its one reply as 
   f.sdk.save.set = originalWrite;
   f.sdk.message.send = async () => assert.fail('A recovery must not send a main message');
   const reopened = createGame(def, f.sdk);
-  const result = await reopened.turn.resume();
+  const result = await reopened.turn.resume({ manual: true });
   assert.equal(result.rows.at(-1).status, 'applied');
   assert.equal(reopened.state.value, 2);
 });
 
-test('cancelling a single pending context ignores its own admission and unrelated projection history', async () => {
+test('cancelling a pending accepted context preserves its original key without interpreting projection history', async () => {
   const f = fixture();
   const game = createGame(definition(), f.sdk);
   let callId;
@@ -853,8 +854,10 @@ test('cancelling a single pending context ignores its own admission and unrelate
   f.admit({ hg: { execution: 'direct-narration' } });
   const reopened = createGame(definition(), f.sdk);
   await reopened.turn.cancel();
-  assert.equal(await reopened.turn.resume(), null);
-  assert.equal(f.stored.get('hg-pending').completed, true);
+  assert.equal(await reopened.save.restore(), true);
+  assert.equal((await reopened.turn.resume()).rows.at(-1).status, 'unknown');
+  assert.equal(f.stored.get('hg-pending').cancelledPending, true);
+  assert.equal(reopened.turn.pending()?.state, 'in-flight');
 });
 
 test('quote and batch refusals expose the platform delay without scheduling a later send', async () => {
@@ -929,6 +932,7 @@ test('a failed denial receipt and failed batch close leave earlier paid state wi
   assert.equal(otherEntry.vars.hg.operation, undefined);
   assert.deepEqual({ ...otherEntry.vars, hg: { ...otherEntry.vars.hg, operation: hg.operation } }, refused.vars);
   const reopened = createGame(definition(), f.sdk);
+  assert.equal(await reopened.save.restore(), true);
   await reopened.turn.resume();
   assert.equal(reopened.state.value, 2);
   assert.equal(debits.size, 2);
@@ -1035,7 +1039,7 @@ test('switching conversations during the first journal write prevents the first 
   const reopened = createGame(definition(), f.sdk);
   assert.equal(await reopened.save.restore(), true);
   assert.equal(reopened.turn.pending(), null);
-  assert.equal(await reopened.turn.resume(), null);
+  assert.equal(await reopened.turn.resume({ manual: true }), null);
   assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
 });
 
@@ -1052,7 +1056,7 @@ test('resuming a terminal journal without a batch never opens one', async () => 
   f.stored.set('hg-pending', pending);
   f.sdk.batch.open = async () => assert.fail('Cannot open a batch for a terminal journal');
   const reopened = createGame(definition(), f.sdk);
-  assert.deepEqual(await reopened.turn.resume(), { rows: [], charged: 0 });
+  assert.deepEqual(await reopened.turn.resume({ manual: true }), { rows: [], charged: 0 });
   assert.equal(reopened.turn.pending(), null);
 });
 
@@ -1117,6 +1121,7 @@ test('an acknowledged cancelled attempt stays unknown after reload without anoth
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
   f.sdk.context.run = run;
   const reopened = createGame(definition(), f.sdk);
+  assert.equal(await reopened.save.restore(), true);
   assert.equal((await reopened.turn.resume()).rows.at(-1).status, 'unknown');
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
   assert.equal(reopened.state.value, 0);
