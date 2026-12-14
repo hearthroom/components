@@ -32,7 +32,7 @@ function mainReply(history, operation, matchesUser) {
   if (users.length !== 1 || !users[0].complete) return null;
   const [user] = users;
   const replies = appended.slice(appended.indexOf(user) + 1).filter((item) => item.role === 'ai' && item.replyTo === user.id);
-  return replies.length === 1 && replies[0].complete ? { user, reply: replies[0] } : null;
+  return replies.length === 1 && replies[0].complete ? { user, reply: replies[0], revision: history.revision } : null;
 }
 
 function knownMainReply(history, operation) {
@@ -488,6 +488,8 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     if (!applied.ok && recovering) return 'unknown';
     const backup = applied.ok ? null : fallback(step, item);
     task.position.message = match.reply.id;
+    task.position.mainReceipt = match.reply.id;
+    task.position.mainReceiptRevision = match.revision;
     saves.adoptPosition(task.position);
     task.inFlight = null;
     task.stopReason = 'main_charge_unknown';
@@ -595,15 +597,21 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   function newerProgress(task) {
+    return lockProgress('newer_progress', task);
+  }
+
+  function lockProgress(reason, task) {
+    if (runtime.progressLock) return reportProgressLock();
     runtime.routeReady = false;
+    runtime.missingSave = null;
     runtime.epoch++;
     proposed = undefined;
     unsent = undefined;
-    const step = task.steps[task.offset]?.step ?? task.steps.at(-1)?.step ?? 'turn';
+    const step = task?.steps[task.offset]?.step ?? task?.steps.at(-1)?.step ?? 'turn';
     const channel = getStep(step)?.channel;
     const record = { step, ...(channel ? { channel } : {}), status: 'unknown', charged: null,
-      settled: null, error: 'newer_progress' };
-    runtime.progressLock = resultOf({ ...task, rows: [...task.rows, record] });
+      settled: null, error: reason };
+    runtime.progressLock = resultOf({ rows: [...(task?.rows ?? []), record] });
     return reportProgressLock();
   }
 
@@ -651,7 +659,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   async function advance(task, epoch) {
     if (epoch !== runtime.epoch) throw new Error('Conversation changed');
     liveTurn = { task, epoch };
-    saves.guardStateWrite(task.position, task.inFlight);
+    await saves.guardStateWrite(task);
     if (!task.batch && !task.stopReason && task.offset < task.steps.length && !controller.signal.aborted) {
       if (task.offset === 0 && !task.inFlight) {
         let opened;
@@ -700,9 +708,11 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     try {
       return await operation(runtime.epoch);
     } catch (error) {
+      if (error?.progressResult) return error.progressResult;
       const task = liveTurn?.task;
       if (task && code(error) === 'newer_progress') return newerProgress(task);
-      if (task && (code(error) === 'settled_pending' || code(error) === 'progress_unverified')) return unresolvedResult(task);
+      if (task && code(error) === 'progress_unverified') return lockProgress('progress_unverified', task);
+      if (task && code(error) === 'settled_pending') return unresolvedResult(task);
       throw error;
     } finally {
       controller = undefined;
@@ -729,7 +739,8 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         throw new Error('A paid turn requires durable pending storage');
       }
       const start = await saves.capture();
-      if (!start || epoch !== runtime.epoch) throw new Error('Cannot store pending turn baseline');
+      if (epoch !== runtime.epoch) throw new Error('Conversation changed');
+      if (!start) return lockProgress('progress_unverified', { steps: agreed.steps, offset: 0, rows: [] });
       const unresolved = saves.pending(start.position);
       if (unresolved) {
         if (saves.positionMatches(unresolved.position, start)) throw new Error('Resume the unfinished turn first');
@@ -801,7 +812,9 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
           if (hasLaterAdmission(task, fresh)) return newerProgress(task);
           admission = contextAdmission(task, fresh);
         }
-        if (admission === 'ambiguous') return keepUnresolved(task, epoch);
+        if (admission === 'ambiguous' || saves.ambiguousOperation(task.position, operation)) {
+          return keepUnresolved(task, epoch);
+        }
         if (admission === 'missing') {
           // The saved intent predates dispatch. Without proof of admission, request a new confirmation.
           task.inFlight = null;
@@ -994,5 +1007,6 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     return { step, channel, state };
   }
 
+  runtime.lockProgress = reason => lockProgress(reason, liveTurn?.task);
   return { turn: { plan, run, resume, pending, cancel, retryQuote }, ai: { call, narrate } };
 }

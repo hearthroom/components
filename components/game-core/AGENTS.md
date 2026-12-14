@@ -31,9 +31,10 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   confirm again when ready. A rejected batch open emits a stopped turn:step
   with the same hint and rejects with the original SDK error.
   When turn:needs-attention reports newer_progress, ask the player to reload
-  the game page to read the newer saved progress. Read game.locked when
-  rebuilding the screen after a conversation switch. The lock stays until
-  the page creates a fresh game instance with freshly loaded saves.
+  to read newer saved progress. When it reports progress_unverified, ask the
+  player to reload because the saved progress cannot be verified. Both reasons
+  remain visible in game.locked after in-page navigation. Offer reload or
+  leaving and re-entering the game. A fresh game instance clears the lock.
   During a live main-chat step, message:done triggers a history check for one
   new player message with the sent text and its one complete AI reply. Set
   mainReplyTimeoutMs on createGame to control the time spent waiting while
@@ -42,15 +43,19 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   Require a fresh quote and confirmation before any paid step after a
   main-chat step.
 - Use game.save.restore to identify the current conversation and load the local
-  checkpoint. It does not query Context history. If save:missing fires, offer
-  a player-initiated game.save.restore(undefined, { manual: true }) to recover
-  from Context history. Ask before starting a new game. Bind archive and shared
+  checkpoint. It does not query Context history. When save:missing has
+  localSlotMismatch, offer player-initiated restoration from Context history via
+  game.save.restore(undefined, { manual: true }). New listeners receive the
+  latest missing-save event for that conversation. For an empty local slot,
+  call game.save.historyAvailable() separately and offer the action when it
+  returns true. This probe only reads author Context entries. Null means the
+  result is unknown or the probe did not apply. Ask before starting a new game. Bind archive and shared
   capabilities to a real SDK read. For shared, pass sharedProbeKey with an
   already declared key.
-- The save writer compares each journal or checkpoint with the highest paid
-  position it knows for the conversation. A settled receipt outranks its
-  pending admission. If the SDK cannot verify the position, keep the original
-  journal. Save storage has no cross-device compare-and-set.
+- The save writer checks the complete shared journal and snapshot index against
+  the highest paid position it knows in every conversation. A settled receipt
+  outranks its pending admission. When any conversation cannot be preserved,
+  keep the original data. Save storage has no cross-device compare-and-set.
 - The automatic turn journal shares one 64 KiB key across conversations. If a
   new journal will not fit, the core leaves existing data in place and emits
   save:over-budget before model submission. A named checkpoint can move a
