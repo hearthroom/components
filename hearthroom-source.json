@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "name": "official",
+  "title": {
+    "zh-Hant": "官方組件",
+    "en": "Official components"
+  },
+  "owner": "hearthroom",
+  "contact": "https://github.com/hearthroom/components/issues",
+  "license": "MIT",
+  "components": []
+}

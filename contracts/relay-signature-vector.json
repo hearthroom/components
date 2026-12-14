@@ -1,0 +1,11 @@
+{
+  "key": "test-only-relay-v1",
+  "owner": "fixture",
+  "repo": "game",
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "path": "港口/圖 100%.webp",
+  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bytes": 42,
+  "canonical": "fixture/game/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/%E6%B8%AF%E5%8F%A3/%E5%9C%96%20100%25.webp?h=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=42",
+  "signature": "uARZjCzZoYvklNSPPViyzPaWS4EethukF6mDZnlPJt4"
+}
