@@ -124,9 +124,10 @@ export function saveSystem(runtime) {
       conversation: conversation ?? history.conversationKey,
       message: history?.items.at(-1)?.id ?? null,
       historyKey: history?.conversationKey ?? null,
-      contexts: contexts.map((scope) => ({
-        key: contextKey(scope), seq: scope.entries.at(-1)?.seq ?? 0,
-      })),
+      contexts: contexts.map((scope) => {
+        const last = scope.entries.at(-1);
+        return { key: contextKey(scope), seq: last?.seq ?? 0, callId: last?.callId ?? null };
+      }),
     };
     return { position, history, contexts };
   }
@@ -135,8 +136,8 @@ export function saveSystem(runtime) {
     if (!old || !now || old.conversation !== now.position.conversation) return false;
     if (old.historyKey && old.historyKey !== now.history?.conversationKey) return false;
     if (old.message && !now.history?.items.some((item) => item.id === old.message)) return false;
-    return old.contexts.every(({ key, seq }) => seq === 0 || now.contexts.some((scope) => (
-      contextKey(scope) === key && scope.entries.some((entry) => entry.seq === seq)
+    return old.contexts.every(({ key, seq, callId }) => seq === 0 || now.contexts.some((scope) => (
+      contextKey(scope) === key && scope.entries.some((entry) => entry.seq === seq && (!callId || entry.callId === callId))
     )));
   }
 

@@ -255,6 +255,8 @@ test('confirmed pre-send denial is zero charge, while an ambiguous transport nev
     const result = await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
     assert.equal(result.rows[0].status, expectedStatus);
     assert.equal(result.rows[0].charged, expectedCharge);
+    assert.equal(result.rows[0].channel, 'main');
+    assert.equal(result.rows[0].delivery, expectedCharge === 0 ? 'not_sent' : 'unknown');
   }
 });
 
@@ -389,4 +391,65 @@ test('relay media retries once and exposes a deterministic relay error when it r
       else globalThis[key] = prior;
     }
   }
+});
+
+test('cancelling a submitted unsettled call prevents in-page reconciliation', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const run = f.sdk.context.run;
+  f.sdk.context.run = async (...args) => {
+    await run(...args);
+    if (f.calls.filter(([kind]) => kind === 'run').length === 1) await game.turn.cancel();
+    return { ...model(), settled: false };
+  };
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(result.rows[0].status, 'unknown');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+  assert.equal(game.state.value, 0);
+});
+
+test('a crash after persisting budget denial cannot send the next step on resume', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const goodQuote = f.sdk.context.quote;
+  f.sdk.context.quote = async () => ({ ...quote, maxCharge: 6 });
+  const set = f.sdk.save.set;
+  let stopped = false;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-pending' && stopped) throw new Error('simulated browser loss');
+    await set(key, value);
+    if (key === 'hg-pending' && value.offset === 1 && value.rows[0]?.error === 'budget_exceeded') stopped = true;
+  };
+  await assert.rejects(game.turn.run(await game.turn.plan([...planSteps, ...planSteps]), { maxCharge: 3 }), /browser loss/);
+  f.sdk.save.set = set;
+  f.sdk.context.quote = goodQuote;
+  const reopened = createGame(definition(), f.sdk);
+  const result = await reopened.turn.resume();
+  assert.deepEqual(result.rows.map((row) => row.status), ['stopped', 'stopped']);
+  assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
+});
+
+test('truncating a previously adopted context anchor invalidates the pending turn', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const run = f.sdk.context.run;
+  let first = true;
+  f.sdk.context.run = async (...args) => {
+    await run(...args);
+    if (first) {
+      first = false;
+      f.transcript.contexts.push({ seq: 1, callId: 'context-1', role: 'assistant' });
+      return { ...model(), callId: 'context-1' };
+    }
+    return { ...model(), settled: false };
+  };
+  const result = await game.turn.run(await game.turn.plan([...planSteps, ...planSteps]), { maxCharge: 9 });
+  assert.deepEqual(result.rows.map((row) => row.status), ['applied', 'unknown']);
+  const before = f.calls.filter(([kind]) => kind === 'run').length;
+  f.transcript.contexts.length = 0;
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal(await reopened.turn.resume(), null);
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, before);
+  assert.equal(reopened.state.value, 0);
 });
