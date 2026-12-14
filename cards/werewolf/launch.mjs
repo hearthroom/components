@@ -158,6 +158,9 @@ async function start(root) {
   }
   function changeChat() {
     clearPage();
+    // A locked instance never sends a restore or save:missing event.
+    recovery = recoveryAction([], game.locked);
+    if (recovery === 'reload') return draw();
     navigating = true;
     busy = ui.busyCheckSave;
     side.replaceChildren(hint(busy));
@@ -198,7 +201,7 @@ async function start(root) {
     if (provisionalRows) receipts.splice(-provisionalRows);
     const skipped = row.status === 'fallback' && row.error === 'budget_exceeded';
     const retried = result.rows.length > 1 && !skipped;
-    recovery = recoveryAction(result.rows);
+    recovery = recoveryAction(result.rows, game.locked);
     if (recovery === 'reload') return;
     for (const attempt of result.rows) {
       const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
@@ -416,7 +419,7 @@ async function start(root) {
     }
   }
   function draw() {
-    if (barrier.blocked) return;
+    if (barrier.blocked && recovery !== 'reload') return;
     spread.classList.toggle('stale', recovery === 'reload');
     if (recovery === 'reload') {
       clock.replaceChildren();

@@ -39,6 +39,8 @@ export interface Game<S> {
   readonly derived?: unknown;
   readonly turnNo: number;
   readonly capabilities: Record<Capability, boolean>;
+  /** A fresh page is required when newer progress has been found. */
+  readonly locked: 'newer_progress' | null;
   dispatch(name: string, args: unknown, opts?: { source?: CommandSource }):
     { ok: true; events: GameEvent[] } | { ok: false; error: string };
   on<T extends string>(type: T, cb: (event: GameEventFor<T>) => void): () => void;

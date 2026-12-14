@@ -555,8 +555,10 @@ test('a stale meeting asks for reload and never replaces a later paid statement'
   await execute(await planHearing(g, 'seer', '我一直在廚房。'));
   assert.equal(g.state.calls, 2);
   const writes = [];
+  const listeners = new Map();
   const old = hearingSession(createGame, guild, {
     ...sdk,
+    on: (event, fn) => listeners.set(event, fn),
     save: {
       keys: () => [...stale.keys()],
       get: k => stale.get(k),
@@ -567,10 +569,17 @@ test('a stale meeting asks for reload and never replaces a later paid statement'
   await old.game.save.restore();
   const result = await old.execute();
   assert.equal(result.rows.at(-1).error, 'newer_progress');
+  listeners.get('conversation:switch')({ conversationId: 'other' });
+  assert.equal(await old.game.save.restore(), false);
+  assert.equal(recoveryAction([], old.game.locked), 'reload');
+  listeners.get('back')();
+  assert.equal(recoveryAction([], old.game.locked), 'reload');
+  assert.equal(old.game.save.startNew(), false);
   assert.deepEqual(writes, []);
   assert.equal(runs.length, 2);
   const fresh = hearingSession(createGame, guild, sdk);
   assert.equal(await fresh.game.save.restore(), true);
   assert.equal(fresh.game.state.calls, 2);
+  assert.equal(recoveryAction([], fresh.game.locked), null);
   assert.equal(recoveryAction(result.rows), 'reload');
 });

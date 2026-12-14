@@ -1,7 +1,7 @@
 import { alive } from './game.mjs';
 
-export function recoveryAction(rows) {
-  if (rows.some((row) => row.error === 'newer_progress')) return 'reload';
+export function recoveryAction(rows, locked) {
+  if (locked === 'newer_progress' || rows.some((row) => row.error === 'newer_progress')) return 'reload';
   return rows.some((row) => row.status === 'unknown' || row.settled !== true || !Number.isFinite(row.charged))
     ? 'check'
     : null;
