@@ -480,6 +480,8 @@ export async function play(sdk, manifest) {
     // Scene creation can draw the pool before mount finishes wiring resize.
     if (!sea.hidden) adapter.resize();
   };
+  // The seed initializes the whole pool with no player command or checkpoint.
+  const startToday = () => game.save.startNew(seed());
   const barrier = createBarrier({
     sdk,
     game,
@@ -487,9 +489,7 @@ export async function play(sdk, manifest) {
     mount,
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
-    // A new chat has no progress to save. A checkpoint here would re-read
-    // inherited receipts before the player has chosen whether to restore.
-    onNewGame: () => game.save.startNew(seed()),
+    onNewGame: startToday,
   });
   sdk.on('dispose', () => barrier.dispose());
   await barrier.whenPlayable();
@@ -546,11 +546,13 @@ export async function play(sdk, manifest) {
     obsolete++;
     resetForm();
   });
+  const initialRoute = obsolete;
   const restored = await game.save.restore();
-  // createGame already initialized today's pool. Starting it twice would
-  // invalidate the barrier's read-only history probe on a fork.
-  if (!restored && barrier.restoreOffered) navigating = true;
   await barrier.whenPlayable();
+  if (initialRoute === obsolete && !restored && !game.locked) {
+    if (barrier.restoreOffered) navigating = true;
+    else startToday();
+  }
   await mount();
   barrier.mounted();
   await recover();

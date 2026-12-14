@@ -61,15 +61,53 @@ const cases = {
     const log = [];
     const { game, barrier } = card(f, def, log);
     check(await game.save.restore() === false, 'no save here');
-    await settle();
+    await barrier.whenPlayable();
     check(!RESTORE() && !log.includes('new-game'), 'the card starts its own game');
     game.save.startNew();
     check(game.dispatch('roll', {}, { source: 'system' }).ok, 'the card started');
     barrier.mounted();
-    check(HINT() && !game.locked, 'strip kept by a system start, no lock: hint=' + !!HINT() + ' locked=' + game.locked);
+    await settle();
+    check(HINT() && !game.locked, 'strip after a system start, no lock: hint=' + !!HINT() + ' locked=' + game.locked);
     HINT().querySelector('button').click();
     await settle();
     check(!HINT() && !game.locked, 'restored after the start, strip gone, no lock');
+    barrier.dispose();
+  },
+  async 'a slow history read on the first load still ends in the strip'() {
+    const { f, def, history } = await playedChat();
+    f.transcript.id = 'fork';
+    f.stored.clear();
+    f.transcript.contexts.push(...history);
+    const instances = f.sdk.context.instances;
+    f.sdk.context.instances = async () => { await new Promise((r) => setTimeout(r, 30)); return instances(); };
+    const log = [];
+    const { game, barrier } = card(f, def, log);
+    check(await game.save.restore() === false, 'no save here');
+    await barrier.whenPlayable();
+    game.save.startNew();
+    game.dispatch('roll', {}, { source: 'system' });
+    barrier.mounted();
+    await settle();
+    check(HINT() && !game.locked && !log.includes('new-game'), 'strip after the card started at once');
+    barrier.dispose();
+  },
+  async 'a player command before the slow answer keeps the strip away'() {
+    const { f, def, history } = await playedChat();
+    f.transcript.id = 'fork';
+    f.stored.clear();
+    f.transcript.contexts.push(...history);
+    const instances = f.sdk.context.instances;
+    f.sdk.context.instances = async () => { await new Promise((r) => setTimeout(r, 30)); return instances(); };
+    const log = [];
+    const { game, barrier } = card(f, def, log);
+    await game.save.restore();
+    game.save.startNew();
+    game.dispatch('roll', {}, { source: 'system' });
+    barrier.mounted();
+    check(game.dispatch('roll', {}).ok, 'player moved before the answer (a card that did not wait)');
+    await new Promise((r) => setTimeout(r, 200));
+    await settle();
+    check(!HINT(), 'no strip after the player started playing');
     barrier.dispose();
   },
   async 'switching to a fork after mount starts new and offers the strip'() {
