@@ -137,7 +137,7 @@ export function createGame(def, sdk, options = {}) {
     get locked() { return runtime.progressLock ? 'newer_progress' : null; },
     dispatch(name, args, { source = 'player' } = {}) {
       if (runtime.busy) return { ok: false, error: 'A turn is in progress' };
-      if (!runtime.routeReady) return { ok: false, error: 'Restore or start a new game first' };
+      if (!runtime.routeReady || saves.stateBehind()) return { ok: false, error: 'Restore or start a new game first' };
       return runtime.commit(name, args, source);
     },
     on(type, listener) {
