@@ -417,12 +417,41 @@ export function saveSystem(runtime) {
     }
   }
 
-  async function storedPositions() {
-    if (!runtime.capabilities().saves) return [];
-    const positions = journals().filter(task => task.game === def.id).map(task => task.position);
+  async function storedPositions({ requireReadable = false } = {}) {
+    if (!runtime.capabilities().saves) {
+      if (requireReadable && sdk.save?.get) throw new Error('Save storage is unavailable');
+      return [];
+    }
+    const pending = get(PENDING);
+    if (requireReadable) {
+      const meta = get(META);
+      if (sdk.save.keys().some(key => (key === PENDING && pending == null) ||
+          ((key === META || KEYS.includes(key)) && meta == null))) {
+        throw new Error('Save storage is incomplete');
+      }
+    }
+    const records = unpackJournals(pending);
+    if (requireReadable && pending != null &&
+        ((!pending.position && !Array.isArray(pending.journals)) || records.some(task => !task?.position))) {
+      throw new Error('Cannot identify saved journals');
+    }
+    const positions = records.filter(task => task.game === def.id).map(task => task.position);
     for (const entry of index().entries) {
-      const position = entry.position ?? (await readSnapshot(entry))?.record.position;
+      const snapshot = requireReadable || !entry.position ? await readSnapshot(entry) : null;
+      const position = requireReadable ? snapshot?.record.position : entry.position ?? snapshot?.record.position;
+      if (requireReadable && (!position || entry.position && (
+          entry.position.conversation !== position.conversation ||
+          entry.position.historyKey !== position.historyKey ||
+          entry.position.archiveId !== position.archiveId))) {
+        throw new Error('Cannot identify a saved checkpoint');
+      }
       if (position) positions.push(position);
+    }
+    if (requireReadable && positions.some(position => typeof position?.conversation !== 'string' ||
+        !position.conversation || (position.historyKey !== null &&
+          (typeof position.historyKey !== 'string' || !position.historyKey)) ||
+        (Object.hasOwn(position, 'archiveId') && (typeof position.archiveId !== 'string' || !position.archiveId)))) {
+      throw new Error('Cannot identify a saved conversation');
     }
     return positions;
   }
@@ -449,10 +478,14 @@ export function saveSystem(runtime) {
     if (!positionConversation && archiveId && archiveId === previousArchive) return null;
     const historyKey = typeof history?.conversationKey === 'string' && history.conversationKey ? history.conversationKey : null;
     if (!historyKey) {
-      // An explicitly empty archive still has a stable ID before its first message.
       if (!archiveId || archive.current?.messageCount !== 0 || history) return null;
-      const known = [...identities.values(), ...await storedPositions()];
-      if (known.some(position => position?.historyKey && archiveIdentity(position) === archiveId)) return null;
+      // An archive without messages can still have a local game. A history-only
+      // save might belong to this archive until both identities can be verified.
+      const known = [...identities.values(), ...await storedPositions({ requireReadable: true })];
+      if (known.some(position => {
+        const knownArchive = archiveIdentity(position);
+        return position.historyKey && (!knownArchive || knownArchive === archiveId);
+      })) return null;
       return { conversation: archiveId, historyKey: null };
     }
 
@@ -728,9 +761,10 @@ export function saveSystem(runtime) {
   }
 
   function mayHaveStoredData() {
-    if (!runtime.capabilities().saves) return false;
+    if (!sdk.save?.get) return false;
     try {
-      return get(PENDING) != null || get(META) != null;
+      return get(PENDING) != null || get(META) != null ||
+        sdk.save.keys?.().some(key => key === PENDING || key === META || KEYS.includes(key)) === true;
     } catch {
       return true;
     }
