@@ -22,6 +22,17 @@ test('commands are atomic, share schema validation, and replay the seeded RNG', 
   assert.deepEqual(game.log().map((row) => row.g), [1, 2]);
 });
 
+test('state changes distinguish player commands from automatic initialization', () => {
+  const page = createGame(definition(), {});
+  const sources = [];
+  page.on('state:change', event => {
+    if (event.reason === 'command') sources.push(event.source);
+  });
+  assert.equal(page.dispatch('move', { by: 1 }, { source: 'system' }).ok, true);
+  assert.equal(page.dispatch('move', { by: 1 }).ok, true);
+  assert.deepEqual(sources, ['system', 'player']);
+});
+
 test('planning charges nothing, stale confirmation cannot run, and each final quote uses the actual input', async () => {
   const f = fixture();
   const game = createGame(definition(), f.sdk, { seed: 'custom' });
@@ -558,7 +569,7 @@ test('three paid steps use two actual saves per step and restore the last commit
   assert.equal(reopened.turn.pending(), null);
 });
 
-test('a completed checkpoint keeps its original seed and adopted commands available for a context fork', async () => {
+test('a cold fork with indistinguishable paid history cannot adopt an older replay baseline', async () => {
   const f = fixture();
   const def = definition();
   const run = f.sdk.context.run;
@@ -571,8 +582,10 @@ test('a completed checkpoint keeps its original seed and adopted commands availa
   await play(reopened);
   const forkSdk = fixture({ transcript: { ...f.transcript, id: 'fork' } }).sdk;
   const fork = createGame(def, forkSdk);
-  assert.equal(await fork.save.restore(undefined, { manual: true }), true);
-  assert.deepEqual(fork.state, { seed: 'chosen-seed', value: 2 });
+  const previous = fork.state;
+  assert.equal(await fork.save.restore(undefined, { manual: true }), false);
+  assert.equal(fork.locked, 'progress_unverified');
+  assert.deepEqual(fork.state, previous);
   assert.deepEqual(await fork.save.checkpoint(), { ok: false, reason: 'denied' });
 });
 
