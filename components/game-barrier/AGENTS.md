@@ -41,6 +41,7 @@ barrier.mounted();
 | A | a capability in `needs` is missing at creation, or `capability:missing` names it | Full panel, `role="alert"`, no buttons. The host's back button is the way out. |
 | B1 | `turn:step` on `channel: 'main'` with `delivery: 'not_sent'`, shown after `turn:done` | Dialog: not charged, Agent hint, Try again (when `onRetry`), Back to game |
 | B2 | `turn:needs-attention` on `channel: 'main'`, or a retry that throws | Dialog: check chat history for the charge, Agent hint, Back to game |
+| Newer progress | `turn:needs-attention` with `error: 'newer_progress'`, any channel | Nothing on screen. Another page went further in this game, so this one stopped; the barrier calls `game.save.restore()` once the turn lets go, and the game continues from that progress. Do not show your own "unknown" line for this row. |
 | Return | `stage:close` after `mounted()` | Bar above `[data-chat="composer"]`; reopens the stage and calls `mount` |
 
 Context steps never raise a barrier. Show their outcome in the card's own status

@@ -147,7 +147,8 @@ async function start() {
   game.on('weather:changed', (e) => { line = typeof e.line === 'string' ? e.line : ''; });
   game.on('capability:missing', () => draw());
   // Main-chat steps are the barrier's; the harbor only has the context step.
-  game.on('turn:needs-attention', (e) => { if (e.channel !== 'main') say(t.unknown); });
+  // newer_progress: another page went further; the barrier loads that save.
+  game.on('turn:needs-attention', (e) => { if (e.channel !== 'main' && e.error !== 'newer_progress') say(t.unknown); });
   // A new chat has no save yet, so only ask after the player moved to another chat
   // or rewound; the first restore on page load just keeps the fresh game.
   let booting = true;
@@ -157,6 +158,7 @@ async function start() {
   function report(result) {
     const row = result && result.rows && result.rows[0];
     if (!row) return;
+    if (result.rows.some((r) => r.error === 'newer_progress')) { say(''); line = ''; return; }
     // Only a settled zero charge may be described as free; settled is true or null.
     const unfinished = row.charged === 0 && row.settled === true ? t.failed
       : Number.isFinite(row.charged) && row.settled === true ? t.failedCharged(row.charged) : t.unknown;

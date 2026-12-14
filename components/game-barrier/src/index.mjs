@@ -273,7 +273,30 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   listen('turn:step', (row) => { if (row.channel === 'main' && row.delivery === 'not_sent') notSent = true; });
   // The unsent row arrives while the turn is still closing; retrying is only safe after it.
   listen('turn:done', () => { if (notSent) { notSent = false; showStep(true); } });
-  listen('turn:needs-attention', (row) => { if (row.channel === 'main') { notSent = false; showStep(false); } });
+  listen('turn:needs-attention', (row) => {
+    if (row.error === 'newer_progress') { notSent = false; reloadNewer(); return; }
+    if (row.channel === 'main') { notSent = false; showStep(false); }
+  });
+
+  // Another page already went further in this game, so this page stops and must load
+  // that progress. The turn that found it still holds the game for a moment, and restore
+  // answers false until it lets go; a missing save ends the wait (the card handles it).
+  let reloading = false;
+  async function reloadNewer() {
+    if (reloading || typeof game.save?.restore !== 'function') return;
+    reloading = true;
+    let missing = false;
+    const off = game.on('save:missing', () => { missing = true; });
+    try {
+      for (let i = 0; i < 50 && !disposed && !missing; i++) {
+        await new Promise((r) => setTimeout(r, i ? 100 : 0));
+        if (await game.save.restore().catch(() => false)) break;
+      }
+    } finally {
+      if (typeof off === 'function') off();
+      reloading = false;
+    }
+  }
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 

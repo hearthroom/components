@@ -24,6 +24,9 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
   let failNextOpen = false;
   const game = {
     capabilities: { contexts, saves: true },
+    // restore() answers false while the turn that found newer progress still holds the game.
+    holdRestores: 0,
+    save: { restore: async () => { if (game.holdRestores > 0) { game.holdRestores--; log.push('restore-busy'); return false; } log.push('restore'); return true; } },
     on(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); return () => listeners.get(type).delete(fn); },
   };
   const sdk = {
@@ -66,7 +69,24 @@ const MAIN_UNKNOWN = { step: 'say', channel: 'main', status: 'unknown', charged:
 const CONTEXT_FAILED = { step: 'forecast', channel: 'context', status: 'failed', charged: 0, settled: true };
 const CONTEXT_UNKNOWN = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null };
 
+const NEWER_MAIN = { step: 'say', channel: 'main', status: 'unknown', charged: null, settled: null, error: 'newer_progress' };
+const NEWER_CONTEXT = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null, error: 'newer_progress' };
+const settle = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const cases = {
+  async 'newer progress elsewhere reloads the save instead of raising B2'() {
+    for (const row of [NEWER_MAIN, NEWER_CONTEXT]) {
+      const s = setup();
+      s.barrier.mounted();
+      s.game.holdRestores = 2;
+      s.emit('turn:needs-attention', row);
+      check(!s.panel(), row.channel + ': no barrier panel');
+      await settle(600);
+      check(s.log.filter((x) => x === 'restore').length === 1, row.channel + ': restored once after the turn let go ' + s.log.join(','));
+      check(!s.panel(), row.channel + ': still no panel');
+      s.barrier.dispose();
+    }
+  },
   'locale follows the shell mapping'() {
     check(barrierLocale('zh-CN') === 'zh-Hans' && barrierLocale('zh-Hans-SG') === 'zh-Hans', 'simplified');
     check(barrierLocale('zh-TW') === 'zh-Hant' && barrierLocale('zh') === 'zh-Hant', 'traditional');
