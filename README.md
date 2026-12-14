@@ -28,6 +28,13 @@ The schemas use Draft 7. Register [the shared definitions](contracts/schemas/sha
 - Apply catalog rules after checking the trusted repository identity. The official source uses MIT. The community source accepts MIT, Apache-2.0, BSD-2-Clause and BSD-3-Clause. Neither curated source accepts R-rated entries. Personal sources may include R-rated entries, and the site renders their index text without images.
 - An optional game.promoImages contains one to eight ordered PNG, JPEG or WebP paths relative to the card folder. Card push uploads them to the author's media library even for GitHub-hosted cards. The Provider validates image ownership, actual format and the 2 MiB limit before saving.
 
+## Catalog reads and dependency resolution
+
+- Resolve every dependency of an official or community component through a matching version currently listed in the platform catalog. This applies at every level of the dependency chain.
+- For a personal source, automatically resolve dependencies in the same repository or through the platform catalog. If a dependency points to another personal repository, require the author to add it explicitly by repository identity and version. A source name alone cannot select that repository. On update, stop if the source name now refers to a different repository than the lock records.
+- Pin the catalog list to the commit it was read from and read the detail manifest at that same commit. If the commit is unavailable, refresh the list and detail together. Check the source identity, ID, directory, version, rating and effective license against the index row, then apply the detail view's rating rules before displaying it.
+- At install time, resolve the requested version tag and independently verify the tagged commit's source and component identity, rating, effective license, block status and file hashes. Stop if the tag is missing or the checks fail. The version tag may resolve to a different commit from the catalog snapshot.
+
 ## GitHub relay
 
 Build the path as /gh/{owner}/{repo}/{commit}/{encodedPath}?h={sha256}&n={bytes}&s={signature}.
