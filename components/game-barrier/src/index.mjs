@@ -73,9 +73,9 @@ const CSS = `
 @media (min-width:700px){.hr-game-resume__btn{width:auto}}
 @media (prefers-reduced-motion:reduce){.hr-game-resume__btn[aria-busy="true"] svg{animation:none}}
 @keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}
-.hr-game-resume--hint{position:absolute;z-index:15;left:0;right:0;top:var(--hr-game-strip-top,0px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-top:0;border-bottom:1px solid var(--chat-border)}
-.hr-game-resume__hint{flex:1 1 10em;margin:0;color:var(--chat-text);text-wrap:balance}
-.hr-game-resume--hint .hr-game-resume__btn{flex:none;width:auto;white-space:nowrap}
+.hr-game-resume--hint{position:absolute;z-index:15;left:0;right:0;top:var(--hr-game-strip-top,0px);display:flex;flex-wrap:nowrap;align-items:center;gap:10px;border-top:0;border-bottom:1px solid var(--chat-border)}
+.hr-game-resume__hint{flex:1 1 0;min-width:0;margin:0;color:var(--chat-text);text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.hr-game-resume--hint .hr-game-resume__btn{flex:none;width:auto;padding:0 14px;white-space:nowrap}
 .hr-game-resume__note{flex:1 1 100%;margin:0;font-size:13px;color:var(--chat-modal-muted,var(--chat-text))}`;
 
 const PAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3.2a2.4 2.4 0 0 1-4.2 1.1L14.6 15H9.4l-1.6 1.8a2.4 2.4 0 0 1-4.2-1.1L3 12.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.5h.01M17.5 13h.01"/></svg>';
@@ -462,8 +462,17 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     const answer = Promise.resolve(asked).catch(() => null).then((found) => {
       clearTimeout(timer);
       if (!decided) { decided = true; apply(found); return; }
-      // Late, after the wait ran out: no history after all takes the strip back.
-      if (found === false && mine === chat) { firstAnswer = undefined; hideHint(); }
+      // Late, after the wait ran out: no history after all takes the strip back. The
+      // card's own start voids a read still on its way (unknown), so ask once more.
+      if (mine !== chat || disposed) return;
+      if (found === false) { firstAnswer = undefined; hideHint(); return; }
+      if (found === null && first) {
+        let again;
+        try { again = game.save.historyAvailable(); } catch { again = null; }
+        Promise.resolve(again).catch(() => null).then((next) => {
+          if (next === false && mine === chat && !disposed) { firstAnswer = undefined; hideHint(); }
+        });
+      }
     });
     if (!first) return;
     const waited = new Promise((resolve) => {

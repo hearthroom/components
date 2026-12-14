@@ -36,7 +36,7 @@ async function playedChat() {
   return { f, def, history: f.transcript.contexts.splice(0) };
 }
 
-function card(f, def, log) {
+function card(f, def, log, extra = {}) {
   stageEl.textContent = '';
   document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
   let open = true;
@@ -48,6 +48,7 @@ function card(f, def, log) {
   const barrier = createBarrier({
     sdk: f.sdk, game, root, mount: () => {}, unmount: () => {},
     onNewGame: () => { log.push('new-game'); game.save.startNew(); game.dispatch('roll', {}, { source: 'system' }); },
+    ...extra,
   });
   return { game, barrier };
 }
@@ -89,6 +90,25 @@ const cases = {
     barrier.mounted();
     await settle();
     check(HINT() && !game.locked && !log.includes('new-game'), 'strip after the card started at once');
+    barrier.dispose();
+  },
+  async 'a history read slower than the wait: a chat without history loses the strip'() {
+    const f = fixture();
+    const def = definition();
+    f.transcript.id = 'empty';
+    const instances = f.sdk.context.instances;
+    f.sdk.context.instances = async () => { await new Promise((r) => setTimeout(r, 120)); return instances(); };
+    const log = [];
+    const { game, barrier } = card(f, def, log, { historyWaitMs: 30 });
+    check(await game.save.restore() === false, 'no save here');
+    await barrier.whenPlayable();
+    game.save.startNew();
+    game.dispatch('roll', {}, { source: 'system' });
+    barrier.mounted();
+    check(HINT(), 'strip after the wait');
+    await new Promise((r) => setTimeout(r, 400));
+    await settle();
+    check(!HINT() && !game.locked, 'taken back once the history is known to be empty');
     barrier.dispose();
   },
   async 'a player command before the slow answer keeps the strip away'() {
