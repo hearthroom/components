@@ -81,6 +81,7 @@ const NEWER_MAIN = { step: 'say', channel: 'main', status: 'unknown', charged: n
 const NEWER_CONTEXT = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null, error: 'newer_progress' };
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const HINT = () => document.querySelector('.hr-game-resume[data-barrier="restore-hint"]');
 const RESTORE = (s) => s.root.querySelector('[data-barrier="restore"]');
 const restoreButtons = (s) => [...s.root.querySelectorAll('[data-barrier="restore"] button')];
 
@@ -159,6 +160,65 @@ const cases = {
     b.emit('save:missing', {});
     check(RESTORE(b), 'card guard says yes');
     b.barrier.dispose();
+  },
+  async 'a forked chat gets a quiet restore strip above the composer'() {
+    const s = setup({ newGame: true });
+    s.barrier.offerHistoryRestore();
+    const strip = HINT();
+    check(strip && !RESTORE(s), 'a strip, not a dialog');
+    check(strip.textContent.includes(BARRIER_TEXT['zh-Hant'].restoreHint) && strip.querySelector('button').textContent === BARRIER_TEXT['zh-Hant'].restore, 'hint and action');
+    check(!s.log.some((x) => x.startsWith('restore')), 'nothing read before the press');
+    let open;
+    s.game.restoreGate = new Promise((r) => { open = r; });
+    const button = strip.querySelector('button');
+    button.click();
+    check(button.disabled && button.getAttribute('aria-busy') === 'true' && button.textContent === BARRIER_TEXT['zh-Hant'].restoring, 'busy');
+    open();
+    await settle(0);
+    check(s.log.includes('restore:[null,{"manual":true}]') && !HINT(), 'restored and gone');
+    s.barrier.dispose();
+  },
+  async 'a failed strip restore says so politely, then goes away'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.barrier.offerHistoryRestore();
+    s.game.restoreResult = false;
+    HINT().querySelector('button').click();
+    await settle(0);
+    const live = HINT()?.querySelector('[aria-live="polite"]');
+    check(live && live.textContent === BARRIER_TEXT['zh-Hant'].restoreFailed && !HINT().querySelector('button'), 'failure line, no button');
+    check(!RESTORE(s), 'the failed restore does not raise R');
+    await settle(4300);
+    check(!HINT(), 'gone after about four seconds');
+    s.barrier.dispose();
+  },
+  'the strip goes away on the first player command, a landed restore or a chat switch'() {
+    for (const [what, act] of [
+      ['player command', (s) => s.emit('state:change', { reason: 'command', source: 'player', events: [] })],
+      ['restore', (s) => s.emit('state:change', { reason: 'restore', events: [] })],
+      ['chat switch', (s) => s.shell('conversation:switch')],
+    ]) {
+      const s = setup({ newGame: true });
+      s.barrier.offerHistoryRestore();
+      s.emit('state:change', { reason: 'command', source: 'system', events: [] });
+      check(HINT(), what + ': a system start keeps it');
+      act(s);
+      check(!HINT(), what + ': gone');
+      s.barrier.dispose();
+    }
+  },
+  'the return entry wins over the strip, and locks keep the strip away'() {
+    const s = setup({ newGame: true });
+    s.barrier.offerHistoryRestore();
+    s.barrier.mounted();
+    s.back();
+    check(s.bar() && !HINT(), 'only back to game');
+    s.barrier.dispose();
+    const l = setup({ newGame: true });
+    l.game.locked = 'newer_progress';
+    l.barrier.offerHistoryRestore();
+    check(!HINT(), 'locked');
+    l.barrier.dispose();
   },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });

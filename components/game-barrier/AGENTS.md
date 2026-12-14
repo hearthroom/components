@@ -44,6 +44,14 @@ barrier.mounted();
   for example the player went back to a chat that has a save). It never shows while
   `game.locked` is set, or when your optional `canRestore()` returns false (use it for
   a card-level lock the core does not know about).
+- `barrier.offerHistoryRestore()` shows a quiet strip above the composer (hint + "Restore
+  from chat history") for a forked chat whose history has earlier progress but no save
+  here; start the game as new anyway. The strip yields to the return entry, follows the
+  same locks as R, and goes away on a landed restore, a chat switch, or the first
+  `state:change` with `reason: 'command'` and `source: 'player'` (the core does not send
+  `source` yet; until it does, the strip stays until restore or chat switch). A failed
+  restore shows a polite one-line notice for about four seconds. The core signal that
+  should trigger it is still being defined; call it by hand until then.
 - `onNewGame` starts a new game in this chat (for example `game.save.startNew()` and
   your start command). It does not delete the chat.
 
