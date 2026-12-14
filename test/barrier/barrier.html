@@ -185,7 +185,7 @@ const cases = {
     s.game.restoreResult = false;
     HINT().querySelector('button').click();
     await settle(0);
-    const live = HINT()?.querySelector('[aria-live="polite"]');
+    const live = HINT()?.querySelector(".hr-game-resume__note[aria-live=\"polite\"]");
     check(live && live.textContent === BARRIER_TEXT['zh-Hant'].restoreFailed && !HINT().querySelector('button'), 'failure line, no button');
     check(!RESTORE(s), 'the failed restore does not raise R');
     await settle(4300);
@@ -219,6 +219,51 @@ const cases = {
     l.barrier.offerHistoryRestore();
     check(!HINT(), 'locked');
     l.barrier.dispose();
+  },
+  'switching chats takes the previous chat\'s R away'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'shown in chat B');
+    s.shell('conversation:switch', { conversationId: 'a' });
+    check(!RESTORE(s) && !s.log.includes('new-game'), 'gone on the way back to A');
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'a later chat without a save still gets R');
+    s.barrier.dispose();
+  },
+  async 'a restore still running when the chat switches does not touch the next chat'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    let open;
+    s.game.restoreGate = new Promise((r) => { open = r; });
+    s.game.restoreResult = false;
+    RESTORE(s).querySelector('.hr-game-barrier__btn--primary').click();
+    s.shell('conversation:switch', { conversationId: 'c' });
+    check(!RESTORE(s), 'the old dialog goes with the old chat');
+    s.emit('save:missing', {});
+    const fresh = RESTORE(s);
+    check(fresh && fresh.textContent.includes(BARRIER_TEXT['zh-Hant'].missingBody), 'the new chat gets its own R while the old restore runs');
+    open();
+    await settle(0);
+    const now = RESTORE(s);
+    const again = now?.querySelector('.hr-game-barrier__btn--primary');
+    check(now && now.textContent.includes(BARRIER_TEXT['zh-Hant'].missingBody) && again?.textContent === BARRIER_TEXT['zh-Hant'].restore && !again.disabled, 'the old failure does not turn the new chat\'s R into a failure');
+    s.barrier.dispose();
+  },
+  'R comes back after the site capability returns'() {
+    const s = setup({ newGame: true, pollMs: 20 });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'shown');
+    s.game.capabilities = {};
+    s.emit('capability:missing', { capability: 'contexts' });
+    check(s.barrier.blocked && !RESTORE(s), 'blocked panel instead');
+    s.game.capabilities = { contexts: true };
+    return settle(80).then(() => {
+      check(!s.barrier.blocked && RESTORE(s), 'R again once playable');
+      s.barrier.dispose();
+    });
   },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });
