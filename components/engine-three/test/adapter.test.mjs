@@ -251,7 +251,7 @@ test('touch release retries a suspended audio context without a second move and 
   assert.equal(resumes, 1);
 });
 
-test('core preload and Three playback share a single request, including across stage remounts', async t => {
+test('core preload and Three playback share one request per mount and release compressed audio', async t => {
   const { assetApi } = await import('../../game-core/src/assets.mjs');
   const url = 'https://assets.example/pick.mp3';
   const requests = [];
@@ -262,7 +262,7 @@ test('core preload and Three playback share a single request, including across s
   let decodes = 0;
   async function decodeAudioData(bytes) {
     decodes++;
-    // Web Audio takes ownership. The next mount must get a fresh copy.
+    // Web Audio takes ownership. The core owns its own copy until release.
     const data = structuredClone(bytes, { transfer: [bytes] });
     assert.deepEqual([...new Uint8Array(data)], [1, 2, 3]);
     return { duration: 1 };
@@ -279,25 +279,31 @@ test('core preload and Three playback share a single request, including across s
   env.f.THREE.AudioLoader.prototype.loadAsync = async address =>
     decodeAudioData(await (await fetch(address)).arrayBuffer());
   await env.adapter.mount(env.el, env.game);
+  assert.deepEqual(requests, [url]);
+  assert.equal(decodes, 1);
   env.sdk.emit('stage:close');
   await env.adapter.mount(env.el, env.game);
   env.adapter.unmount();
   assert.equal(decodes, 2);
-  assert.deepEqual(requests, [url]);
+  assert.deepEqual(requests, [url, url]);
 });
 
 test('a late audio download cannot start a decode after unmount', async () => {
   let complete, load, decodes = 0;
+  const released = [];
   const env = setup({ create(ctx) {
     ctx.listener.context.decodeAudioData = async () => { decodes++; };
     load = ctx.audio('pick');
   } });
+  env.game.assets.releaseAudio = key => released.push(key);
   env.game.assets.audioBytes = () => new Promise(resolve => { complete = resolve; });
   await env.adapter.mount(env.el, env.game);
   env.adapter.unmount();
+  assert.deepEqual(released, ['pick']);
   complete?.(new ArrayBuffer(4));
   await assert.rejects(load, /Scene closed/);
   assert.equal(decodes, 0);
+  assert.deepEqual(released, ['pick']);
 });
 
 test('older cores without audioBytes still load one sound per mount', async () => {
@@ -309,4 +315,25 @@ test('older cores without audioBytes still load one sound per mount', async () =
   await env.adapter.mount(env.el, env.game);
   env.adapter.unmount();
   assert.deepEqual(urls, ['https://assets.example/pick']);
+});
+
+test('decode failure releases the bytes and rejects without a second URL download', async t => {
+  const released = [];
+  const warning = t.mock.method(console, 'warn', () => {});
+  const error = new Error('invalid audio');
+  const env = setup({ async create(ctx) {
+    ctx.listener.context.decodeAudioData = async () => { throw error; };
+    await assert.rejects(ctx.audio('pick'), error);
+    assert.deepEqual(released, ['pick']);
+    assert.equal(warning.mock.callCount(), 1);
+    ctx.listener.context.decodeAudioData = async () => ({ duration: 1 });
+    assert.equal((await ctx.audio('pick')).duration, 1);
+    assert.deepEqual(released, ['pick', 'pick']);
+  } });
+  env.game.assets.audioBytes = async () => new ArrayBuffer(4);
+  env.game.assets.releaseAudio = key => released.push(key);
+  const legacy = t.mock.method(env.f.THREE.AudioLoader.prototype, 'loadAsync');
+  await env.adapter.mount(env.el, env.game);
+  env.adapter.unmount();
+  assert.equal(legacy.mock.callCount(), 0);
 });

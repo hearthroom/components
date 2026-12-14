@@ -10,7 +10,9 @@ the card's asset manifest and mount on the stage:
 
 - Use WebGLRenderer, geometry and image textures. Load textures with
   TextureLoader and use ctx.audio(key) to decode the core's preloaded
-  audioBytes. Only older cores without audioBytes use AudioLoader. Get all
+  audioBytes. The adapter releases compressed bytes after decoding and keeps
+  the decoded buffer for this mount. Decode failures warn and reject ctx.audio.
+  Only older cores without audioBytes use AudioLoader. Get all
   URLs from game.assets.url.
 - Build meshes from game.state. Turn pointer picks into ctx.dispatch(name, args).
 - onEvents receives the events of one command; rebuild runs after a restore

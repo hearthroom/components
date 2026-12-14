@@ -106,6 +106,13 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
       // Scope in-flight requests to one mount. A late rejection may not
       // evict a subsequent mount's successful asset.
       const images = new Map(), sounds = new Map();
+      // Release unfinished downloads on close. A late decode from this mount
+      // must not evict a replacement download from a reopened stage.
+      const pendingAudio = new Set();
+      function releaseAudio(key) {
+        if (pendingAudio.delete(key)) g.assets.releaseAudio?.(key);
+      }
+      cleanups.push(() => pendingAudio.forEach(releaseAudio));
       function once(cache, key, load) {
         if (gen !== mounted) return Promise.reject(new Error('Scene closed'));
         if (!cache.has(key)) {
@@ -143,12 +150,22 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         audio(key) {
           return once(sounds, key, async () => {
             // Older game cores only provide URL loading. Never issue a second
-            // request on an audioBytes failure: the core owns relay retries.
+            // request on an audioBytes failure. The core owns downloads.
             let buf;
             if (typeof g.assets.audioBytes === 'function') {
-              const bytes = await g.assets.audioBytes(key);
-              if (gen !== mounted) throw new Error('Scene closed');
-              buf = await listener.context.decodeAudioData(bytes);
+              pendingAudio.add(key);
+              try {
+                const bytes = await g.assets.audioBytes(key);
+                if (gen !== mounted) throw new Error('Scene closed');
+                try {
+                  buf = await listener.context.decodeAudioData(bytes);
+                } catch (error) {
+                  if (gen === mounted) console.warn('Three.js audio decode failed');
+                  throw error;
+                }
+              } finally {
+                releaseAudio(key);
+              }
             } else {
               buf = await new THREE.AudioLoader().loadAsync(g.assets.url(key));
             }
