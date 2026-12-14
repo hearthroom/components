@@ -6,10 +6,15 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "tsc --noEmit && node --test test/*.test.mjs"
+    "test": "tsc --noEmit && node --test test/*.test.mjs components/*/test/*.test.mjs",
+    "build": "node scripts/build-engines.mjs",
+    "check:dist": "node scripts/build-engines.mjs && git diff --exit-code -- components"
   },
   "devDependencies": {
     "ajv": "8.17.1",
+    "esbuild": "0.25.12",
+    "phaser": "4.3.0",
+    "three": "0.187.0",
     "typescript": "5.9.3"
   }
 }
