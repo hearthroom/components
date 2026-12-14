@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { completeMainReply, definition, fixture, model, nextGameEvent, planSteps, tool } from './fixture.mjs';
 
+function failNextHistoryRead(fixture, failures = 1) {
+  const list = fixture.sdk.context.list;
+  fixture.sdk.context.list = async () => {
+    if (--failures === 0) fixture.sdk.context.list = list;
+    throw Object.assign(new Error('History read failed'), { code: 'NETWORK' });
+  };
+}
+
 function registerCases(check, { createGame, hashState }) {
   check('batch-denial-reopen', 'confirmed batch denial clears the paid intent and requires fresh player confirmation', async () => {
     const f = fixture();
@@ -221,6 +229,163 @@ function registerCases(check, { createGame, hashState }) {
         assert.equal(replays, 0);
       });
     }
+  });
+
+  check('cancel-without-history', 'cancel during recovery preserves the newer checkpoint when history is unavailable', async t => {
+    for (const outcome of ['unsettled', 'network-error']) {
+      for (const failures of [0, 1, 2]) await t.test(`${outcome}, failed reads=${failures}`, async () => {
+        const live = fixture();
+        const def = definition();
+        def.steps.resolve.repair = 0;
+        const original = createGame(def, live.sdk);
+        let cached;
+        let firstCall;
+        let firstKey;
+        live.sdk.context.run = async (_, vars, { idempotencyKey }) => {
+          const callId = live.admit(vars);
+          if (!cached) {
+            firstCall = callId;
+            firstKey = idempotencyKey;
+            cached = fixture({ stored: structuredClone(live.stored), transcript: live.transcript });
+          }
+          return { ...model(), callId };
+        };
+        const play = () => original.turn.plan(planSteps).then(priced => original.turn.run(priced, { maxCharge: 3 }));
+        const restored = async () => {
+          const reader = createGame(def, live.sdk);
+          assert.equal(await reader.save.restore(), true);
+          return reader.state.value;
+        };
+        await play();
+        const stale = createGame(def, cached.sdk);
+        const write = cached.sdk.save.set;
+        cached.sdk.save.set = async (key, value) => {
+          await write(key, value);
+          live.stored.set(key, structuredClone(value));
+        };
+        let lookups = 0;
+        cached.sdk.context.run = async (_, __, { idempotencyKey, signal }) => {
+          assert.equal(idempotencyKey, firstKey);
+          lookups++;
+          await play();
+          assert.equal(await restored(), 4);
+          if (failures) failNextHistoryRead(cached, failures);
+          await stale.turn.cancel();
+          assert.equal(signal.aborted, true);
+          if (outcome === 'network-error') throw Object.assign(new Error('Connection lost'), { code: 'NETWORK' });
+          return { ...model(), callId: firstCall, settled: false };
+        };
+        const result = await stale.turn.resume();
+        assert.equal(await restored(), 4);
+        assert.deepEqual(cached.writes, []);
+        assert.equal(lookups, 1);
+        assert.equal(result.rows.at(-1).status, 'unknown');
+        assert.equal(result.rows.at(-1).error, failures === 2 ? 'confirmation_unavailable' : 'newer_progress');
+        assert.equal(stale.locked, failures === 2 ? null : 'newer_progress');
+        if (failures === 2) assert.equal(stale.turn.pending()?.state, 'in-flight');
+      });
+    }
+  });
+
+  check('same-key-settles-during-recovery', 'a terminal result on the original page prevents a stale refusal or cancellation write', async t => {
+    for (const outcome of ['PAUSED', 'RATE_LIMITED', 'cancel']) await t.test(outcome, async () => {
+      const live = fixture();
+      const def = definition();
+      let notifyStarted;
+      let finish;
+      let callId;
+      let key;
+      const started = new Promise(resolve => { notifyStarted = resolve; });
+      const hold = new Promise(resolve => { finish = resolve; });
+      live.sdk.context.run = async (_, vars, options) => {
+        callId = live.admit(vars);
+        key = options.idempotencyKey;
+        const assistant = { role: 'assistant', seq: 2, callId, status: 'streaming', settled: false };
+        live.transcript.contexts.push(assistant);
+        notifyStarted();
+        await hold;
+        Object.assign(assistant, { status: 'complete', settled: true });
+        return { ...model(), callId };
+      };
+      const original = createGame(def, live.sdk);
+      const running = original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+      await started;
+      const cached = fixture({ stored: structuredClone(live.stored), transcript: live.transcript });
+      const stale = createGame(def, cached.sdk);
+      const write = cached.sdk.save.set;
+      cached.sdk.save.set = async (storageKey, value) => {
+        await write(storageKey, value);
+        live.stored.set(storageKey, structuredClone(value));
+      };
+      const restored = async () => {
+        const reader = createGame(def, live.sdk);
+        assert.equal(await reader.save.restore(), true);
+        return reader.state.value;
+      };
+      cached.sdk.context.run = async (_, __, options) => {
+        assert.equal(options.idempotencyKey, key);
+        finish();
+        await running;
+        assert.equal(await restored(), 2);
+        if (outcome === 'cancel') {
+          await stale.turn.cancel();
+          return { ...model(), callId, settled: false };
+        }
+        failNextHistoryRead(cached);
+        throw Object.assign(new Error(outcome), { code: outcome, retryAfter: 7 });
+      };
+      try {
+        const result = await stale.turn.resume();
+        assert.equal(await restored(), 2);
+        assert.deepEqual(cached.writes, []);
+        assert.equal(result.rows.at(-1).status, 'unknown');
+      } finally {
+        finish();
+        await running;
+      }
+    });
+  });
+
+  check('refusal-with-transient-history-failure', 'a transient read failure cannot lose the manual-only recovery state', async t => {
+    for (const reason of ['PAUSED', 'RATE_LIMITED']) await t.test(reason, async () => {
+      const f = fixture();
+      const def = definition();
+      const original = createGame(def, f.sdk);
+      let callId;
+      f.sdk.context.run = async (_, vars) => {
+        callId ??= f.admit(vars);
+        return { ...model(), callId, settled: false };
+      };
+      await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+      if (reason === 'PAUSED') {
+        // A receipt already settled before recovery may still need adoption.
+        f.transcript.contexts.push({ role: 'assistant', seq: 2, callId, status: 'complete', settled: true });
+      }
+      const key = f.stored.get('hg-pending').inFlight.key;
+      const checked = [];
+      f.sdk.context.run = async (_, __, { idempotencyKey }) => {
+        checked.push(idempotencyKey);
+        if (checked.length === 1) {
+          failNextHistoryRead(f);
+          throw Object.assign(new Error(reason), { code: reason, data: { retryAfter: 7 } });
+        }
+        return { ...model(), callId };
+      };
+      const refused = await createGame(def, f.sdk).turn.resume();
+      assert.equal(refused.rows.at(-1).error, reason);
+      assert.equal(refused.rows.at(-1).retryAfter, 7);
+      const reopened = createGame(def, f.sdk);
+      assert.equal(await reopened.save.restore(), true);
+      const automatic = await reopened.turn.resume();
+      assert.deepEqual(checked, [key]);
+      assert.equal(automatic.rows.at(-1).error, reason);
+      assert.equal(reopened.state.value, 0);
+      const recovered = await reopened.turn.resume({ manual: true });
+      assert.deepEqual(checked, [key, key]);
+      assert.equal(recovered.rows.at(-1).status, 'applied');
+      assert.equal(reopened.state.value, 2);
+      assert.equal(f.calls.filter(([kind]) => kind === 'open').length, 1);
+    });
   });
 
   check('sticky-lock', 'a page locked by newer paid progress stays locked across conversation switches and restores', async () => {

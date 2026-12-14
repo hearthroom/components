@@ -42,17 +42,27 @@ function knownMainReply(history, operation) {
   return match?.user.id === operation.userId ? match : null;
 }
 
-function contextAdmission(task, history) {
+function contextReceipt(task, history) {
   const operation = task.inFlight;
-  if (operation.vars.hg?.operation !== operation.key) return 'missing';
+  if (!history || operation?.channel !== 'context' || operation.vars.hg?.operation !== operation.key) {
+    return { admission: 'missing', settled: false };
+  }
   const scopeKey = contextKey({ context: operation.context, instance: operation.instance });
   const after = task.position.contexts.find(({ key }) => key === scopeKey)?.seq ?? 0;
   const entries = history.contexts.find(scope => contextKey(scope) === scopeKey)?.entries ?? [];
   const matches = entries.filter((entry) => entry.seq > after && entry.role === 'user' &&
     entry.vars?.hg?.operation === operation.key);
-  if (!matches.length) return 'missing';
-  if (matches.length === 1 && matches[0].callId && canonical(matches[0].vars) === canonical(operation.vars)) return 'accepted';
-  return 'ambiguous';
+  if (!matches.length) return { admission: 'missing', settled: false };
+  const [request] = matches;
+  if (matches.length !== 1 || !request.callId || canonical(request.vars) !== canonical(operation.vars)) {
+    return { admission: 'ambiguous', settled: false };
+  }
+  return { admission: 'accepted', settled: entries.some((entry) => entry.role === 'assistant' &&
+    entry.seq > request.seq && entry.callId === request.callId && entry.settled === true) };
+}
+
+function settledDuringCheck(task, before, after) {
+  return before && contextReceipt(task, after).settled && !contextReceipt(task, before).settled;
 }
 
 function wait(ms, signal) {
@@ -279,7 +289,8 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     }
   }
 
-  async function contextStep(task, step, item, offset, epoch, pendingOperation = null) {
+  async function contextStep(task, step, item, offset, epoch, recovery) {
+    const pendingOperation = recovery?.operation;
     const signal = controller.signal;
     const repairs = pendingOperation?.attempt ?? repairCount(step);
     for (let attempt = pendingOperation?.attempt ?? task.attempt ?? 0; attempt <= repairs; attempt++) {
@@ -340,11 +351,13 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       if (response.status === 'receipt_unavailable') {
         delete task.inFlight.retryAfter;
         Object.assign(task.inFlight, { error: response.error, recoveryRefused: true, ...waitHint(response) });
-        if (pendingOperation) {
-          const confirmed = await saves.capture();
-          if (epoch !== runtime.epoch || !saves.positionMatches(task.position, confirmed)) return 'unknown';
-          if (hasLaterAdmission(task, confirmed)) return 'stale';
-        }
+        // Retry only the history read so a transient error cannot lose the
+        // manual-only marker. Verify the route before updating its journal.
+        const confirmed = await captureAgainIfUnavailable(epoch);
+        if (epoch !== runtime.epoch || !saves.positionMatches(task.position, confirmed)) return 'unknown';
+        if (hasLaterAdmission(task, confirmed)) return 'stale';
+        if (settledDuringCheck(task, recovery?.history, confirmed)) return 'unknown';
+        if (signal.reason === USER_CANCEL) task.cancelledPending = true;
         await persist(task, epoch);
         return 'unknown';
       }
@@ -608,11 +621,18 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     return clone(runtime.progressLock);
   }
 
-  async function keepUnresolved(task, epoch) {
+  async function captureAgainIfUnavailable(epoch) {
+    const position = await saves.capture();
+    if (position || epoch !== runtime.epoch) return position;
+    return saves.capture();
+  }
+
+  async function keepUnresolved(task, epoch, before) {
     if (controller.signal.reason === USER_CANCEL && !task.cancelledPending) {
-      const now = await saves.capture();
-      if (epoch !== runtime.epoch) return unresolvedResult(task);
-      if (now && hasLaterAdmission(task, now)) return newerProgress(task);
+      const now = await captureAgainIfUnavailable(epoch);
+      if (epoch !== runtime.epoch || !saves.positionMatches(task.position, now)) return unresolvedResult(task);
+      if (hasLaterAdmission(task, now)) return newerProgress(task);
+      if (settledDuringCheck(task, before, now)) return unresolvedResult(task);
       task.cancelledPending = true;
       await persist(task, epoch);
     }
@@ -790,7 +810,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       if (operation.channel === 'main') {
         status = await recoverMain(task, step, item, offset, epoch);
       } else {
-        let admission = operation.admissionError ? 'denied' : contextAdmission(task, now);
+        let admission = operation.admissionError ? 'denied' : contextReceipt(task, now).admission;
         if (operation.recoveryRefused && admission !== 'accepted') return unresolvedResult(task);
         const mayHaveMoreWork = task.batch && (offset + 1 < task.steps.length || operation.attempt < repairCount(step));
         if (admission === 'missing' || (admission === 'accepted' && mayHaveMoreWork)) {
@@ -798,9 +818,9 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
           const fresh = await closeForReconciliation(task, now, epoch);
           if (!fresh) return unresolvedResult(task);
           if (hasLaterAdmission(task, fresh)) return newerProgress(task);
-          admission = contextAdmission(task, fresh);
+          admission = contextReceipt(task, fresh).admission;
         }
-        if (admission === 'ambiguous') return keepUnresolved(task, epoch);
+        if (admission === 'ambiguous') return keepUnresolved(task, epoch, now);
         if (admission === 'missing') {
           // The saved intent predates dispatch. Without proof of admission, request a new confirmation.
           task.inFlight = null;
@@ -808,12 +828,12 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
           note(task, row(task, offset, 'stopped', null, null, task.stopReason));
           status = 'done';
         } else {
-          status = await contextStep(task, step, item, offset, epoch, operation);
+          status = await contextStep(task, step, item, offset, epoch, { operation, history: now });
         }
       }
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (status === 'stale') return newerProgress(task);
-      if (status === 'unknown') return keepUnresolved(task, epoch);
+      if (status === 'unknown') return keepUnresolved(task, epoch, now);
       finishStep(task, status);
     }
     if (task.offset < task.steps.length) task.stopReason ??= 'confirmation_required';
@@ -899,6 +919,10 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       if (epoch !== runtime.epoch || !saves.positionMatches(task.position, beforeWrite)) return;
       if (hasLaterAdmission(task, beforeWrite)) {
         newerProgress(task);
+        return;
+      }
+      if (settledDuringCheck(task, now, beforeWrite)) {
+        unresolvedResult(task);
         return;
       }
       if (task.inFlight) {
