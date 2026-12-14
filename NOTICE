@@ -5,3 +5,6 @@ The original contracts and code in this repository are licensed under MIT.
 
 Development checks use Ajv (MIT) and TypeScript (Apache-2.0) under their own
 licenses. They are fetched by npm and are not distributed with the contracts.
+
+The tag IDs and localized names in contracts/game-tags.json come from the
+Steam Store public tag catalog maintained by Valve.

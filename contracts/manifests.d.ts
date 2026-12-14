@@ -21,10 +21,24 @@ export interface GitHubHosting {
   root: string;
 }
 export type CardHosting = { assets: 'library' } | { assets: 'github'; github: GitHubHosting };
+export type GameTagLocale = 'en' | 'zh-Hant' | 'zh-Hans' | 'ja' | 'ko';
+export interface GameTagCatalog {
+  retrievedAt: string;
+  defaultPopularLimit: number;
+  /** Steam Store popularity order. */
+  tags: Array<{
+    id: number;
+    names: Record<GameTagLocale, string>;
+    adult: boolean;
+  }>;
+}
+
 export interface GameCardFields {
   game?: {
     engine: Engine;
     howToPlay: string;
+    /** One to twenty distinct tag IDs in author order, from the pinned catalog. */
+    tags: number[];
     /** Ordered image paths relative to the card folder. */
     promoImages?: string[];
   };
