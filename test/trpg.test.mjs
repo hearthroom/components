@@ -136,59 +136,105 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.equal(calls, 1);
 });
 
-test('reopening after batch denial cannot spend a replenished balance', async () => {
-  const { offer, recover } = await import('../cards/trpg/quote.mjs');
-  const saved = new Map();
-  const quote = { expectedCharge: 23, maxCharge: 41, expiresAt: '2099-01-01T00:00:00Z' };
-  let funds = false,
-    opens = 0,
-    runs = 0;
-  const sdk = {
-    capabilities: () => ({ contexts: true }),
-    history: {
-      capabilities: () => ({ available: true }),
-      list: async () => ({ revision: '1', conversationKey: 'sample', complete: true, items: [] }),
-    },
-    save: {
-      keys: () => [...saved.keys()],
-      get: (k) => saved.get(k),
-      set: async (k, v) => saved.set(k, structuredClone(v)),
-      remove: async (k) => saved.delete(k),
-    },
-    context: {
-      instances: async () => [],
-      list: async () => ({ entries: [] }),
-      quoteMany: async () => [{ ok: true, quote }],
-      quote: async () => quote,
-      run: async () => {
-        runs++;
-        return {
-          status: 'complete',
-          charged: 23,
-          settled: true,
-          toolCall: { valid: true, name: 'seal', args: reply },
-        };
+for (const crash of [false, true])
+  test('reopening after denial cannot spend, crash after dispatch = ' + crash, async () => {
+    const { offer, recover } = await import('../cards/trpg/quote.mjs');
+    const saved = new Map();
+    const quote = { expectedCharge: 23, maxCharge: 41, expiresAt: '2099-01-01T00:00:00Z' };
+    let funds = false,
+      opens = 0,
+      runs = 0;
+    const sdk = {
+      capabilities: () => ({ contexts: true }),
+      history: {
+        capabilities: () => ({ available: true }),
+        list: async () => ({ revision: '1', conversationKey: 'sample', complete: true, items: [] }),
       },
-    },
-    batch: {
-      open: async () => {
-        opens++;
-        if (!funds) throw Object.assign(new Error('rejected'), { code: 'INSUFFICIENT' });
-        return { batchId: 'sample' };
+      save: {
+        keys: () => [...saved.keys()],
+        get: (k) => saved.get(k),
+        set: async (k, v) => {
+          if (crash && !funds && k === 'hg-pending' && v.offset === 1) throw new Error('journal interrupted');
+          saved.set(k, structuredClone(v));
+        },
+        remove: async (k) => saved.delete(k),
       },
-      close: async () => ({ settled: true }),
-    },
-  };
-  const g = createGame(trpg, sdk);
-  const a = await offer(g, 'A');
-  await a.run('A').catch(() => null);
-  assert.equal(opens, 1);
-  funds = true;
-  const reboot = createGame(trpg, sdk);
-  await reboot.save.restore();
-  await recover(reboot, sdk);
-  assert.deepEqual([runs, opens], [0, 1]);
-  const b = await offer(reboot, 'B');
-  assert.equal((await b.run('B')).charged, 23);
-  assert.deepEqual([runs, opens], [1, 2]);
+      context: {
+        instances: async () => [],
+        list: async () => ({ entries: [] }),
+        quoteMany: async () => [{ ok: true, quote }],
+        quote: async () => quote,
+        run: async () => {
+          runs++;
+          if (crash && !funds) throw Object.assign(new Error('declined'), { code: 'INSUFFICIENT' });
+          return {
+            status: 'complete',
+            charged: 23,
+            settled: true,
+            toolCall: { valid: true, name: 'seal', args: reply },
+          };
+        },
+      },
+      batch: {
+        open: async () => {
+          opens++;
+          if (!crash && !funds) throw Object.assign(new Error('rejected'), { code: 'INSUFFICIENT' });
+          return { batchId: 'sample' };
+        },
+        close: async () => ({ settled: true }),
+      },
+    };
+    const g = createGame(trpg, sdk);
+    const a = await offer(g, 'A');
+    await a.run('A').catch(() => null);
+    assert.equal(opens, 1);
+    funds = true;
+    const reboot = createGame(trpg, sdk);
+    await reboot.save.restore();
+    const result = await recover(reboot, sdk);
+    assert.deepEqual([runs, opens], [Number(crash), 1]);
+    if (crash) {
+      assert.equal(result.charged, null);
+      await reboot.turn.cancel();
+    }
+    const b = await offer(reboot, 'B');
+    assert.equal((await b.run('B')).charged, 23);
+    assert.deepEqual([runs, opens], [Number(crash) + 1, 2]);
+  });
+
+test('one-shot terrain changes the next check and consumables do not respawn', () => {
+  const g = play();
+  assert.equal(move(g, 23), true);
+  assert.equal(g.state.stickers, 2);
+  assert.equal(move(g, 22), true);
+  assert.equal(move(g, 23), true);
+  assert.equal(g.state.stickers, 2);
+  assert.equal(move(g, 24), false);
+  const h = play();
+  for (const pos of [21, 16, 15]) assert.ok(move(h, pos));
+  assert.ok(h.state.shield);
+  seal(h);
+  h.dispatch('roll', {});
+  h.dispatch('next', {});
+  assert.ok(move(h, 10));
+  assert.equal(h.state.penalty, 2);
+  assert.ok(move(h, 5));
+  assert.ok(move(h, 0));
+  assert.ok(h.state.scout);
+  seal(h);
+  h.dispatch('roll', {});
+  h.dispatch('next', {});
+  assert.ok(h.state.intel);
+  assert.equal(h.state.penalty, 0);
+});
+
+test('an invalid hand has a local, bounded fallback and cannot select a second call', () => {
+  const g = play();
+  const step = trpg.steps.declare;
+  assert.equal(step.repair, 0);
+  const f = step.fallback();
+  assert.ok(g.dispatch(f.name, f.args, { source: 'system' }).ok);
+  assert.equal(g.state.phase, 'throw');
+  assert.ok(g.dispatch('roll', {}).ok);
+  assert.equal(g.state.phase, 'reveal');
 });

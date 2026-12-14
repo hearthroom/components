@@ -24,17 +24,15 @@ export async function offer(game, action) {
   };
 }
 
-// A pending step before batch admission is not permission to try charging
-// again on reload. Discard it through the core, without opening a new batch.
-// With one context and no repair, a recorded in-flight call can only reconcile
-// its existing key. Never initiate an unsubmitted step from a saved plan.
+// Core journals the request before sending it. An in-flight entry can also
+// mean that the provider declined and the terminal save failed. In neither
+// case may a reload or status check send a context request.
 export async function recover(game, sdk) {
   if (!game.capabilities.saves) return null;
   const pending = sdk.save.get('hg-pending');
   if (!pending || pending.game !== trpg.id) return null;
-  if (!pending.batch || (!pending.inFlight && pending.offset === 0)) {
-    await game.turn.cancel();
-    return { rows: [{ status: 'stopped', settled: true }], charged: 0 };
-  }
-  return game.turn.resume();
+  if (pending.inFlight) return { rows: [{ status: 'unknown', settled: null }], charged: null };
+  if (pending.offset === 1 && pending.steps?.length === 1 && pending.batch) return game.turn.resume();
+  await game.turn.cancel();
+  return { rows: [{ status: 'stopped', settled: true }], charged: 0 };
 }

@@ -74,6 +74,7 @@ const markup = `
       <input aria-label="寫下行動，最多六十字" maxlength="60" autocomplete="off">
       <div class="strip"><span></span><button>武力 +3</button><button>口才 +3</button><button>歪腦筋 +3</button></div>
     </div>
+    <button class="restore" hidden>重讀存檔</button>
     <button class="secondary" hidden>偷看另外三張</button>
     <div class="peek"></div>
     <button class="primary" disabled>鋪桌中…</button>
@@ -108,6 +109,7 @@ async function open(root) {
     ready = false,
     busy = false,
     flying = false,
+    restoring = false,
     missing = false,
     recovery = false,
     review = false;
@@ -133,7 +135,7 @@ async function open(root) {
   if (barrier.blocked) return;
   const { THREE, createThreeAdapter } = await load('engine/three');
   adapter = createThreeAdapter({ THREE, sdk, scene });
-  const blocked = () => !ready || busy || flying || missing || recovery || barrier.blocked;
+  const blocked = () => !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 
   function invalidate() {
     clearTimeout(timer);
@@ -197,23 +199,28 @@ async function open(root) {
       return;
     }
     const s = game.state;
-    const plan = s.phase === 'plan' && !missing && !recovery;
+    const plan = !restoring && s.phase === 'plan' && !missing && !recovery;
     find('small').textContent = '第 ' + s.act + ' 幕 · ' + scenes[s.act - 1] + '　成功 ' + s.wins + '/2';
     find('.hearts').textContent = '♥'.repeat(s.hp) + '♡'.repeat(3 - s.hp);
     find('.hearts').setAttribute('aria-label', '剩下 ' + s.hp + ' 顆心');
     find('.planning').hidden = !plan;
     find('.voice').classList.toggle('busy', busy);
     input.disabled = blocked();
-    more.hidden = s.phase !== 'reveal' || flying || missing || recovery;
+    more.hidden = restoring || s.phase !== 'reveal' || flying || missing || recovery;
     peek.textContent = '';
     primary.disabled = blocked();
     if (!ready) return;
-    if (missing || recovery) {
-      say.textContent = missing
-        ? '這段對話找不到存檔。要開新的一局嗎？'
-        : '這次宣告還沒確認，請先查看主持人紀錄。';
+    find('.restore').hidden = !missing || restoring;
+    if (restoring) {
+      say.textContent = '正在讀取這段對話的存檔…';
       hint.textContent = '棋局暫停';
-      primary.textContent = missing ? '開新的一局' : '核對上次宣告';
+      primary.textContent = '讀取中…';
+    } else if (missing || recovery) {
+      say.textContent = missing
+        ? '還沒讀到這段對話的存檔。可再讀一次，或開新的一局。'
+        : '扣點還沒確認，請先查看主持人紀錄。放棄這次宣告不會退款。';
+      hint.textContent = '棋局暫停';
+      primary.textContent = missing ? '開新的一局' : '放棄這次宣告，不重送';
       primary.disabled = busy;
     } else if (busy) {
       say.textContent = '等一下……這段我得重寫。';
@@ -348,13 +355,17 @@ async function open(root) {
     }
   }
   primary.onclick = () => {
-    if (!ready || busy || flying) return;
+    if (!ready || busy || flying || restoring) return;
     const s = game.state;
     if (recovery)
       return run(async () => {
-        const r = await recover(game, sdk);
-        if (!r) recovery = false;
-        return r;
+        const at = route;
+        await game.turn.cancel();
+        if (at === route) {
+          recovery = false;
+          ledger.textContent = '未重送。上次扣點請查看主持人紀錄。';
+        }
+        return null;
       });
     if (missing || s.over) {
       missing = false;
@@ -375,6 +386,12 @@ async function open(root) {
       game.dispatch('next', {});
     }
   };
+  find('.restore').onclick = async () => {
+    if (restoring || busy) return;
+    restoring = true;
+    draw();
+    await game.save.restore();
+  };
   input.oninput = quote;
   stickers.forEach(
     (b, i) =>
@@ -394,6 +411,7 @@ async function open(root) {
   };
   game.on('state:change', (e) => {
     if (e.reason === 'restore') {
+      restoring = false;
       missing = false;
       notice = '';
       review = false;
@@ -406,7 +424,9 @@ async function open(root) {
     sdk.on(event, () => {
       route++;
       invalidate();
-      missing = true;
+      flying = false;
+      restoring = true;
+      missing = false;
       recovery = false;
       input.value = '';
       ledger.textContent = '';
@@ -419,16 +439,19 @@ async function open(root) {
     barrier.dispose();
   });
   game.on('save:missing', () => {
+    restoring = false;
     if (ready) {
       missing = true;
       draw();
     }
   });
-  await game.save.restore();
+  const restored = await game.save.restore();
+  if (!restored && game.save.slots().length) missing = true;
   await adapter.mount(host, game);
   barrier.mounted();
   ready = true;
-  await run(() => recover(game, sdk));
+  if (missing) draw();
+  else await run(() => recover(game, sdk));
 }
 
 if (sdk?.stage) {

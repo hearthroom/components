@@ -293,9 +293,11 @@ export function tabletop({ move, roll, landed }) {
       flight = { outside, face, start: performance.now() };
     },
     rebuild(ctx, state) {
+      const interrupted = flight;
       flight = null;
       press = null;
       redraw(ctx, state);
+      if(interrupted) landed(interrupted.outside);
     },
     onEvents(ctx, events) {
       if (!events.some((e) => e.type === 'landed')) redraw(ctx, ctx.game.state);
