@@ -73,7 +73,7 @@ const CSS = `
 @media (min-width:700px){.hr-game-resume__btn{width:auto}}
 @media (prefers-reduced-motion:reduce){.hr-game-resume__btn[aria-busy="true"] svg{animation:none}}
 @keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}
-.hr-game-resume--hint{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.hr-game-resume--hint{position:absolute;z-index:15;left:0;right:0;top:var(--hr-game-strip-top,0px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-top:0;border-bottom:1px solid var(--chat-border)}
 .hr-game-resume__hint{flex:1 1 10em;margin:0;color:var(--chat-text);text-wrap:balance}
 .hr-game-resume--hint .hr-game-resume__btn{flex:none;width:auto;white-space:nowrap}
 .hr-game-resume__note{flex:1 1 100%;margin:0;font-size:13px;color:var(--chat-modal-muted,var(--chat-text))}`;
@@ -294,7 +294,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   // The strip shares the return entry's place above the composer; the return entry wins.
   let hint = null;
   let hintTimer = null;
-  let hintAtMount = false;
+  let moves = 0;
   // A progress lock means only a fresh page can continue: no restore, no new game.
   function dropRestore() {
     wantRestore = false;
@@ -333,9 +333,9 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     });
     strip.append(text, button);
     hint = strip;
-    const composer = document.querySelector('[data-chat="composer"]');
-    if (composer && composer.parentNode) composer.before(strip);
-    else (document.querySelector('[data-chat="root"]') || document.body).append(strip);
+    // Inside the card: the open stage covers the composer. The card's own header keeps
+    // its place through --hr-game-strip-top.
+    root.append(strip);
     // The busy label must not change the button's width, or the hint re-wraps and the
     // strip jumps; take the wider of the two labels up front.
     const idle = button.getBoundingClientRect().width;
@@ -415,22 +415,36 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     if (e?.localSlotMismatch) { showRestore(); return; }
     const probe = game.save?.historyAvailable;
     if (typeof probe !== 'function' || typeof onNewGame !== 'function') { if (ready) showRestore(); return; }
+    probeHistory(!ready);
+  });
+  // On the first load the card starts its own game, and startNew() voids an answer
+  // still on its way; whenPlayable() waits for the answer so the card starts after it.
+  // The strip itself waits for mounted(): the start reads as a restore and would close it.
+  let probing = null;
+  let firstAnswer;
+  function probeHistory(first) {
     const mine = chat;
-    const first = !ready;
+    const before = moves;
     let asked;
-    try { asked = probe.call(game.save); } catch { asked = null; }
-    Promise.resolve(asked).catch(() => null).then((found) => {
+    try { asked = game.save.historyAvailable(); } catch { asked = null; }
+    const answer = Promise.resolve(asked).catch(() => null).then((found) => {
+      if (first && probing === answer) probing = null;
       if (disposed || mine !== chat || restoring || game.locked) return;
       if (typeof canRestore === 'function' && !canRestore()) return;
       // Under the site panel nothing starts by itself; the player chooses once playable.
       if (blocked) { if (!first) wantRestore = true; return; }
-      // The card's own first start (startNew) reads as a restore and would close the
-      // strip at once, so on the first load it waits for mounted().
-      if (found === true) { if (!first) { onNewGame(); showHint(); } else if (ready) showHint(); else hintAtMount = true; }
-      else if (found === false) { if (!first) onNewGame(); }
-      else if (!first) showRestore();
+      if (first) {
+        // Unknown also gets the strip (PM); never once the player has started playing.
+        if (found === false || moves !== before) return;
+        if (ready) showHint(); else firstAnswer = { found, before };
+        return;
+      }
+      if (found === true) { onNewGame(); showHint(); }
+      else if (found === false) onNewGame();
+      else showRestore();
     });
-  });
+    if (first) probing = answer;
+  }
   // Any restore that lands (the player went back to a chat that has a save) makes R
   // stale; its "new game" would overwrite that progress.
   listen('state:change', (e) => {
@@ -438,6 +452,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       wantRestore = false;
       if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
     }
+    if (e?.reason === 'command' && e?.source === 'player') moves++;
     // The strip is for the start of a game: the player's first command or any restore ends it.
     if (hint && !restoring && (e?.reason === 'restore' || (e?.reason === 'command' && e?.source === 'player'))) hideHint();
   });
@@ -448,7 +463,8 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     chat++;
     restoring = false;
     wantRestore = false;
-    hintAtMount = false;
+    probing = null;
+    firstAnswer = undefined;
     hideHint();
     if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
   });
@@ -479,14 +495,23 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     get blocked() { return blocked; },
     // Resolves once the card can be played: at once, or when the host turns the
     // needed capability on. Load the engine after it.
-    whenPlayable() { return blocked ? playable : Promise.resolve(); },
+    // Also waits for the first load's history answer, so a game started after it does
+    // not void the answer.
+    async whenPlayable() {
+      if (blocked) await playable;
+      while (probing) await probing;
+    },
     // Call once the engine is mounted the first time; back during boot closes the
     // stage before that, so the engine is put away and the return entry shown.
     mounted() {
       if (disposed || blocked) return;
       ready = true;
       poll();
-      if (hintAtMount) { hintAtMount = false; showHint(); }
+      if (firstAnswer) {
+        const { before } = firstAnswer;
+        firstAnswer = undefined;
+        if (moves === before && !game.locked) showHint();
+      }
       if (!sdk.stage.visible()) { unmount(); showResume(false); }
     },
     // Shows R now, for a card that knows a save should exist before its first mount.

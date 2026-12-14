@@ -22,6 +22,7 @@ const TEXT = {
     unknown: '這一步沒有完成，是否扣點以港務長分頁的紀錄為準。',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
     newer: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。',
+    unverified: '暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。',
   },
   en: {
     weather: { calm: 'calm', fog: 'fog', storm: 'storm' },
@@ -37,6 +38,7 @@ const TEXT = {
     unknown: 'This step did not finish. Check the harbormaster tab for whether credits were charged.',
     loadFailed: 'The game did not load. Reload the page and try again.',
     newer: "There's newer game progress. Reload the page, or leave and reopen this card.",
+    unverified: "Can't confirm the game progress right now. Reload the page, or leave and reopen this card.",
   },
 };
 
@@ -148,13 +150,15 @@ async function start() {
     draw();
     if (e && e.reason === 'command' && (e.events || []).some((x) => x.type === 'cargo:sold' || x.type === 'harbor:over')) checkpoint();
   });
+  // Either progress lock needs a fresh page; the card shows text only, no button.
+  const LOCKS = { newer_progress: 'newer', progress_unverified: 'unverified' };
   // The model's line is untrusted text: it is only ever set through textContent.
   let line = '';
   game.on('weather:changed', (e) => { line = typeof e.line === 'string' ? e.line : ''; });
   game.on('capability:missing', () => draw());
   // Main-chat steps are the barrier's; the harbor only has the context step.
   game.on('turn:needs-attention', (e) => {
-    if (e.error === 'newer_progress') { draw(); say(t.newer); return; }
+    if (LOCKS[e.error]) { draw(); say(t[LOCKS[e.error]]); return; }
     if (e.channel !== 'main') say(t.unknown);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkpoint(); });
@@ -162,7 +166,8 @@ async function start() {
   function report(result) {
     const row = result && result.rows && result.rows[0];
     if (!row) return;
-    if (result.rows.some((r) => r.error === 'newer_progress')) { say(t.newer); line = ''; return; }
+    const locked = result.rows.find((r) => LOCKS[r.error]);
+    if (locked) { say(t[LOCKS[locked.error]]); line = ''; return; }
     // Only a settled zero charge may be described as free; settled is true or null.
     const unfinished = row.charged === 0 && row.settled === true ? t.failed
       : Number.isFinite(row.charged) && row.settled === true ? t.failedCharged(row.charged) : t.unknown;
@@ -208,6 +213,8 @@ async function start() {
   });
 
   await game.save.restore().catch(() => false);
+  // Holds until the barrier knows whether this chat's history has earlier progress.
+  await barrier.whenPlayable();
   draw();
   try {
     await adapter.mount(host, game);
