@@ -50,18 +50,22 @@ barrier.mounted();
   - `localSlotMismatch: true` (a save is here but no longer matches this place, as
     after a rewind or a reopen after one): R, also on the first load.
   - no save here: the barrier asks `game.save.historyAvailable()` (read-only). After
-    the first mount: earlier progress → `onNewGame()` plus a quiet strip above the
-    composer ("Restore from chat history"); none → `onNewGame()` only; unknown → R. On
-    the first load the card starts its own game and the barrier adds the strip at
-    `mounted()` (a start reads as a restore, so the strip waits for it).
-  - First load, in order: `await game.save.restore()`; if it returned false and
-    `barrier.restoreOffered` is false, start your game (`startNew()` and your start
-    command with `{ source: 'system' }`; a player-sourced start would close the strip);
-    mount the engine; `barrier.mounted()`. While `restoreOffered` is true, R is up and
-    the player chooses.
+    the first mount: earlier progress → `onNewGame()` plus a quiet strip ("Restore from
+    chat history"); none → `onNewGame()` only; unknown → R. On the first load the card
+    starts its own game and the barrier adds the strip at `mounted()` when the answer
+    is earlier progress or unknown (a start reads as a restore, so the strip waits).
+  - First load, in order: `await game.save.restore()`; `await barrier.whenPlayable()`
+    (it also waits for the history answer: a `startNew()` before it voids the answer);
+    if restore returned false and `barrier.restoreOffered` is false, start your game
+    (`startNew()` and your start command with `{ source: 'system' }`; a player-sourced
+    start would close the strip); mount the engine; `barrier.mounted()`. While
+    `restoreOffered` is true, R is up and the player chooses.
+  - The strip sits at the top of `root`, inside the stage (an open stage covers the
+    composer). Set `--hr-game-strip-top` on `root` to keep your own header visible
+    above it. An answer that arrives after the player's first command is dropped.
   - `canRestore()` returning false also stops the automatic `onNewGame()`. Under the
     site panel (A) nothing starts by itself; the player gets R once playable.
-  - The strip yields to the return entry, follows the same locks as R, and goes away
+  - The strip yields to the return entry (the stage is closed then), follows the same locks as R, and goes away
     on a landed restore, a chat switch or the player's first command. A failed restore
     shows a muted one-line notice for about four seconds.
   - `barrier.offerHistoryRestore()` shows the strip by hand.
@@ -79,7 +83,7 @@ barrier.mounted();
 | B2 | `turn:needs-attention` on `channel: 'main'`, or a retry that throws | Dialog: check chat history for the charge, Agent hint, Back to game |
 | Newer progress | `turn:needs-attention` with `error: 'newer_progress'` (or `'progress_unverified'`, the saved progress cannot be verified), any channel | Takes R and the strip away; the rest is the card's. Another page went further in this game and this one stopped, so the card shows the finalised line (zh-Hant「已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。」, en "There's newer game progress. Reload the page, or leave and reopen this card.") and disables anything that would start or overwrite the game while `game.locked === 'newer_progress'` (it stays set across chat switches, back and restore until a fresh page). Show text only: no reload button, no `location.reload()` and no `save.restore()` in the card. Inside the sandbox frame a frame reload waits on the host and a restore reads the old cache; the player reloads the browser page or leaves the card and comes back. |
 | R | with `onNewGame`: `save:missing` with `localSlotMismatch`, or after `mounted()` when `historyAvailable()` has no answer; or `barrier.offerRestore()` | Dialog: no save for this chat, restoring costs nothing; Restore from chat history (calls `game.save.restore(undefined, { manual: true })`, busy while reading, closes on success) and Start a new run. On failure only Start a new run is left, as the primary. No close button, no Escape. |
-| Strip | with `onNewGame`: no save here and `historyAvailable()` is true; or `barrier.offerHistoryRestore()` | Bar above `[data-chat="composer"]`: a short hint and Restore from chat history (busy while reading). Gone on a landed restore, a chat switch, the player's first command or a lock; a failure leaves a muted `aria-live="polite"` line for about four seconds. The return entry wins the place. |
+| Strip | with `onNewGame`: no save here and `historyAvailable()` is true (first load: true or unknown); or `barrier.offerHistoryRestore()` | Bar at the top of `root` (below `--hr-game-strip-top`): a short hint and Restore from chat history (busy while reading). Gone on a landed restore, a chat switch, the player's first command or a lock; a failure leaves a muted `aria-live="polite"` line for about four seconds. The return entry wins the place. |
 | Return | `stage:close` after `mounted()` | Bar above `[data-chat="composer"]`; reopens the stage and calls `mount` |
 
 Context steps never raise a barrier. Show their outcome in the card's own status

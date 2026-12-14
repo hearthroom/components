@@ -304,9 +304,48 @@ const cases = {
     s.emit('save:missing', { localSlotMismatch: false });
     await settle(0);
     check(!HINT() && !s.log.includes('new-game'), 'the card starts first');
+    check(s.log.includes('history'), 'asked at once');
+    await s.barrier.whenPlayable();
     s.emit('state:change', { reason: 'restore', events: [] });
     s.barrier.mounted();
-    check(HINT() && !RESTORE(s) && !s.log.includes('new-game'), 'strip once mounted, no new game');
+    check(HINT() && !RESTORE(s) && !s.log.includes('new-game'), 'strip at mount, no new game');
+    check(s.root.contains(HINT()), 'inside the card, where the open stage shows it');
+    s.barrier.dispose();
+  },
+  async 'the first load: unknown also gets the strip, no history gets nothing'() {
+    for (const [history, strip] of [[null, true], [false, false]]) {
+      const s = setup({ newGame: true, history });
+      s.emit('save:missing', { localSlotMismatch: false });
+      s.barrier.mounted();
+      await settle(0);
+      check(!!HINT() === strip && !RESTORE(s) && !s.log.includes('new-game'), String(history));
+      s.barrier.dispose();
+    }
+  },
+  async 'a player command before the first-load answer keeps the strip away'() {
+    let answer;
+    const s = setup({ newGame: true, history: () => new Promise((r) => { answer = r; }) });
+    s.emit('save:missing', { localSlotMismatch: false });
+    s.barrier.mounted();
+    s.emit('state:change', { reason: 'command', source: 'player', events: [] });
+    answer(true);
+    await settle(0);
+    check(!HINT(), 'late answer after a move');
+    s.barrier.dispose();
+  },
+  async 'whenPlayable() waits for the first-load history answer'() {
+    let answer;
+    const s = setup({ newGame: true, history: () => new Promise((r) => { answer = r; }) });
+    s.emit('save:missing', { localSlotMismatch: false });
+    let done = false;
+    s.barrier.whenPlayable().then(() => { done = true; });
+    await settle(0);
+    check(!done, 'held while asking');
+    answer(null);
+    await settle(0);
+    check(done && !HINT(), 'released, strip waits for mount');
+    s.barrier.mounted();
+    check(HINT(), 'unknown gets the strip at mount');
     s.barrier.dispose();
   },
   async 'a history answer for the previous chat is dropped'() {

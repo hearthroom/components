@@ -108,11 +108,16 @@ async function start(root) {
     mount,
     unmount: () => adapter?.unmount(),
     onNewGame: restart,
-    // Ignore a late history hint once the player has entered the guild.
-    canRestore: () => !reloadRequired() && (navigating || missing || game.state.phase === 'intro'),
+    canRestore: () => !reloadRequired(),
     needs: ['contexts'],
   });
+  const restored = await game.save.restore();
   await barrier.whenPlayable();
+  // The initial state is the intro. Only the player's Enter action starts the clock.
+  if (!restored) {
+    if (barrier.restoreOffered) missing = true;
+    else if (!game.save.startNew()) recovery = recoveryAction([], game.locked) || 'unverified';
+  }
   log.addEventListener('scroll', updateLog, { passive: true });
   const logResize = new ResizeObserver(updateLog);
   logResize.observe(log);
@@ -246,11 +251,11 @@ async function start(root) {
   }
   async function reconcile(options) {
     const token = generation;
-    busy = ui.busyReconcile;
-    draw();
+    busy = options?.manual ? ui.busyReconcile : ui.busyCheckSave;
+    if (options?.manual) draw();
     try {
       const result = await execute(undefined, options);
-      if (token !== generation) return;
+      if (token !== generation || reloadRequired()) return;
       recovery = null;
       notice = '';
       report(result);
@@ -382,7 +387,7 @@ async function start(root) {
   async function leave() {
     if (busy || recovery || missing) return;
     const token = generation;
-    busy = ui.busyCheckSave;
+    busy = ui.leaveSaving;
     quote = null;
     notice = '';
     lie = '';
@@ -580,10 +585,6 @@ async function start(root) {
     watch.classList.toggle('danger', !!s.lit.length);
     if (s.phase === 'dark') side.querySelector('.scoreboard')?.replaceWith(scores(s));
   }
-  // A new guild already starts in the intro. Only the player's Enter action
-  // starts the clock. Do not reset the game while the history probe is pending.
-  const restored = await game.save.restore();
-  if (!restored && barrier.restoreOffered) missing = true;
   await reconcile();
   await mount();
   ready = true;
