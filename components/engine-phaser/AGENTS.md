@@ -14,6 +14,10 @@ Load Phaser and the adapter from the card's asset manifest, then mount on the st
   (load, rewind, conversation switch). Redraw everything there.
 - Queue assets with ctx.load(key) in preload. Keys come from the card's asset
   manifest, so the same scene works with library and GitHub hosting.
+- Call adapter.resize() after changing the layout and before enabling input for
+  a new turn, for example when a hidden view comes back. It sizes the canvas to the
+  container right away, within your scale.min/max; ResizeObserver and Phaser's own
+  check handle later changes. Do not call phaser.scale.refresh() yourself.
 - The adapter pauses when the page is hidden, unlocks audio on the first tap,
   and unmounts on stage:close and dispose. Call adapter.setMuted for a mute toggle.
 - dist/templates/harbor.mjs is a playable template: it exports harborScene and
