@@ -136,8 +136,10 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.equal(calls, 1);
 });
 
-for (const crash of [false, true])
-  test('reopening after denial cannot spend, crash after dispatch = ' + crash, async () => {
+for (const scenario of ['batch denied', 'context denied', 'lost receipt'])
+  test('recover without a second charge after ' + scenario, async () => {
+    const crash = scenario !== 'batch denied';
+    const keys = [];
     const { offer, recover } = await import('../cards/trpg/quote.mjs');
     const saved = new Map();
     const quote = { expectedCharge: 23, maxCharge: 41, expiresAt: '2099-01-01T00:00:00Z' };
@@ -164,9 +166,10 @@ for (const crash of [false, true])
         list: async () => ({ entries: [] }),
         quoteMany: async () => [{ ok: true, quote }],
         quote: async () => quote,
-        run: async () => {
+        run: async (_, vars, options) => {
+          keys.push(options.idempotencyKey);
           runs++;
-          if (crash && !funds) throw Object.assign(new Error('declined'), { code: 'INSUFFICIENT' });
+          if (scenario === 'context denied' && !funds) throw Object.assign(new Error('declined'), { code: 'INSUFFICIENT' });
           return {
             status: 'complete',
             charged: 23,
@@ -191,12 +194,21 @@ for (const crash of [false, true])
     funds = true;
     const reboot = createGame(trpg, sdk);
     await reboot.save.restore();
-    const result = await recover(reboot, sdk);
-    assert.deepEqual([runs, opens], [Number(crash), 1]);
-    if (crash) {
-      assert.equal(result.charged, null);
-      await reboot.turn.cancel();
+    const result = await recover(reboot);
+    if (scenario === 'lost receipt') {
+      assert.equal(result.charged, 23);
+      assert.equal(reboot.state.phase, 'throw');
+      assert.equal(opens, 1);
+      assert.equal(keys.length, 2);
+      assert.ok(keys[0]);
+      assert.equal(keys[0], keys[1]);
+      assert.equal(await recover(reboot), null);
+      assert.equal(runs, 2);
+      return;
     }
+    assert.deepEqual([runs, opens], [Number(crash), 1]);
+    if (crash) assert.equal(result.charged, 0);
+    assert.equal(reboot.turn.pending(), null);
     const b = await offer(reboot, 'B');
     assert.equal((await b.run('B')).charged, 23);
     assert.deepEqual([runs, opens], [Number(crash) + 1, 2]);

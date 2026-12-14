@@ -12,7 +12,7 @@ export default `.trpg {
 .trpg .strip button {white-space:nowrap}
 .trpg [hidden] {display:none}
 .trpg :focus-visible {outline:3px solid #32bfa8; outline-offset:-3px}
-.trpg button,.trpg input {font:inherit;border-radius:9px;min-height:44px;border:1px solid #ad895a;padding:6px 9px;color:inherit;background:transparent}
+.trpg button,.trpg textarea {font:inherit;border-radius:9px;min-height:44px;border:1px solid #ad895a;padding:6px 9px;color:inherit;background:transparent}
 .trpg button {font-weight:650;cursor:pointer}
 .trpg button:disabled {cursor:default}
 .trpg button:not(:disabled):active {transform:translateY(1px)}
@@ -32,8 +32,8 @@ export default `.trpg {
 .trpg .strip {display:flex;align-items:center;gap:6px;margin:7px 0;font-size:14px;flex-wrap:wrap}
 .trpg .strip button {flex:1 1 auto;background:#fff4d6;box-shadow:0 2px #c79466}
 .trpg button[aria-pressed=true] {background:#126257;color:white;border-color:#126257;box-shadow:0 2px #003931}
-.trpg input {width:100%;background:#fffbeb;min-height:44px;font-size:16px}
-.trpg input::placeholder {color:#74604e}
+.trpg textarea {display:block;resize:none;field-sizing:content;max-height:110px;width:100%;background:#fffbeb;min-height:44px;font-size:16px}
+.trpg textarea::placeholder {color:#74604e}
 .trpg .primary {width:100%;margin-top:9px;min-height:46px;background:#126257;color:white;box-shadow:0 3px #103d39;border-color:#103d39;font-weight:bold;font-size:16px}
 .trpg .primary:disabled {color:#f6f1dd;background:#55534a;border-color:#454437;box-shadow:none}
 .trpg .secondary {font-size:14px;min-height:44px}

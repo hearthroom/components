@@ -4,6 +4,7 @@ import { offer, recover } from './quote.mjs';
 import css from './style.mjs';
 
 const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
+const engine = /*hr:engine*/ 'three' /*/hr:engine*/;
 const sdk = window.sdk;
 
 import { localize } from './language.mjs';
@@ -39,7 +40,7 @@ const markup = `
       <div><b>${ui.host}</b><div class="say" role="status"></div></div>
     </div>
     <div class="planning">
-      <input aria-label="${ui.inputAria}" maxlength="60" autocomplete="off">
+      <textarea aria-label="${ui.inputAria}" maxlength="60" rows="${locale === 'en' ? 3 : 2}" autocomplete="off"></textarea>
       <div class="strip"><span></span>${skills.map((skill) => '<button>' + t('stickerBtn', { skill: names[skill] }) + '</button>').join('')}</div>
     </div>
     <button class="restore" hidden>${ui.restore}</button>
@@ -64,7 +65,7 @@ async function open(root) {
   const host = find('.playfield'),
     say = find('.say'),
     hint = find('.hint'),
-    input = find('input');
+    input = find('textarea');
   const primary = find('.primary'),
     peek = find('.peek'),
     more = find('.secondary'),
@@ -84,6 +85,7 @@ async function open(root) {
   let ticket = null,
     timer,
     expiry,
+    checkPending = false,
     revision = 0,
     queued = Promise.resolve(),
     notice = '',
@@ -101,7 +103,7 @@ async function open(root) {
     unmount: () => adapter?.unmount(),
   });
   if (barrier.blocked) return;
-  const { THREE, createThreeAdapter } = await load('engine/three');
+  const { THREE, createThreeAdapter } = await load('engine/' + engine);
   adapter = createThreeAdapter({ THREE, sdk, scene });
   const blocked = () => !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 
@@ -295,6 +297,13 @@ async function open(root) {
           );
     if (game.state.phase === 'throw') input.value = '';
   }
+  function afterRestore() {
+    if (!busy && !restoring && ready && checkPending) {
+      checkPending = false;
+      if (game.turn.pending()) return run(() => recover(game));
+    }
+    draw();
+  }
   async function run(task) {
     const at = route;
     busy = true;
@@ -305,19 +314,20 @@ async function open(root) {
       if (at === route) receipt(result);
     } catch (error) {
       if (at === route && error?.code === 'INSUFFICIENT') {
-        try {
-          await game.turn.cancel();
-        } catch {
-          recovery = true;
-        }
         ledger.textContent = ui.insufficient;
+      } else if (
+        at === route &&
+        ['Quote changed', 'Turn quote is stale', 'Cannot store pending turn baseline',
+          'A paid turn requires durable pending storage'].includes(error?.message)
+      ) {
+        ledger.textContent = t('receiptNotDone', { n: 0 });
       } else if (at === route) {
         recovery = true;
         ledger.textContent = ui.receiptUnconfirmed;
       }
     } finally {
       busy = false;
-      draw();
+      afterRestore();
     }
   }
   primary.onclick = () => {
@@ -377,18 +387,21 @@ async function open(root) {
   };
   game.on('state:change', (e) => {
     if (e.reason === 'restore') {
+      checkPending = restoring;
       restoring = false;
       missing = false;
       notice = '';
       review = false;
       flying = false;
       input.value = '';
+      return afterRestore();
     }
     draw();
   });
   for (const event of ['conversation:switch', 'back'])
     sdk.on(event, () => {
       route++;
+      checkPending = false;
       invalidate();
       flying = false;
       restoring = true;
@@ -417,7 +430,7 @@ async function open(root) {
   barrier.mounted();
   ready = true;
   if (missing) draw();
-  else await run(() => recover(game, sdk));
+  else await run(() => recover(game));
 }
 
 if (sdk?.stage) {

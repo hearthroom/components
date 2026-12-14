@@ -1,4 +1,3 @@
-import { trpg } from './game.mjs';
 export async function offer(game, action) {
   const quote = await game.turn.plan([{ step: 'declare', input: action }]);
   if (
@@ -24,15 +23,10 @@ export async function offer(game, action) {
   };
 }
 
-// Core journals the request before sending it. An in-flight entry can also
-// mean that the provider declined and the terminal save failed. In neither
-// case may a reload or status check send a context request.
-export async function recover(game, sdk) {
-  if (!game.capabilities.saves) return null;
-  const pending = sdk.save.get('hg-pending');
-  if (!pending || pending.game !== trpg.id) return null;
-  if (pending.inFlight) return { rows: [{ status: 'unknown', settled: null }], charged: null };
-  if (pending.offset === 1 && pending.steps?.length === 1 && pending.batch) return game.turn.resume();
-  await game.turn.cancel();
-  return { rows: [{ status: 'stopped', settled: true }], charged: 0 };
+// The core owns admission, replay and the original idempotency key.
+export async function recover(game) {
+  if (!game.turn.pending()) return null;
+  const result = await game.turn.resume();
+  if (!result && game.turn.pending()) throw new Error('Cannot verify the previous turn position');
+  return result;
 }
