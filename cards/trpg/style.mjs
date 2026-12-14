@@ -1,6 +1,6 @@
 export default `.trpg {
   --night:#16252e; --jade:#75efce; --edge:#a4754c; --paper:#fff2cf; --ink:#352420;
-  box-sizing:border-box; height:100%; width:100%; overflow:auto; overscroll-behavior:contain;
+  position:relative; box-sizing:border-box; height:100%; width:100%; overflow:auto; overscroll-behavior:contain;
   color:var(--paper);background:radial-gradient(ellipse at center,#50403b,#17222b 80%);
   font:15px/1.42 system-ui,sans-serif; color-scheme:dark;
   padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
@@ -12,7 +12,7 @@ export default `.trpg {
 .trpg:lang(ko) header b,.trpg:lang(ko) .say,.trpg:lang(ja) .say {text-wrap:balance}
 .trpg .hearts,.trpg .rules {flex:none;white-space:nowrap}
 .trpg .strip button {white-space:nowrap}
-.trpg [hidden] {display:none}
+.trpg [hidden],.trpg:has(.hr-game-barrier--site) .sheet {display:none}
 .trpg :focus-visible {outline:3px solid #32bfa8; outline-offset:-3px}
 .trpg button,.trpg textarea {font:inherit;border-radius:9px;min-height:44px;border:1px solid #ad895a;padding:6px 9px;color:inherit;background:transparent}
 .trpg button {font-weight:650;cursor:pointer}
@@ -28,6 +28,8 @@ export default `.trpg {
 .trpg .hint {padding:8px 10px;text-align:center;font-size:14px;color:var(--jade);background:var(--night);border-top:1px solid var(--edge)}
 .trpg .panel {position:relative;color:var(--ink);padding:12px 16px;background:linear-gradient(115deg,#eed29e,var(--paper) 47%,#f4dbad);border-top:3px double #916434}
 .trpg .voice {display:flex;align-items:center;gap:10px;min-height:62px;margin-bottom:6px}
+.trpg .summary {display:flex;flex-wrap:wrap;gap:2px 14px}
+.trpg .summary span {white-space:nowrap}
 .trpg .voice svg {flex:none;width:60px;height:60px}
 .trpg .voice b {display:block;letter-spacing:2px;color:#82402e;font-size:13px}
 .trpg .say {font-size:16px;font-family:serif;font-weight:700;overflow-wrap:anywhere}
@@ -37,13 +39,13 @@ export default `.trpg {
 .trpg textarea {display:block;resize:none;field-sizing:content;max-height:110px;width:100%;background:#fffbeb;min-height:44px;font-size:16px}
 .trpg textarea::placeholder {color:#74604e}
 .trpg .primary {width:100%;margin-top:9px;min-height:46px;background:#126257;color:white;box-shadow:0 3px #103d39;border-color:#103d39;font-weight:bold;font-size:16px}
-.trpg .primary:disabled {color:#f6f1dd;background:#55534a;border-color:#454437;box-shadow:none}
-.trpg .secondary,.trpg .finish {font-size:14px;min-height:44px}
-.trpg .finish {margin-top:8px;width:100%}
+.trpg .primary:disabled,.trpg .abandon:disabled {color:#f6f1dd;background:#55534a;border-color:#454437;box-shadow:none}
+.trpg .secondary,.trpg .finish,.trpg .abandon {font-size:14px;min-height:44px}
+.trpg .finish,.trpg .abandon {margin-top:8px;width:100%}
 .trpg .pricing {font-size:13px;color:#674325}
 .trpg .ledger,.trpg .peek {white-space:pre-line;overflow-wrap:anywhere;font-size:14px;margin-top:7px}
 .trpg .ledger:empty,.trpg .peek:empty {display:none}
-.trpg .ledger {font-size:13px;color:#674325}
+.trpg .ledger,.trpg .checkHint {margin-top:7px;font-size:13px;color:#674325}
 .trpg .help {padding:14px;background:var(--night);line-height:1.65}
 .trpg .help p {margin:0 0 8px}
 .trpg .busy svg {animation:trpg-worry .5s alternate infinite}
@@ -62,6 +64,9 @@ export default `.trpg {
   .trpg .strip {margin:14px 0}
   .trpg .primary {min-height:52px;margin-top:16px}
   .trpg .help {grid-column:1/3;max-height:180px;overflow:auto}
+}
+@media(max-width:480px) {
+  .trpg:lang(en) header b {display:block;font-size:16px;letter-spacing:normal;text-wrap:balance}
 }
 @media(max-width:375px),(max-height:720px) {
   .trpg header {padding:5px 8px;gap:5px}

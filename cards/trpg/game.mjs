@@ -1,5 +1,4 @@
 import { messages } from './language.mjs';
-export const repairs = 1;
 export const outcomes = ['great', 'pass', 'miss', 'fumble'];
 export const skills = ['might', 'voice', 'wit'];
 export const pieces = ['wall', 'guard', 'merchant', 'fire', 'chest', 'bridge', 'tower', 'mist', 'hatch', 'boss'];
@@ -231,7 +230,7 @@ export function definition(language) {
         context: 'host',
         tool: 'seal',
         purpose: 'declare',
-        repair: repairs,
+        repair: 1,
         vars(s, action) {
           if (s.phase !== 'plan' || typeof action !== 'string' || !action.trim() || action.length > 60)
             throw new Error('Invalid declaration');

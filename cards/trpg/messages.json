@@ -126,13 +126,23 @@
       "canvasAria": "紅帽是你。用方向鍵移動，空白鍵擲骰。",
       "finishLocal": "結束這局，查看戰報（免費）",
       "finishTitle": "本局戰報",
-      "finishSummary": "完成幕數：{acts} / {max}　·　成功：{wins} 次　·　剩餘：{hp} 顆心",
       "finishRow": "第 {act} 幕 · {scene} · 骰到 {face} · {outcome}",
       "finishEmpty": "第一幕還沒完成，這局沒有戰報。",
       "finishAgain": "再玩一局",
       "receiptNoValid": "這次沒有得到有效回應，不計這次宣告，仍在這一幕。這次扣了 {n} 積分。",
       "retryHint": "回覆格式不合時，會在上限內自動再問一次。",
-      "help4": "主持人的回覆格式不合時，會在預估上限內自動再問一次；兩次都不合，就改用備用話，仍停在這一幕，不算失敗。"
+      "help4": "主持人的回覆格式不合時，會在預估上限內自動再問一次；兩次都不合，就改用備用話，仍停在這一幕，不算失敗。",
+      "finishActs": "完成幕數：{acts} / {max}",
+      "finishWins": "成功：{wins} 次",
+      "finishHearts": "剩餘：{hp} 顆心",
+      "unavailable": "目前暫時無法送出。",
+      "waitSeconds": "請等 {seconds} 秒後再試。",
+      "tryLater": "請稍後再試。",
+      "reestimate": "重新估算",
+      "reconcile": "核對結果",
+      "reconciling": "正在核對結果…",
+      "reconcileHint": "核對只讀取上一次的結果，不會重新送出。",
+      "reconcileUnknown": "還沒有取得結果。請稍後再核對，或到主持人紀錄查看；也可以放棄這次宣告。"
     }
   },
   "zh-Hans": {
@@ -262,13 +272,23 @@
       "canvasAria": "红帽是你。用方向键移动，空白键掷骰。",
       "finishLocal": "结束这局，查看战报（免费）",
       "finishTitle": "本局战报",
-      "finishSummary": "完成幕数：{acts} / {max}　·　成功：{wins} 次　·　剩余：{hp} 颗心",
       "finishRow": "第 {act} 幕 · {scene} · 骰到 {face} · {outcome}",
       "finishEmpty": "第一幕还没完成，这局没有战报。",
       "finishAgain": "再玩一局",
       "receiptNoValid": "这次没有得到有效回应，不计这次宣布，仍在这一幕。这次扣了 {n} 积分。",
       "retryHint": "回复格式不合时，会在上限内自动再问一次。",
-      "help4": "主持人的回复格式不合时，会在预估上限内自动再问一次；两次都不合，就改用备用话，仍停在这一幕，不算失败。"
+      "help4": "主持人的回复格式不合时，会在预估上限内自动再问一次；两次都不合，就改用备用话，仍停在这一幕，不算失败。",
+      "finishActs": "完成幕数：{acts} / {max}",
+      "finishWins": "成功：{wins} 次",
+      "finishHearts": "剩余：{hp} 颗心",
+      "unavailable": "目前暂时无法送出。",
+      "waitSeconds": "请等 {seconds} 秒后再试。",
+      "tryLater": "请稍后再试。",
+      "reestimate": "重新估算",
+      "reconcile": "核对结果",
+      "reconciling": "正在核对结果…",
+      "reconcileHint": "核对只读取上一次的结果，不会重新送出。",
+      "reconcileUnknown": "还没有取得结果。请稍后再核对，或到主持人记录查看；也可以放弃这次宣布。"
     }
   },
   "en": {
@@ -398,13 +418,23 @@
       "canvasAria": "You are Red Cap. Move with the arrow keys and roll with the space bar.",
       "finishLocal": "End this run and see the report (free)",
       "finishTitle": "Run report",
-      "finishSummary": "Acts finished: {acts} / {max}　·　Successes: {wins}　·　Hearts left: {hp}",
       "finishRow": "Act {act} · {scene} · Rolled {face} · {outcome}",
       "finishEmpty": "The first act isn't finished, so this run has no report.",
       "finishAgain": "Play again",
       "receiptNoValid": "No valid response came back this time, so this declaration doesn't count and you stay in this act. This turn cost {n} credits.",
       "retryHint": "If the reply format is off, the game asks once more within the cap.",
-      "help4": "If the game master's reply format is off, the game asks once more within the estimated cap. If both attempts fail, a backup line is used, you stay in this act, and it doesn't count as a failure."
+      "help4": "If the game master's reply format is off, the game asks once more within the estimated cap. If both attempts fail, a backup line is used, you stay in this act, and it doesn't count as a failure.",
+      "finishActs": "Acts finished: {acts} / {max}",
+      "finishWins": "Successes: {wins}",
+      "finishHearts": "Hearts left: {hp}",
+      "unavailable": "Can't send right now.",
+      "waitSeconds": "Try again in {seconds} sec.",
+      "tryLater": "Try again a little later.",
+      "reestimate": "Estimate again",
+      "reconcile": "Check result",
+      "reconciling": "Checking the result…",
+      "reconcileHint": "Checking only retrieves the last result. It doesn't resend.",
+      "reconcileUnknown": "No result yet. Check again later or look at the game master's history. You can also drop this declaration."
     }
   },
   "ja": {
@@ -534,13 +564,23 @@
       "canvasAria": "あなたは赤ずきん。矢印キーで移動、スペースキーでサイコロを振ります。",
       "finishLocal": "このゲームを終了して戦報を見る（無料）",
       "finishTitle": "今回の戦報",
-      "finishSummary": "終えた幕：{acts} / {max}　·　成功：{wins}回　·　残りハート：{hp}個",
       "finishRow": "第{act}幕 · {scene} · 出目 {face} · {outcome}",
       "finishEmpty": "第1幕がまだ終わっていないため、今回の戦報はありません。",
       "finishAgain": "もう一回遊ぶ",
       "receiptNoValid": "今回は有効な応答が得られなかったため、この宣言は数えず、この幕にとどまります。今回は{n}ポイント減りました。",
       "retryHint": "返答の形式が合わないときは、上限の範囲内で1回だけ聞き直します。",
-      "help4": "ゲームマスターの返答の形式が合わない場合は、見積もりの上限の範囲内で1回だけ聞き直します。2回とも合わなければ予備のセリフを使い、この幕にとどまり、失敗にはなりません。"
+      "help4": "ゲームマスターの返答の形式が合わない場合は、見積もりの上限の範囲内で1回だけ聞き直します。2回とも合わなければ予備のセリフを使い、この幕にとどまり、失敗にはなりません。",
+      "finishActs": "終えた幕：{acts} / {max}",
+      "finishWins": "成功：{wins}回",
+      "finishHearts": "残りハート：{hp}個",
+      "unavailable": "現在は送信できません。",
+      "waitSeconds": "{seconds}秒後にもう一度お試しください。",
+      "tryLater": "しばらくしてからもう一度お試しください。",
+      "reestimate": "もう一度見積もる",
+      "reconcile": "結果を確認",
+      "reconciling": "結果を確認しています…",
+      "reconcileHint": "確認では前回の結果を取得するだけで、再送信はしません。",
+      "reconcileUnknown": "まだ結果を取得できていません。しばらくしてからもう一度確認するか、ゲームマスターの履歴をご確認ください。この宣言をやめることもできます。"
     }
   },
   "ko": {
@@ -670,13 +710,23 @@
       "canvasAria": "당신은 빨간 모자예요. 방향키로 이동하고 스페이스바로 주사위를 굴려요.",
       "finishLocal": "이번 판 끝내고 결과 보기 (무료)",
       "finishTitle": "이번 판 결과",
-      "finishSummary": "끝낸 막: {acts} / {max}　·　성공: {wins}회　·　남은 하트: {hp}개",
       "finishRow": "{act}막 · {scene} · 주사위 {face} · {outcome}",
       "finishEmpty": "첫 번째 막을 아직 끝내지 않아서 이번 판 결과가 없어요.",
       "finishAgain": "한 판 더",
       "receiptNoValid": "이번에는 유효한 응답을 받지 못해서 이 선언은 세지 않고, 이 막에 그대로 머물러요. 이번에 {n}포인트가 차감됐어요.",
       "retryHint": "답변 형식이 맞지 않으면 상한 안에서 한 번 더 물어봐요.",
-      "help4": "게임 마스터의 답변 형식이 맞지 않으면 예상 상한 안에서 한 번 더 물어봐요. 두 번 다 맞지 않으면 예비 대사를 쓰고, 이 막에 그대로 머물며 실패로 치지 않아요."
+      "help4": "게임 마스터의 답변 형식이 맞지 않으면 예상 상한 안에서 한 번 더 물어봐요. 두 번 다 맞지 않으면 예비 대사를 쓰고, 이 막에 그대로 머물며 실패로 치지 않아요.",
+      "finishActs": "끝낸 막: {acts} / {max}",
+      "finishWins": "성공: {wins}회",
+      "finishHearts": "남은 하트: {hp}개",
+      "unavailable": "지금은 보낼 수 없어요.",
+      "waitSeconds": "{seconds}초 뒤에 다시 시도하세요.",
+      "tryLater": "잠시 뒤에 다시 시도하세요.",
+      "reestimate": "다시 예상",
+      "reconcile": "결과 확인",
+      "reconciling": "결과를 확인하는 중…",
+      "reconcileHint": "확인은 지난번 결과만 가져오며, 다시 보내지 않아요.",
+      "reconcileUnknown": "아직 결과를 받지 못했어요. 잠시 뒤에 다시 확인하거나 게임 마스터의 기록을 확인하세요. 이번 선언을 포기할 수도 있어요."
     }
   }
 }

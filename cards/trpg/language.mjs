@@ -19,5 +19,12 @@ export function localize(value) {
       typeof args[name] === 'number' ? number.format(args[name]) : args[name],
     );
   }
-  return { locale, ...selected, t };
+  function waitMessage(reason) {
+    if (!['PAUSED', 'RATE_LIMITED'].includes(reason?.code ?? reason?.error)) return '';
+    const seconds = Math.ceil(Number(reason.data?.retryAfter ?? reason.retryAfter));
+    const hint = Number.isSafeInteger(seconds) && seconds > 0 ? t('waitSeconds', { seconds }) : t('tryLater');
+    const separator = locale === 'en' || locale === 'ko' ? ' ' : '';
+    return t('unavailable') + separator + hint;
+  }
+  return { locale, ...selected, t, waitMessage };
 }

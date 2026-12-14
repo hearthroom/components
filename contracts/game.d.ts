@@ -60,12 +60,15 @@ export interface StepDef<S> {
   text?(state: S, input: unknown): string;
   fallback(state: S, input: unknown): { name: string; args: unknown } | null;
   repair?: number;
+  /** 'none' sends only the replay identity and a checkpoint reference with the declared model variables. */
+  replay?: 'commands' | 'none';
 }
 
 export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
   run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
-  resume(): Promise<TurnResult | null>;
+  /** Use manual only for a player-initiated settlement check after a refusal. */
+  resume(options?: { manual?: boolean }): Promise<TurnResult | null>;
   /** Read the current local journal without invoking the SDK's network operations. */
   pending(): PendingTurn | null;
   retryQuote(): Promise<TurnQuote>;
@@ -80,7 +83,9 @@ export interface PendingTurn {
 
 export interface TurnQuote {
   id: string;
+  /** Context limit, including each configured repair. */
   maxCharge: number;
+  /** First-attempt estimate. Main-channel charges are unavailable. */
   expectedCharge: number | null;
   expiresAt: string | null;
   steps: Array<{
@@ -88,6 +93,8 @@ export interface TurnQuote {
     channel: 'context' | 'main';
     ok: boolean;
     code?: string;
+    /** Seconds until the player can try again, when supplied by the platform. */
+    retryAfter?: number;
     expectedCharge: number | null;
   }>;
 }
@@ -99,6 +106,8 @@ export interface TurnRow {
   charged: number | null;
   settled: boolean | null;
   error?: string;
+  /** Seconds until the player can try again, when supplied by the platform. */
+  retryAfter?: number;
   /** Present for main-chat failures with a known or ambiguous send decision. */
   delivery?: 'not_sent' | 'unknown';
 }

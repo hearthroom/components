@@ -1,6 +1,6 @@
 import { definition, skills, outcomes, weakness, check, walkable } from './game.mjs';
 import { tabletop } from './scene.mjs';
-import { offer, recover } from './quote.mjs';
+import { offer, recover, needsRestoreChoice } from './quote.mjs';
 import css from './style.mjs';
 
 const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
@@ -12,6 +12,7 @@ const {
   locale,
   ui,
   t,
+  waitMessage,
   names,
   effects,
   hostLines: lines,
@@ -48,7 +49,9 @@ const markup = `
     <div class="peek"></div>
     <div class="pricing" hidden>${ui.retryHint}</div>
     <button class="primary" disabled>${ui.setup}</button>
+    <div class="checkHint" hidden>${ui.reconcileHint}</div>
     <div class="ledger" role="status"></div>
+    <button class="abandon" hidden>${ui.abandon}</button>
     <button class="finish" hidden>${ui.finishLocal}</button>
   </div>
   <div class="help" hidden>
@@ -74,6 +77,8 @@ async function open(root) {
     pricing = find('.pricing'),
     peek = find('.peek'),
     more = find('.secondary'),
+    abandon = find('.abandon'),
+    checkHint = find('.checkHint'),
     ledger = find('.ledger');
   const stickers = [...root.querySelectorAll('.strip button')];
   const load = (key) => import(manifest.assets[key].url);
@@ -86,11 +91,14 @@ async function open(root) {
     restoring = false,
     missing = false,
     recovery = false,
+    checking = false,
+    checked = false,
     review = false;
   let ticket = null,
     timer,
     expiry,
     checkPending = false,
+    reestimate = false,
     revision = 0,
     queued = Promise.resolve(),
     notice = '',
@@ -133,6 +141,11 @@ async function open(root) {
       primary.textContent = ui.noSave;
       return;
     }
+    if (reestimate) {
+      primary.textContent = ui.reestimate;
+      primary.disabled = false;
+      return;
+    }
     primary.textContent = ui.estimating;
     timer = setTimeout(() => {
       // Core holds one proposed quote. Serialize plans so an old response
@@ -159,8 +172,12 @@ async function open(root) {
             );
         } catch (error) {
           if (version !== revision) return;
-          if (error?.code === 'INSUFFICIENT') ledger.textContent = ui.insufficient;
-          primary.textContent = ui.quoteFail;
+          const wait = waitMessage(error);
+          if (wait || error?.code === 'INSUFFICIENT') {
+            reestimate = true;
+            ledger.textContent = wait || ui.insufficient;
+          }
+          primary.textContent = reestimate ? ui.reestimate : ui.quoteFail;
           primary.disabled = false;
         }
       });
@@ -192,21 +209,39 @@ async function open(root) {
     primary.disabled = blocked();
     if (!ready) return;
     find('.restore').hidden = !missing || restoring;
+    // An unconfirmed charge can outlive the journal when no admission was found.
+    const canCheck = recovery && (checking || Boolean(game.turn.pending()));
+    abandon.hidden = !recovery || restoring || missing;
+    primary.hidden = !abandon.hidden && !canCheck;
+    checkHint.hidden = abandon.hidden || !canCheck;
+    abandon.disabled = busy;
+    primary.setAttribute('aria-busy', String(checking));
     if (restoring) {
       say.textContent = ui.loadingSay;
       hint.textContent = ui.paused;
       primary.textContent = ui.loading;
     } else if (missing || recovery) {
-      say.textContent = missing ? ui.missingSave : ui.unconfirmed;
+      say.textContent = missing ? ui.missingSave : checked && canCheck ? ui.reconcileUnknown : ui.unconfirmed;
       hint.textContent = ui.paused;
-      primary.textContent = missing ? ui.newGame : ui.abandon;
+      primary.textContent = missing ? ui.newGame : checking ? ui.reconciling : ui.reconcile;
       primary.disabled = busy;
     } else if (busy) {
       say.textContent = ui.rewrite;
       primary.textContent = ui.writing;
     } else if (s.phase === 'report') {
       hint.textContent = ui.finishTitle;
-      say.textContent = t('finishSummary', { acts: s.report.length, max: scenes.length, wins: s.wins, hp: s.hp });
+      const summary = document.createElement('div');
+      summary.className = 'summary';
+      for (const label of [
+        t('finishActs', { acts: s.report.length, max: scenes.length }),
+        t('finishWins', { wins: s.wins }),
+        t('finishHearts', { hp: s.hp }),
+      ]) {
+        const item = document.createElement('span');
+        item.textContent = label;
+        summary.append(item);
+      }
+      say.replaceChildren(summary);
       peek.textContent = s.report.length
         ? s.report.map(({ act, face, outcome }) =>
             t('finishRow', { act, scene: scenes[act - 1], face, outcome: names[outcome] }),
@@ -301,9 +336,18 @@ async function open(root) {
     if (!result) return;
     const row = result.rows.at(-1);
     recovery = !row || row.settled !== true || result.charged == null || row.status === 'unknown';
-    ledger.textContent = recovery
-      ? ui.receiptUnconfirmed
-      : row.error === 'INSUFFICIENT' && result.charged === 0
+    const wait = waitMessage(row);
+    reestimate = !recovery && row.status === 'stopped';
+    if (recovery) {
+      ledger.textContent = wait;
+      return;
+    }
+    if (wait) {
+      ledger.textContent = wait + '\n' + t('receiptApplied', { n: result.charged });
+      return;
+    }
+    ledger.textContent =
+      row.error === 'INSUFFICIENT' && result.charged === 0
         ? ui.insufficient
         : t(
             row.status === 'fallback'
@@ -325,14 +369,17 @@ async function open(root) {
   async function run(task) {
     const at = route;
     busy = true;
+    if (!recovery) checked = false;
     invalidate();
     draw();
     try {
       const result = await task();
       if (at === route) receipt(result);
     } catch (error) {
-      if (at === route && error?.code === 'INSUFFICIENT') {
-        ledger.textContent = ui.insufficient;
+      const wait = waitMessage(error);
+      if (at === route && (wait || error?.code === 'INSUFFICIENT')) {
+        reestimate = true;
+        ledger.textContent = wait || ui.insufficient;
       } else if (
         at === route &&
         ['Quote changed', 'Turn quote is stale', 'Cannot store pending turn baseline',
@@ -341,34 +388,51 @@ async function open(root) {
         ledger.textContent = t('receiptNotDone', { n: 0 });
       } else if (at === route) {
         recovery = true;
-        ledger.textContent = ui.receiptUnconfirmed;
+        ledger.textContent = '';
       }
     } finally {
+      if (at === route && checking) {
+        checked = recovery;
+        checking = false;
+      }
       busy = false;
       afterRestore();
     }
   }
+  abandon.onclick = () => {
+    if (!ready || !recovery || busy || restoring || barrier.blocked) return;
+    return run(async () => {
+      const at = route;
+      await game.turn.cancel();
+      if (at === route) {
+        recovery = false;
+        ledger.textContent = ui.noResend;
+      }
+      return null;
+    });
+  };
   primary.onclick = () => {
-    if (!ready || busy || flying || restoring) return;
+    if (!ready || busy || flying || restoring || barrier.blocked) return;
     const s = game.state;
-    if (recovery)
-      return run(async () => {
-        const at = route;
-        await game.turn.cancel();
-        if (at === route) {
-          recovery = false;
-          ledger.textContent = ui.noResend;
-        }
-        return null;
-      });
+    if (recovery) {
+      checking = true;
+      ledger.textContent = '';
+      return run(() => recover(game, { manual: true }));
+    }
     if (missing || s.over) {
       missing = false;
+      reestimate = false;
       notice = '';
       input.value = '';
       ledger.textContent = '';
       review = false;
       if (game.save.startNew()) save();
     } else if (s.phase === 'plan') {
+      if (reestimate) {
+        reestimate = false;
+        ledger.textContent = '';
+        return quote();
+      }
       const confirmed = ticket;
       if (!confirmed?.valid(input.value.trim())) return quote();
       notice = '';
@@ -416,6 +480,7 @@ async function open(root) {
       checkPending = restoring;
       restoring = false;
       missing = false;
+      reestimate = false;
       notice = '';
       review = false;
       flying = false;
@@ -427,12 +492,14 @@ async function open(root) {
   for (const event of ['conversation:switch', 'back'])
     sdk.on(event, () => {
       route++;
+      reestimate = false;
       checkPending = false;
       invalidate();
       flying = false;
       restoring = true;
       missing = false;
       recovery = false;
+      checked = checking = false;
       input.value = '';
       ledger.textContent = '';
       review = false;
@@ -450,8 +517,7 @@ async function open(root) {
       draw();
     }
   });
-  const restored = await game.save.restore();
-  if (!restored && game.save.slots().length) missing = true;
+  missing = await needsRestoreChoice(game, sdk);
   await adapter.mount(host, game);
   barrier.mounted();
   ready = true;

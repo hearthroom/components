@@ -83,6 +83,7 @@ export function saveSystem(runtime) {
   const { def, sdk, emit } = runtime;
   let writer = Promise.resolve();
   let positionConversation;
+  let currentPosition;
   const writes = [];
   let writeQueue = Promise.resolve();
 
@@ -106,12 +107,27 @@ export function saveSystem(runtime) {
     return sdk.save?.get(key);
   }
 
+  function journals() {
+    const saved = get(PENDING);
+    if (saved?.journals) return saved.journals;
+    return saved?.position ? [saved] : [];
+  }
+
+  const sameConversation = (task, position) => task.game === def.id &&
+    task.position?.conversation === position?.conversation &&
+    (!task.position?.historyKey || !position?.historyKey || task.position.historyKey === position.historyKey);
+
+  function currentJournal(position = currentPosition) {
+    return position ? journals().find((task) => sameConversation(task, position)) : undefined;
+  }
+
   function index() {
     const value = get(META);
     return value == null ? { version: 1, game: def.id, entries: [] } : validIndex(clone(value), def.id);
   }
 
   async function capture() {
+    const epoch = runtime.epoch;
     const [history, archive, contexts] = await Promise.all([
       readHistory(sdk).catch(() => null),
       sdk.archive?.list().catch(() => null),
@@ -129,6 +145,7 @@ export function saveSystem(runtime) {
         return { key: contextKey(scope), seq: last?.seq ?? 0, callId: last?.callId ?? null };
       }),
     };
+    if (epoch === runtime.epoch) currentPosition = position;
     return { position, history, contexts };
   }
 
@@ -149,6 +166,16 @@ export function saveSystem(runtime) {
       execution: runtime.execution,
       machine: clone(runtime.machine),
     };
+  }
+
+  async function turnFrame(position) {
+    const frame = snapshot();
+    return { ...frame, position, stateHash: await hashState(frame.machine.state) };
+  }
+
+  async function readTurnFrame(frame, now) {
+    if (!frame || !positionMatches(frame.position, now) || await hashState(frame.machine.state) !== frame.stateHash) return null;
+    return { record: frame, machine: parseSnapshot(frame) };
   }
 
   function parseSnapshot(data) {
@@ -194,18 +221,20 @@ export function saveSystem(runtime) {
       // Preserve every indexed chunk until the next index commits. Like the
       // seed's retained store, evict the least recent checkpoints as capacity
       // fills. Keep a full bank free for the next atomic replacement.
-      const protectedSlot = completion ? null : get(PENDING)?.slot;
-      const protectedEntry = old.entries.find((entry) => entry.slot === protectedSlot);
+      const protectedSlots = new Set(journals().filter((task) => !task.completed &&
+        (!completion || !sameConversation(task, now.position))).map((task) => task.slot));
       const occupied = new Set(old.entries.flatMap((entry) => entry.keys));
       const keys = KEYS.filter((key) => !occupied.has(key)).slice(0, chunks.length);
-      let retainBudget = 3 - chunks.length - (protectedEntry?.keys.length ?? 0);
+      const protectedChunks = old.entries.filter((entry) => protectedSlots.has(entry.slot))
+        .reduce((count, entry) => count + entry.keys.length, 0);
+      let retainBudget = 3 - chunks.length - protectedChunks;
       if (keys.length !== chunks.length || retainBudget < 0) {
         emit('save:over-budget', { bytes: byteLength(text) });
         return { ok: false, reason: 'over-budget' };
       }
       const entries = [];
       for (const row of old.entries.toReversed()) {
-        if (row === protectedEntry) entries.unshift(row);
+        if (protectedSlots.has(row.slot)) entries.unshift(row);
         else if (row.keys.length <= retainBudget) {
           entries.unshift(row);
           retainBudget -= row.keys.length;
@@ -239,7 +268,9 @@ export function saveSystem(runtime) {
 
   async function guardedCheckpoint(label) {
     if (runtime.busy) return { ok: false, reason: 'denied' };
+    const epoch = runtime.epoch;
     const result = await checkpoint(label);
+    if (result.ok && epoch === runtime.epoch && currentJournal()?.completed) await clearPending(currentPosition, true);
     return result.ok ? { ok: true, bytes: result.bytes } : result;
   }
 
@@ -250,7 +281,9 @@ export function saveSystem(runtime) {
   async function coldReplay(now, available) {
     const segments = now?.contexts.filter((scope) => (scope.source ?? 'card') === 'card').flatMap((scope) => scope.entries
       .filter((entry) => entry.role === undefined || entry.role === 'user')
-      .map((entry) => entry.vars?.hg).filter(Boolean)) ?? [];
+      .map((entry) => entry.vars?.hg).filter(Boolean).map((segment) =>
+        segment.base?.kind === 'snapshot' && segment.commands === undefined && segment.through === undefined
+          ? { ...segment, from: segment.base.g + 1, through: segment.base.g, commands: [] } : segment)) ?? [];
     if (!segments.length || segments.some((segment) => segment.broken)) return null;
 
     const latest = segments.reduce((left, right) => left.through >= right.through ? left : right);
@@ -298,6 +331,10 @@ export function saveSystem(runtime) {
       const now = await capture();
       const entries = runtime.capabilities().saves ? index().entries.toReversed() : [];
       const available = [];
+      const journal = !slot && runtime.capabilities().saves ? currentJournal(now?.position) : null;
+      if (journal?.compact && journal.game === def.id && positionMatches(journal.position, now) && await pendingBase(journal, now, epoch)) {
+        return true;
+      }
       for (const entry of entries) {
         const found = await readSnapshot(entry);
         if (!found || !positionMatches(found.record.position, now)) continue;
@@ -332,28 +369,43 @@ export function saveSystem(runtime) {
   }
 
   async function pendingBase(task, now, epoch) {
-    const entry = index().entries.find((row) => row.slot === task.slot);
-    const found = entry ? await readSnapshot(entry) : null;
+    const entry = task.frame ? null : index().entries.find((row) => row.slot === task.slot);
+    const found = task.frame ? await readTurnFrame(task.frame, now) : entry ? await readSnapshot(entry) : null;
     if (epoch !== runtime.epoch || !found || !positionMatches(task.position, now) || !positionMatches(found.record.position, now)) return false;
     const machine = runtime.engine.replay(found.machine, task.commands);
-    runtime.adopt(machine, task.replayBaseline, task.commands.slice(), found.machine, task.execution, task.sentThrough);
+    machine.turn = Math.max(machine.turn, task.turn);
+    runtime.adopt(machine, task.replayBaseline, task.commands.slice(), found.machine,
+      task.completed ? executionId() : task.execution, task.sentThrough);
     runtime.carry = task.carry ?? [];
     return true;
   }
 
   async function writePending(task) {
-    const data = clone(task);
-    if (byteLength(canonical(data)) > MAX_VALUE) throw new Error('Pending turn exceeds the storage budget');
-    await set(PENDING, data);
+    const records = journals().filter((old) => !sameConversation(old, task.position));
+    records.push(clone(task));
+    const packed = packJournals(records);
+    const bytes = byteLength(canonical(packed));
+    if (bytes > MAX_VALUE) {
+      emit('save:over-budget', { bytes });
+      throw new Error('Pending turn exceeds the storage budget');
+    }
+    await set(PENDING, packed);
   }
 
-  async function clearPending() {
-    if (get(PENDING) != null) await sdk.save.remove(PENDING);
+  const packJournals = (records) => records.length === 1 ? records[0] : { journals: records };
+
+  async function clearPending(position = currentPosition, includeCompleted = false) {
+    const records = journals();
+    const remaining = records.filter((task) => !sameConversation(task, position) || task.completed && !includeCompleted);
+    if (remaining.length === records.length) return;
+    if (remaining.length) await set(PENDING, packJournals(remaining));
+    else await sdk.save.remove(PENDING);
   }
 
-  async function packet(allowCheckpoint = true) {
+  async function packet(allowCheckpoint = true, operation) {
+    const identity = { execution: runtime.execution, ...(operation ? { operation } : {}) };
     const build = () => ({
-      execution: runtime.execution,
+      ...identity,
       base: runtime.base,
       from: runtime.sentThrough + 1,
       through: runtime.machine.g,
@@ -371,7 +423,7 @@ export function saveSystem(runtime) {
       }
     }
     if (allowCheckpoint) runtime.broken = true;
-    return { broken: true, execution: runtime.execution };
+    return { broken: true, ...identity };
   }
 
   function slots() {
@@ -407,8 +459,11 @@ export function saveSystem(runtime) {
 
   return {
     api: { checkpoint: guardedCheckpoint, restore, slots, startNew, export: () => canonical(snapshot()), import: importSnapshot },
-    capture, positionMatches, pendingBase, completed, writePending, clearPending, packet, checkpoint,
-    pending: () => get(PENDING),
-    conversation: (id) => { positionConversation = id; },
+    capture, positionMatches, pendingBase, completed, writePending, clearPending, packet, checkpoint, turnFrame, baseline,
+    pending: (position) => {
+      const task = currentJournal(position);
+      return task?.completed ? null : task;
+    },
+    conversation: (id) => { positionConversation = id; currentPosition = undefined; },
   };
 }

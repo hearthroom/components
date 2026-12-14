@@ -110,7 +110,7 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   const q = {
     steps: [{ ok: true }],
     expectedCharge: 23,
-    maxCharge: 41,
+    maxCharge: 82,
     expiresAt: new Date(Date.now() + 5000).toISOString(),
   };
   const g = {
@@ -137,11 +137,13 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.equal(calls, 1);
 });
 
-for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'repair', 'double invalid', 'cap'])
-  test('recover without a second charge after ' + scenario, async () => {
-    const crash = ['context denied', 'lost receipt'].includes(scenario);
+for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'refused recovery', 'repair', 'double invalid', 'cap'])
+  test('declaration charges and recovery: ' + scenario, async () => {
+    const admitted = ['lost receipt', 'refused recovery'].includes(scenario);
+    const crash = scenario === 'context denied' || admitted;
     const repair = ['repair', 'double invalid', 'cap'].includes(scenario);
     const keys = [];
+    const entries = [];
     const { offer, recover } = await import('../cards/trpg/quote.mjs');
     const saved = new Map();
     const quote = { expectedCharge: 23, maxCharge: 41, expiresAt: '2099-01-01T00:00:00Z' };
@@ -164,13 +166,17 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'repai
         remove: async (k) => saved.delete(k),
       },
       context: {
-        instances: async () => [],
-        list: async () => ({ entries: [] }),
+        instances: async () => [{ context: 'host', instance: '', source: 'card' }],
+        list: async () => ({ entries: structuredClone(entries) }),
         quoteMany: async () => [{ ok: true, quote }],
         quote: async (_, vars) => scenario === 'cap' && vars.hgRepair ? { ...quote, maxCharge: 60 } : quote,
         run: async (_, vars, options) => {
+          if (admitted && !keys.length)
+            entries.push({ seq: 1, role: 'user', callId: 'accepted', vars: structuredClone(vars) });
           keys.push(options.idempotencyKey);
           runs++;
+          if (scenario === 'refused recovery' && runs === 2)
+            throw Object.assign(new Error('paused'), { code: 'PAUSED', retryAfter: 7 });
           if (runs === 2 && repair) assert.ok(vars.hgRepair);
           if (scenario === 'context denied' && !funds) throw Object.assign(new Error('declined'), { code: 'INSUFFICIENT' });
           return {
@@ -199,8 +205,12 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'repai
       assert.equal(runs, scenario === 'cap' ? 1 : 2);
       assert.equal(new Set(keys).size, runs);
       assert.equal(result.charged, 23 * runs);
+      if (scenario === 'cap') {
+        assert.equal(result.rows.at(-1).charged, 0);
+        assert.equal(result.rows.at(-1).error, 'budget_exceeded');
+      }
       assert.equal(g.state.phase, scenario === 'repair' ? 'throw' : 'plan');
-      assert.equal(result.rows.at(-1).status, { repair: 'applied', 'double invalid': 'fallback', cap: 'stopped' }[scenario]);
+      assert.equal(result.rows.at(-1).status, { repair: 'applied', 'double invalid': 'fallback', cap: 'fallback' }[scenario]);
       assert.deepEqual(g.state.report, []);
       return;
     }
@@ -210,6 +220,23 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'repai
     const reboot = createGame(trpg, sdk);
     await reboot.save.restore();
     const result = await recover(reboot);
+    if (scenario === 'refused recovery') {
+      assert.equal(result.rows.at(-1).status, 'unknown');
+      assert.equal(result.rows.at(-1).retryAfter, 7);
+      const reopened = createGame(trpg, sdk);
+      await reopened.save.restore();
+      assert.equal((await recover(reopened)).rows.at(-1).status, 'unknown');
+      assert.equal(runs, 2);
+      const [admission] = entries.splice(0);
+      assert.equal((await recover(reopened, { manual: true })).rows.at(-1).status, 'unknown');
+      assert.equal(runs, 2);
+      entries.push(admission);
+      assert.equal((await recover(reopened, { manual: true })).charged, 23);
+      assert.equal(reopened.state.phase, 'throw');
+      assert.equal(await recover(reopened, { manual: true }), null);
+      assert.deepEqual([opens, runs, new Set(keys).size], [1, 3, 1]);
+      return;
+    }
     if (scenario === 'lost receipt') {
       assert.equal(result.charged, 23);
       assert.equal(reboot.state.phase, 'throw');
@@ -218,11 +245,19 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'repai
       assert.ok(keys[0]);
       assert.equal(keys[0], keys[1]);
       assert.equal(await recover(reboot), null);
+      const { needsRestoreChoice } = await import('../cards/trpg/quote.mjs');
+      const history = sdk.history.list;
+      sdk.history.list = async () => { throw new Error('offline'); };
+      const offline = createGame(trpg, sdk);
+      assert.equal(await needsRestoreChoice(offline, sdk), true);
+      sdk.history.list = history;
+      assert.equal(await needsRestoreChoice(offline, sdk), false);
+      assert.equal(offline.state.phase, 'throw');
       assert.equal(runs, 2);
       return;
     }
     assert.deepEqual([runs, opens], [Number(crash), 1]);
-    if (crash) assert.equal(result.charged, 0);
+    assert.equal(result, null);
     assert.equal(reboot.turn.pending(), null);
     const b = await offer(reboot, 'B');
     assert.equal((await b.run('B')).charged, 23);
@@ -336,5 +371,26 @@ test('closing at a paid hand or after a roll never adds a roll to the report', (
     assert.ok(g.dispatch('retire', {}).ok);
     assert.equal(g.state.report.length, Number(rolled));
     assert.equal(g.dispatch('roll', {}).ok, false);
+  }
+});
+
+test('rate limits preserve the supplied delay and a refused estimate never opens a batch', async () => {
+  const { offer } = await import('../cards/trpg/quote.mjs');
+  for (const [code, retryAfter] of [['RATE_LIMITED', 9], ['PAUSED', undefined]]) {
+    const turn = { plan: async () => ({ steps: [{ ok: false, code, retryAfter }] }) };
+    await assert.rejects(offer({ turn }, 'A'), (e) => e.code === code && e.retryAfter === retryAfter);
+  }
+});
+
+test('rate limit messages handle missing seconds and nested SDK delays in all languages', async () => {
+  const { localize, messages } = await import('../cards/trpg/language.mjs');
+  for (const tag of Object.keys(messages)) {
+    const { ui, t, waitMessage } = localize(tag);
+    const prefix = ui.unavailable + (['zh-Hans', 'zh-Hant', 'ja'].includes(tag) ? '' : ' ');
+    assert.equal(waitMessage({ code: 'PAUSED' }), prefix + ui.tryLater);
+    const text = prefix + t('waitSeconds', { seconds: 7 });
+    assert.equal(waitMessage({ code: 'PAUSED', data: { retryAfter: 6.7 } }), text);
+    assert.equal(waitMessage({ error: 'RATE_LIMITED', retryAfter: 7 }), text);
+    assert.equal(waitMessage({ error: 'INSUFFICIENT' }), '');
   }
 });
