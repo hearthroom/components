@@ -92,7 +92,13 @@
       "defy": "慢著，誰教你從這面走的？",
       "chaos": "我手上的圖紙都轉暈了！"
     },
-    "closing": "四扇門都被你翻過去了。我只好把地基釘上天花板。"
+    "closing": "四扇門都被你翻過去了。我只好把地基釘上天花板。",
+    "reconcile": "核對結果",
+    "reconciling": "正在核對結果…",
+    "reconcileHint": "核對只取回上一次的結果，不會再送出新的請求。",
+    "insufficient": "積分不足，這扇門還沒開始。可以補充積分後重新估算，或直接看報告。",
+    "finishLocal": "免費結束並看報告",
+    "localNote": "這局在第 {n} 間收尾。最後一句狠話只依遊戲能判斷的部分驗收。"
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -187,7 +193,13 @@
       "defy": "慢着，谁教你从这面走的？",
       "chaos": "我手上的图纸都转晕了！"
     },
-    "closing": "四扇门都被你翻过去了。我只好把地基钉上天花板。"
+    "closing": "四扇门都被你翻过去了。我只好把地基钉上天花板。",
+    "reconcile": "核对结果",
+    "reconciling": "正在核对结果…",
+    "reconcileHint": "核对只取回上一次的结果，不会再发出新的请求。",
+    "insufficient": "积分不足，这扇门还没开始。可以补充积分后重新估算，或直接看报告。",
+    "finishLocal": "免费结束并看报告",
+    "localNote": "这局在第 {n} 间收尾。最后一句狠话只依游戏能判断的部分验收。"
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -282,7 +294,13 @@
       "defy": "Hold on. Who told you to go that way?",
       "chaos": "The blueprints in my hands are dizzy!"
     },
-    "closing": "You flipped all four doors. I guess I'll have to nail the foundation to the ceiling."
+    "closing": "You flipped all four doors. I guess I'll have to nail the foundation to the ceiling.",
+    "reconcile": "Check result",
+    "reconciling": "Checking the result…",
+    "reconcileHint": "Checking only retrieves the last result. It doesn't send a new request.",
+    "insufficient": "Not enough credits, so this door hasn't started. Top up and estimate again, or go straight to the report.",
+    "finishLocal": "End for free and see the report",
+    "localNote": "This run ended at room {n}. The last boast is judged only on what the game can check."
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -377,7 +395,13 @@
       "defy": "待て、誰がそっちから行けと言った？",
       "chaos": "手元の図面まで目が回ってる！"
     },
-    "closing": "四つの扉を全部ひっくり返されたか。しかたない、土台を天井に打ちつけてやる。"
+    "closing": "四つの扉を全部ひっくり返されたか。しかたない、土台を天井に打ちつけてやる。",
+    "reconcile": "結果を確認",
+    "reconciling": "結果を確認しています…",
+    "reconcileHint": "確認では前回の結果を取得するだけで、新しいリクエストは送信しません。",
+    "insufficient": "ポイントが足りないため、この扉はまだ始まっていません。ポイントを補充して見積もり直すか、そのまま報告書を見ることもできます。",
+    "finishLocal": "無料で終了して報告書を見る",
+    "localNote": "この挑戦は第{n}部屋で終了しました。最後の大口は、ゲームが判定できる部分だけで確認されます。"
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -472,6 +496,12 @@
       "defy": "잠깐, 누가 그쪽으로 가라고 했어?",
       "chaos": "내 손의 설계도까지 어지러워!"
     },
-    "closing": "문 네 개를 전부 뒤집었군. 어쩔 수 없지, 토대를 천장에 박아 버리겠어."
+    "closing": "문 네 개를 전부 뒤집었군. 어쩔 수 없지, 토대를 천장에 박아 버리겠어.",
+    "reconcile": "결과 확인",
+    "reconciling": "결과를 확인하는 중…",
+    "reconcileHint": "확인은 지난번 결과만 가져오며, 새 요청은 보내지 않아요.",
+    "insufficient": "포인트가 부족해서 이 문은 아직 시작하지 않았어요. 포인트를 채운 뒤 다시 예상하거나, 바로 보고서를 볼 수 있어요.",
+    "finishLocal": "무료로 끝내고 보고서 보기",
+    "localNote": "이번 판은 {n}번째 방에서 끝났어요. 마지막 큰소리는 게임이 판정할 수 있는 부분만 확인해요."
   }
 }

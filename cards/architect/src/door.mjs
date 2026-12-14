@@ -1,4 +1,4 @@
-import { runDoor } from './paid.mjs';
+import { runDoor, resumeDoor } from './paid.mjs';
 // Core stores one proposed quote. Serialize plans, even if the card has been
 // closed and reopened while the platform was computing an older estimate.
 export function doorQuotes(game, locale, render, finish, sdk) {
@@ -32,6 +32,10 @@ export function doorQuotes(game, locale, render, finish, sdk) {
             { step: final ? 'report' : 'design', input: { locale, next: text } },
           ]);
           if (id !== revision) return;
+          if (quote.steps[0]?.code === 'INSUFFICIENT') {
+            render({ status: 'insufficient' });
+            return;
+          }
           const remaining = Date.parse(quote.expiresAt) - Date.now();
           if (
             !quote.steps[0]?.ok ||
@@ -74,7 +78,23 @@ export function doorQuotes(game, locale, render, finish, sdk) {
     }
     finish(result);
   }
+  async function reconcile() {
+    if (running) return;
+    close();
+    running = true;
+    render({ status: 'reconciling' });
+    let result;
+    try {
+      result = await resumeDoor(game);
+    } catch {
+      result = null;
+    } finally {
+      running = false;
+    }
+    finish(result);
+  }
   return {
+    reconcile,
     edit,
     close,
     accept,

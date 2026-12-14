@@ -214,12 +214,37 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     form.cost.setAttribute('role', 'status');
     form.confirm = button(sheet, t(final ? 'inspect' : 'enter'), () => gate.accept(), 'primary');
     form.retry = button(sheet, t('retry'), () => gate.edit(form.field?.value || '', true));
+    form.local = button(
+      sheet,
+      t('finishLocal'),
+      () => {
+        if (gate.running || game.turn.pending()) return;
+        gate.close();
+        receipt = failure = draft = '';
+        game.dispatch('finishLocal', {});
+      },
+      'primary',
+    );
+    form.local.dataset.finish = 'local';
+    form.local.hidden = true;
+    form.local.disabled = true;
     form.alert = add(sheet, 'div', 'alert', failure);
     form.alert.hidden = !failure;
     if (failure) {
       estimate({ status: 'error' });
+      form.cost.hidden = true;
+      if (failure === t('insufficient')) {
+        form.local.hidden = false;
+        form.local.disabled = false;
+      }
       if (failure === t('unknown')) {
         form.retry.hidden = true;
+        form.confirm.hidden = true;
+        if (game.turn.pending()) {
+          add(sheet, 'div', 'line', t('reconcileHint'));
+          form.reconcile = button(sheet, t('reconcile'), () => gate.reconcile(), 'primary');
+          form.reconcile.dataset.reconcile = 'true';
+        }
         form.cost.hidden = true;
         for (const el of form.fields) el.disabled = true;
       }
@@ -227,9 +252,20 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   }
   function estimate({ status, quote }) {
     if (mode !== 'door') return;
+    if (status === 'reconciling') {
+      if (form.reconcile) {
+        form.reconcile.disabled = true;
+        form.reconcile.textContent = t('reconciling');
+      }
+      return;
+    }
     const busy = status === 'running';
+    form.local.hidden = status !== 'insufficient';
+    form.local.disabled = form.local.hidden;
+    form.cost.hidden = false;
+    if (status === 'waiting') form.alert.hidden = true;
     form.cost.textContent = quote ? t('cost', { n: quote.expectedCharge, max: quote.maxCharge }) : t(status);
-    form.retry.hidden = status !== 'error';
+    form.retry.hidden = !['error', 'insufficient'].includes(status);
     form.confirm.disabled = !quote;
     for (const el of form.fields) el.disabled = busy;
     if (busy) {
@@ -257,6 +293,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
               ? t('failed') + note
               : t('unknown')
         : '';
+    if (s.phase === 'door' && known && rows.at(-1).error === 'INSUFFICIENT') failure = t('insufficient');
     receipt = (s.offline ? t('fallback') : s.replaced ? t('replaced') : '') + note;
     if (active) {
       modal('');
@@ -277,7 +314,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
         ' ∶ ' +
         r.architect,
     );
-    add(sheet, 'div', 'line', translated(s, 'line'));
+    add(sheet, 'div', 'line', s.local ? t('localNote', { n: s.index + 1 }) : translated(s, 'line'));
     for (const row of s.history) {
       const entry = add(sheet, 'div', 'record');
       add(
@@ -347,6 +384,13 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       missing = false;
       gate.close();
       draft = failure = receipt = '';
+      if (initialized && !gate.running && game.turn.pending()) {
+        active = sdk.stage.visible();
+        modal('pending');
+        add(sheet, 'div', 'line', t('reconciling'));
+        void gate.reconcile();
+        return;
+      }
       if (initialized && sdk.stage.visible()) enter();
       return;
     }
@@ -358,7 +402,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     clearTimeout(timer);
     if (!gate.running) {
       if (!e.events.some((x) => x.type === 'tilted')) draw();
-      if (e.events.some((x) => x.type === 'entered')) save();
+      if (e.events.some((x) => x.type === 'entered' || x.type === 'completed')) save();
     }
   });
   const visibility = () => {
@@ -367,6 +411,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   document.addEventListener('visibilitychange', visibility);
   return {
     host,
+    leave,
     move,
     enter,
     draw,

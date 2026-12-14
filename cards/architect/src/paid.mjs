@@ -25,7 +25,7 @@ export function createArchitect(createGame, sdk, options) {
       }
       return opened;
     });
-  const context =
+  const calls =
     sdk.context &&
     extend(sdk.context, 'run', async (id, vars, opts) => {
       const attempt = attempts.get(game);
@@ -37,6 +37,15 @@ export function createArchitect(createGame, sdk, options) {
       if (tool?.name !== 'judge' || !tool.valid || !tool.args || typeof tool.args !== 'object') return result;
       return { ...result, toolCall: { ...tool, args: { ...tool.args, confirmed: vars.next } } };
     });
+  // During reconciliation the original context operation already has an
+  // idempotency key. A fresh quote would start a separate repair attempt.
+  const context =
+    calls &&
+    extend(calls, 'quote', async (...args) => {
+      if (attempts.get(game)?.recovery)
+        throw Object.assign(Error('Reconciliation only'), { code: 'repair_requires_confirmation' });
+      return sdk.context.quote(...args);
+    });
   const bridge = Object.create(sdk, { batch: { value: batch }, context: { value: context } });
   game = createGame(architect, bridge, options);
   return game;
@@ -47,7 +56,7 @@ async function finish(game, result, next) {
   // v1 core stops before calling fallback. Complete that room locally only.
   const rows = result?.rows;
   if (
-    rows?.at(-1)?.error === 'budget_exceeded' &&
+    ['budget_exceeded', 'repair_requires_confirmation'].includes(rows?.at(-1)?.error) &&
     rows.some((r) => r.status === 'failed') &&
     rows.every((r) => r.settled === true) &&
     game.state.phase === 'door'
@@ -93,7 +102,7 @@ export async function resumeDoor(game) {
     await game.turn.cancel();
     return game.turn.pending() ? unknown() : { refused: true };
   }
-  const recovery = { started: true };
+  const recovery = { started: true, recovery: true };
   attempts.set(game, recovery);
   try {
     // Even when pending() is null the core can have a denial to clean up.

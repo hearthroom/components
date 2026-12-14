@@ -52,7 +52,8 @@ export function fixture(stage, mode = 'normal', storage = new Map()) {
     batch: {
       async open(o) {
         calls.push(['open', o.maxCharge]);
-        if (mode === 'insufficient') throw Object.assign(Error('Insufficient credits'), { code: 'INSUFFICIENT' });
+        if (mode === 'insufficient')
+          throw Object.assign(Error('Insufficient credits'), { code: 'INSUFFICIENT' });
         return { batchId: 'test', ...quote, maxCharge: o.maxCharge };
       },
       async close() {
@@ -70,7 +71,8 @@ export function fixture(stage, mode = 'normal', storage = new Map()) {
       async run(id, vars, opts) {
         const i = vars.record.room - 1;
         calls.push([opts.tool, i + 1]);
-        if (mode === 'unknown') throw Error('offline');
+        if (mode === 'unknown' || (mode === 'recover' && calls.filter((c) => c[0] === opts.tool).length <= 2))
+          throw Error('offline');
         const args = defaults(i);
         if (i < 3 && mode === 'invalid') args.blocks = 'wall:48';
         if (i < 3 && mode === 'text') args.sign = '<b>測試</b>';

@@ -8,3 +8,11 @@ test('both vow panels use language-specific spacing and quotation marks', () => 
   assert.equal(boast('挑戰', 'zh-Hant'), '你的狂言「挑戰」');
   assert.equal(boast('挑战', 'zh-Hans'), '你的狂言“挑战”');
 });
+import messages from '../src/messages.json' with { type: 'json' };
+test('reconciliation, credit denial and the free final report are available in five locales', () => {
+  for (const dict of Object.values(messages)) {
+    for (const key of ['insufficient', 'finishLocal', 'localNote', 'reconciling', 'reconcile'])
+      assert.ok(dict[key]?.trim(), key);
+    assert.match(dict.localNote, /\{n\}/);
+  }
+});

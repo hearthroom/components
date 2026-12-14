@@ -255,3 +255,72 @@ test('recovery uses only the public pending API and preserves the request key', 
   assert.equal(keys.length, 4);
   assert.equal(new Set(keys).size, 1);
 });
+test('insufficient credits permit a durable local report without another model request', async () => {
+  const { sdk, calls } = fixture();
+  const g = make(sdk);
+  assert.equal(g.dispatch('finishLocal', {}).ok, false);
+  await cross(g);
+  sdk.batch.open = async () => {
+    throw Object.assign(Error('insufficient'), { code: 'INSUFFICIENT' });
+  };
+  const r = await cross(g);
+  assert.equal(r.rows[0].error, 'INSUFFICIENT');
+  const count = calls.length;
+  assert.ok(g.dispatch('finishLocal', {}).ok);
+  assert.equal(g.state.phase, 'report');
+  assert.equal(g.state.history.length, 2);
+  assert.equal(g.state.history[1].verdict, 'none');
+  assert.equal(g.state.local, true);
+  assert.equal(g.dispatch('finishLocal', {}).ok, false);
+  assert.ok((await g.save.checkpoint()).ok);
+  const restored = make(sdk);
+  await restored.save.restore();
+  assert.deepEqual(restored.state, g.state);
+  assert.ok(restored.dispatch('again', {}).ok);
+  assert.ok(!restored.state.local);
+  assert.equal(calls.length, count);
+});
+test('one reconciliation after a lost response uses the same request and no fresh batch', async () => {
+  const { sdk, calls } = fixture();
+  const run = sdk.context.run,
+    keys = [];
+  sdk.context.run = async (...args) => {
+    keys.push(args[2].idempotencyKey);
+    if (keys.length <= 2) throw Error('lost');
+    return run(...args);
+  };
+  const g = make(sdk);
+  await cross(g);
+  const { doorQuotes } = await import('../src/door.mjs');
+  const results = [];
+  const gate = doorQuotes(
+    g,
+    'en',
+    () => {},
+    (r) => results.push(r),
+    sdk,
+  );
+  await Promise.all([gate.reconcile(), gate.reconcile()]);
+  assert.equal(results.length, 1);
+  assert.equal(g.state.index, 1);
+  assert.equal(g.turn.pending(), null);
+  assert.equal(keys.length, 3);
+  assert.equal(new Set(keys).size, 1);
+  assert.equal(calls.filter((c) => c[0] === 'open').length, 1);
+});
+test('checking an invalid original response never initiates a new repair request', async () => {
+  const { sdk } = fixture(null, 'malformed'),
+    keys = [];
+  const run = sdk.context.run;
+  sdk.context.run = async (...args) => {
+    keys.push(args[2].idempotencyKey);
+    if (keys.length <= 2) throw Error('lost');
+    return run(...args);
+  };
+  const game = make(sdk);
+  await cross(game);
+  await resumeDoor(game);
+  assert.equal(new Set(keys).size, 1);
+  assert.equal(game.state.index, 1);
+  assert.equal(game.state.offline, true);
+});

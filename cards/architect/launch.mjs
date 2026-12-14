@@ -37,12 +37,12 @@ async function launch(sdk) {
       game,
       root,
       mount,
-      unmount: () => adapter?.unmount(),
+      unmount: () => {ui?.leave();adapter?.unmount()},
       needs: ['contexts'],
     });
-    if (barrier.blocked) return;
+    await barrier.whenPlayable();
     const { THREE, createThreeAdapter } = await load('engine/'+engine);
-    if (barrier.blocked) return;
+    await barrier.whenPlayable();
     const scene = dungeonScene(
       (a) => ui.move(a),
       () => ui.draw(),
@@ -50,12 +50,12 @@ async function launch(sdk) {
     adapter = createThreeAdapter({ THREE, sdk, scene, options: { renderer: { alpha: true } } });
     ui = interfaceFor({ root, sdk, game, adapter, scene });
     await game.save.restore();
-    if (barrier.blocked) return;
+    await barrier.whenPlayable();
     await mount();
     barrier.mounted();
     const pending = await resumeDoor(game).catch(() => ({ rows: [] }));
     boot = false;
-    if (!barrier.blocked) ui.ready(pending);
+    await barrier.whenPlayable();ui.ready(pending);
     sdk.on('dispose', () => {
       ui.dispose();
       barrier.dispose();
