@@ -280,6 +280,7 @@ export const guild = {
     tool: tool(id),
     purpose: id,
     repair: rules.repairs,
+    replay: 'none',
     vars: (s, input) => {
       const locale = language(input?.locale);
       const t = dictionary(locale);

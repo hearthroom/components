@@ -132,8 +132,7 @@ function fixture() {
   const session = hearingSession(createGame, guild, sdk, { seed: 'night' });
   return { sdk, g: session.game, execute: session.execute, requests, runs };
 }
-test('one repair keeps private testimony isolated and invalid replies never use a question', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+test('one repair keeps private testimony isolated and invalid replies never use a question', async () => {
   const { g, requests, runs, execute } = fixture();
   enter(g);
   ticks(g, 120);
@@ -142,7 +141,6 @@ test('one repair keeps private testimony isolated and invalid replies never use 
   assert.equal(runs.length, 0);
   assert.equal(q.expectedCharge, 17);
   await execute(q);
-  t.mock.timers.tick(61000);
   const q2 = await planHearing(g, 'cook', '我在找鹽。');
   assert.equal(runs.length, 1);
   const before = g.state;
@@ -151,11 +149,20 @@ test('one repair keeps private testimony isolated and invalid replies never use 
   assert.equal(r.charged, 34);
   assert.equal(runs.length, 3);
   assert.deepEqual(g.state, before);
-  assert.deepEqual(requests, runs.slice(0, 2));
+  for (const [i, request] of requests.entries()) {
+    const { hg, ...vars } = request.vars;
+    const { hg: sent, ...actual } = runs[i].vars;
+    assert.deepEqual(vars, actual);
+    assert.deepEqual(hg.base, sent.base);
+    assert.equal(hg.execution, sent.execution);
+  }
   const { hgRepair, ...retried } = runs[2].vars;
   assert.equal(typeof hgRepair, 'string');
   assert.deepEqual(retried.witnesses, runs[1].vars.witnesses);
-  for (const call of runs) assert.deepEqual(call.vars.hg.commands, []);
+  for (const call of [...requests, ...runs]) {
+    assert.ok(call.vars.hg.base);
+    assert.equal('commands' in call.vars.hg, false);
+  }
   assert.deepEqual(Object.keys(runs[1].vars.witnesses), ['cook']);
   assert.deepEqual(runs[1].vars.witnesses.cook.memory, [reply.line]);
   assert.equal(runs[1].vars.lie, '我在找鹽。');
@@ -230,40 +237,32 @@ test('skipping the first drop never grants two in the second blackout', () => {
   assert.equal(g.dispatch('plant', { who: 'clerk' }).ok, false);
 });
 
-test('a lost batch acknowledgement is reconciled with the original key only once', async () => {
+test('an unacknowledged batch without an admitted context never auto-starts on reload', async () => {
   const { g, sdk, runs, execute } = fixture();
   enter(g);
   ticks(g, 120);
-  const q = await planHearing(g, 'table', '');
-  const keys = [];
-  sdk.batch.open = async ({ idempotencyKey }) => {
-    keys.push(idempotencyKey);
-    if (keys.length === 1) throw new Error('lost acknowledgement');
-    return { batchId: 'local' };
+  let opens = 0;
+  sdk.batch.open = async () => {
+    opens++;
+    throw new Error('lost acknowledgement');
   };
-  await assert.rejects(execute(q));
-  assert.equal(g.turn.pending()?.state, 'not-sent');
+  await assert.rejects(execute(await planHearing(g, 'table', '')));
+  assert.equal(g.turn.pending(), null);
   const session = hearingSession(createGame, guild, sdk);
   await session.game.save.restore();
-  const result = await session.execute();
-  assert.equal(result.rows[0].status, 'applied');
-  assert.equal(keys.length, 2);
-  assert.ok(keys[0]);
-  assert.equal(keys[0], keys[1]);
-  assert.equal(session.game.turn.pending(), null);
-  await session.execute();
-  assert.equal(runs.length, 1);
-  assert.equal(session.game.state.calls, 1);
+  assert.equal(await session.execute(), null);
+  assert.equal(opens, 1);
+  assert.equal(runs.length, 0);
 });
 test('a null resume with unresolved storage never unlocks paid actions', async () => {
   const { g, sdk, execute } = fixture();
   enter(g);
   ticks(g, 120);
   const q = await planHearing(g, 'table', '');
-  sdk.batch.open = async () => {
+  sdk.context.run = async () => {
     throw new Error('lost');
   };
-  await assert.rejects(execute(q));
+  assert.equal((await execute(q)).rows.at(-1).status, 'unknown');
   sdk.context.instances = async () => {
     throw new Error('offline');
   };
@@ -370,21 +369,27 @@ test('a repair above the remaining limit is not submitted and never costs a stat
   };
   const before = g.state;
   const result = await execute(await planHearing(g, 'table', ''));
-  assert.equal(result.rows.at(-1).status, 'stopped');
+  assert.equal(result.rows.at(-1).status, 'fallback');
+  assert.equal(result.rows.at(-1).charged, 0);
+  assert.equal(result.rows.at(-1).error, 'budget_exceeded');
   assert.equal(runs.length, 1);
   assert.equal(result.charged, 17);
   assert.deepEqual(g.state, before);
 });
 
-test('reopening a hearing lost after delivery uses one context key and counts the reply once', async () => {
+test('a hearing lost after delivery survives another conversation and counts its original key once', async () => {
   const { g, sdk, execute } = fixture();
   enter(g);
   ticks(g, 120);
   const attemptKeys = [];
   let online = false;
+  const accepted = [];
+  sdk.context.instances = async () => [{ context: 'table', instance: '', source: 'card' }];
+  sdk.context.list = async () => ({ entries: structuredClone(accepted), nextAfterSeq: 0 });
   const run = sdk.context.run;
   sdk.context.run = async (id, vars, opts) => {
     attemptKeys.push(opts.idempotencyKey);
+    if (!accepted.length) accepted.push({ seq: 1, callId: 'example', role: 'user', vars: structuredClone(vars) });
     if (!online) throw new Error('connection lost after send');
     return run(id, vars, opts);
   };
@@ -392,6 +397,21 @@ test('reopening a hearing lost after delivery uses one context key and counts th
   assert.equal(result.rows.at(-1).status, 'unknown');
   assert.equal(g.state.calls, 0);
   assert.equal(g.turn.pending()?.state, 'in-flight');
+  const other = fixture();
+  other.sdk.save = sdk.save;
+  other.sdk.archive.list = async () => ({ items: [{ id: 'other', isCurrent: true }] });
+  other.sdk.history.list = async () => ({
+    conversationKey: 'other', revision: '1', complete: true, items: [],
+  });
+  const second = hearingSession(createGame, guild, other.sdk);
+  assert.equal(await second.game.save.restore(), false);
+  assert.equal(second.game.turn.pending(), null);
+  second.game.save.startNew('other-seed');
+  enter(second.game);
+  ticks(second.game, 120);
+  const secondQuote = await planHearing(second.game, 'table', '');
+  assert.equal((await second.execute(secondQuote)).rows[0].status, 'applied');
+  assert.equal(other.runs.length, 1);
   const reopened = hearingSession(createGame, guild, sdk);
   await reopened.game.save.restore();
   online = true;
@@ -402,4 +422,109 @@ test('reopening a hearing lost after delivery uses one context key and counts th
   assert.equal(reopened.game.state.calls, 1);
   assert.equal(reopened.game.state.minutes.length, 1);
   assert.equal(reopened.game.turn.pending(), null);
+});
+
+test('one night uses six save writes without a delay or a write for an estimate', { timeout: 5000 }, async () => {
+  const { g, sdk, execute, runs } = fixture();
+  let writes = 0;
+  const save = sdk.save.set;
+  sdk.save.set = async (...args) => {
+    writes++;
+    return save(...args);
+  };
+  const run = sdk.context.run;
+  sdk.context.run = async (...params) => {
+    const response = await run(...params);
+    response.toolCall.args.votes = votes;
+    return response;
+  };
+  enter(g);
+  doIt(g, 'plant', { who: 'knight' });
+  ticks(g, 120);
+  for (const [i, id] of ['table', 'cook', 'seer'].entries()) {
+    const plan = await planHearing(g, id, id === 'table' ? '' : '沒有。');
+    assert.equal(writes, i * 2);
+    assert.equal(plan.maxCharge, 50);
+    assert.equal((await execute(plan)).rows[0].status, 'applied');
+    assert.equal(writes, 2 * (i + 1));
+    assert.equal(runs.length, i + 1);
+  }
+  const reopened = hearingSession(createGame, guild, sdk);
+  assert.equal(await reopened.game.save.restore(), true);
+  assert.deepEqual(reopened.game.state, g.state);
+  assert.equal(g.state.phase, 'interval');
+});
+
+test('a rate-limited batch reports the wait and cannot start itself after reopening', async () => {
+  const { g, sdk, runs, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  let opens = 0;
+  sdk.batch.open = async () => {
+    opens++;
+    throw Object.assign(new Error('Limited'), { code: 'RATE_LIMITED', data: { retryAfter: 2.1 } });
+  };
+  const reply = await execute(await planHearing(g, 'table', ''));
+  assert.equal(reply.rows[0].status, 'stopped');
+  assert.equal(reply.rows[0].error, 'RATE_LIMITED');
+  assert.equal(reply.rows[0].retryAfter, 3);
+  const reloaded = hearingSession(createGame, guild, sdk);
+  assert.equal(await reloaded.game.save.restore(), true);
+  assert.equal(await reloaded.execute(), null);
+  assert.equal(opens, 1);
+  assert.equal(runs.length, 0);
+  assert.equal(reloaded.game.state.phase, 'table');
+});
+
+test('a paused context never retries or counts a statement without another confirmation', async () => {
+  const { g, sdk, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  let attempts = 0;
+  sdk.context.run = async () => {
+    attempts++;
+    throw Object.assign(new Error('Paused'), { code: 'PAUSED', retryAfter: 7 });
+  };
+  const refused = await execute(await planHearing(g, 'table', ''));
+  assert.equal(refused.rows[0].retryAfter, 7);
+  assert.equal(refused.rows[0].error, 'PAUSED');
+  assert.equal(g.state.calls, 0);
+  assert.equal(await execute(), null);
+  assert.equal(attempts, 1);
+});
+
+test('only the player can check an admitted hearing again after a refused lookup', async () => {
+  const { g, sdk, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const keys = [];
+  const entries = [];
+  const run = sdk.context.run;
+  sdk.context.instances = async () => [{ context: 'table', instance: '', source: 'card' }];
+  sdk.context.list = async () => ({ entries: structuredClone(entries), nextAfterSeq: 0 });
+  sdk.context.run = async (id, vars, opts) => {
+    keys.push(opts.idempotencyKey);
+    if (keys.length === 1) {
+      entries.push({ seq: 1, callId: 'accepted', role: 'user', vars: structuredClone(vars) });
+      throw new Error('Connection lost after admission');
+    }
+    if (keys.length === 2) throw Object.assign(new Error('Paused'), { code: 'PAUSED', retryAfter: 5 });
+    return run(id, vars, opts);
+  };
+  assert.equal((await execute(await planHearing(g, 'table', ''))).rows.at(-1).status, 'unknown');
+  const paused = await execute();
+  assert.equal(paused.rows.at(-1).retryAfter, 5);
+  const reopened = hearingSession(createGame, guild, sdk);
+  await reopened.game.save.restore();
+  assert.equal((await reopened.execute()).rows.at(-1).status, 'unknown');
+  assert.equal(reopened.game.state.calls, 0);
+  assert.equal(keys.length, 2);
+  const checked = await reopened.execute(undefined, { manual: true });
+  assert.equal(checked.rows.at(-1).status, 'applied');
+  assert.ok(keys[0]);
+  assert.deepEqual(keys, [keys[0], keys[0], keys[0]]);
+  assert.equal(checked.charged, 17);
+  assert.equal(reopened.game.state.calls, 1);
+  assert.equal(reopened.game.turn.pending(), null);
+  assert.equal(await reopened.execute(), null);
 });

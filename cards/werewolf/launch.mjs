@@ -1,6 +1,6 @@
 import { guild, rules, actors, room, evidence, moving, alive } from './game.mjs';
 import { guildScene, colors } from './scene.mjs';
-import { planHearing, hearingSession, ceiling } from './hearing.mjs';
+import { planHearing, hearingSession } from './hearing.mjs';
 import { style } from './style.mjs';
 
 // prettier-ignore
@@ -12,16 +12,36 @@ const sdk = window.sdk;
 const locale = language(sdk?.user?.get?.()?.locale);
 const { ui, scene, names, props, rooms } = dictionary(locale);
 const tr = (key, values) => format(ui[key], values);
+function refusalText(reason, checking = false) {
+  const code = reason?.code ?? reason?.error;
+  if (code === 'INSUFFICIENT' && !checking) return ui.refused;
+  const key = code === 'PAUSED' ? 'paused' : code === 'RATE_LIMITED' ? 'rateLimited' : null;
+  if (!key) return '';
+  const label = checking ? key + 'Check' : key;
+  return reason.retryAfter ? tr(label + 'Wait', { sec: reason.retryAfter }) : ui[label];
+}
 const dropVars = (d) => ({
   room: rooms[room(d.at)],
   name: names[d.who],
   prop: props[d.who],
   n: rules.seenPenalty,
 });
+const terms = {
+  'zh-Hant': /(\d+(?:\.\d+)? ?(?:積分|次|秒)|預估|積分|判勝負|另計|信物)/u,
+  'zh-Hans': /(\d+(?:\.\d+)? ?(?:积分|次|秒)|预估|积分|判胜负|另计|信物)/u,
+  en: /(\d+ credits?(?: charged)?)/u,
+  ja: /(によって|\d+ポイント|プレイ)/u,
+};
 function node(tag, cls = '', value) {
   const el = document.createElement(tag);
   el.className = cls;
-  if (value != null) el.textContent = value;
+  if (tag === 'h1' || tag === 'h2') el.lang = locale;
+  if (value != null) {
+    if (terms[locale] && (tag === 'p' || cls === 'notice')) {
+      const parts = String(value).split(terms[locale]);
+      parts.forEach((part, i) => el.append(i % 2 ? node('span', 'term', part) : part));
+    } else el.textContent = value;
+  }
   return el;
 }
 function group(cls, ...children) {
@@ -37,6 +57,18 @@ function button(label, act, cls = '') {
 }
 const strong = (label, act) => button(label, act, 'strong');
 const hint = (line) => node('p', 'hint', line);
+// Only the card's formatted observation uses this layout. Never parse model speech.
+function observation(line) {
+  if (locale !== 'en') return hint(line);
+  const fields = line.split(/ [|·] /u);
+  if (fields.length !== 5) return hint(line);
+  const what = fields.pop();
+  const note = node('p', 'hint observation');
+  const meta = node('span', 'fields');
+  for (const value of fields) meta.append(node('span', 'term', value), ' ');
+  note.append(meta, what);
+  return note;
+}
 const title = (line) => node('h2', '', line);
 const label = (line) => node('div', 'eyebrow', line);
 const asset = (k) => new URL(MANIFEST.assets[k].url, location.href).href;
@@ -48,6 +80,9 @@ async function start(root) {
     side = node('div', 'side'),
     clock = node('div'),
     log = node('div', 'log');
+  const updateLog = () => {
+    log.classList.toggle('more-below', log.scrollHeight - log.clientHeight - log.scrollTop > 1);
+  };
   const spread = group('spread', group('board', host), log, side);
   const heading = group(
     'row',
@@ -71,6 +106,9 @@ async function start(root) {
     needs: ['contexts'],
   });
   await barrier.whenPlayable();
+  log.addEventListener('scroll', updateLog, { passive: true });
+  const logResize = new ResizeObserver(updateLog);
+  logResize.observe(log);
   let busy = '',
     notice = '',
     quote = null,
@@ -130,6 +168,7 @@ async function start(root) {
   sdk.on('dispose', () => {
     ready = false;
     generation++;
+    logResize.disconnect();
     barrier.dispose();
   });
   game.on('save:missing', () => {
@@ -157,7 +196,8 @@ async function start(root) {
     const row = result?.rows?.at(-1);
     if (!row) return;
     if (provisionalRows) receipts.splice(-provisionalRows);
-    const retried = result.rows.length > 1;
+    const skipped = row.status === 'fallback' && row.error === 'budget_exceeded';
+    const retried = result.rows.length > 1 && !skipped;
     uncertain = false;
     for (const attempt of result.rows) {
       const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
@@ -165,7 +205,7 @@ async function start(root) {
       const status =
         {
           applied: ui.statusApplied,
-          fallback: retried ? ui.statusFallback : ui.statusFailed,
+          fallback: skipped ? ui.statusSkipped : retried ? ui.statusFallback : ui.statusFailed,
           stopped: ui.statusStopped,
           failed: ui.statusFailed,
         }[attempt.status] || ui.statusPending;
@@ -178,10 +218,10 @@ async function start(root) {
       );
     }
     provisionalRows = uncertain ? result.rows.length : 0;
-    if (uncertain) notice = ui.receiptUncertain;
-    else if (['failed', 'stopped'].includes(row.status)) notice = ui.stepFailed;
+    if (uncertain) notice = [ui.receiptUncertain, refusalText(row, true)].filter(Boolean).join(' ');
+    else if (['failed', 'stopped'].includes(row.status)) notice = refusalText(row) || ui.stepFailed;
     else if (row.status === 'fallback') {
-      notice = retried ? ui.fallbackNotice : ui.stepFailed;
+      notice = skipped ? ui.repairSkipped : retried ? ui.fallbackNotice : ui.stepFailed;
       if (row.step !== 'table' && alive(game.state).includes(row.step)) {
         target = row.step;
         notice += '\n' + evidence(game.state, target, game.state.book[target].length - 1, locale);
@@ -192,12 +232,12 @@ async function start(root) {
       notice = '';
     }
   }
-  async function reconcile() {
+  async function reconcile(options) {
     const token = generation;
     busy = ui.busyReconcile;
     draw();
     try {
-      const result = await execute();
+      const result = await execute(undefined, options);
       if (token !== generation) return;
       uncertain = false;
       notice = '';
@@ -223,9 +263,9 @@ async function start(root) {
     try {
       const plan = await planHearing(game, id, lie.trim(), locale);
       if (token !== generation) return;
-      if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(ceiling(plan)) && plan.maxCharge > 0)
+      if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(plan.maxCharge) && plan.maxCharge > 0)
         quote = plan;
-      else notice = ui.quoteFail;
+      else notice = refusalText(plan.steps.find((item) => !item.ok)) || ui.quoteFail;
     } catch {
       if (token === generation) notice = ui.quoteSaveFail;
     } finally {
@@ -284,14 +324,13 @@ async function start(root) {
       for (const { who, line, pick } of m.lines) {
         const tag = label(tr(m.lines.length > 1 ? 'tagTable' : 'tagCall', { name: names[who] }));
         tag.style.color = colors[who];
-        log.append(group('entry', tag, node('p', '', line), hint(evidence(s, who, pick, locale))));
+        log.append(group('entry', tag, node('p', '', line), observation(evidence(s, who, pick, locale))));
       }
       const changes = Object.entries(m.changes)
         .filter(([, n]) => n)
         .map(([k, n]) => names[k] + (n > 0 ? ' +' : ' ') + n);
       log.append(hint(changes.join('　') || ui.noChange));
     }
-    if (left) log.prepend(label(ui.finishHeader));
     if (left || !records.length) {
       for (let round = left ? 1 : s.round; round <= s.round; round++) {
         log.append(label(tr('notesHeader', { round })));
@@ -301,13 +340,14 @@ async function start(root) {
         }
         for (const who of actors) {
           const notes = s.book[who].flatMap((e, i) =>
-            e.round === round ? [hint(evidence(s, who, i, locale))] : [],
+            e.round === round ? [observation(evidence(s, who, i, locale))] : [],
           );
           if (notes.length) log.append(group('entry stack', ...notes));
         }
       }
     }
     log.scrollTop = !left && records.length > 1 ? log.scrollHeight : 0;
+    updateLog();
   }
   function scores(s) {
     const meter = group('scores');
@@ -347,8 +387,8 @@ async function start(root) {
           ? 'confirmCallMax'
           : 'confirmCallExpected';
       body.append(
-        hint(tr('maxCharge', { max: ceiling(quote) })),
-        strong(tr(key, { name: names[target], n: quote.expectedCharge ?? ceiling(quote) }), confirm),
+        hint(tr('maxCharge', { max: quote.maxCharge })),
+        strong(tr(key, { name: names[target], n: quote.expectedCharge ?? quote.maxCharge }), confirm),
         button(ui.cancel, () => {
           quote = null;
           draw();
@@ -360,8 +400,8 @@ async function start(root) {
         strong(ui.ringBell, () => ask('table')),
       );
     } else {
-      const input = node('input');
-      input.type = 'text';
+      const input = node('textarea');
+      input.rows = 2;
       input.maxLength = 80;
       input.placeholder = ui.liePlaceholder;
       input.value = lie;
@@ -381,7 +421,7 @@ async function start(root) {
       lastPhase = '';
       const box = group('panel stack', label(ui.panelTitle), hint(busy || notice));
       box.setAttribute('role', 'status');
-      if (!busy) box.append(strong(ui.reconcile, reconcile));
+      if (!busy) box.append(strong(ui.reconcile, () => reconcile({ manual: true })));
       side.replaceChildren(box);
       return;
     }
@@ -476,7 +516,11 @@ async function start(root) {
       talk(s, body);
       body.append(button(ui.finishEarly, leave));
     }
-    if (notice) body.append(node('div', 'notice', notice));
+    if (notice) {
+      const [message, record] = notice.split('\n');
+      body.append(node('div', 'notice', message));
+      if (record) body.append(observation(record));
+    }
     if (s.phase !== 'intro' && s.end !== 'locked') side.append(scores(s));
     if (receipts.length) {
       const history = node('details', 'charges legend');

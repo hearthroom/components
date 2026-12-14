@@ -137,10 +137,10 @@ function scenery(c, words) {
       diamond(c, a, b - 9, 5, '#fff2a0');
     }
   for (const [a, b, label] of [
-    [3, 1.15, words.study],
-    [10, 1.15, words.kitchen],
-    [3, 11.85, words.cellar],
-    [10, 11.85, words.garden],
+    [3, 0.5, words.study],
+    [10, 0.5, words.kitchen],
+    [3, 12.5, words.cellar],
+    [10, 12.5, words.garden],
     [6.5, 0.5, words.hall],
   ]) {
     box(c, a * cell - 56, b * cell - 18, 112, 36, '#171424ec');
@@ -287,9 +287,13 @@ function paint(c, bg, s, words) {
     b = py(s.at);
   glow(c, a, b, 65, s.lit.length ? '#ff152d' : '#ff635441');
   sprite(c, 'you', a, b);
-  box(c, a - 26, b - 60, 52, 30, '#ab2b3c');
-  text(c, words.you, a, b - 44, 22, '#fff6da');
-  diamond(c, a, b - 30, 4, '#ab2b3c');
+  // Keep the top row's nameplate clear of the room signs.
+  const direction = y(s.at) === 0 ? 1 : -1;
+  const center = b + direction * 44;
+  const width = Math.max(52, [...words.you].length * 22 + 8);
+  box(c, a - width / 2, center - 15, width, 30, '#ab2b3c');
+  text(c, words.you, a, center, 22, '#fff6da');
+  diamond(c, a, b + direction * 30, 4, '#ab2b3c');
 }
 export function guildScene(active, words) {
   let elapsed = 0,
