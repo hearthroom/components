@@ -1,0 +1,199 @@
+// official/engine-phaser: runs a Phaser 4 scene inside the sandbox stage.
+// The adapter owns the Phaser lifecycle; the game core owns the state.
+// The scene reads game.state and events and turns input into game.dispatch.
+//
+// Usage:
+//   const Phaser = (await import(assets.url('engine/phaser'))).default;
+//   const adapter = createPhaserAdapter({ Phaser, sdk, scene });
+//   await adapter.mount(sdk.stage.el(), game);
+//
+// scene: {
+//   preload?(ctx)               // ctx.load(key) queues a manifest asset
+//   create(ctx)                 // build objects from ctx.game.state
+//   update?(ctx, time, delta)
+//   onEvents?(ctx, events)      // the events of one dispatch, from state:change
+//   rebuild?(ctx, state)        // full redraw after state:change reason 'restore' (load, rewind, switch)
+//   snapshotTransient?(ctx) / restoreTransient?(ctx, data)
+// }
+
+// The core reloads state after a conversation switch or rewind and then emits
+// state:change with reason 'restore'; the adapter redraws on that, never on the raw switch.
+const LIFECYCLE = ['stage:close', 'dispose'];
+
+export function createPhaserAdapter({ Phaser, sdk, scene, config = {} }) {
+  if (!Phaser || !Phaser.Game) throw new TypeError('createPhaserAdapter: Phaser is required');
+  if (!scene || typeof scene.create !== 'function') throw new TypeError('createPhaserAdapter: scene.create is required');
+
+  let phaser = null;
+  let game = null;
+  let el = null;
+  let mounted = 0; // generation: sdk.on has no off, so stale handlers check it
+  let ctx = null;
+  let muted = false;
+  let paused = false;
+  const cleanups = [];
+  const pendingEvents = [];
+
+  const unlockAudio = () => {
+    const sound = phaser && phaser.sound;
+    if (sound && sound.locked && sound.unlock) try { sound.unlock(); } catch (e) { /* retried on next tap */ }
+    if (sound && sound.context && sound.context.state === 'suspended') sound.context.resume().catch(() => {});
+  };
+
+  function onStateChange(e) {
+    if (e && e.reason === 'restore') adapter.rebuild(game.state);
+    else adapter.onEvents(e && Array.isArray(e.events) ? e.events : [e]);
+  }
+
+  const adapter = {
+    get phaser() { return phaser; },
+    get muted() { return muted; },
+
+    async mount(target, g, opts = {}) {
+      if (phaser) adapter.unmount();
+      el = target;
+      game = g;
+      const gen = ++mounted;
+      const size = () => ({ w: Math.max(1, el.clientWidth || 1), h: Math.max(1, el.clientHeight || 1) });
+      const { w, h } = size();
+
+      await new Promise((resolve, reject) => {
+        const sceneConfig = {
+          key: 'hearthroom-main',
+          preload() {
+            ctx = makeContext(this);
+            this.load.on('loaderror', (file) => game.on && emitLocal({ type: 'asset:error', key: file.key }));
+            if (scene.preload) scene.preload(ctx);
+          },
+          create() {
+            ctx = ctx || makeContext(this);
+            ctx.scene = this;
+            try { scene.create(ctx); } catch (e) { reject(e); return; }
+            if (pendingEvents.length) adapter.onEvents(pendingEvents.splice(0));
+            resolve();
+          },
+          update(time, delta) {
+            if (scene.update && !paused) scene.update(ctx, time, delta);
+          },
+        };
+        phaser = new Phaser.Game({
+          type: Phaser.AUTO,
+          width: w,
+          height: h,
+          backgroundColor: config.backgroundColor || '#101820',
+          ...config,
+          parent: el,
+          banner: false,
+          scale: { ...(config.scale || {}), mode: Phaser.Scale.RESIZE, width: w, height: h },
+          loader: { ...(config.loader || {}), imageLoadType: 'HTMLImageElement', crossOrigin: 'anonymous' },
+          input: { ...(config.input || {}), gamepad: false },
+          audio: { ...(config.audio || {}) },
+          scene: sceneConfig,
+        });
+      });
+      if (gen !== mounted) return;
+
+      // Container size: the platform sends no resize event, so watch the stage itself.
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+          if (!phaser || gen !== mounted) return;
+          const s = size();
+          phaser.scale.resize(s.w, s.h);
+        });
+        ro.observe(el);
+        cleanups.push(() => ro.disconnect());
+      }
+
+      // Core → screen: one state:change per dispatch carries that dispatch's events.
+      cleanups.push(game.on('state:change', onStateChange));
+
+      // Background tabs: pause and resume on return (Phaser resets its clock on resume).
+      const onVisibility = () => (document.hidden ? adapter.pause() : adapter.resume());
+      document.addEventListener('visibilitychange', onVisibility);
+      cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
+
+      // First tap unlocks audio.
+      el.addEventListener('pointerdown', unlockAudio, { passive: true });
+      cleanups.push(() => el.removeEventListener('pointerdown', unlockAudio));
+
+      if (sdk && typeof sdk.on === 'function') {
+        for (const name of LIFECYCLE) {
+          sdk.on(name, () => {
+            if (gen !== mounted || !phaser) return;
+            adapter.unmount();
+          });
+        }
+      }
+    },
+
+    onEvents(events) {
+      if (!ctx || !ctx.scene) { pendingEvents.push(...events); return; }
+      if (scene.onEvents) scene.onEvents(ctx, events);
+    },
+
+    rebuild(state) {
+      if (!ctx || !ctx.scene) return;
+      if (scene.rebuild) scene.rebuild(ctx, state);
+      else { ctx.scene.children.removeAll(true); scene.create(ctx); }
+    },
+
+    snapshotTransient() { return scene.snapshotTransient && ctx ? scene.snapshotTransient(ctx) : undefined; },
+    restoreTransient(data) { if (scene.restoreTransient && ctx) scene.restoreTransient(ctx, data); },
+
+    pause() {
+      if (!phaser || paused) return;
+      paused = true;
+      phaser.loop.sleep();
+      if (phaser.sound && phaser.sound.pauseAll) phaser.sound.pauseAll();
+    },
+
+    resume() {
+      if (!phaser || !paused) return;
+      paused = false;
+      phaser.loop.wake(); // wake() resets the step clock, so no catch-up jump
+      if (phaser.sound && phaser.sound.resumeAll) phaser.sound.resumeAll();
+    },
+
+    setMuted(value) {
+      muted = !!value;
+      if (phaser && phaser.sound) phaser.sound.mute = muted;
+    },
+
+    unmount() {
+      mounted++;
+      while (cleanups.length) try { cleanups.pop()(); } catch (e) { /* keep tearing down */ }
+      if (phaser) try { phaser.destroy(true); } catch (e) { /* already gone */ }
+      phaser = null;
+      ctx = null;
+      paused = false;
+      pendingEvents.length = 0;
+    },
+  };
+
+  function emitLocal(event) {
+    if (scene.onEvents && ctx && ctx.scene) scene.onEvents(ctx, [event]);
+  }
+
+  function makeContext(phaserScene) {
+    return {
+      scene: phaserScene,
+      Phaser,
+      game,
+      adapter,
+      dispatch: (name, args) => game.dispatch(name, args, { source: 'player' }),
+      url: (assetKey) => game.assets.url(assetKey),
+      // Queue a manifest asset in the Phaser loader under the same key.
+      load(assetKey, kind) {
+        const entry = (game.assets.manifest().assets || {})[assetKey];
+        const type = kind || (entry && entry.kind) || 'image';
+        const url = game.assets.url(assetKey);
+        if (type === 'image') phaserScene.load.image(assetKey, url);
+        else if (type === 'audio') phaserScene.load.audio(assetKey, url);
+        else if (type === 'json') phaserScene.load.json(assetKey, url);
+        else throw new Error('engine-phaser: unsupported asset kind ' + type);
+      },
+    };
+  }
+
+  return adapter;
+}
