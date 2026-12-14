@@ -490,6 +490,7 @@ export async function play(sdk, manifest) {
     mount,
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
+    canRestore: () => !unverified,
     onNewGame: () => navigating && fresh(seed()),
   });
   sdk.on('dispose', () => barrier.dispose());

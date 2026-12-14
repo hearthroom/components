@@ -40,6 +40,10 @@ barrier.mounted();
   player presses it. The first load of a new chat has no save on purpose, so R does not
   appear before `mounted()`. If your card knows a save should exist before its first
   mount, call `barrier.offerRestore()`.
+- R closes by itself when any restore lands (`state:change` with `reason: 'restore'`,
+  for example the player went back to a chat that has a save). It never shows while
+  `game.locked` is set, or when your optional `canRestore()` returns false (use it for
+  a card-level lock the core does not know about).
 - `onNewGame` starts a new game in this chat (for example `game.save.startNew()` and
   your start command). It does not delete the chat.
 
