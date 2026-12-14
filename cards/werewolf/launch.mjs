@@ -59,7 +59,7 @@ async function start(root) {
 
   const { createGame } = await import(asset('core'));
   const { createBarrier } = await import(asset('barrier'));
-  const { game, execute, dismissOpen } = hearingSession(createGame, guild, sdk, { assetManifest: MANIFEST });
+  const { game, execute } = hearingSession(createGame, guild, sdk, { assetManifest: MANIFEST });
   let adapter;
   const mount = async () => adapter.mount(host, game);
   const barrier = createBarrier({
@@ -79,8 +79,7 @@ async function start(root) {
     generation = 0,
     missing = false,
     uncertain = false;
-  let navigating = false,
-    unconfirmedOpen = false;
+  let navigating = false;
   let receipts = [],
     ready = false,
     lastPhase = '',
@@ -99,7 +98,6 @@ async function start(root) {
   function clearPage() {
     generation++;
     navigating = false;
-    unconfirmedOpen = false;
     busy = '';
     notice = '';
     quote = null;
@@ -150,12 +148,6 @@ async function start(root) {
     if (!busy) draw();
   });
   function report(result) {
-    if (result?.unconfirmedOpen) {
-      uncertain = true;
-      unconfirmedOpen = true;
-      notice = ui.unconfirmedOpen;
-      return;
-    }
     if (result?.refused) {
       notice = result.refused === 'EXPIRED' ? ui.expired : ui.refused;
       return;
@@ -186,25 +178,6 @@ async function start(root) {
       notice = row.status === 'fallback' ? ui.fallbackNotice : '';
     }
   }
-  async function dismiss() {
-    const token = generation;
-    busy = ui.busyDismiss;
-    draw();
-    try {
-      await dismissOpen();
-      if (token !== generation) return;
-      uncertain = false;
-      unconfirmedOpen = false;
-      notice = ui.dismissed;
-    } catch {
-      if (token === generation) notice = ui.dismissFail;
-    } finally {
-      if (token === generation) {
-        busy = '';
-        draw();
-      }
-    }
-  }
   async function reconcile() {
     const token = generation;
     busy = ui.busyReconcile;
@@ -213,7 +186,6 @@ async function start(root) {
       const result = await execute();
       if (token !== generation) return;
       uncertain = false;
-      unconfirmedOpen = false;
       notice = '';
       report(result);
     } catch {
@@ -395,7 +367,7 @@ async function start(root) {
       lastPhase = '';
       const box = group('panel stack', label(ui.panelTitle), hint(busy || notice));
       box.setAttribute('role', 'status');
-      if (!busy) box.append(unconfirmedOpen ? strong(ui.dismiss, dismiss) : strong(ui.reconcile, reconcile));
+      if (!busy) box.append(strong(ui.reconcile, reconcile));
       side.replaceChildren(box);
       return;
     }

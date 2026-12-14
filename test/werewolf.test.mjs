@@ -196,14 +196,14 @@ test('a refused batch cannot spend on reopening after a top-up', async () => {
     throw Object.assign(new Error('Insufficient'), { code: 'INSUFFICIENT' });
   };
   assert.equal((await execute(q)).refused, 'INSUFFICIENT');
-  assert.equal(sdk.save.get('hg-pending'), undefined);
+  assert.equal(g.turn.pending(), null);
   sdk.batch.open = open;
   const { game: reopened, execute: resume } = hearingSession(createGame, guild, sdk);
   await reopened.save.restore();
   await resume();
   assert.equal(runs.length, 0);
   assert.equal(reopened.state.phase, 'table');
-  assert.equal(sdk.save.get('hg-pending'), undefined);
+  assert.equal(reopened.turn.pending(), null);
 });
 
 test('every patrol moves one adjacent square and lights a contiguous path', () => {
@@ -224,26 +224,30 @@ test('skipping the first drop never grants two in the second blackout', () => {
   assert.equal(g.dispatch('plant', { who: 'clerk' }).ok, false);
 });
 
-test('a lost batch acknowledgement stays unresolved without fresh authority', async () => {
+test('a lost batch acknowledgement is reconciled with the original key only once', async () => {
   const { g, sdk, runs, execute } = fixture();
   enter(g);
   ticks(g, 120);
   const q = await planHearing(g, 'table', '');
-  let opens = 0;
-  sdk.batch.open = async () => {
-    opens++;
-    throw new Error('lost acknowledgement');
+  const keys = [];
+  sdk.batch.open = async ({ idempotencyKey }) => {
+    keys.push(idempotencyKey);
+    if (keys.length === 1) throw new Error('lost acknowledgement');
+    return { batchId: 'local' };
   };
   await assert.rejects(execute(q));
+  assert.equal(g.turn.pending()?.state, 'not-sent');
   const session = hearingSession(createGame, guild, sdk);
   await session.game.save.restore();
   const result = await session.execute();
-  assert.equal(result.unconfirmedOpen, true);
-  assert.ok(sdk.save.get('hg-pending'));
-  assert.equal(opens, 1);
-  assert.equal(runs.length, 0);
-  await session.dismissOpen();
-  assert.equal(sdk.save.get('hg-pending'), undefined);
+  assert.equal(result.rows[0].status, 'applied');
+  assert.equal(keys.length, 2);
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[1]);
+  assert.equal(session.game.turn.pending(), null);
+  await session.execute();
+  assert.equal(runs.length, 1);
+  assert.equal(session.game.state.calls, 1);
 });
 test('a null resume with unresolved storage never unlocks paid actions', async () => {
   const { g, sdk, execute } = fixture();
@@ -258,7 +262,7 @@ test('a null resume with unresolved storage never unlocks paid actions', async (
     throw new Error('offline');
   };
   await assert.rejects(execute(), /unresolved/i);
-  assert.ok(sdk.save.get('hg-pending'));
+  assert.ok(g.turn.pending());
 });
 
 test('expired quote stays unsent, keeps the meeting and requires fresh approval', async () => {
@@ -273,7 +277,7 @@ test('expired quote stays unsent, keeps the meeting and requires fresh approval'
   assert.equal(runs.length, 0);
   assert.equal(g.state.phase, 'table');
   assert.equal(g.turnNo, 0);
-  assert.equal(sdk.save.get('hg-pending'), undefined);
+  assert.equal(g.turn.pending(), null);
 });
 
 test('one ledger renders across five locales and sends the selected witness voice', () => {

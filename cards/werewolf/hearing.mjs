@@ -19,64 +19,24 @@ export async function planHearing(game, id, lie, locale = 'zh-Hant') {
   return game.turn.plan([{ step: id, input: { lie, locale } }]);
 }
 
-// Only a fresh confirmation may open a new batch. A restored in-flight context
-// uses its existing batch and idempotency key. Keep its journal intact.
+// An interrupted turn belongs to the core. Resume with its original key and
+// keep paid actions locked if the current conversation still needs recovery.
 export function hearingSession(createGame, guild, sdk, options) {
-  let confirmed = false;
-  let denied = false,
-    unknownOpen = false;
-  const batch = Object.create(sdk.batch || null);
-  Object.defineProperty(batch, 'open', {
-    value: async (request) => {
-      if (!confirmed) throw Object.assign(new Error('Confirm a fresh quote'), { code: 'RECONFIRM' });
-      confirmed = false;
-      try {
-        return await sdk.batch.open(request);
-      } catch (error) {
-        denied = error?.code === 'INSUFFICIENT';
-        throw error;
-      }
-    },
-  });
-  const guarded = Object.create(sdk);
-  if (sdk.batch) Object.defineProperty(guarded, 'batch', { value: batch });
-  const game = createGame(guild, guarded, options);
-  // Read the pinned core's journal only to distinguish "no work" from a
-  // failed reconciliation. Never write the journal outside the core.
-  const pending = () => (game.capabilities.saves ? sdk.save.get('hg-pending') : null);
-  async function dismissOpen() {
-    const task = pending();
-    if (!unknownOpen || !task || task.game !== guild.id || task.batch || task.inFlight || task.offset !== 0)
-      throw new Error('Unresolved turn');
-    await game.turn.cancel({ discardPending: true });
-    if (pending()) throw new Error('Unresolved turn');
-    unknownOpen = false;
-  }
+  const game = createGame(guild, sdk, options);
   async function execute(quote) {
-    if (quote?.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) {
+    if (quote?.expiresAt && Date.parse(quote.expiresAt) <= Date.now())
       return { rows: [], refused: 'EXPIRED' };
-    }
-    denied = false;
-    unknownOpen = false;
     try {
-      confirmed = !!quote;
       const result = await (quote
         ? game.turn.run(quote, { maxCharge: quote.maxCharge })
         : game.turn.resume());
-      if (!result && pending()) throw new Error('Unresolved turn');
+      if (!result && game.turn.pending()) throw new Error('Unresolved turn');
       return result;
     } catch (error) {
-      if (error?.code === 'RECONFIRM') {
-        unknownOpen = true;
-        return { unconfirmedOpen: true };
-      }
-      if (!denied) throw error;
-      await game.turn.cancel({ discardPending: true });
-      if (pending()) throw new Error('Unresolved turn');
-      return { rows: [], refused: 'INSUFFICIENT' };
-    } finally {
-      confirmed = false;
+      if (error?.code === 'INSUFFICIENT' && !game.turn.pending())
+        return { rows: [], refused: 'INSUFFICIENT' };
+      throw error;
     }
   }
-  return { game, execute, dismissOpen };
+  return { game, execute };
 }
