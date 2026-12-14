@@ -490,6 +490,9 @@ export async function play(sdk, manifest) {
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
     onNewGame: startToday,
+    onStripChange: () => {
+      if (!sea.hidden) adapter?.resize();
+    },
   });
   sdk.on('dispose', () => barrier.dispose());
   await barrier.whenPlayable();
