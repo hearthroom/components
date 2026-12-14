@@ -1,14 +1,17 @@
 export const css = `
-#inversion{--ink:#1d1636;--paper:#fff1cd;--gold:#ffcf78;--mint:#8bffe0;position:relative;isolation:isolate;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 48% 42%,#563983 0%,#342150 34%,#19142f 69%,#100e21);color:var(--paper);font:15px/1.45 system-ui,sans-serif;outline:none;color-scheme:dark;container-type:size}
+#inversion{display:flex;flex-direction:column;--ink:#1d1636;--paper:#fff1cd;--gold:#ffcf78;--mint:#8bffe0;position:relative;isolation:isolate;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 48% 42%,#563983 0%,#342150 34%,#19142f 69%,#100e21);color:var(--paper);font:15px/1.45 system-ui,sans-serif;outline:none;color-scheme:dark;container-type:size}
 #inversion *{box-sizing:border-box}
 #inversion [hidden]{display:none!important}
-#inversion button,#inversion textarea,.inv-return{font:inherit;color:inherit;touch-action:manipulation}
-#inversion button,.inv-return{cursor:pointer;border:1px solid #ac92db61;background:#34284e;border-radius:12px;min-height:44px;padding:6px 10px;font-weight:650}
-#inversion button:hover{background:#513e70}
-#inversion button:active{transform:translateY(1px)}
-#inversion button:disabled{opacity:.57;cursor:default}
+#inversion :where(.world,.overlay) button,#inversion textarea,.inv-return{font:inherit;color:inherit;touch-action:manipulation}
+#inversion :where(.world,.overlay) button,.inv-return{cursor:pointer;border:1px solid #ac92db61;background:#34284e;border-radius:12px;min-height:44px;padding:6px 10px;font-weight:650}
+#inversion :where(.world,.overlay) button:hover{background:#513e70}
+#inversion :where(.world,.overlay) button:active{transform:translateY(1px)}
+#inversion :where(.world,.overlay) button:disabled{opacity:.57;cursor:default}
 #inversion :focus-visible{outline:3px solid var(--mint);outline-offset:2px}
-#inversion .world{position:absolute;inset:0;display:flex;flex-direction:column;margin:auto;max-width:820px;padding:clamp(8px,2cqh,24px) clamp(10px,3.5cqw,26px);gap:9px;overflow:auto}
+/* Keep the strip in flow so wrapping, rotation and the failure notice resize the room. */
+#inversion [data-barrier="restore-hint"]{position:relative;order:-1}
+#inversion:has(.overlay:not([hidden])) [data-barrier="restore-hint"]{display:none}
+#inversion .world{position:relative;flex:1;min-height:0;width:100%;display:flex;flex-direction:column;margin:auto;max-width:820px;padding:clamp(8px,2cqh,24px) clamp(10px,3.5cqw,26px);gap:9px;overflow:auto}
 #inversion .sky{position:absolute;inset:19% 0 25%;overflow:hidden;pointer-events:none}
 #inversion .sky i{position:absolute;background:#ffe0a6;border-radius:50%;box-shadow:0 0 9px #f1c779;opacity:.55}
 #inversion .sky .star{clip-path:polygon(50% 0,62% 39%,100% 50%,62% 60%,50% 100%,38% 60%,0 50%,38% 39%);opacity:.8}

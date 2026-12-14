@@ -33,15 +33,18 @@ async function launch(sdk) {
       await adapter.mount(ui.host, game);
       if (!boot && sdk.stage.visible()) ui.enter();
     };
+    function startRoom() {
+      // initial() builds the tutorial without dispatching a player command.
+      if (!game.save.startNew() && !game.locked) barrier.offerRestore();
+    }
     const barrier = createBarrier({
       sdk,
       game,
       root,
       mount,
       unmount: () => {ui?.leave();adapter?.unmount()},
-      onNewGame: () => {
-        if (!game.save.startNew() && !game.locked) barrier.offerRestore();
-      },
+      onNewGame: startRoom,
+      onStripChange: () => adapter?.resize(),
       needs: ['contexts'],
     });
     await barrier.whenPlayable();
@@ -53,10 +56,11 @@ async function launch(sdk) {
     );
     adapter = createThreeAdapter({ THREE, sdk, scene, options: { renderer: { alpha: true } } });
     ui = interfaceFor({ root, sdk, game, adapter, scene });
-    // initial() already creates the tutorial. A second startNew() here would
-    // invalidate the barrier's in-flight check for a forked conversation.
-    await game.save.restore();
+    const restored = await game.save.restore();
+    // Let the barrier finish checking for a fork before changing the save epoch.
+    // An unfinished legacy turn may have no room snapshot yet.
     await barrier.whenPlayable();
+    if (!restored && !barrier.restoreOffered && !game.locked && !game.turn.pending()) startRoom();
     await mount();
     barrier.mounted();
     const pending = barrier.restoreOffered ? null : await resumeDoor(game).catch(() => ({ rows: [] }));
