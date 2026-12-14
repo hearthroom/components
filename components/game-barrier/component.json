@@ -1,0 +1,45 @@
+{
+  "id": "official/game-barrier",
+  "version": "1.0.0",
+  "kind": "ui",
+  "engine": "none",
+  "license": "MIT",
+  "authors": [
+    "hearthroom"
+  ],
+  "title": {
+    "zh-Hant": "遊戲擋板與回到遊戲",
+    "en": "Game barriers and return entry"
+  },
+  "summary": {
+    "zh-Hant": "站台不能玩時的整頁說明、主對話那一步沒有完成時的對話框，以及關掉舞台後輸入列上方的「回到遊戲」。五種語言，顏色跟著遊玩殼。",
+    "en": "A full-stage notice when the site cannot run the card, a dialog when a main-chat step did not finish, and a Back to game entry above the composer after the stage closes. Five languages, colours from the play shell."
+  },
+  "rating": "G",
+  "cover": "media/cover.webp",
+  "requires": {
+    "protocol": 1,
+    "capabilities": [],
+    "components": {
+      "official/game-core": "^1.0.0"
+    }
+  },
+  "entry": "dist/index.mjs",
+  "files": [
+    {
+      "path": "dist/index.mjs",
+      "bytes": 12458,
+      "sha256": "b6051d8bacc5df57b5594daf9428aebbb1bbdc91f37b9772919aca102d51df89",
+      "license": "MIT"
+    }
+  ],
+  "provides": {
+    "commands": [],
+    "events": [],
+    "contexts": [],
+    "tools": [],
+    "variables": null
+  },
+  "saveVersion": 1,
+  "agentGuide": "AGENTS.md"
+}

@@ -1,0 +1,194 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>game-barrier cases</title>
+<style>#stage{position:relative;width:390px;height:640px}</style>
+<div data-chat="root"><div id="stage"></div><footer data-chat="composer"><textarea></textarea></footer></div>
+<pre id="result">pending</pre>
+<script type="module">
+// Drives official/game-barrier against a fake sdk and a fake game emitter. Each case
+// builds a fresh barrier; the page prints which cases passed.
+import { createBarrier, barrierLocale, BARRIER_TEXT } from '/barrier/index.mjs';
+
+const stageEl = document.getElementById('stage');
+const results = [];
+const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const check = (ok, what) => { if (!ok) throw new Error(what); };
+
+function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false } = {}) {
+  stageEl.textContent = '';
+  document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
+  const listeners = new Map();
+  const sdkListeners = new Map();
+  const log = [];
+  let open = true;
+  let failNextOpen = false;
+  const game = {
+    capabilities: { contexts, saves: true },
+    on(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); return () => listeners.get(type).delete(fn); },
+  };
+  const sdk = {
+    user: { get: () => ({ nickname: 'x', avatarUrl: '', locale }) },
+    stage: {
+      open() { log.push('open'); open = true; },
+      close() { log.push('close'); open = false; },
+      el: () => (failNextOpen ? (failNextOpen = false, null) : stageEl),
+      visible: () => open,
+    },
+    on(type, fn) { if (!sdkListeners.has(type)) sdkListeners.set(type, []); sdkListeners.get(type).push(fn); },
+  };
+  const root = document.createElement('div');
+  root.tabIndex = -1;
+  root.style.cssText = 'position:relative;width:100%;height:100%';
+  stageEl.append(root);
+  const retry = onRetry || (async () => { log.push('retry'); });
+  const barrier = createBarrier({
+    sdk, game, root,
+    mount: async () => { log.push('mount'); },
+    unmount: () => { log.push('unmount'); },
+    ...(noRetry ? {} : { onRetry: retry }),
+    ...(needs ? { needs } : {}),
+  });
+  return {
+    barrier, root, log, sdk,
+    emit: (type, e) => { for (const fn of [...(listeners.get(type) || [])]) fn({ type, ...e }); },
+    shell: (type) => { for (const fn of sdkListeners.get(type) || []) fn(); },
+    back() { open = false; for (const fn of sdkListeners.get('stage:close') || []) fn(); },
+    failOpen() { failNextOpen = true; },
+    panel: () => root.querySelector('.hr-game-barrier'),
+    buttons: () => [...root.querySelectorAll('.hr-game-barrier button')],
+    bar: () => document.querySelector('[data-chat="composer"]').previousElementSibling?.classList.contains('hr-game-resume') ? document.querySelector('[data-chat="composer"]').previousElementSibling : null,
+  };
+}
+
+const MAIN_UNSENT = { step: 'say', channel: 'main', status: 'failed', charged: 0, settled: true, error: 'main_not_sent', delivery: 'not_sent' };
+const MAIN_UNKNOWN = { step: 'say', channel: 'main', status: 'unknown', charged: null, settled: null, error: 'confirmation_unavailable', delivery: 'unknown' };
+const CONTEXT_FAILED = { step: 'forecast', channel: 'context', status: 'failed', charged: 0, settled: true };
+const CONTEXT_UNKNOWN = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null };
+
+const cases = {
+  'locale follows the shell mapping'() {
+    check(barrierLocale('zh-CN') === 'zh-Hans' && barrierLocale('zh-Hans-SG') === 'zh-Hans', 'simplified');
+    check(barrierLocale('zh-TW') === 'zh-Hant' && barrierLocale('zh') === 'zh-Hant', 'traditional');
+    check(barrierLocale('ja-JP') === 'ja' && barrierLocale('ko') === 'ko' && barrierLocale('fr') === 'en' && barrierLocale('') === 'en', 'others');
+    for (const [locale, lang] of [['zh-TW', 'zh-Hant'], ['zh-CN', 'zh-Hans'], ['en-US', 'en'], ['ja', 'ja'], ['ko-KR', 'ko']]) {
+      const s = setup({ locale, contexts: false });
+      check(s.panel().textContent.includes(BARRIER_TEXT[lang].siteBody), 'site body in ' + lang);
+      check(s.panel().lang === lang, 'lang attribute ' + lang);
+    }
+  },
+  'A blocks a card whose site lacks contexts, with no buttons'() {
+    const s = setup({ contexts: false });
+    check(s.barrier.blocked, 'blocked');
+    check(s.panel().getAttribute('role') === 'alert' && s.buttons().length === 0, 'alert without buttons');
+    check(document.activeElement === s.panel(), 'focus on the panel');
+    s.barrier.mounted();
+    s.back();
+    check(!s.bar(), 'no return entry while blocked');
+    s.emit('turn:needs-attention', MAIN_UNKNOWN);
+    check(s.panel().dataset.barrier === undefined, 'A stays over a step dialog');
+  },
+  'A follows capability:missing only for the capabilities the card needs'() {
+    const s = setup();
+    check(!s.barrier.blocked && !s.panel(), 'starts open');
+    s.emit('capability:missing', { capability: 'saves' });
+    check(!s.panel(), 'saves does not block');
+    s.emit('capability:missing', { capability: 'contexts' });
+    check(s.barrier.blocked && s.panel().getAttribute('role') === 'alert', 'contexts blocks');
+    const plain = setup({ contexts: false, needs: [] });
+    check(!plain.barrier.blocked && !plain.panel(), 'a card needing nothing is not blocked');
+  },
+  async 'B1 waits for the turn to close, then offers try again'() {
+    const s = setup();
+    s.emit('turn:step', MAIN_UNSENT);
+    check(!s.panel(), 'not while the turn is closing');
+    s.emit('turn:done', { result: { rows: [MAIN_UNSENT], charged: 0 } });
+    const t = BARRIER_TEXT['zh-Hant'];
+    check(s.panel().dataset.barrier === 'b1', 'b1 shown');
+    const dialog = s.panel().querySelector('[role="alertdialog"]');
+    check(dialog && dialog.getAttribute('aria-modal') === 'true', 'alertdialog');
+    check(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent === t.title, 'labelled by title');
+    check(document.getElementById(dialog.getAttribute('aria-describedby')).textContent === t.notCharged, 'described by not charged');
+    check(s.panel().textContent.includes(t.hint) && s.panel().querySelectorAll('ol li').length === 2, 'hint and two steps');
+    check(s.buttons().map((b) => b.textContent).join('|') === t.retry + '|' + t.resume, 'retry then back');
+    check(document.activeElement === s.buttons()[0], 'focus on try again');
+    s.buttons()[0].click();
+    await wait();
+    check(s.log.includes('retry') && !s.panel(), 'retry called and dialog closed');
+  },
+  'B1 without onRetry keeps the not-charged line but no retry'() {
+    const s = setup({ noRetry: true });
+    s.emit('turn:step', MAIN_UNSENT);
+    s.emit('turn:done', {});
+    check(s.panel().dataset.barrier === 'b1' && s.buttons().length === 1, 'one button');
+    check(s.panel().textContent.includes(BARRIER_TEXT['zh-Hant'].notCharged), 'not charged');
+  },
+  async 'a failed retry promises nothing about the charge'() {
+    const s = setup({ onRetry: async () => { throw new Error('stale'); } });
+    s.emit('turn:step', MAIN_UNSENT);
+    s.emit('turn:done', {});
+    s.buttons()[0].click();
+    await wait(10);
+    const t = BARRIER_TEXT['zh-Hant'];
+    check(s.panel().dataset.barrier === 'b2', 'b2 after failed retry');
+    check(!s.panel().textContent.includes(t.notCharged) && s.panel().textContent.includes(t.unsure), 'unsure line');
+  },
+  'B2 has one way back and closes with Escape'() {
+    const s = setup({ locale: 'en' });
+    s.emit('turn:needs-attention', MAIN_UNKNOWN);
+    const t = BARRIER_TEXT.en;
+    check(s.panel().dataset.barrier === 'b2', 'b2 shown');
+    check(s.buttons().length === 1 && s.buttons()[0].textContent === t.resume, 'only back to game');
+    check(!s.panel().textContent.includes(t.notCharged) && s.panel().textContent.includes(t.unsure), 'unsure, never not charged');
+    s.panel().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check(!s.panel(), 'Escape closes');
+    s.emit('turn:needs-attention', MAIN_UNKNOWN);
+    s.buttons()[0].click();
+    check(!s.panel() && document.activeElement === s.root, 'back to game returns focus to the stage');
+  },
+  'context steps never raise a barrier'() {
+    const s = setup();
+    s.emit('turn:step', CONTEXT_FAILED);
+    s.emit('turn:done', {});
+    s.emit('turn:needs-attention', CONTEXT_UNKNOWN);
+    check(!s.panel(), 'no barrier for context');
+  },
+  async 'the return entry brings the game back, failing once'() {
+    const s = setup();
+    s.barrier.mounted();
+    check(!s.bar(), 'no entry while the stage is open');
+    s.back();
+    check(s.bar() && document.activeElement === s.bar().querySelector('button'), 'entry above the composer, focused');
+    check(s.bar().textContent === BARRIER_TEXT['zh-Hant'].resume && s.bar().lang === 'zh-Hant', 'label');
+    s.failOpen();
+    s.bar().querySelector('button').click();
+    await wait(10);
+    check(s.bar().querySelector('[role="alert"]').textContent === BARRIER_TEXT['zh-Hant'].resumeFailed, 'failure line');
+    check(!s.sdk.stage.visible() && s.log.includes('unmount'), 'stage closed and engine put away after failure');
+    s.root.remove();
+    s.bar().querySelector('button').click();
+    await wait(10);
+    check(!s.bar() && s.log.at(-1) === 'mount' && s.root.parentNode === stageEl, 'resumed into the stage');
+  },
+  'back during boot shows the entry once mounted'() {
+    const s = setup();
+    s.back();
+    check(!s.bar(), 'nothing before the first mount');
+    s.barrier.mounted();
+    check(s.bar() && s.log.includes('unmount'), 'engine put away, entry shown');
+  },
+  'dispose removes everything and stops listening'() {
+    const s = setup();
+    s.barrier.mounted();
+    s.back();
+    s.shell('dispose');
+    check(!s.bar(), 'entry removed');
+    s.emit('turn:needs-attention', MAIN_UNKNOWN);
+    check(!s.panel(), 'no barrier after dispose');
+  },
+};
+
+for (const [name, run] of Object.entries(cases)) {
+  try { await run(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, error: String(e && e.message || e) }); }
+}
+document.getElementById('result').textContent = JSON.stringify({ cases: results });
+</script>
