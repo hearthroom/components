@@ -1,12 +1,12 @@
-import { resumeDoor } from './src/paid.mjs';
-import { architect } from './src/game.mjs';
+import { resumeDoor, createArchitect } from './src/paid.mjs';
+
 import { dungeonScene } from './src/scene.mjs';
 import { t } from './src/copy.mjs';
 import { interfaceFor } from './src/interface.mjs';
 import { css } from './src/style.mjs';
 
 // prettier-ignore
-const manifest = /*hr:manifest*/{version:1,assets:{}}/*/hr:manifest*/;
+const manifest = /*hr:manifest*/{version:1,assets:{}} /*/hr:manifest*/;
 const load = (key) => import(new URL(manifest.assets[key].url, location.origin).href);
 async function launch(sdk) {
   if (!sdk?.stage) return;
@@ -22,7 +22,7 @@ async function launch(sdk) {
   root.append(style);
   try {
     const [{ createGame }, { createBarrier }] = await Promise.all([load('core'), load('barrier')]);
-    const game = createGame(architect, sdk, { assetManifest: manifest });
+    const game = createArchitect(createGame, sdk, { assetManifest: manifest });
     let adapter,
       ui,
       boot = true;

@@ -2,32 +2,37 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../../../components/game-core/dist/index.mjs';
 import { fixture } from '../qa/sdk.mjs';
-import { architect } from '../src/game.mjs';
+import { architect, judgeSchema, reportSchema } from '../src/game.mjs';
 import { actions, orient, compile, solve } from '../src/room.mjs';
 import { readFileSync } from 'node:fs';
-const make = (sdk) => createGame(architect, sdk, { seed: 'demo' });
+const sources = new WeakMap();
+function make(sdk) {
+  const g = createArchitect(createGame, sdk, { seed: 'demo' });
+  sources.set(g, sdk);
+  return g;
+}
 function play(g) {
   for (const d of solve(compile(g.state.blocks))) {
     const action = actions.find((a) => -orient(g.state.basis, a)[1] === d);
     assert.ok(g.dispatch('tilt', { action, dt: 1100 }).ok);
   }
   assert.equal(g.state.phase, 'door');
-  if (g.state.index < 3) assert.ok(g.dispatch('pledge', { text: '翻到底' }).ok);
 }
 async function cross(g) {
   play(g);
   const quote = await g.turn.plan([
-    { step: g.state.index === 3 ? 'report' : 'design', input: { locale: 'zh-Hant' } },
+    { step: g.state.index === 3 ? 'report' : 'design', input: { locale: 'zh-Hant', next: '翻到底' } },
   ]);
   assert.equal(quote.expectedCharge, 20);
-  return g.turn.run(quote, { maxCharge: quote.maxCharge });
+  return runDoor(g, sources.get(g), quote, '翻到底');
 }
 test('card tools match the game commands and pinned, non-adult tags', () => {
   const card = JSON.parse(readFileSync(new URL('../card.json', import.meta.url)));
   const { tags } = JSON.parse(readFileSync(new URL('../../../contracts/game-tags.json', import.meta.url)));
   assert.equal(card.game.tags[1], 4191);
   for (const id of card.game.tags) assert.ok(tags.some((t) => t.id === id && !t.adult));
-  for (const tool of card.tools) assert.deepEqual(tool.schema, architect.commands[tool.name].schema);
+  for (const tool of card.tools)
+    assert.deepEqual(tool.schema, { judge: judgeSchema, inspect: reportSchema }[tool.name]);
 });
 test('four confirmed quotes, durable restart, three layouts then one inspection', async (ctx) => {
   ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() });
@@ -80,7 +85,7 @@ test('insufficient credits cannot silently open another batch after reload', asy
   };
   const game = make(sdk);
   play(game);
-  const quote = await game.turn.plan([{ step: 'design', input: { locale: 'zh-Hant' } }]);
+  const quote = await game.turn.plan([{ step: 'design', input: { locale: 'zh-Hant', next: '翻到底' } }]);
   const result = await runDoor(game, sdk, quote);
   assert.equal(result.refused, true);
   assert.equal(sdk.save.get('hg-pending'), undefined);
@@ -98,7 +103,13 @@ test('an interruption before refusal cleanup also returns to confirmation', asyn
     throw Object.assign(Error('denied'), { code: 'INSUFFICIENT' });
   };
   const g = make(sdk);
+  const save = sdk.save.set;
+  sdk.save.set = async (k, v) => {
+    if (v?.offset === 1) throw Error('power lost');
+    return save(k, v);
+  };
   await assert.rejects(cross(g));
+  sdk.save.set = save;
   sdk.batch.open = open;
   const restored = make(sdk);
   await restored.save.restore();
@@ -106,7 +117,7 @@ test('an interruption before refusal cleanup also returns to confirmation', asyn
   assert.equal(restored.state.phase, 'door');
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 });
-import { runDoor, resumeDoor } from '../src/paid.mjs';
+import { createArchitect, runDoor, resumeDoor } from '../src/paid.mjs';
 test('an already opened unresolved batch is never cleared as a refusal', async () => {
   const { sdk, calls } = fixture(null, 'unknown');
   await cross(make(sdk));
@@ -118,4 +129,115 @@ test('an already opened unresolved batch is never cleared as a refusal', async (
   assert.equal(result.rows.at(-1).status, 'unknown');
   assert.equal(sdk.save.get('hg-pending').batch, pending.batch);
   assert.equal(calls.filter((c) => c[0] === 'open').length, 1);
+});
+test('switch during initial pending write never opens a batch', async () => {
+  const { sdk, emit, calls } = fixture();
+  const original = sdk.save.set;
+  let switched = false;
+  sdk.save.set = async (k, v) => {
+    await original(k, v);
+    if (k === 'hg-pending' && !switched) {
+      switched = true;
+      emit('conversation:switch');
+    }
+  };
+  const g = make(sdk);
+  await cross(g).catch(() => {});
+  assert.equal(switched, true);
+  assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
+});
+test('the model sees only the confirmed vow, never a discarded draft', async () => {
+  const { sdk } = fixture();
+  const vars = [];
+  const original = sdk.context.run;
+  sdk.context.run = (id, v, o) => {
+    vars.push(v);
+    return original(id, v, o);
+  };
+  const g = make(sdk);
+  play(g);
+  const { doorQuotes } = await import('../src/door.mjs');
+  let done;
+  const gate = doorQuotes(
+    g,
+    'en',
+    (v) => {
+      if (v.quote) done();
+    },
+    () => {},
+    sdk,
+  );
+  for (const text of ['discard me', 'my actual promise']) {
+    await new Promise((resolve) => {
+      done = resolve;
+      gate.edit(text, true);
+    });
+  }
+  await gate.accept();
+  assert.doesNotMatch(JSON.stringify(vars), /discard me/);
+  assert.equal(g.state.promise, 'my actual promise');
+});
+test('malformed output after a settled charge still has a local fallback', async () => {
+  const { sdk } = fixture(null, 'malformed'),
+    g = make(sdk);
+  const original = sdk.context.run;
+  sdk.context.run = async (...args) => ({ ...(await original(...args)), charged: 20 });
+  const result = await cross(g);
+  assert.equal(result.charged, 20);
+  assert.equal(g.state.index, 1);
+  assert.ok(g.state.offline);
+});
+test('preflight save failure is retryable without opening a batch', async () => {
+  const { sdk, calls } = fixture();
+  sdk.save.set = async () => {
+    throw Error('storage unavailable');
+  };
+  const g = make(sdk);
+  play(g);
+  const q = await g.turn.plan([{ step: 'design', input: { locale: 'en', next: 'vow' } }]);
+  assert.ok((await runDoor(g, sdk, q)).saveFailed);
+  assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
+});
+test('failed persistence of an opened batch is not a refusal and closes the batch', async () => {
+  const { sdk } = fixture();
+  const save = sdk.save.set;
+  let closed = 0;
+  sdk.save.set = async (k, v) => {
+    if (v?.batch) throw Error('cannot persist opened batch');
+    await save(k, v);
+  };
+  sdk.batch.close = async () => {
+    closed++;
+  };
+  const g = make(sdk);
+  play(g);
+  const q = await g.turn.plan([{ step: 'design', input: { locale: 'en', next: 'vow' } }]);
+  const result = await runDoor(g, sdk, q);
+  assert.equal(closed, 1);
+  assert.equal(result.refused, undefined);
+  assert.equal(result.rows[0].status, 'unknown');
+});
+test('cancelled journal surviving a failed completion checkpoint is cleared on reload', async () => {
+  const { sdk, calls } = fixture();
+  const open = sdk.batch.open,
+    save = sdk.save.set;
+  sdk.batch.open = async () => {
+    throw Object.assign(Error('insufficient'), { code: 'INSUFFICIENT' });
+  };
+  let cancelled = false;
+  sdk.save.set = async (k, v) => {
+    if (cancelled) throw Error('storage unavailable');
+    if (v?.offset === 1) cancelled = true;
+    return save(k, v);
+  };
+  await assert.rejects(cross(make(sdk)));
+  assert.equal(sdk.save.get('hg-pending').offset, 1);
+  sdk.save.set = save;
+  sdk.batch.open = open;
+  const restored = make(sdk);
+  await restored.save.restore();
+  await resumeDoor(restored, sdk);
+  assert.equal(restored.state.phase, 'door');
+  assert.equal(sdk.save.get('hg-pending'), undefined);
+  assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 });

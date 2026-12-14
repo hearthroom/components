@@ -19,7 +19,7 @@ export function doorQuotes(game, locale, render, finish, sdk) {
     text = value.trim();
     const id = revision,
       final = game.state.index === 3;
-    if (!final && !text) {
+    if (!final && (!text || Array.from(text).length > 50)) {
       render({ status: 'empty' });
       return;
     }
@@ -28,9 +28,9 @@ export function doorQuotes(game, locale, render, finish, sdk) {
       tail = tail.then(async () => {
         if (id !== revision || game.state.phase !== 'door') return;
         try {
-          if (!final && game.state.next !== text && !game.dispatch('pledge', { text }).ok)
-            throw Error('Invalid promise');
-          const quote = await game.turn.plan([{ step: final ? 'report' : 'design', input: { locale } }]);
+          const quote = await game.turn.plan([
+            { step: final ? 'report' : 'design', input: { locale, next: text } },
+          ]);
           if (id !== revision) return;
           const remaining = Date.parse(quote.expiresAt) - Date.now();
           if (
@@ -66,7 +66,7 @@ export function doorQuotes(game, locale, render, finish, sdk) {
     render({ status: 'running' });
     let result;
     try {
-      result = await runDoor(game, sdk, quote);
+      result = await runDoor(game, sdk, quote, text);
     } catch {
       result = null;
     } finally {

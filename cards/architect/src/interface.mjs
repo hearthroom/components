@@ -95,6 +95,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     timer,
     receipt = '',
     failure = '',
+    draft = '',
     form,
     route = 0;
 
@@ -192,18 +193,19 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       field.id = label.htmlFor;
       field.rows = 2;
       field.placeholder = t('hint');
-      field.value = s.next;
+      field.value = draft;
       form.field = field;
       form.fields.push(field);
       field.oninput = () => {
         field.value = Array.from(field.value).slice(0, 50).join('');
-        gate.edit(field.value);
+        draft = field.value;
+        gate.edit(draft);
       };
       const choices = add(sheet, 'div', 'choices');
       for (const text of presets)
         form.fields.push(
           button(choices, text, () => {
-            field.value = text;
+            draft = field.value = text;
             gate.edit(text);
           }),
         );
@@ -221,7 +223,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
         form.cost.hidden = true;
         for (const el of form.fields) el.disabled = true;
       }
-    } else gate.edit(s.next, true);
+    } else gate.edit(draft, true);
   }
   function estimate({ status, quote }) {
     if (mode !== 'door') return;
@@ -237,12 +239,24 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   }
   function finish(result) {
     if (missing) return;
+    if (result?.abandoned) {
+      if (active) enter();
+      return;
+    }
     const rows = result?.rows || [],
       known = rows.length && rows.every((r) => r.settled === true && Number.isSafeInteger(r.charged));
     const note = known ? t('charged', { n: rows.reduce((n, r) => n + r.charged, 0) }) : t('unknown');
     const s = game.state;
     failure =
-      s.phase === 'door' ? (result?.refused ? t('failed') : known ? t('failed') + note : t('unknown')) : '';
+      s.phase === 'door'
+        ? result?.saveFailed
+          ? t('saveError')
+          : result?.refused
+            ? t('failed')
+            : known
+              ? t('failed') + note
+              : t('unknown')
+        : '';
     receipt = (s.offline ? t('fallback') : s.replaced ? t('replaced') : '') + note;
     if (active) {
       modal('');
@@ -311,7 +325,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   }
   function navigation() {
     route++;
-    failure = receipt = '';
+    draft = failure = receipt = '';
     leave();
     missing = true;
     modal('pending');
@@ -332,14 +346,16 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     if (e.reason === 'restore') {
       missing = false;
       gate.close();
-      failure = receipt = '';
+      draft = failure = receipt = '';
       if (initialized && sdk.stage.visible()) enter();
       return;
     }
+    if (e.events.some((x) => x.type === 'entered')) {
+      last = performance.now();
+      draft = '';
+    }
     if (!active) return;
     clearTimeout(timer);
-    if (e.events.some((x) => x.type === 'pledged')) return;
-    if (e.events.some((x) => x.type === 'entered')) last = performance.now();
     if (!gate.running) {
       if (!e.events.some((x) => x.type === 'tilted')) draw();
       if (e.events.some((x) => x.type === 'entered')) save();

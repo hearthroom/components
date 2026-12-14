@@ -37,12 +37,14 @@ export function dungeonScene(move, settled) {
     clock = 0;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   function rebuild(ctx, s) {
+    const interrupted = !!anim;
     board?.dispose();
     anim = undefined;
     board = model(ctx.THREE, s);
     ctx.scene.add(board.root);
     board.root.quaternion.copy(orientation(ctx.THREE, s.basis));
     face(ctx);
+    if (interrupted) settled();
   }
   function face(ctx) {
     // Keep the avatar and door readable after turning the room away.

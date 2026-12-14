@@ -155,21 +155,27 @@ const empty = object({});
 function player(schema, validate, apply) {
   return { description: 'Local room action', sources: ['player'], schema, validate, apply };
 }
-const ready = (s) => s.phase === 'door' && (s.index === 3 || s.next);
+const ready = (s) => s.phase === 'door';
 function intervention(final) {
   return {
     description: final
       ? 'Write the final inspection.'
       : 'Judge the previous promise and arrange the next room.',
     sources: ['model'],
-    schema: final ? reportSchema : judgeSchema,
+    schema: final ? reportSchema : object({ ...judgeSchema.properties, confirmed: str(50) }),
     validate: (s, a) =>
       !ready(s) || final !== (s.index === 3)
         ? 'Wrong door'
-        : Object.values(a).some((x) => !x.trim() || /[\u0000-\u001f]/.test(x))
+        : Object.entries(a)
+              .filter(([k]) => k !== 'confirmed')
+              .map(([, v]) => v)
+              .some((x) => !x.trim() || /[\u0000-\u001f]/.test(x))
           ? 'Use short, non-empty lines'
           : null,
-    apply: (s, a) => settle(s, a),
+    apply: (s, a) => {
+      s.next = a.confirmed || '';
+      return settle(s, a);
+    },
   };
 }
 function step(final) {
@@ -182,12 +188,12 @@ function step(final) {
     tool: final ? 'inspect' : 'judge',
     vars: (s, input) => ({
       record: summary(s),
-      next: s.next,
+      next: input.next || '',
       history: s.history,
       locale: input.locale,
       final,
     }),
-    fallback: () => ({ name: 'substitute', args: {} }),
+    fallback: (s, input) => ({ name: 'substitute', args: { confirmed: input.next || '' } }),
   };
 }
 export const architect = {
@@ -242,22 +248,17 @@ export const architect = {
         return [{ type: 'rescued' }];
       },
     ),
-    pledge: player(
-      object({ text: str(50) }),
-      (s, a) => (s.phase !== 'door' || s.index === 3 || !a.text.trim() ? 'No promise here' : null),
-      (s, a) => {
-        s.next = a.text.trim();
-        return [{ type: 'pledged' }];
-      },
-    ),
     judge: intervention(false),
     inspect: intervention(true),
     substitute: {
       description: 'Use a checked layout when the architect is unavailable.',
       sources: ['system'],
-      schema: empty,
+      schema: object({ confirmed: { type: 'string', maxLength: 50 } }),
       validate: (s) => (ready(s) ? null : 'Door unavailable'),
-      apply: (s) => settle(s, defaults(s.index), true),
+      apply: (s, a) => {
+        s.next = a.confirmed;
+        return settle(s, defaults(s.index), true);
+      },
     },
     again: player(
       empty,

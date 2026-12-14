@@ -43,7 +43,7 @@ test('new input invalidates instantly, stale response cannot win, one accepted c
   assert.equal(pending.length, 1);
   pending.shift()(makeQuote(45));
   await tick();
-  assert.equal(game.state.next, 'c');
+  assert.equal(game.state.next, undefined);
   assert.equal(views.at(-1).quote, undefined);
   const q = makeQuote();
   pending.shift()(q);
