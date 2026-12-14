@@ -62,6 +62,7 @@ function initial() {
     intel: false,
     hand: null,
     last: null,
+    report: [],
     over: null,
     phase: 'plan',
   };
@@ -159,11 +160,23 @@ const roll = {
     s.board[cell] = s.hand[outcome].block;
     const rescue = s.act === 3 && s.pos >= 15;
     if (rescue) s.board[s.pos] = 'hatch';
+    s.report.push({ act: s.act, face, outcome });
     s.last = { face, outcome, hand: s.hand, cell, bonus, difficulty, protectedRoll, rescue };
     s.hand = null;
     if (!s.hp || s.act === 4) s.over = s.hp && s.wins >= 2 ? 'won' : 'lost';
     s.phase = 'reveal';
     return [{ type: 'landed', face }];
+  },
+};
+const retire = {
+  description: 'End play locally with a record of completed rolls.',
+  sources: ['player'],
+  schema: object({}),
+  validate: (s) => (s.phase === 'plan' ? null : 'Finish the current roll first'),
+  apply(s) {
+    s.phase = 'report';
+    s.over = 'retired';
+    return [{ type: 'retired' }];
   },
 };
 const next = {
@@ -215,7 +228,7 @@ export function definition(language) {
     saveVersion: 1,
     requires: ['contexts', 'saves'],
     initial,
-    commands: { move, sticker, seal, roll, next, backup },
+    commands: { move, sticker, seal, roll, next, retire, backup },
     steps: {
       declare: {
         version: 1,

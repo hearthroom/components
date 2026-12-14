@@ -279,3 +279,36 @@ test('five locales use the same scene in the estimate, prompt and on-screen fall
     assert.deepEqual(g.replay(g.log()), g.state);
   }
 });
+
+test('free early ending reports only resolved acts, including an empty first act', () => {
+  const g = play();
+  assert.ok(g.dispatch('retire', {}).ok);
+  assert.deepEqual(g.state.report, []);
+  assert.equal(g.state.phase, 'report');
+  assert.equal(g.dispatch('next', {}).ok, false);
+  assert.equal(seal(g).ok, false);
+  assert.throws(() => trpg.steps.declare.vars(g.state, 'A'));
+  const h = play();
+  const rows = [];
+  for (let act = 1; act <= 2; act++) {
+    assert.ok(seal(h).ok);
+    assert.equal(h.dispatch('retire', {}).ok, false);
+    assert.ok(h.dispatch('roll', {}).ok);
+    const { face, outcome } = h.state.last;
+    rows.push({ act, face, outcome });
+    assert.ok(h.dispatch('next', {}).ok);
+  }
+  assert.ok(h.dispatch('retire', {}).ok);
+  assert.deepEqual(h.state.report, rows);
+  assert.equal(h.state.over, 'retired');
+  assert.equal(h.dispatch('retire', {}).ok, false);
+  assert.deepEqual(h.replay(h.log()), h.state);
+  h.save.startNew();
+  assert.deepEqual(h.state.report, []);
+});
+
+test('an insufficient estimate stays distinguishable before any paid turn', async () => {
+  const { offer } = await import('../cards/trpg/quote.mjs');
+  const turn = { plan: async () => ({ steps: [{ ok: false, code: 'INSUFFICIENT' }] }) };
+  await assert.rejects(offer({ turn }, 'A'), { code: 'INSUFFICIENT' });
+});

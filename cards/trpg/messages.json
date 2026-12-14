@@ -124,7 +124,13 @@
       "insufficient": "積分不足，未送出。補足積分後請重新確認預估。",
       "noResend": "未重送。上次是否扣了積分，請查看主持人紀錄。",
       "loadFail": "遊戲沒有載入成功，請重新整理再試。",
-      "canvasAria": "紅帽是你。用方向鍵移動，空白鍵擲骰。"
+      "canvasAria": "紅帽是你。用方向鍵移動，空白鍵擲骰。",
+      "finishLocal": "結束這局，查看戰報（免費）",
+      "finishTitle": "本局戰報",
+      "finishSummary": "完成幕數：{acts} / {max}　·　成功：{wins} 次　·　剩餘：{hp} 顆心",
+      "finishRow": "第 {act} 幕 · {scene} · 骰到 {face} · {outcome}",
+      "finishEmpty": "第一幕還沒完成，這局沒有戰報。",
+      "finishAgain": "再玩一局"
     }
   },
   "zh-Hans": {
@@ -252,7 +258,13 @@
       "insufficient": "积分不足，未送出。补足积分后请重新确认预估。",
       "noResend": "未重送。上次是否扣了积分，请查看主持人记录。",
       "loadFail": "游戏没有加载成功，请刷新再试。",
-      "canvasAria": "红帽是你。用方向键移动，空白键掷骰。"
+      "canvasAria": "红帽是你。用方向键移动，空白键掷骰。",
+      "finishLocal": "结束这局，查看战报（免费）",
+      "finishTitle": "本局战报",
+      "finishSummary": "完成幕数：{acts} / {max}　·　成功：{wins} 次　·　剩余：{hp} 颗心",
+      "finishRow": "第 {act} 幕 · {scene} · 骰到 {face} · {outcome}",
+      "finishEmpty": "第一幕还没完成，这局没有战报。",
+      "finishAgain": "再玩一局"
     }
   },
   "en": {
@@ -380,7 +392,13 @@
       "insufficient": "Not enough credits, so nothing was sent. Top up, then confirm the estimate again.",
       "noResend": "Not resent. Check the game master's history for whether credits were charged last time.",
       "loadFail": "The game didn't load. Refresh and try again.",
-      "canvasAria": "You are Red Cap. Move with the arrow keys and roll with the space bar."
+      "canvasAria": "You are Red Cap. Move with the arrow keys and roll with the space bar.",
+      "finishLocal": "End this run and see the report (free)",
+      "finishTitle": "Run report",
+      "finishSummary": "Acts finished: {acts} / {max}　·　Successes: {wins}　·　Hearts left: {hp}",
+      "finishRow": "Act {act} · {scene} · Rolled {face} · {outcome}",
+      "finishEmpty": "The first act isn't finished, so this run has no report.",
+      "finishAgain": "Play again"
     }
   },
   "ja": {
@@ -508,7 +526,13 @@
       "insufficient": "ポイントが足りないため、送信されませんでした。ポイントを補充してから見積もりを確認し直してください。",
       "noResend": "再送していません。前回ポイントが減ったかどうかは、ゲームマスターの履歴で確認してください。",
       "loadFail": "ゲームを読み込めませんでした。ページを再読み込みしてください。",
-      "canvasAria": "あなたは赤ずきん。矢印キーで移動、スペースキーでサイコロを振ります。"
+      "canvasAria": "あなたは赤ずきん。矢印キーで移動、スペースキーでサイコロを振ります。",
+      "finishLocal": "このゲームを終了して戦報を見る（無料）",
+      "finishTitle": "今回の戦報",
+      "finishSummary": "終えた幕：{acts} / {max}　·　成功：{wins}回　·　残りハート：{hp}個",
+      "finishRow": "第{act}幕 · {scene} · 出目 {face} · {outcome}",
+      "finishEmpty": "第1幕がまだ終わっていないため、今回の戦報はありません。",
+      "finishAgain": "もう一回遊ぶ"
     }
   },
   "ko": {
@@ -636,7 +660,13 @@
       "insufficient": "포인트가 부족해서 보내지 않았어요. 포인트를 채운 뒤 예상 포인트를 다시 확인하세요.",
       "noResend": "다시 보내지 않았어요. 지난번에 포인트가 차감됐는지는 게임 마스터의 기록에서 확인하세요.",
       "loadFail": "게임을 불러오지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
-      "canvasAria": "당신은 빨간 모자예요. 방향키로 이동하고 스페이스바로 주사위를 굴려요."
+      "canvasAria": "당신은 빨간 모자예요. 방향키로 이동하고 스페이스바로 주사위를 굴려요.",
+      "finishLocal": "이번 판 끝내고 결과 보기 (무료)",
+      "finishTitle": "이번 판 결과",
+      "finishSummary": "끝낸 막: {acts} / {max}　·　성공: {wins}회　·　남은 하트: {hp}개",
+      "finishRow": "{act}막 · {scene} · 주사위 {face} · {outcome}",
+      "finishEmpty": "첫 번째 막을 아직 끝내지 않아서 이번 판 결과가 없어요.",
+      "finishAgain": "한 판 더"
     }
   }
 }

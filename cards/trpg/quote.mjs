@@ -6,7 +6,7 @@ export async function offer(game, action) {
     !Number.isSafeInteger(quote.maxCharge) ||
     quote.maxCharge < 1
   )
-    throw new Error('Quote unavailable');
+    throw Object.assign(new Error('Quote unavailable'), { code: quote.steps[0]?.code });
   let used = false;
   const valid = (text) =>
     !used && text === action && (!quote.expiresAt || Date.parse(quote.expiresAt) > Date.now());

@@ -8,6 +8,7 @@ export default `.trpg {
 .trpg * {box-sizing:border-box;overflow-wrap:anywhere}
 .trpg :lang(ko) {word-break:keep-all}
 .trpg :lang(ja) {word-break:auto-phrase}
+.trpg:lang(ko) header b,.trpg:lang(ko) .say,.trpg:lang(ja) .say {text-wrap:balance}
 .trpg .hearts,.trpg .rules {flex:none;white-space:nowrap}
 .trpg .strip button {white-space:nowrap}
 .trpg [hidden] {display:none}
