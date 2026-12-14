@@ -53,6 +53,15 @@ for (const [dir, { at, manifest }] of manifests) {
     const listed = manifest.files.map((f) => f.path);
     for (const p of packedPaths(at, manifest)) assert.ok(listed.includes(p), p + ' is listed');
     assert.deepEqual(listed, [...listed].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), 'sorted by path');
+    // A folder the manifest lists from by hand (such as conformance/) must list all of it,
+    // so a file added there is not left out of the package.
+    for (const folder of new Set(listed.map((p) => p.slice(0, p.lastIndexOf('/'))).filter(Boolean))) {
+      for (const e of readdirSync(new URL(folder + '/', at), { withFileTypes: true })) {
+        const base = e.name.toLowerCase();
+        if (!e.isFile() || base.endsWith('.md') || base.includes('license') || base.startsWith('.')) continue;
+        assert.ok(listed.includes(`${folder}/${e.name}`), `${folder}/${e.name} is listed with the rest of its folder`);
+      }
+    }
   });
 }
 
