@@ -93,7 +93,7 @@ async function open(root) {
     missing = false,
     recovery = false,
     checking = false,
-    checked = false,
+    recoveryText = ui.unconfirmed,
     review = false;
   let ticket = null,
     timer,
@@ -232,7 +232,7 @@ async function open(root) {
       hint.textContent = ui.paused;
       primary.textContent = ui.loading;
     } else if (missing || recovery) {
-      say.textContent = missing ? ui.missingSave : checked && canCheck ? ui.reconcileUnknown : ui.unconfirmed;
+      say.textContent = missing ? ui.missingSave : canCheck ? recoveryText : ui.unconfirmed;
       hint.textContent = ui.paused;
       primary.textContent = missing ? ui.newGame : checking ? ui.reconciling : ui.reconcile;
       primary.disabled = busy;
@@ -381,7 +381,7 @@ async function open(root) {
     if (stale) return;
     const at = route;
     busy = true;
-    if (!recovery) checked = false;
+    if (!recovery) recoveryText = ui.unconfirmed;
     invalidate();
     draw();
     try {
@@ -392,7 +392,7 @@ async function open(root) {
         // does not refresh it, so only a new page can lift this block.
         stale = true;
       } else if (abandon) {
-        recovery = checked = pending;
+        recovery = pending;
         ledger.textContent = pending ? '' : ui.noResend;
       } else receipt(result);
     } catch (error) {
@@ -411,8 +411,9 @@ async function open(root) {
         ledger.textContent = '';
       }
     } finally {
-      if (at === route && checking) {
-        checked = recovery;
+      if (at === route) {
+        if (recovery && checking) recoveryText = ui.reconcileUnknown;
+        if (recovery && abandon) recoveryText = ui.abandonUnknown;
         checking = false;
       }
       busy = false;
@@ -511,7 +512,8 @@ async function open(root) {
       restoring = true;
       missing = false;
       recovery = false;
-      checked = checking = false;
+      checking = false;
+      recoveryText = ui.unconfirmed;
       input.value = '';
       ledger.textContent = '';
       review = false;
