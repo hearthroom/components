@@ -287,7 +287,7 @@ async function interruptedQuestion() {
     entries = [];
   let submitted;
   sdk.context.instances = async () => [{ context: 'hero', source: 'card', instance: '' }];
-  sdk.context.list = async () => ({ entries });
+  sdk.context.list = async () => ({ entries: structuredClone(entries) });
   sdk.context.run = async (...args) => {
     submitted ??= args[1];
     keys.push(args[2].idempotencyKey);
@@ -304,12 +304,38 @@ async function interruptedQuestion() {
   return { reopen, input, keys, entries, sdk, accepted: { seq: 1, callId: 'accepted', role: 'user', vars: submitted } };
 }
 
+test('reopening a paid question reads only local progress until the player checks the result', async () => {
+  const { recoverQuestion } = await import('../cards/salvage/payment.mjs');
+  const { reopen, keys, entries, accepted, sdk } = await interruptedQuestion();
+  entries.push(accepted);
+  const requests = [];
+  for (const name of Object.keys(sdk.context)) {
+    const original = sdk.context[name];
+    sdk.context[name] = (...args) => {
+      requests.push(name);
+      return original(...args);
+    };
+  }
+  const before = sdk.save.get('hg-pending');
+  const next = await reopen();
+  assert.equal((await recoverQuestion(next)).rows.at(-1).status, 'unknown');
+  assert.deepEqual(requests, []);
+  assert.deepEqual(sdk.save.get('hg-pending'), before);
+  assert.equal(next.state.rounds.length, 0);
+  const result = await recoverQuestion(next, { manual: true });
+  assert.equal(result.rows.at(-1).status, 'applied');
+  assert.ok(requests.indexOf('list') >= 0 && requests.indexOf('list') < requests.indexOf('run'));
+  assert.equal(requests.filter((name) => name === 'run').length, 1);
+  assert.equal(new Set(keys).size, 1);
+  assert.equal(next.state.rounds.length, 1);
+});
+
 test('a missing receipt ends the attempt without a new call and requires fresh confirmation', async () => {
   const { cashier, recoverQuestion } = await import('../cards/salvage/payment.mjs');
   const { reopen, input, keys } = await interruptedQuestion();
   const next = await reopen();
   assert.equal(next.turn.pending().state, 'in-flight');
-  const result = await recoverQuestion(next);
+  const result = await recoverQuestion(next, { manual: true });
   assert.equal(result.rows.at(-1).status, 'stopped');
   assert.equal(result.rows.at(-1).error, 'confirmation_required');
   assert.equal(result.charged, null);
@@ -331,10 +357,10 @@ test('conflicting receipts remain unresolved and only one matching receipt permi
   const { reopen, keys, entries, accepted } = await interruptedQuestion();
   entries.push(accepted, { ...accepted, seq: 2, callId: 'other' });
   const next = await reopen();
-  assert.equal((await recoverQuestion(next)).rows.at(-1).status, 'unknown');
+  assert.equal((await recoverQuestion(next, { manual: true })).rows.at(-1).status, 'unknown');
   assert.equal(keys.length, 2);
   entries.pop();
-  assert.equal((await recoverQuestion(next)).rows.at(-1).status, 'applied');
+  assert.equal((await recoverQuestion(next, { manual: true })).rows.at(-1).status, 'applied');
   assert.equal(next.turn.pending(), null);
   assert.equal(keys.length, 3);
   assert.equal(new Set(keys).size, 1);
@@ -350,7 +376,7 @@ test('an invalid recovered answer uses the free fallback without starting a paid
     return { status: 'complete', settled: true, charged: 10, toolCall: { valid: false } };
   };
   const next = await reopen();
-  const result = await recoverQuestion(next);
+  const result = await recoverQuestion(next, { manual: true });
   assert.equal(result.rows.at(-1).status, 'fallback');
   assert.equal(result.charged, 10);
   assert.equal(keys.length, 3);
@@ -533,7 +559,9 @@ test('a different conversation can ask while an interrupted question waits for i
   const resumed = game();
   await resumed.save.restore();
   assert.equal(resumed.turn.pending().state, 'in-flight');
-  assert.equal((await recoverQuestion(resumed)).rows.at(-1).status, 'applied');
+  assert.equal((await recoverQuestion(resumed)).rows.at(-1).status, 'unknown');
+  assert.equal(seen.at(-1)[0], 'B');
+  assert.equal((await recoverQuestion(resumed, { manual: true })).rows.at(-1).status, 'applied');
   assert.deepEqual(seen.at(-1), seen[0]);
   assert.equal(new Set(seen.map(([, key]) => key)).size, 2);
   assert.equal(resumed.state.rounds.length, 1);
@@ -594,7 +622,8 @@ test('a throttled receipt requires manual confirmation and matching evidence to 
   };
   for (let i = 0; i < 2; i++) {
     const next = await reopen();
-    const row = (await recoverQuestion(next)).rows.at(-1);
+    // The first check is manual. Reopening after refusal must not repeat it.
+    const row = (await recoverQuestion(next, { manual: i === 0 })).rows.at(-1);
     assert.equal(row.status, 'unknown');
     assert.equal(row.charged, null);
     assert.equal(row.retryAfter, 5);
@@ -621,6 +650,41 @@ test('a throttled receipt requires manual confirmation and matching evidence to 
   assert.equal(manual.turn.pending(), null);
   assert.equal(await recoverQuestion(await reopen()), null);
   assert.equal(keys.length, 4);
+});
+
+test('an unavailable paid record blocks the next hold without offering a useless receipt check', async () => {
+  const { cashier, recoveryAction } = await import('../cards/salvage/payment.mjs');
+  const { sdk, game, calls } = trial();
+  const entries = [];
+  const run = sdk.context.run;
+  let holds = 0;
+  sdk.context.instances = async () => [{ context: 'hero', source: 'card', instance: '' }];
+  sdk.context.list = async () => ({ entries: structuredClone(entries) });
+  sdk.context.run = async (id, vars, opts) => {
+    entries.push({ role: 'user', seq: 1, callId: 'first', vars });
+    return { ...(await run(id, vars, opts)), callId: 'first' };
+  };
+  sdk.batch.open = async () => {
+    holds++;
+    return { batchId: 'trial' };
+  };
+  async function play(g) {
+    assert.ok(g.dispatch('finish', { ms: 20000 }).ok);
+    const cash = cashier(g.turn, () => g.save.checkpoint());
+    const quote = await cash.price({ question: '你還記得嗎？', evidence: g.state.bag[0] });
+    return (await cash.buy(quote)).rows.at(-1);
+  }
+  assert.equal((await play(game())).status, 'applied');
+  entries.length = 0;
+  const next = game();
+  assert.ok(await next.save.restore());
+  assert.ok(next.dispatch('next', {}).ok);
+  const row = await play(next);
+  assert.equal(holds, 1);
+  assert.equal(calls.length, 1);
+  assert.equal(next.turn.pending(), null);
+  assert.equal(next.dispatch('closeCase', {}).ok, false);
+  assert.equal(recoveryAction(row, next.locked, next.turn.pending()), 'unverified');
 });
 
 test('a later admitted question requires reload instead of another receipt check on the old page', async () => {

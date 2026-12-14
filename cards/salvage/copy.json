@@ -110,7 +110,8 @@
       "waitNone": "目前暫時無法送出。請稍後重新估價並確認。",
       "reconcileWaitSeconds": "目前暫時無法核對。約 {seconds} 秒後可以再核對。",
       "reconcileWaitNone": "目前暫時無法核對。請稍後再核對。",
-      "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
+      "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
+      "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
     },
     "items": {
       "cup": "吹牛獎盃",
@@ -522,7 +523,8 @@
       "waitNone": "目前暂时无法送出。请稍后重新估价并确认。",
       "reconcileWaitSeconds": "目前暂时无法核对。约 {seconds} 秒后可以再核对。",
       "reconcileWaitNone": "目前暂时无法核对。请稍后再核对。",
-      "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。"
+      "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。",
+      "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。"
     },
     "items": {
       "cup": "吹牛奖杯",
@@ -934,7 +936,8 @@
       "waitNone": "Can't send right now. Try again a little later: estimate again and confirm.",
       "reconcileWaitSeconds": "Can't check right now. You can check again in about {seconds} sec.",
       "reconcileWaitNone": "Can't check right now. Check again a little later.",
-      "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card."
+      "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card.",
+      "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card."
     },
     "items": {
       "cup": "Trophy",
@@ -1346,7 +1349,8 @@
       "waitNone": "現在は送信できません。しばらくしてから、見積もりをやり直して確認してください。",
       "reconcileWaitSeconds": "現在は確認できません。約{seconds}秒後にもう一度確認できます。",
       "reconcileWaitNone": "現在は確認できません。しばらくしてからもう一度確認してください。",
-      "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
+      "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
+      "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
     },
     "items": {
       "cup": "トロフィー",
@@ -1758,7 +1762,8 @@
       "waitNone": "지금은 보낼 수 없어요. 잠시 뒤에 예상 포인트를 다시 받아 확인하세요.",
       "reconcileWaitSeconds": "지금은 확인할 수 없어요. 약 {seconds}초 뒤에 다시 확인할 수 있어요.",
       "reconcileWaitNone": "지금은 확인할 수 없어요. 잠시 뒤에 다시 확인하세요.",
-      "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
+      "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
+      "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
     },
     "items": {
       "cup": "허풍 트로피",

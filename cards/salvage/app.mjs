@@ -87,7 +87,9 @@ export async function play(sdk, manifest) {
     selected = '',
     receipt = '',
     unresolved = null;
-  const recovery = () => recoveryAction(unresolved, game.locked);
+  // A refused write with no journal has no result to look up on this page.
+  let unverified = false;
+  const recovery = () => (unverified ? 'unverified' : recoveryAction(unresolved, game.locked));
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
     clearTimeout(timer);
@@ -99,11 +101,11 @@ export async function play(sdk, manifest) {
     panel.replaceChildren();
     talk.replaceChildren();
     const blocked = recovery();
-    if (blocked === 'reload') {
+    if (blocked === 'reload' || blocked === 'unverified') {
       mast.replaceChildren();
       saving.hidden = sea.hidden = talk.hidden = true;
       sheet.className = 'sheet';
-      say(t.newerProgress);
+      say(blocked === 'reload' ? t.newerProgress : t.progressUnverified);
       return;
     }
     say(receipt);
@@ -414,8 +416,9 @@ export async function play(sdk, manifest) {
       const r = result?.rows?.at(-1);
       if (r) {
         unresolved = r.status === 'unknown' ? r : null;
-        const blocked = recovery();
-        if (blocked === 'reload') return;
+        const blocked = recoveryAction(r, game.locked, game.turn.pending());
+        if (blocked === 'unverified') unverified = true;
+        if (blocked === 'reload' || blocked === 'unverified') return;
         if (r.status === 'applied') saving.hidden = true;
         const charge =
           result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged)

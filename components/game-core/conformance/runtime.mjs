@@ -74,7 +74,7 @@ function registerCases(check, { createGame, hashState }) {
       tab.sdk.context.run = async (_, __, options) => { recoveredKeys.push(options.idempotencyKey); return { ...model(), callId }; };
       tab.sdk.message.send = async text => { sends.push(text); };
       const reopened = createGame(def, tab.sdk, { mainReplyTimeoutMs: 5 });
-      const result = await reopened.turn.resume();
+      const result = await reopened.turn.resume({ manual: true });
       assert.equal(reopened.state.value, 2);
       assert.deepEqual(result.rows.map(row => row.status), ['applied', 'stopped']);
       assert.equal(result.rows[1].error, 'confirmation_required');
@@ -110,7 +110,7 @@ function registerCases(check, { createGame, hashState }) {
     next.sdk.context.run = async (_, __, options) => { keys.push(options.idempotencyKey); return { ...model(), callId }; };
     try {
       const resumed = createGame(def, next.sdk);
-      assert.equal((await resumed.turn.resume()).rows.at(-1).status, 'applied');
+      assert.equal((await resumed.turn.resume({ manual: true })).rows.at(-1).status, 'applied');
       assert.deepEqual(keys, [originalKey]);
       const another = createGame(def, f.sdk);
       assert.equal(await another.save.restore(), true);
@@ -154,7 +154,7 @@ function registerCases(check, { createGame, hashState }) {
     };
     const recovering = createGame(def, stale.sdk);
     try {
-      const result = await recovering.turn.resume();
+      const result = await recovering.turn.resume({ manual: true });
       assert.equal(result.rows.at(-1).status, 'unknown');
       assert.equal(result.rows.at(-1).error, 'newer_progress');
       const reopened = createGame(def, live.sdk);
@@ -216,7 +216,7 @@ function registerCases(check, { createGame, hashState }) {
         };
         const stale = createGame(def, old.sdk);
         if (repair === 0) await stale.save.restore();
-        const result = await stale.turn.resume();
+        const result = await stale.turn.resume({ manual: true });
         assert.equal(await readProgress(), 4, 'resume must preserve 4');
         const manual = await stale.turn.resume({ manual: true });
         const attention = nextGameEvent(stale, 'turn:needs-attention');
@@ -275,7 +275,7 @@ function registerCases(check, { createGame, hashState }) {
           if (outcome === 'network-error') throw Object.assign(new Error('Connection lost'), { code: 'NETWORK' });
           return { ...model(), callId: firstCall, settled: false };
         };
-        const result = await stale.turn.resume();
+        const result = await stale.turn.resume({ manual: true });
         assert.equal(await restored(), 4);
         assert.deepEqual(cached.writes, []);
         assert.equal(lookups, 1);
@@ -335,10 +335,17 @@ function registerCases(check, { createGame, hashState }) {
         throw Object.assign(new Error(outcome), { code: outcome, retryAfter: 7 });
       };
       try {
-        const result = await stale.turn.resume();
+        const result = await stale.turn.resume({ manual: true });
         assert.equal(await restored(), 2);
         assert.deepEqual(cached.writes, []);
         assert.equal(result.rows.at(-1).status, 'unknown');
+        cached.sdk.context.run = async () => { throw Object.assign(new Error('Still refused'), { code: 'PAUSED' }); };
+        await stale.turn.cancel();
+        await stale.turn.resume({ manual: true });
+        await stale.turn.resume();
+        assert.equal((await stale.save.checkpoint()).ok, false);
+        assert.deepEqual(cached.writes, []);
+        assert.equal(await restored(), 2);
       } finally {
         finish();
         await running;
@@ -346,46 +353,48 @@ function registerCases(check, { createGame, hashState }) {
     });
   });
 
-  check('refusal-with-transient-history-failure', 'a transient read failure cannot lose the manual-only recovery state', async t => {
-    for (const reason of ['PAUSED', 'RATE_LIMITED']) await t.test(reason, async () => {
-      const f = fixture();
-      const def = definition();
-      const original = createGame(def, f.sdk);
-      let callId;
-      f.sdk.context.run = async (_, vars) => {
-        callId ??= f.admit(vars);
-        return { ...model(), callId, settled: false };
-      };
-      await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
-      if (reason === 'PAUSED') {
-        // A receipt already settled before recovery may still need adoption.
-        f.transcript.contexts.push({ role: 'assistant', seq: 2, callId, status: 'complete', settled: true });
-      }
-      const key = f.stored.get('hg-pending').inFlight.key;
-      const checked = [];
-      f.sdk.context.run = async (_, __, { idempotencyKey }) => {
-        checked.push(idempotencyKey);
-        if (checked.length === 1) {
-          failNextHistoryRead(f);
-          throw Object.assign(new Error(reason), { code: reason, data: { retryAfter: 7 } });
-        }
-        return { ...model(), callId };
-      };
-      const refused = await createGame(def, f.sdk).turn.resume();
-      assert.equal(refused.rows.at(-1).error, reason);
-      assert.equal(refused.rows.at(-1).retryAfter, 7);
-      const reopened = createGame(def, f.sdk);
-      assert.equal(await reopened.save.restore(), true);
-      const automatic = await reopened.turn.resume();
-      assert.deepEqual(checked, [key]);
-      assert.equal(automatic.rows.at(-1).error, reason);
-      assert.equal(reopened.state.value, 0);
-      const recovered = await reopened.turn.resume({ manual: true });
-      assert.deepEqual(checked, [key, key]);
-      assert.equal(recovered.rows.at(-1).status, 'applied');
-      assert.equal(reopened.state.value, 2);
-      assert.equal(f.calls.filter(([kind]) => kind === 'open').length, 1);
-    });
+  check('refused-recovery-reopens-locally', 'reopen stays local even if a refusal cannot be recorded', async t => {
+    for (const scenario of ['settled-before', 'settles-during', 'one-failed-read', 'two-failed-reads']) {
+      await t.test(scenario, async () => {
+        const f = fixture();
+        const def = definition();
+        const original = createGame(def, f.sdk);
+        let callId;
+        f.sdk.context.run = async (_, vars) => {
+          callId ??= f.admit(vars);
+          return { ...model(), callId, settled: false };
+        };
+        await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+        const settle = () => f.transcript.contexts.push({ role: 'assistant', seq: 2, callId, status: 'complete', settled: true });
+        if (scenario === 'settled-before') settle();
+        const key = f.stored.get('hg-pending').inFlight.key;
+        const checked = [];
+        f.sdk.context.run = async (_, __, { idempotencyKey }) => {
+          checked.push(idempotencyKey);
+          if (checked.length === 1) {
+            if (scenario === 'settles-during') settle();
+            if (scenario === 'one-failed-read') failNextHistoryRead(f);
+            if (scenario === 'two-failed-reads') failNextHistoryRead(f, 2);
+            throw Object.assign(new Error('Paused'), { code: 'PAUSED', data: { retryAfter: 7 } });
+          }
+          return { ...model(), callId };
+        };
+        const refused = await createGame(def, f.sdk).turn.resume({ manual: true });
+        assert.equal(refused.rows.at(-1).error, 'PAUSED');
+        assert.equal(refused.rows.at(-1).retryAfter, 7);
+        const reopened = createGame(def, f.sdk);
+        assert.equal(await reopened.save.restore(), true);
+        const automatic = await reopened.turn.resume();
+        assert.deepEqual(checked, [key]);
+        assert.equal(automatic.rows.at(-1).status, 'unknown');
+        assert.equal(reopened.state.value, 0);
+        const recovered = await reopened.turn.resume({ manual: true });
+        assert.deepEqual(checked, [key, key]);
+        assert.equal(recovered.rows.at(-1).status, 'applied');
+        assert.equal(reopened.state.value, 2);
+        assert.equal(f.calls.filter(([kind]) => kind === 'open').length, 1);
+      });
+    }
   });
 
   check('sticky-lock', 'a page locked by newer paid progress stays locked across conversation switches and restores', async () => {
@@ -404,7 +413,7 @@ function registerCases(check, { createGame, hashState }) {
     old.admit(nextVars);
     const page = createGame(def, old.sdk);
     assert.equal(page.locked, null);
-    assert.equal((await page.turn.resume()).rows.at(-1).error, 'newer_progress');
+    assert.equal((await page.turn.resume({ manual: true })).rows.at(-1).error, 'newer_progress');
     assert.equal(page.locked, 'newer_progress');
     const missing = [];
     page.on('save:missing', event => missing.push(event));
@@ -459,8 +468,11 @@ function registerCases(check, { createGame, hashState }) {
       if (recoveredKeys.length === 2) throw Object.assign(new Error('Busy'), { code: 'BUSY' });
       return { ...model(), callId };
     };
+    const denied = await createGame(def, f.sdk).turn.resume({ manual: true });
+    assert.equal(denied.rows.at(-1).retryAfter, 5);
     for (let page = 0; page < 2; page++) {
       const reopened = createGame(def, f.sdk);
+      await reopened.save.restore();
       const result = await reopened.turn.resume();
       assert.equal(result.rows.at(-1).status, 'unknown');
       assert.equal(result.rows.at(-1).retryAfter, 5);
@@ -504,6 +516,239 @@ function registerCases(check, { createGame, hashState }) {
       await reopened.turn.run(confirmed, { maxCharge: confirmed.maxCharge });
       assert.equal(attempts, 2, refusal);
     }
+  });
+
+  check('live-refused-retry-with-later-admission', 'a live same-key retry cannot write over a later admitted operation', async t => {
+    for (const transient of [false, true]) await t.test(`failed read=${transient}`, async () => {
+      const f = fixture();
+      const game = createGame(definition(), f.sdk);
+      const keys = [];
+      let previousWrites;
+      f.sdk.context.run = async (_, vars, { idempotencyKey }) => {
+        keys.push(idempotencyKey);
+        if (keys.length === 1) {
+          f.admit(vars);
+          throw Object.assign(new Error('Connection lost'), { code: 'NETWORK' });
+        }
+        const later = structuredClone(vars);
+        later.hg.operation += ':later';
+        f.admit(later);
+        previousWrites = f.writes.length;
+        if (transient) failNextHistoryRead(f);
+        throw Object.assign(new Error('Paused'), { code: 'PAUSED' });
+      };
+      const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 6 });
+      assert.equal(result.rows.at(-1).error, 'newer_progress');
+      assert.equal(result.charged, null);
+      assert.equal(game.locked, 'newer_progress');
+      assert.equal(f.writes.length, previousWrites);
+      assert.equal(f.stored.get('hg-pending').completed, undefined);
+      assert.equal(keys.length, 2);
+      assert.equal(new Set(keys).size, 1);
+    });
+  });
+
+  check('intervening-admission-in-one-scope', 'the last admission cannot hide a different paid step between pages', async () => {
+    const def = definition();
+    const first = fixture();
+    const earlierPage = fixture({ transcript: first.transcript });
+    const stores = new Map();
+    for (const page of [first, earlierPage]) {
+      const write = page.sdk.save.set;
+      page.sdk.save.set = async (key, value) => { await write(key, value); stores.set(key, structuredClone(value)); };
+    }
+    let notifyWaiting;
+    let allowAdmission;
+    const waiting = new Promise(resolve => { notifyWaiting = resolve; });
+    const late = new Promise(resolve => { allowAdmission = resolve; });
+    const settle = (page, vars, by) => {
+      const callId = page.admit(vars);
+      page.transcript.contexts.push({ role: 'assistant', seq: page.transcript.contexts.at(-1).seq + 1,
+        callId, status: 'complete', settled: true });
+      return { ...model(by), callId };
+    };
+    first.sdk.context.run = async (_, vars) => {
+      notifyWaiting();
+      await late;
+      return settle(first, vars, 5);
+    };
+    earlierPage.sdk.context.run = async (_, vars) => settle(earlierPage, vars, 2);
+    const submit = async page => {
+      const game = createGame(def, page.sdk);
+      return game.turn.run(await game.turn.plan(planSteps), { maxCharge: 6 });
+    };
+    const running = submit(first);
+    await waiting;
+    try {
+      assert.equal((await submit(earlierPage)).rows.at(-1).status, 'applied');
+      allowAdmission();
+      assert.equal((await running).rows.at(-1).error, 'newer_progress');
+      const reader = createGame(def, fixture({ stored: stores, transcript: first.transcript }).sdk);
+      assert.equal(await reader.save.restore(), true);
+      assert.equal(reader.state.value, 2);
+      assert.equal(first.writes.length, 1);
+    } finally {
+      allowAdmission();
+      await running;
+    }
+  });
+
+  check('truncated-paid-anchor', 'a local restore with an unavailable paid anchor cannot write or start a new paid step', async () => {
+    const f = fixture();
+    const def = definition();
+    const initial = createGame(def, f.sdk);
+    let runs = 0;
+    f.sdk.context.run = async (_, vars) => {
+      runs++;
+      return { ...model(), callId: f.admit(vars) };
+    };
+    await initial.turn.run(await initial.turn.plan(planSteps), { maxCharge: 6 });
+    f.transcript.contexts.length = 0;
+    const reopened = createGame(def, f.sdk);
+    assert.equal(await reopened.save.restore(), true);
+    assert.equal(reopened.state.value, 2);
+    const written = f.writes.length;
+    assert.deepEqual(await reopened.save.checkpoint(), { ok: false, reason: 'denied' });
+    assert.equal(reopened.dispatch(tool, { by: 1 }).ok, false);
+    const result = await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 6 });
+    assert.equal(result.rows.at(-1).status, 'unknown');
+    assert.equal(f.writes.length, written);
+    assert.equal(f.calls.filter(([kind]) => kind === 'open').length, 1);
+    assert.equal(runs, 1);
+  });
+
+  check('paid-progress-sequences', 'shuffled recovery, rejection and navigation cannot decrease known paid progress', async t => {
+    for (let seed = 1; seed <= 16; seed++) await t.test(`seed ${seed}`, async () => {
+      const live = fixture();
+      const def = definition();
+      const original = createGame(def, live.sdk);
+      let seedState = seed;
+      const random = limit => {
+        seedState = (Math.imul(seedState, 1664525) + 1013904223) >>> 0;
+        return (seedState >>> 16) % limit;
+      };
+      let notifyStarted;
+      let finish;
+      let firstKey;
+      let firstCall;
+      const started = new Promise(resolve => { notifyStarted = resolve; });
+      const hold = new Promise(resolve => { finish = resolve; });
+      live.sdk.context.run = async (_, vars, options) => {
+        const callId = live.admit(vars);
+        const terminal = { seq: live.transcript.contexts.at(-1).seq + 1,
+          role: 'assistant', callId, status: 'streaming', settled: false };
+        live.transcript.contexts.push(terminal);
+        if (!firstKey) {
+          firstKey = options.idempotencyKey;
+          firstCall = callId;
+          notifyStarted();
+          await hold;
+        }
+        Object.assign(terminal, { status: 'complete', settled: true });
+        return { ...model(), callId };
+      };
+      const submit = () => original.turn.plan(planSteps).then(priced => original.turn.run(priced, { maxCharge: 6 }));
+      const running = submit();
+      await started;
+      let requests = 0;
+      let attempts = 0;
+      const cached = fixture({ stored: structuredClone(live.stored), transcript: { ...live.transcript } });
+      const write = cached.sdk.save.set;
+      cached.sdk.save.set = async (key, value) => {
+        await write(key, value);
+        live.stored.set(key, structuredClone(value));
+      };
+      const remove = cached.sdk.save.remove;
+      cached.sdk.save.remove = async key => { await remove(key); live.stored.delete(key); };
+      for (const method of ['instances', 'list']) {
+        const call = cached.sdk.context[method];
+        cached.sdk.context[method] = (...args) => { requests++; return call(...args); };
+      }
+      cached.sdk.context.run = async (_, __, { idempotencyKey }) => {
+        attempts++;
+        requests++;
+        assert.equal(idempotencyKey, firstKey);
+        if (random(3) === 0) return { ...model(), callId: firstCall };
+        if (random(2)) failNextHistoryRead(cached, 1 + random(2));
+        throw Object.assign(new Error('Paused'), { code: 'PAUSED' });
+      };
+      let page = createGame(def, cached.sdk);
+      try {
+        if (random(2)) {
+          const before = requests;
+          await page.save.restore();
+          await page.turn.resume();
+          assert.equal(requests, before);
+        }
+        finish();
+        await running;
+        const moreProgress = random(2);
+        if (moreProgress) await submit();
+        const floor = moreProgress ? 4 : 2;
+        const actions = ['cancel', 'manual', 'open', 'checkpoint', 'switch', 'manual', 'open'];
+        while (actions.length) {
+          const [action] = actions.splice(random(actions.length), 1);
+          if (action === 'cancel') await page.turn.cancel();
+          if (action === 'manual') await page.turn.resume({ manual: true });
+          if (action === 'checkpoint') await page.save.checkpoint();
+          if (action === 'open' || action === 'switch') {
+            const before = requests;
+            if (action === 'switch') {
+              const missing = nextGameEvent(page, 'save:missing');
+              cached.transcript.id = 'other';
+              cached.emit('conversation:switch', { conversationId: 'other' });
+              if (page.locked === null) await missing;
+              cached.transcript.id = 'opaque';
+              cached.emit('conversation:switch', { conversationId: 'opaque' });
+            }
+            page = createGame(def, cached.sdk);
+            await page.save.restore();
+            await page.turn.resume();
+            assert.equal(requests, before, `${action} triggered Context`);
+          }
+          const reader = createGame(def, live.sdk);
+          assert.equal(await reader.save.restore(), true);
+          assert.equal(reader.state.value, floor, `${action} changed the highest saved paid state`);
+        }
+        assert.equal(cached.calls.filter(([kind]) => kind === 'open').length, 0);
+        if (moreProgress) assert.equal(attempts, 0);
+      } finally {
+        finish();
+        await running;
+      }
+    });
+  });
+
+  check('open-is-local', 'opening and restoring a page makes zero Context requests', async () => {
+    const f = fixture();
+    const def = definition();
+    const live = createGame(def, f.sdk);
+    let key;
+    let callId;
+    f.sdk.context.run = async (_, vars, options) => {
+      key = options.idempotencyKey;
+      callId ??= f.admit(vars);
+      return { ...model(), callId, settled: false };
+    };
+    await live.turn.run(await live.turn.plan(planSteps), { maxCharge: 6 });
+    const refs = [];
+    for (const method of ['instances', 'list', 'run']) {
+      const fn = f.sdk.context[method];
+      f.sdk.context[method] = (...args) => {
+        refs.push([method, args[2]?.idempotencyKey]);
+        return fn(...args);
+      };
+    }
+    const reopened = createGame(def, f.sdk);
+    assert.equal(await reopened.save.restore(), true);
+    assert.equal((await reopened.turn.resume()).rows.at(-1).status, 'unknown');
+    assert.deepEqual(refs, []);
+    f.sdk.context.run = async (_, __, options) => {
+      refs.push(['run', options.idempotencyKey]);
+      return { ...model(), callId };
+    };
+    assert.equal((await reopened.turn.resume({ manual: true })).rows.at(-1).status, 'applied');
+    assert.deepEqual(refs.filter(([kind]) => kind === 'run'), [['run', key]]);
   });
 
   check('deterministic-replay', 'two real core replays match each other and the original state hash', async () => {
