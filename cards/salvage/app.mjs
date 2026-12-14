@@ -27,6 +27,7 @@ const row = (...items) => {
 export async function play(sdk, manifest) {
   const lang = language(sdk.user?.get()?.locale);
   const { ui: t, items, cases } = forLocale(lang);
+  const sentences = (...parts) => parts.filter(Boolean).join(lang === 'en' || lang === 'ko' ? ' ' : '');
   const labels = { miss: t.labelMiss, graze: t.labelGraze, direct: t.labelDirect };
   const hints = { miss: t.hintMiss, graze: t.hintGraze, direct: t.hintDirect };
   const title = (s) =>
@@ -414,16 +415,19 @@ export async function play(sdk, manifest) {
           result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged)
             ? format(t.charged, { n: result.charged })
             : t.checkCharge;
+        const hint = reason(r);
+        if (blocked === 'check') {
+          receipt = hint ? sentences(hint, charge) : t.checkThen;
+          return;
+        }
         const noAnswer = r.status === 'fallback' || result.rows.some((row) => row.status === 'failed');
         const message =
           r.status === 'applied'
             ? ''
-            : blocked
-              ? (reason(r) ?? t.unclear)
-              : noAnswer
-                ? [t.noValid, r.status === 'stopped' && reason(r)].filter(Boolean).join(' ')
-                : (reason(r) ?? t.notDone);
-        receipt = [message, charge].filter(Boolean).join(' ');
+            : noAnswer
+              ? sentences(t.noValid, r.status === 'stopped' && hint)
+              : (hint ?? t.notDone);
+        receipt = sentences(message, charge);
       }
     } catch (error) {
       if (token !== obsolete) return;

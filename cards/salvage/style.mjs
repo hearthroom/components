@@ -35,6 +35,7 @@ export default `.salvage {
 .salvage .row>*{flex:1}
 .salvage .row>.evidence{flex:none;max-width:100%;border:1px solid var(--mint);border-radius:1em;color:var(--mint);padding:2px 12px;font-weight:700}
 .salvage .note{font-size:14px;color:var(--mist)}
+.salvage .sheet > .note[role=status]{text-wrap:balance}
 .salvage .saving{color:var(--gold);font-weight:700}
 .salvage .bag,.salvage .kicker{color:var(--mint);font-weight:750;font-size:14px}
 .salvage .panel{background:#103348;padding:16px;border-radius:18px;display:grid;gap:12px}
