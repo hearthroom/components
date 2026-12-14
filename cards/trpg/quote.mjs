@@ -27,25 +27,19 @@ export async function offer(game, action) {
   };
 }
 
-// cancel() has no result row. Only its attention event can signal that the
-// old page must stop using its save cache. Scope the listener to this operation.
+// A navigation or restore can happen after the original attention event.
+// Only a fresh game instance can use the newer save.
+export const needsReload = (game) => game.locked === 'newer_progress';
+
 export async function observeTurn(game, operation) {
-  let newerProgress = false;
-  const off = game.on('turn:needs-attention', (row) => {
-    if (row.error === 'newer_progress') newerProgress = true;
-  });
-  try {
-    const result = await operation();
-    // A failed batch close can leave the old journal in place without throwing.
-    return { result, newerProgress, pending: Boolean(game.turn.pending()) };
-  } finally {
-    off();
-  }
+  const result = await operation();
+  // A failed batch close can leave the old journal in place without throwing.
+  return { result, newerProgress: needsReload(game), pending: Boolean(game.turn.pending()) };
 }
 
 // The core owns admission, replay and the original idempotency key.
 export async function recover(game, { manual = false } = {}) {
-  if (!game.turn.pending()) return null;
+  if (needsReload(game) || !game.turn.pending()) return null;
   const result = manual ? await game.turn.resume({ manual: true }) : await game.turn.resume();
   if (!result && game.turn.pending()) throw new Error('Cannot verify the previous turn position');
   return result;

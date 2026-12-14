@@ -230,15 +230,20 @@ for (const scenario of [
       later.vars.hg.operation += ':next';
       const baseline = structuredClone(saved);
       if (scenario === 'cancel offline') {
+        let closes = 0;
         sdk.batch.close = async () => {
-          entries.push(later);
+          if (++closes === 2) entries.push(later);
           throw new Error('offline');
         };
         const attempt = () => observeTurn(reboot, () => reboot.turn.cancel());
         const first = await attempt();
         assert.equal(first.newerProgress, false);
         assert.equal(first.pending, true);
+        assert.equal(reboot.locked, null);
+        // The second close also fails, but the core's final read now sees the later turn.
         assert.equal((await attempt()).newerProgress, true);
+        assert.equal(reboot.locked, 'newer_progress');
+        assert.equal(closes, 2);
         assert.deepEqual(saved, baseline);
         assert.deepEqual([opens, runs], [1, 1]);
         return;
@@ -249,6 +254,11 @@ for (const scenario of [
         await stale.save.restore();
         const outcome = await observeTurn(stale, () => op(stale));
         assert.equal(outcome.newerProgress, true);
+        assert.equal(await stale.save.restore(), false);
+        const rebuilt = await observeTurn(stale, () => recover(stale));
+        assert.equal(rebuilt.newerProgress, true);
+        assert.equal(rebuilt.result, null);
+        assert.equal(stale.save.startNew(), false);
         assert.deepEqual(saved, baseline);
         assert.deepEqual([opens, runs], [1, 1]);
       }

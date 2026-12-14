@@ -1,6 +1,6 @@
 import { definition, skills, outcomes, weakness, check, walkable } from './game.mjs';
 import { tabletop } from './scene.mjs';
-import { offer, recover, observeTurn, needsRestoreChoice } from './quote.mjs';
+import { offer, recover, observeTurn, needsReload, needsRestoreChoice } from './quote.mjs';
 import css from './style.mjs';
 
 const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
@@ -89,7 +89,6 @@ async function open(root) {
     busy = false,
     flying = false,
     restoring = false,
-    stale = false,
     missing = false,
     recovery = false,
     checking = false,
@@ -119,7 +118,8 @@ async function open(root) {
   await barrier.whenPlayable();
   const { THREE, createThreeAdapter } = await load('engine/' + engine);
   adapter = createThreeAdapter({ THREE, sdk, scene });
-  const blocked = () => stale || !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
+  const stale = () => needsReload(game);
+  const blocked = () => stale() || !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 
   function invalidate() {
     clearTimeout(timer);
@@ -187,7 +187,7 @@ async function open(root) {
 
   function draw() {
     finish.hidden = blocked() || Boolean(game.state.over);
-    if (stale) {
+    if (stale()) {
       find('.voice').classList.remove('busy');
       say.textContent = ui.newerProgress;
       hint.textContent = ui.paused;
@@ -340,7 +340,7 @@ async function open(root) {
       .checkpoint()
       .catch(() => null)
       .then((r) => {
-        if (at === route && !stale && !r?.ok) ledger.textContent += ui.saveFail;
+        if (at === route && !stale() && !r?.ok) ledger.textContent += ui.saveFail;
       });
   }
   function receipt(result) {
@@ -371,14 +371,14 @@ async function open(root) {
     if (game.state.phase === 'throw' || row?.status === 'fallback') input.value = '';
   }
   function afterRestore() {
-    if (!stale && !busy && !restoring && ready && checkPending) {
+    if (!stale() && !busy && !restoring && ready && checkPending) {
       checkPending = false;
       if (game.turn.pending()) return run(() => recover(game));
     }
     draw();
   }
   async function run(task, { abandon = false } = {}) {
-    if (stale) return;
+    if (stale()) return;
     const at = route;
     busy = true;
     if (!recovery) recoveryText = ui.unconfirmed;
@@ -386,12 +386,8 @@ async function open(root) {
     draw();
     try {
       const { result, newerProgress, pending } = await observeTurn(game, task);
-      if (at !== route) return;
-      if (newerProgress) {
-        // The save cache belongs to the whole card. A conversation switch
-        // does not refresh it, so only a new page can lift this block.
-        stale = true;
-      } else if (abandon) {
+      if (at !== route || newerProgress) return;
+      if (abandon) {
         recovery = pending;
         ledger.textContent = pending ? '' : ui.noResend;
       } else receipt(result);
@@ -421,11 +417,11 @@ async function open(root) {
     }
   }
   abandon.onclick = () => {
-    if (stale || !ready || !recovery || busy || restoring || barrier.blocked) return;
+    if (stale() || !ready || !recovery || busy || restoring || barrier.blocked) return;
     return run(() => game.turn.cancel(), { abandon: true });
   };
   primary.onclick = () => {
-    if (stale || !ready || busy || flying || restoring || barrier.blocked) return;
+    if (stale() || !ready || busy || flying || restoring || barrier.blocked) return;
     const s = game.state;
     if (recovery) {
       checking = true;
@@ -458,7 +454,7 @@ async function open(root) {
     }
   };
   find('.restore').onclick = async () => {
-    if (stale || restoring || busy) return;
+    if (stale() || restoring || busy) return;
     restoring = true;
     draw();
     await game.save.restore();

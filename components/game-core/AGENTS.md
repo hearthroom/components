@@ -34,7 +34,9 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   in response to the player's request to check again. This checks admission
   again and can fetch the same operation once. Use turn.resume() on page load.
   When turn:needs-attention reports newer_progress, ask the player to reload
-  the game page to read the newer saved progress.
+  the game page to read the newer saved progress. Read game.locked when
+  rebuilding the screen after a conversation switch. The lock stays until
+  the page creates a fresh game instance with freshly loaded saves.
   During a live main-chat step, message:done triggers a history check for one
   new player message with the sent text and its one complete AI reply. Set
   mainReplyTimeoutMs on createGame to control the time spent waiting while
