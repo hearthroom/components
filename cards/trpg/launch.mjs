@@ -111,6 +111,8 @@ async function open(root) {
       await adapter.mount(host, game);
       flying = false;
       draw();
+      // A capability interruption can replace the pending restore dialog.
+      if (missing && !stale()) barrier.offerRestore();
     },
     unmount: () => adapter?.unmount(),
     onNewGame: () => {
