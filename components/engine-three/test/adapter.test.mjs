@@ -150,3 +150,51 @@ test('mute sets the listener master volume', async () => {
   t.adapter.setMuted(true);
   assert.equal(listener.volume, 0);
 });
+
+test('stage close during startup disposes late textures and never restarts the loop', async () => {
+  let finish;
+  const t = setup({ async create(ctx) { await ctx.texture('pier').catch(() => {}); } });
+  t.f.THREE.TextureLoader.prototype.loadAsync = () => new Promise(resolve => {
+    finish = () => resolve(Object.assign(new t.f.Disposable('late'), { userData: {} }));
+  });
+  const loading = t.adapter.mount(t.el, t.game);
+  t.sdk.emit('stage:close');
+  finish();
+  await loading;
+  assert.equal(t.adapter.renderer, null);
+  assert.ok(t.f.log.disposed.includes('late'));
+});
+
+test('failed startup removes its canvas and listeners', async () => {
+  const t = setup({ create() { throw new Error('broken scene'); } });
+  await assert.rejects(t.adapter.mount(t.el, t.game), /broken scene/);
+  assert.equal(t.adapter.renderer, null);
+  assert.ok(t.f.log.renderers[0].removed);
+  assert.equal(t.game.listeners('state:change'), 0);
+});
+
+test('ignore lost-context and secondary pointers, route keyboard only while active', async () => {
+  const keys = [];
+  const t = setup({ key(_ctx, e) { keys.push(e.key); } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  const fire = (name, props = {}) => canvas.dispatchEvent(Object.assign(new Event(name), props));
+  fire('pointerdown', { button: 2 });
+  fire('pointerdown', { isPrimary: false });
+  fire('webglcontextlost');
+  fire('pointerdown');
+  fire('keydown', { key: 'ArrowRight' });
+  fire('webglcontextrestored');
+  fire('keydown', { key: 'ArrowLeft' });
+  t.dom.hide();
+  fire('keydown', { key: 'Enter' });
+  assert.deepEqual(t.calls.picks, []);
+  assert.deepEqual(keys, ['ArrowLeft']);
+});
+
+test('caps framebuffer pixels on high density large screens', async () => {
+  const t = setup();
+  t.el.clientWidth = 1920; t.el.clientHeight = 1080;
+  await t.adapter.mount(t.el, t.game);
+  assert.ok(t.adapter.renderer.pixelRatio ** 2 * 1920 * 1080 <= 2400001);
+});

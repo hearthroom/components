@@ -1,82 +1,206 @@
-// Minimal playable Three.js template: the same harbor game as a 3D board built from
-// boxes, planes and image textures. Tap a neighbouring tile to sail; tap the dock to sell.
 import { SIZE, DOCK, crateCells } from '../../../template-harbor/src/harbor.mjs';
+import { coast, model, ripples, tug } from './harbor-art.mjs';
 
-const DIRS = [['n', 0, -1], ['s', 0, 1], ['e', 1, 0], ['w', -1, 0]];
-const WATER = { calm: 0x1d4e6b, fog: 0x56616b, storm: 0x2b2440 };
+const DIRS = [
+  ['n', 0, -1, 'ArrowUp'], ['s', 0, 1, 'ArrowDown'],
+  ['e', 1, 0, 'ArrowRight'], ['w', -1, 0, 'ArrowLeft'],
+];
+const SEA = { calm: 0x1baec5, fog: 0x7dabb4, storm: 0x48558a };
+const center = (SIZE - 1) / 2;
+const inside = n => n >= 0 && n < SIZE;
+
+// Fit the near edge (widest in perspective) and keep the grid between the
+// shared card's status row and its forecast prompt. North stays at the top.
+function frameBoard({ camera }, w, h) {
+  const top = w < 600 ? 104 : 60, bottom = 102;
+  const elevation = Math.PI * (w < 600 ? .38 : .32);
+  const distance = 22, cos = Math.cos(elevation), sin = Math.sin(elevation);
+  const fit = Math.max(1, Math.min(w * .945, (h - top - bottom) / sin));
+  const focal = fit / SIZE * (distance - SIZE/2 * cos);
+  camera.fov = 2 * Math.atan(h / (2 * focal)) * 180 / Math.PI;
+  camera.position.set(0, distance * sin, distance * cos);
+  camera.lookAt(0, 0, 0);
+  camera.setViewOffset(w, h, 0, (bottom - top) / 2, w, h);
+}
+
+function navigate(ctx, dx, dy) {
+  const s = ctx.game.state;
+  if (!s.started || s.over) return;
+  const x = s.boat.x + dx, y = s.boat.y + dy;
+  if (!inside(x) || !inside(y)) return;
+  if (!dx && !dy && x === DOCK.x && y === DOCK.y && s.cargo) {
+    ctx.dispatch('dock', {});
+    return;
+  }
+  const dir = DIRS.find(([, a, b]) => dx === a && dy === b);
+  if (dir) ctx.dispatch('move', { dir: dir[0] });
+}
 
 export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = 'sfx-pick', autoStart = true } = {}) {
-  let board = null;
-  let pieces = null;
-  let crateTex = null;
-  let sfx = null;
-  let bob = 0;
-  let boat = null;
-
-  const cx = (x) => x - (SIZE - 1) / 2;
-
-  function drawPieces(ctx) {
-    const { THREE } = ctx;
+  let boat, sea, foam, waves, berth, pickup, clock;
+  let crates, guides, reduced, destination, heading;
+  function sync(ctx, moving = false) {
     const s = ctx.game.state;
-    if (pieces) { ctx.scene.remove(pieces); pieces.traverse((o) => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); }); }
-    pieces = new THREE.Group();
-    board.material.color.setHex(WATER[s.weather] || WATER.calm);
-    const dock = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 0.9), new THREE.MeshLambertMaterial({ color: 0xc89b5a }));
-    dock.position.set(cx(DOCK.x), 0.1, cx(DOCK.y));
-    dock.userData.tile = { x: DOCK.x, y: DOCK.y };
-    pieces.add(dock);
-    for (const [x, y] of crateCells(s)) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), new THREE.MeshLambertMaterial({ color: 0xffffff, map: crateTex }));
-      m.position.set(cx(x), 0.25, cx(y));
-      m.userData.tile = { x, y };
-      pieces.add(m);
+    const { x, y } = s.boat;
+    const cells = crateCells(s);
+    sea.material.color.setHex(SEA[s.weather] ?? SEA.calm);
+    crates.forEach((mesh, i) => {
+      mesh.visible = !!cells[i];
+      if (!mesh.visible) return;
+      const [cx, cy] = cells[i];
+      mesh.position.set(cx - center, .275, cy - center);
+      mesh.userData.tile = { x: cx, y: cy };
+    });
+    if (moving) heading = Math.atan2(destination.x - x, destination.y - y);
+    else heading = -Math.PI * .75;
+    destination = { x, y };
+    boat.userData.tile = { x, y };
+    if (!moving || reduced) {
+      boat.position.set(x - center, .17, y - center);
+      boat.rotation.y = heading;
     }
-    boat = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 4), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }));
-    boat.rotation.x = Math.PI / 2;
-    boat.position.set(cx(s.boat.x), 0.35, cx(s.boat.y));
-    boat.userData.tile = { x: s.boat.x, y: s.boat.y };
-    pieces.add(boat);
-    ctx.scene.add(pieces);
+    guides.forEach((arrow, i) => {
+      const [, dx, dy] = DIRS[i];
+      arrow.visible = !s.over && s.started && inside(x+dx) && inside(y+dy);
+      arrow.position.set(x+dx*.68-center, .21, y+dy*.68-center);
+    });
+    berth.visible = !s.over && !!s.cargo;
+  }
+
+  // Warm the art group through the core (including its relay retry). Optional
+  // media never delays first play. The geometry remains usable after a failure.
+  async function load(ctx) {
+    const { THREE: T, game } = ctx;
+    const assets = game.assets.manifest().assets;
+    const group = assets[waterKey]?.group;
+    if (group) await game.assets.preload(group).catch(() => {});
+    if (!ctx.active?.()) return;
+    async function apply(key, use) {
+      if (!assets[key]) return;
+      try {
+        const data = await (key === sfxKey ? ctx.audio(key) : ctx.texture(key));
+        if (ctx.active()) use(data);
+      } catch { /* optional art or closed stage */ }
+    }
+    await Promise.all([
+      apply(crateKey, tex => {
+        const mat = crates[0].material;
+        mat.color.setHex(0xffe6bf);
+        mat.map = tex;
+        mat.needsUpdate = true;
+      }),
+      apply(waterKey, tex => {
+        tex.wrapS = tex.wrapT = T.RepeatWrapping;
+        tex.repeat.set(2, 2);
+        waves.material.map = tex;
+        waves.material.needsUpdate = true;
+        waves.visible = true;
+      }),
+      apply(sfxKey, buf => { pickup = new T.Audio(ctx.listener).setBuffer(buf); }),
+    ]);
   }
 
   return {
-    async create(ctx) {
-      const { THREE, scene, camera } = ctx;
+    create(ctx) {
+      const { THREE: T, scene } = ctx;
       if (autoStart && !ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
-      const assets = ctx.game.assets.manifest().assets || {};
-      crateTex = assets[crateKey] ? await ctx.texture(crateKey).catch(() => null) : null;
-      if (assets[sfxKey]) ctx.audio(sfxKey).then((buf) => { sfx = new THREE.Audio(ctx.listener).setBuffer(buf); }, () => {});
-      scene.background = new THREE.Color(0x0b1218);
-      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-      const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-      sun.position.set(3, 6, 4);
-      scene.add(sun);
-      const waterTex = assets[waterKey] ? await ctx.texture(waterKey).catch(() => null) : null;
-      board = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({ color: WATER.calm, map: waterTex }));
-      board.rotation.x = -Math.PI / 2;
-      board.userData.board = true;
-      scene.add(board);
-      camera.position.set(0, 7, 6.5);
-      camera.lookAt(0, 0, 0.4);
-      drawPieces(ctx);
+      clock = 0;
+      reduced = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      scene.background = new T.Color(SEA.calm);
+      scene.add(new T.HemisphereLight(0xfff9e6, 0x8fb9df, 2));
+      const sun = new T.DirectionalLight(0xfff1d9, 2.15);
+      sun.position.set(-4, 8, 3);
+      scene.add(sun, coast(T));
+      function plane(size, material, height) {
+        const mesh = new T.Mesh(new T.PlaneGeometry(size, size), material);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = height;
+        scene.add(mesh);
+        return mesh;
+      }
+      sea = plane(100, new T.MeshBasicMaterial(), 0);
+      sea.userData.board = true;
+      waves = plane(SIZE, new T.MeshBasicMaterial({ transparent: true, opacity: .32, depthWrite: false }), .008);
+      waves.visible = false;
+      scene.add(model(T, ({ box }) => {
+        for (let i = 0; i <= SIZE; i++) {
+          const p = i - SIZE/2, border = !i || i === SIZE;
+          const color = border ? 0xc3fff1 : 0x6cd8da, thickness = border ? .032 : .014;
+          box(color, p, .022, 0, thickness, .008, SIZE);
+          box(color, 0, .022, p, SIZE, .008, thickness);
+        }
+      }));
+      foam = ripples(T);
+      scene.add(foam);
+      boat = tug(T);
+      scene.add(boat);
+      berth = new T.Mesh(new T.RingGeometry(.415, .495, 32), new T.MeshBasicMaterial({ color: 0xffde42 }));
+      berth.rotation.x = -Math.PI/2;
+      berth.position.set(DOCK.x-center, .22, DOCK.y-center);
+      scene.add(berth);
+      const wood = new T.MeshLambertMaterial({ color: 0xffad36 });
+      const cube = new T.BoxGeometry(.55, .55, .55);
+      crates = Array.from({ length: SIZE }, (_, i) => {
+        const mesh = new T.Mesh(cube, wood);
+        mesh.rotation.y = i % 2 ? .16 : -.18;
+        scene.add(mesh);
+        return mesh;
+      });
+      guides = DIRS.map(([, dx, dy]) => {
+        const arrow = model(T, ({ box }) => {
+          for (const side of [-1, 1]) {
+            box(0x084969, side*.087, 0, 0, .28, .018, .123, -side*.67);
+            box(0xfffcce, side*.087, .02, 0, .25, .02, .082, -side*.67);
+          }
+        });
+        arrow.rotation.y = Math.atan2(-dx, -dy);
+        scene.add(arrow);
+        return arrow;
+      });
+      sync(ctx);
+      void load(ctx);
     },
+    resize: frameBoard,
     update(ctx, dt) {
-      bob += dt;
-      if (boat) boat.position.y = 0.35 + Math.sin(bob * 2) * 0.05;
+      if (reduced) return;
+      clock += dt;
+      const mix = 1 - Math.exp(-18*dt);
+      boat.position.x += (destination.x - center - boat.position.x) * mix;
+      boat.position.z += (destination.y - center - boat.position.z) * mix;
+      boat.position.y = .17 + .028*Math.sin(clock*2.6);
+      const turn = heading - boat.rotation.y;
+      boat.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * mix;
+      boat.rotation.z = .045 * Math.sin(clock * 2);
+      foam.position.x = .14 * Math.sin(clock*.85);
+      if (waves.material.map) waves.material.map.offset.y = (clock*.016) % 1;
+      berth.scale.setScalar(1 + .06*Math.sin(clock*5));
+      for (const arrow of guides) arrow.position.y = .21 + .04*Math.sin(clock*4);
     },
     onEvents(ctx, events) {
-      if (sfx && events.some((e) => e.type === 'crate:picked')) { if (sfx.isPlaying) sfx.stop(); sfx.play(); }
-      drawPieces(ctx);
+      if (pickup && events.some(e => e.type === 'crate:picked')) {
+        if (pickup.isPlaying) pickup.stop();
+        pickup.play();
+      }
+      sync(ctx, events.some(e => e.type === 'boat:moved'));
     },
-    rebuild(ctx) { drawPieces(ctx); },
+    rebuild(ctx) { sync(ctx); },
+    key(ctx, e) {
+      const dir = DIRS.find(row => row[3] === e.key);
+      if (!dir && !['Enter', ' '].includes(e.key)) return;
+      e.preventDefault();
+      navigate(ctx, dir?.[1] || 0, dir?.[2] || 0);
+    },
     pick(ctx, hits) {
-      const s = ctx.game.state;
-      const hit = hits.find((h) => h.object.userData.tile || h.object.userData.board);
+      const hit = hits.find(h => h.object.visible && (h.object.userData.tile || h.object.userData.board));
       if (!hit) return;
-      const t = hit.object.userData.tile || { x: Math.round(hit.point.x + (SIZE - 1) / 2), y: Math.round(hit.point.z + (SIZE - 1) / 2) };
-      if (t.x === s.boat.x && t.y === s.boat.y && t.x === DOCK.x && t.y === DOCK.y) { ctx.dispatch('dock', {}); return; }
-      const d = DIRS.find(([, dx, dy]) => s.boat.x + dx === t.x && s.boat.y + dy === t.y);
-      if (d) ctx.dispatch('move', { dir: d[0] });
+      const t = hit.object.userData.tile ?? { x: Math.round(hit.point.x + center), y: Math.round(hit.point.z + center) };
+      const s = ctx.game.state;
+      navigate(ctx, t.x - s.boat.x, t.y - s.boat.y);
+    },
+    dispose() {
+      if (pickup?.isPlaying) pickup.stop();
+      pickup?.disconnect();
+      pickup = null;
     },
   };
 }
