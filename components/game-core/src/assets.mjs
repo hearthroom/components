@@ -98,8 +98,10 @@ export function assetApi(input, emit) {
   function preloadKey(key, found) {
     if (!loaded.has(key)) {
       const task = preloadEntry(key, found).catch((error) => {
-        loaded.delete(key);
-        emit('asset:missing', { key, code: error.message });
+        if (loaded.get(key) === task) {
+          loaded.delete(key);
+          emit('asset:missing', { key, code: error.message });
+        }
         throw error;
       });
       loaded.set(key, task);
@@ -120,5 +122,9 @@ export function assetApi(input, emit) {
     return bytes.slice(0);
   }
 
-  return { url, preload, audioBytes, manifest: () => clone(manifest) };
+  function releaseAudio(key) {
+    if (entry(key)?.kind === 'audio') loaded.delete(key);
+  }
+
+  return { url, preload, audioBytes, releaseAudio, manifest: () => clone(manifest) };
 }

@@ -34,6 +34,10 @@ test('audio preload and playback share a fetch without waiting for a media eleme
   const second = await assets.audioBytes('pickup');
   assert.deepEqual([...new Uint8Array(second)], bytes);
   assert.deepEqual(requests, [href]);
+
+  assets.releaseAudio('pickup');
+  await assets.audioBytes('pickup');
+  assert.deepEqual(requests, [href, href]);
 });
 
 test('an audio fetch already routed through the relay reports its error without changing routing', async (t) => {
