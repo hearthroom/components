@@ -66,8 +66,16 @@ export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
   run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
   resume(): Promise<TurnResult | null>;
+  /** Read the current local journal without invoking the SDK's network operations. */
+  pending(): PendingTurn | null;
   retryQuote(): Promise<TurnQuote>;
   cancel(): Promise<void>;
+}
+
+export interface PendingTurn {
+  step: string;
+  channel: 'context' | 'main';
+  state: 'not-sent' | 'in-flight' | 'finished';
 }
 
 export interface TurnQuote {

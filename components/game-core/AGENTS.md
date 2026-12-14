@@ -14,6 +14,8 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   confirmation call turn.run with maxCharge. Keep result rows visible and allow
   turn.resume on page load when the previous run was interrupted. A paid turn
   needs a working save store and a verified conversation position.
+- Use turn.pending() to read the local step and its not-sent, in-flight or
+  finished state. It makes no network calls. Use turn.resume for recovery.
 - Treat null charge as unknown. Context calls reconcile with the same key.
   During a live main-chat step, message:done triggers a history check for one
   new player message with the sent text and its one complete AI reply. Set
