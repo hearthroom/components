@@ -74,8 +74,6 @@ export async function play(sdk, manifest) {
   const game = core.createGame(gameFor(lang), sdk, { assetManifest: manifest, seed: seed() });
   const cash = cashier(game.turn, () => game.save.checkpoint());
   let busy = true,
-    missing = false,
-    boot = true,
     navigating = false,
     obsolete = 0,
     timer,
@@ -101,11 +99,11 @@ export async function play(sdk, manifest) {
     panel.replaceChildren();
     talk.replaceChildren();
     const blocked = recovery();
-    if (blocked === 'reload' || blocked === 'unverified') {
+    if (navigating || blocked === 'reload' || blocked === 'unverified') {
       mast.replaceChildren();
       saving.hidden = sea.hidden = talk.hidden = true;
       sheet.className = 'sheet';
-      say(blocked === 'reload' ? t.newerProgress : t.progressUnverified);
+      say(blocked === 'reload' ? t.newerProgress : blocked === 'unverified' ? t.progressUnverified : '');
       return;
     }
     say(receipt);
@@ -117,18 +115,11 @@ export async function play(sdk, manifest) {
       '  #' +
       String(s.id + 1).padStart(2, '0');
     mast.replaceChildren(div('brand', t.brand), div('', caseLabel));
-    const fishing = s.phase === 'pool' && !missing && available() && !blocked;
+    const fishing = s.phase === 'pool' && available() && !blocked;
     if (fishing && sea.hidden) loading.hidden = false;
     sea.hidden = !fishing;
     sheet.className = 'sheet' + (fishing ? ' fishing' : '');
-    talk.hidden = missing || !available() || !!blocked;
-    if (missing) {
-      panel.append(
-        div('title', t.noSaveTitle),
-        button(t.startToday, () => fresh(seed()), 'main'),
-      );
-      return;
-    }
+    talk.hidden = !available() || !!blocked;
     if (!available()) {
       panel.append(div('title', t.cantPlayTitle), div('note', t.cantPlayNote));
       return;
@@ -393,8 +384,7 @@ export async function play(sdk, manifest) {
     if (s.id !== daily(Date.now())) panel.append(button(t.daily, () => fresh(seed())));
   }
   async function fresh(key) {
-    if (busy) return;
-    missing = false;
+    if (busy || recovery()) return;
     receipt = draft = selected = '';
     const token = obsolete;
     // startNew redraws immediately. The core may still be waiting for its
@@ -465,7 +455,7 @@ export async function play(sdk, manifest) {
       if (sea.hidden || !host.contains(canvas) || !canvas.clientWidth || !canvas.clientHeight) return;
       loading.hidden = true;
     },
-    enabled: () => loading.hidden && !sea.hidden && !busy && !missing && !recovery() && available(),
+    enabled: () => loading.hidden && !sea.hidden && !busy && !navigating && !recovery() && available(),
     tick(seconds, shot) {
       if (!action) return;
       clock.textContent = format(t.seconds, { n: seconds });
@@ -496,6 +486,7 @@ export async function play(sdk, manifest) {
     mount,
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
+    onNewGame: () => navigating && fresh(seed()),
   });
   sdk.on('dispose', () => barrier.dispose());
   await barrier.whenPlayable();
@@ -518,7 +509,6 @@ export async function play(sdk, manifest) {
     if (!adapter.phaser) scene.invalidate();
     if (e.reason === 'restore') {
       scene.invalidate();
-      missing = false;
       resetForm();
       if (navigating) {
         navigating = false;
@@ -530,19 +520,11 @@ export async function play(sdk, manifest) {
     }
     if (e.events?.some((x) => x.type === 'report')) void game.save.checkpoint().catch(() => {});
   });
-  game.on('save:missing', () => {
-    if (!boot) {
-      navigating = false;
-      missing = true;
-      draw(game.state);
-    }
-  });
   function switched() {
     scene.invalidate();
     obsolete++;
     navigating = true;
     saving.hidden = true;
-    missing = true;
     busy = false;
     unresolved = null;
     draft = selected = receipt = '';
@@ -557,7 +539,6 @@ export async function play(sdk, manifest) {
     resetForm();
   });
   await game.save.restore();
-  boot = false;
   await barrier.whenPlayable();
   await mount();
   barrier.mounted();
