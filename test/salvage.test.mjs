@@ -352,43 +352,31 @@ test('a missing receipt ends the attempt without a new call and requires fresh c
   assert.notEqual(keys[0], keys[2]);
 });
 
-test('conflicting receipts remain unresolved until the newest receipt is the only match', async () => {
-  const { recoverQuestion } = await import('../cards/salvage/payment.mjs');
-  const { reopen, keys, entries, accepted } = await interruptedQuestion();
-  entries.push(accepted, { ...accepted, seq: 2, callId: 'other' });
-  const next = await reopen();
-  assert.equal((await recoverQuestion(next, { manual: true })).rows.at(-1).status, 'unknown');
-  assert.equal(keys.length, 2);
-  entries.shift();
-  assert.equal((await recoverQuestion(next, { manual: true })).rows.at(-1).status, 'applied');
-  assert.equal(next.turn.pending(), null);
-  assert.equal(keys.length, 3);
-  assert.equal(new Set(keys).size, 1);
-  assert.equal(next.state.rounds.length, 1);
-});
-
-test('a disappearing newer receipt cannot roll back paid progress on the same page', async () => {
-  const { recoverQuestion, recoveryAction } = await import('../cards/salvage/payment.mjs');
-  const { reopen, keys, entries, accepted, sdk } = await interruptedQuestion();
-  entries.push(accepted, { ...accepted, seq: 2, callId: 'other' });
-  const next = await reopen();
-  assert.equal((await recoverQuestion(next, { manual: true })).rows.at(-1).status, 'unknown');
-  assert.equal(keys.length, 2);
-  const before = sdk.save.keys().map((key) => [key, sdk.save.get(key)]);
-  entries.pop();
-  const row = (await recoverQuestion(next, { manual: true })).rows.at(-1);
-  assert.equal(recoveryAction(row, next.locked), 'reload');
-  assert.deepEqual(sdk.save.keys().map((key) => [key, sdk.save.get(key)]), before);
-  assert.equal(keys.length, 3);
-  const reopened = await reopen();
-  assert.equal((await recoverQuestion(reopened)).rows.at(-1).status, 'unknown');
-  assert.equal(keys.length, 3);
-  assert.equal((await recoverQuestion(reopened, { manual: true })).rows.at(-1).status, 'applied');
-  assert.equal(reopened.turn.pending(), null);
-  assert.equal(reopened.state.rounds.length, 1);
-  assert.equal(keys.length, 4);
-  assert.equal(new Set(keys).size, 1);
-});
+for (const remaining of ['older', 'newer']) {
+  test(`known conflicting receipts stay unresolved on this page even with only the ${remaining} one left`, async () => {
+    const { recoverQuestion, recoveryAction } = await import('../cards/salvage/payment.mjs');
+    const { reopen, keys, entries, accepted, sdk } = await interruptedQuestion();
+    entries.push(accepted, { ...accepted, seq: 2, callId: 'other' });
+    const next = await reopen();
+    assert.equal((await recoverQuestion(next, { manual: true })).rows.at(-1).status, 'unknown');
+    assert.equal(keys.length, 2);
+    const before = sdk.save.keys().map((key) => [key, sdk.save.get(key)]);
+    entries.splice(remaining === 'older' ? 1 : 0, 1);
+    const row = (await recoverQuestion(next, { manual: true })).rows.at(-1);
+    assert.equal(recoveryAction(row, next.locked), 'check');
+    assert.equal(next.turn.pending().state, 'in-flight');
+    assert.deepEqual(sdk.save.keys().map((key) => [key, sdk.save.get(key)]), before);
+    assert.equal(keys.length, 2);
+    const reopened = await reopen();
+    assert.equal((await recoverQuestion(reopened)).rows.at(-1).status, 'unknown');
+    assert.equal(keys.length, 2);
+    assert.equal((await recoverQuestion(reopened, { manual: true })).rows.at(-1).status, 'applied');
+    assert.equal(reopened.turn.pending(), null);
+    assert.equal(reopened.state.rounds.length, 1);
+    assert.equal(keys.length, 3);
+    assert.equal(new Set(keys).size, 1);
+  });
+}
 
 test('an invalid recovered answer uses the free fallback without starting a paid repair', async () => {
   const { recoverQuestion } = await import('../cards/salvage/payment.mjs');
@@ -707,7 +695,10 @@ test('an unavailable paid record blocks the next hold without offering a useless
   assert.equal(calls.length, 1);
   assert.equal(next.turn.pending(), null);
   assert.equal(next.dispatch('closeCase', {}).ok, false);
-  assert.equal(recoveryAction(row, next.locked, next.turn.pending()), 'unverified');
+  assert.equal(next.locked, 'progress_unverified');
+  assert.equal(recoveryAction(row, next.locked), 'unverified');
+  assert.equal(await next.save.restore(), false);
+  assert.equal(recoveryAction(undefined, next.locked), 'unverified');
 });
 
 test('a later admitted question requires reload instead of another receipt check on the old page', async () => {

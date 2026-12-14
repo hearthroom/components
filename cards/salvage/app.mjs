@@ -86,9 +86,7 @@ export async function play(sdk, manifest) {
     selected = '',
     receipt = '',
     unresolved = null;
-  // A refused write with no journal has no result to look up on this page.
-  let unverified = false;
-  const recovery = () => (unverified ? 'unverified' : recoveryAction(unresolved, game.locked));
+  const recovery = () => recoveryAction(unresolved, game.locked);
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
     clearTimeout(timer);
@@ -407,8 +405,7 @@ export async function play(sdk, manifest) {
       const r = result?.rows?.at(-1);
       if (r) {
         unresolved = r.status === 'unknown' ? r : null;
-        const blocked = recoveryAction(r, game.locked, game.turn.pending());
-        if (blocked === 'unverified') unverified = true;
+        const blocked = recovery();
         if (blocked === 'reload' || blocked === 'unverified') return;
         if (r.status === 'applied') saving.hidden = true;
         const charge =
@@ -490,8 +487,9 @@ export async function play(sdk, manifest) {
     mount,
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
-    canRestore: () => !unverified,
-    onNewGame: () => navigating && fresh(seed()),
+    // A new chat has no progress to save. A checkpoint here would re-read
+    // inherited receipts before the player has chosen whether to restore.
+    onNewGame: () => game.save.startNew(seed()),
   });
   sdk.on('dispose', () => barrier.dispose());
   await barrier.whenPlayable();
@@ -509,6 +507,11 @@ export async function play(sdk, manifest) {
       backgroundColor: '#103348',
       scale: { min: POOL_SIZE, max: POOL_SIZE },
     },
+  });
+  game.on('turn:needs-attention', () => {
+    // Manual history restoration and checkpoint writes can lock the game
+    // outside the paid question handler, without emitting a state change.
+    if (game.locked) draw(game.state);
   });
   game.on('state:change', (e) => {
     if (!adapter.phaser) scene.invalidate();
@@ -543,7 +546,10 @@ export async function play(sdk, manifest) {
     obsolete++;
     resetForm();
   });
-  await game.save.restore();
+  const restored = await game.save.restore();
+  // createGame already initialized today's pool. Starting it twice would
+  // invalidate the barrier's read-only history probe on a fork.
+  if (!restored && barrier.restoreOffered) navigating = true;
   await barrier.whenPlayable();
   await mount();
   barrier.mounted();
