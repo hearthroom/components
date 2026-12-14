@@ -1,4 +1,4 @@
-import { cases } from './cases.mjs';
+import { cases, decoys, icons, translate, forLocale } from './cases.mjs';
 export { cases };
 export const daily = (now) => Math.floor((now + 28800000) / 86400000) % cases.length;
 export const randomCase = (id, f) => (id + 1 + Math.floor(f * (cases.length - 1))) % cases.length;
@@ -15,7 +15,16 @@ export function pool(s, ms) {
   const t = (ms / 1000) * (level === 'miss' ? 1.2 : 1);
   const items = [];
   const put = (kind, name, x, y, r = 22) => {
-    if (!s.bag.includes(name)) items.push({ kind, name, x, y, r });
+    if (!s.bag.includes(name))
+      items.push({
+        kind,
+        name,
+        x,
+        y,
+        r,
+        slot: items.length,
+        icon: icons[s.id][c.surface.indexOf(name)] ?? kind,
+      });
   };
   const names = c.surface.slice();
   if (level === 'miss') names.splice(0, 2, prev.name, c.surface[1 - prev.item]);
@@ -58,52 +67,13 @@ export function cast(s, ms, offset = s.offset ?? 0) {
     x,
     y,
     kind,
+    icon: hit?.icon ?? kind,
+    slot: hit?.slot ?? -1,
     name: hit?.name ?? '',
     end: reach + (kind === 'cup' ? 3700 : Math.round(d * 1.9) + 130),
   };
 }
-const decoys = [
-  [
-    ['狼穴', '村口'],
-    ['追狼摔倒', '劈柴劈斷劍'],
-  ],
-  [
-    ['城門', '瞭望塔'],
-    ['迷路繞圈', '追鴿子跌倒'],
-  ],
-  [
-    ['沼澤', '城外帳篷'],
-    ['中了睡咒', '喝醉走錯路'],
-  ],
-  [
-    ['地道', '公會廚房'],
-    ['吸入毒霧', '吃辣嗆傷'],
-  ],
-  [
-    ['地下石室', '訓練場'],
-    ['被落石擊中', '彎腰撿錢'],
-  ],
-  [
-    ['海邊洞穴', '船長室'],
-    ['聽見海妖', '偷吹號角'],
-  ],
-  [
-    ['湖畔', '渡口'],
-    ['追水怪落水', '跳水洗衣服'],
-  ],
-  [
-    ['森林', '山道'],
-    ['追丟飛馬', '騎馬摔倒'],
-  ],
-  [
-    ['雪山', '冰窖'],
-    ['碰到冰妖', '徒手鑿冰'],
-  ],
-  [
-    ['山頂', '山谷'],
-    ['打呼引發雪崩', '喊到失聲'],
-  ],
-];
+
 export function choices(s) {
   const c = cases[s.id];
   return decoys[s.id].map((pair, i) => {
@@ -112,14 +82,14 @@ export function choices(s) {
     return a;
   });
 }
-export function inquiry(s, input) {
+export function inquiry(s, input, lang = 'zh-Hant') {
   const q = input?.question?.trim();
   if (s.phase !== 'ask' || !s.bag.includes(input.evidence) || !q || [...q].length > 50)
     throw Error('Invalid inquiry');
   return {
     dossier: s.id,
     round: s.rounds.length + 1,
-    evidence: input.evidence,
+    evidence: translate(lang, s.id, input.evidence),
     question: q,
     previous: s.rounds.map((r) => r.line),
     unlocked: s.unlocked,
@@ -233,4 +203,14 @@ export const salvage = {
 export async function begin(game, seed) {
   if (!game.save.startNew(seed)) return false;
   return (await game.save.checkpoint()).ok;
+}
+
+export function gameFor(lang) {
+  const step = salvage.steps.question;
+  return {
+    ...salvage,
+    steps: {
+      question: { ...step, context: forLocale(lang).context, vars: (s, input) => inquiry(s, input, lang) },
+    },
+  };
 }

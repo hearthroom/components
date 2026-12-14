@@ -63,27 +63,39 @@ function symbol(p, o) {
     disc(p, 7, 6, 6, o.kind === 'gold' ? '#f16b45' : '#12bfa7', ink);
   } else {
     p.rotate(-0.35);
-    const i = o.name;
-    if (/羽毛|水草|菜葉|稻草/.test(i)) {
+    const i = o.icon;
+    if (i === 'boot') {
+      path(p, 'M-9 -15H5V2L15 6V13H-10Z', '#b67c5e');
+      path(p, 'M-9 -10H5M-9 9H12', null, '#ffe0a4');
+    } else if (i === 'purse') {
+      path(p, 'M-5 -7L-8 -15H8L5 -7C26 18 -23 18 -5 -7Z', '#df9460');
+      path(p, 'M-6 -7H6', null, '#ffe098', 3);
+    } else if (i === 'bell') {
+      disc(p, 0, 10, 4, '#ffae23', ink);
+      path(p, 'M-14 7Q-10 3 -10 -5Q0 -22 10 -5Q10 3 14 7Z', '#ffd563');
+    } else if (i === 'spoon') {
+      path(p, 'M-10 13L6 -6', null, '#e1a260', 5);
+      disc(p, 7, -8, 7, '#ffe0a4', ink);
+    } else if (i === 'leaf') {
       path(p, 'M-9 11Q-15 -10 15 -17L12 -2 5 0 10 2Q4 10 -9 11Z', '#deffdd');
       path(p, 'M-14 16L9 -10', null, ink);
-    } else if (/手套|袖口/.test(i)) {
+    } else if (i === 'glove') {
       path(
         p,
         'M-10 13L-14 -1Q-19 -14 -9 -5L-8 -14Q-6 -20 -3 -12Q1 -21 3 -12Q10 -18 9 -8L13 -9 11 6 7 14Z',
         '#ffb164',
       );
       path(p, 'M-11 9H9V15H-11Z', '#fffad3');
-    } else if (/鍋|帽|馬鞍/.test(i)) {
+    } else if (i === 'pot') {
       path(p, 'M-15 -5H15L11 11H-11ZM-6 -10H6M-19 -2H-15M15 -2H19', '#92d7e7');
       path(p, 'M-11 0H1', null, 'white');
-    } else if (/牌|貼布|紙/.test(i)) {
+    } else if (i === 'card') {
       path(p, 'M-11 -15H11V15H-11Z', '#fff9d9');
       path(p, 'M0 -9L7 0 0 9 -7 0Z', '#f86252');
-    } else if (/鏡|晶|銅|石|炭/.test(i)) {
-      path(p, 'M-16 -4L-2 -16 13 -10 16 3 4 14 -14 9Z', /炭|石/.test(i) ? '#8f94bd' : '#a5efff');
+    } else if (i === 'glass' || i === 'rock') {
+      path(p, 'M-16 -4L-2 -16 13 -10 16 3 4 14 -14 9Z', i === 'rock' ? '#8f94bd' : '#a5efff');
       path(p, 'M-13 -3L1 0 12 -9M1 0L6 12', null, ink);
-    } else if (/披|布|巾|毛|帕/.test(i)) {
+    } else if (i === 'cloth') {
       path(p, 'M-10 -14L11 -10 16 10 6 7 3 14 -15 8Z', '#ff8166');
       path(p, 'M-9 -7L7 -4M-10 -2L6 1', null, '#ffe29b');
     } else {
@@ -113,13 +125,15 @@ function bubble(p, o, x, y, label) {
   if (label) {
     p.font = 'bold 13px system-ui,sans-serif';
     p.textAlign = 'center';
-    const w = p.measureText(o.name).width + 12;
+    const limit = o.kind === 'gold' ? 154 : o.kind === 'clue' ? 132 : o.kind === 'cup' ? 79 : 102;
+    const w = Math.min(limit, p.measureText(o.name).width + 12);
+    p.translate(Math.max(w / 2 + 2 - x, Math.min(0, 398 - w / 2 - x)), 0);
     p.fillStyle = '#06243dda';
     p.beginPath();
     p.roundRect(-w / 2, 24, w, 20, 9);
     p.fill();
     p.fillStyle = gold || o.kind === 'cup' ? '#ffdf8e' : '#effffd';
-    p.fillText(o.name, 0, 39);
+    p.fillText(o.name, 0, 39, w - 8);
   }
   p.restore();
 }

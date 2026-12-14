@@ -1,0 +1,1997 @@
+{
+  "zh-Hant": {
+    "card": {
+      "name": "潛意識打撈員：三鉤拆穿嘴硬勇者",
+      "summary": "勇者說他跟刺客纏鬥三天。那他頭上怎麼有鴿子蛋？下鉤撈證物，三輪逼問拆穿他。",
+      "howToPlay": "看準方向放鉤，撈到證物後拍上桌。\n每輪寫一句逼問，確認按鈕上的積分後送出。撈回線索球解鎖答案。\n三輪後選地點和敗因，揭曉戰報。",
+      "welcome": "凱洛扶正眼鏡，把冒險報告推到你面前。「我這回可是九死一生。咦，打撈員也要來？」"
+    },
+    "ui": {
+      "brand": "潛意識打撈員",
+      "diving": "正在潛入勇者的夢…",
+      "caseDaily": "今日同題",
+      "casePast": "先前案件",
+      "caseRandom": "隨機挑戰",
+      "noSaveTitle": "這段對話沒有可用的存檔",
+      "startToday": "開始今天的案件",
+      "cantPlayTitle": "這裡還不能玩這張卡",
+      "cantPlayNote": "勇者需要能回話和存檔。請回卡片頁確認遊玩環境。",
+      "checkingTitle": "這一問還在核對",
+      "checkingBtn": "查看結算結果",
+      "speakerMiss": "勇者　嘻嘻",
+      "speakerGraze": "勇者　冒冷汗",
+      "speakerDirect": "勇者　不嘻嘻",
+      "seconds": "{n} 秒",
+      "roundOf": "第 {n} / 3 輪",
+      "bagIdle": "三輪內撈證物，問出勇者真正的敗因。",
+      "bagItems": "已撈起　{items}",
+      "itemJoiner": "、",
+      "fire": "放鉤",
+      "finish": "拿去逼問",
+      "noteMore": "再撈一件，或直接逼問。",
+      "noteFirst": "看準虛線按放鉤。首鉤開始計時，避開獎盃。",
+      "askKicker": "第 {n} 問　·　{label}",
+      "mentioned": "他提到了「{name}」",
+      "doneTitle": "三問已畢，該你判案了。",
+      "doneNote": "依你撈回的線索，選出地點和敗因。",
+      "fillForm": "填結案單",
+      "diveAgain": "下水追查",
+      "formTitle": "結案單",
+      "formNote": "解鎖 {n} / 2 格。沒撈到的線索，對應的答案不會出現。",
+      "whereQ": "在哪裡？",
+      "whatQ": "做了什麼？",
+      "reveal": "揭曉真相",
+      "buyIdle": "輸入問句後估價",
+      "refresh": "重新估價",
+      "inputAria": "逼問勇者，最多 50 字",
+      "placeholder": "這件證物怎麼跟你說的不一樣？",
+      "count": "{n} / 50 字",
+      "priceWait": "停筆後會用這句話估價，按逼問才會扣積分。",
+      "buyEmpty": "先寫一句逼問",
+      "buyLong": "請縮短到 50 字",
+      "pricing": "估價中…",
+      "buyOk": "逼問勇者 · 約 {n} 積分",
+      "buyMax": "逼問勇者 · 最多 {n} 積分",
+      "priceNote": "這一問最多預留 {n} 積分，依實際用量扣除。",
+      "noQuote": "還沒估到積分",
+      "quoteFail": "估價失敗，問句還在。請確認連線後再試。",
+      "thinking": "勇者在想藉口…",
+      "slam": "第 {n} 問　·　把證物拍上桌",
+      "original": "原供詞　{boast}",
+      "markRound": "第 {n} 問",
+      "won": "破案",
+      "lost": "被唬了",
+      "yourPick": "你的判斷　{place} · {act}",
+      "copy": "複製戰報",
+      "copied": "已複製",
+      "copyAria": "選取戰報以複製",
+      "reportTitle": "潛意識打撈員｜{label}",
+      "reportCta": "換你來拆穿勇者！",
+      "again": "隨機再玩",
+      "reportNote": "戰報不含謎底或你的問句。隨機題不計統計。",
+      "daily": "挑戰今日同題",
+      "notSaved": "新案件還沒存好，請先別離開頁面。",
+      "charged": "這一問實扣 {n} 積分。",
+      "checkCharge": "是否扣了積分，請到勇者分頁的紀錄查看。",
+      "unclear": "結算未明，請先查紀錄。",
+      "notDone": "這一問沒有完成，請確認紀錄後重新估價。",
+      "checkThen": "請先到勇者分頁的紀錄確認是否扣了積分，再查看結算結果。",
+      "shotCup": "獎盃太重了…",
+      "shotShield": "撞到鐵盾！",
+      "reeling": "收線中…",
+      "loadFail": "遊戲載入失敗。請確認連線，再重新整理頁面。",
+      "labelMiss": "沒戳中",
+      "labelGraze": "擦邊",
+      "labelDirect": "戳中",
+      "hintMiss": "兩座獎盃掉進中路，水流加快了。",
+      "hintGraze": "追上綠色線索球，撈回來就能解鎖一格。",
+      "hintDirect": "避開鐵盾，撈到金球就能解鎖兩格！",
+      "titleWin": [
+        "一鉤拆台的讀心判官",
+        "專治嘴硬的首席審判官",
+        "ㄅ級分靈魂打撈王"
+      ],
+      "titleLose": [
+        "深水摸魚仔",
+        "勇者吹牛後援會會長",
+        "差一步就破案"
+      ],
+      "itemCup": "吹牛獎盃",
+      "itemShield": "鐵盾"
+    },
+    "items": {
+      "cup": "吹牛獎盃",
+      "shield": "鐵盾"
+    },
+    "cases": [
+      {
+        "boast": "那頭巨狼撲向村民，我一個人擋下來，連聖劍都斷了！",
+        "place": "雪地營地",
+        "act": "拿聖劍串香腸",
+        "truth": "烤得發燙的聖劍往雪地一插，啪，晚餐變成兩串。",
+        "surface": [
+          "蒜味手套",
+          "狼毛披肩",
+          "焦黑木炭"
+        ],
+        "clue": [
+          "營地烤網",
+          "抹油刷"
+        ],
+        "gold": [
+          "烤肉叉保固單",
+          "斷劍上的腸衣"
+        ]
+      },
+      {
+        "boast": "我跟暗影刺客在塔頂纏鬥三天，連一步都沒退！",
+        "place": "城堡雨棚",
+        "act": "披風勾住屋簷",
+        "truth": "披風勾住雨棚，勇者懸了三天。鴿子還在他頭頂下了一顆蛋。",
+        "surface": [
+          "鴿子羽毛",
+          "破披風",
+          "一截麻繩"
+        ],
+        "clue": [
+          "滴水槽",
+          "鏽鐵鉤"
+        ],
+        "gold": [
+          "守衛的速寫",
+          "掛著布的屋瓦"
+        ]
+      },
+      {
+        "boast": "我中了沼澤女巫的沉睡咒，所以才遲到。",
+        "place": "酒館柴房",
+        "act": "打牌輸到典當盔甲",
+        "truth": "熬夜打牌，押了盔甲還不夠付房錢，只好睡柴房。",
+        "surface": [
+          "一張鬼牌",
+          "沾泥的靴",
+          "空錢袋"
+        ],
+        "clue": [
+          "酒館木杯",
+          "皮甲搭扣"
+        ],
+        "gold": [
+          "老闆的欠條",
+          "盔甲當票"
+        ]
+      },
+      {
+        "boast": "我替全隊扛下毒氣陷阱，舌頭到現在都還腫著！",
+        "place": "路邊草叢",
+        "act": "偷煮發光野菇",
+        "truth": "鍋才滾就偷喝一口，舌頭腫到連救命都喊不出來。",
+        "surface": [
+          "小湯鍋",
+          "破布條",
+          "一片菜葉"
+        ],
+        "clue": [
+          "路標碎片",
+          "發光菇柄"
+        ],
+        "gold": [
+          "野菇食譜",
+          "藥師的診單"
+        ]
+      },
+      {
+        "boast": "迷宮裡有石像鬼偷襲，我才會傷到腰。",
+        "place": "鏡子走廊",
+        "act": "練登場姿勢閃到腰",
+        "truth": "對著鏡子擺到第十八個姿勢，勇者就再也直不起腰了。",
+        "surface": [
+          "鏡子碎片",
+          "碎石塊",
+          "痠痛貼布"
+        ],
+        "clue": [
+          "走廊銅框",
+          "手繪小人"
+        ],
+        "gold": [
+          "姿勢練習簿",
+          "求救錄音"
+        ]
+      },
+      {
+        "boast": "海妖唱了整晚，我捂住耳朵才保住一條命。",
+        "place": "港邊澡堂",
+        "act": "唱歌走音震裂玻璃",
+        "truth": "他在澡堂飆高音，唱碎兩扇窗，被老闆追了三條街。",
+        "surface": [
+          "海螺",
+          "濕毛巾",
+          "玻璃珠"
+        ],
+        "clue": [
+          "澡堂號牌",
+          "手抄歌譜"
+        ],
+        "gold": [
+          "玻璃賠償單",
+          "走音錄音"
+        ]
+      },
+      {
+        "boast": "我一眼就看破了湖底幻術，這才全身而退。",
+        "place": "市集噴泉",
+        "act": "撈許願幣掉進水裡",
+        "truth": "伸手撈自己剛投的硬幣，結果頭朝下栽進噴泉。",
+        "surface": [
+          "銅幣",
+          "一撮水草",
+          "濕袖口"
+        ],
+        "clue": [
+          "市集攤牌",
+          "許願紙條"
+        ],
+        "gold": [
+          "撈錢目擊畫",
+          "噴泉罰單"
+        ]
+      },
+      {
+        "boast": "我追風精靈追了一整夜，天亮才找回坐騎！",
+        "place": "馬廄門口",
+        "act": "把掃帚當成飛馬",
+        "truth": "他跨上掛著馬鞍的掃帚，喊了半夜的駕。",
+        "surface": [
+          "一束稻草",
+          "銀鈴",
+          "舊馬鞍"
+        ],
+        "clue": [
+          "馬廄鑰匙",
+          "掃帚木柄"
+        ],
+        "gold": [
+          "馬伕的速寫",
+          "騎掃帚剪影"
+        ]
+      },
+      {
+        "boast": "那隻冰妖太難纏了，我的手到現在都拔不出來！",
+        "place": "甜品攤",
+        "act": "偷吃冰淇淋黏住手",
+        "truth": "他伸手偷挖整桶冰淇淋，店主只好連桶一起送他回家。",
+        "surface": [
+          "木湯匙",
+          "冰晶",
+          "花手套"
+        ],
+        "clue": [
+          "甜點價牌",
+          "草莓糖漿"
+        ],
+        "gold": [
+          "凍手的冰桶",
+          "店主的罰單"
+        ]
+      },
+      {
+        "boast": "整座山會跟著我的吼聲顫抖，魔王都嚇跑了！",
+        "place": "鐘樓頂",
+        "act": "打噴嚏撞響大鐘",
+        "truth": "羽毛鑽進鼻子，一個噴嚏讓額頭撞響大鐘。全城提早起床。",
+        "surface": [
+          "白羽毛",
+          "碎銅片",
+          "紅手帕"
+        ],
+        "clue": [
+          "鐘樓鑰匙",
+          "用過的鼻貼"
+        ],
+        "gold": [
+          "額頭形凹痕",
+          "報時員證詞"
+        ]
+      }
+    ],
+    "decoys": [
+      {
+        "places": [
+          "狼穴",
+          "村口"
+        ],
+        "acts": [
+          "追狼摔倒",
+          "劈柴劈斷劍"
+        ]
+      },
+      {
+        "places": [
+          "城門",
+          "瞭望塔"
+        ],
+        "acts": [
+          "迷路繞圈",
+          "追鴿子跌倒"
+        ]
+      },
+      {
+        "places": [
+          "沼澤",
+          "城外帳篷"
+        ],
+        "acts": [
+          "中了睡咒",
+          "喝醉走錯路"
+        ]
+      },
+      {
+        "places": [
+          "地道",
+          "公會廚房"
+        ],
+        "acts": [
+          "吸入毒霧",
+          "吃辣嗆傷"
+        ]
+      },
+      {
+        "places": [
+          "地下石室",
+          "訓練場"
+        ],
+        "acts": [
+          "被落石擊中",
+          "彎腰撿錢"
+        ]
+      },
+      {
+        "places": [
+          "海邊洞穴",
+          "船長室"
+        ],
+        "acts": [
+          "聽見海妖",
+          "偷吹號角"
+        ]
+      },
+      {
+        "places": [
+          "湖畔",
+          "渡口"
+        ],
+        "acts": [
+          "追水怪落水",
+          "跳水洗衣服"
+        ]
+      },
+      {
+        "places": [
+          "森林",
+          "山道"
+        ],
+        "acts": [
+          "追丟飛馬",
+          "騎馬摔倒"
+        ]
+      },
+      {
+        "places": [
+          "雪山",
+          "冰窖"
+        ],
+        "acts": [
+          "碰到冰妖",
+          "徒手鑿冰"
+        ]
+      },
+      {
+        "places": [
+          "山頂",
+          "山谷"
+        ],
+        "acts": [
+          "打呼引發雪崩",
+          "喊到失聲"
+        ]
+      }
+    ]
+  },
+  "zh-Hans": {
+    "card": {
+      "name": "潜意识打捞员：三钩拆穿嘴硬勇者",
+      "summary": "勇者说他跟刺客缠斗三天。那他头上怎么有鸽子蛋？下钩捞证物，三轮逼问拆穿他。",
+      "howToPlay": "看准方向放钩，捞到证物后拍上桌。\n每轮写一句逼问，确认按钮上的积分后送出。捞回线索球解锁答案。\n三轮后选地点和败因，揭晓战报。",
+      "welcome": "凯洛扶正眼镜，把冒险报告推到你面前。“我这回可是九死一生。咦，打捞员也要来？”"
+    },
+    "ui": {
+      "brand": "潜意识打捞员",
+      "diving": "正在潜入勇者的梦…",
+      "caseDaily": "今日同题",
+      "casePast": "先前案件",
+      "caseRandom": "随机挑战",
+      "noSaveTitle": "这段对话没有可用的存盘",
+      "startToday": "开始今天的案件",
+      "cantPlayTitle": "这里还不能玩这张卡",
+      "cantPlayNote": "勇者需要能回话和存盘。请回卡片页确认游玩环境。",
+      "checkingTitle": "这一问还在核对",
+      "checkingBtn": "查看结算结果",
+      "speakerMiss": "勇者　嘻嘻",
+      "speakerGraze": "勇者　冒冷汗",
+      "speakerDirect": "勇者　不嘻嘻",
+      "seconds": "{n} 秒",
+      "roundOf": "第 {n} / 3 轮",
+      "bagIdle": "三轮内捞证物，问出勇者真正的败因。",
+      "bagItems": "已捞起　{items}",
+      "itemJoiner": "、",
+      "fire": "放钩",
+      "finish": "拿去逼问",
+      "noteMore": "再捞一件，或直接逼问。",
+      "noteFirst": "看准虚线按放钩。首钩开始计时，避开奖杯。",
+      "askKicker": "第 {n} 问　·　{label}",
+      "mentioned": "他提到了“{name}”",
+      "doneTitle": "三问已毕，该你判案了。",
+      "doneNote": "依你捞回的线索，选出地点和败因。",
+      "fillForm": "填结案单",
+      "diveAgain": "下水追查",
+      "formTitle": "结案单",
+      "formNote": "解锁 {n} / 2 格。没捞到的线索，对应的答案不会出现。",
+      "whereQ": "在哪里？",
+      "whatQ": "做了什么？",
+      "reveal": "揭晓真相",
+      "buyIdle": "输入问句后估价",
+      "refresh": "重新估价",
+      "inputAria": "逼问勇者，最多 50 字",
+      "placeholder": "这件证物怎么跟你说的不一样？",
+      "count": "{n} / 50 字",
+      "priceWait": "停笔后会用这句话估价，按逼问才会扣积分。",
+      "buyEmpty": "先写一句逼问",
+      "buyLong": "请缩短到 50 字",
+      "pricing": "估价中…",
+      "buyOk": "逼问勇者 · 约 {n} 积分",
+      "buyMax": "逼问勇者 · 最多 {n} 积分",
+      "priceNote": "这一问最多预留 {n} 积分，依实际用量扣除。",
+      "noQuote": "还没估到积分",
+      "quoteFail": "估价失败，问句还在。请确认连接后再试。",
+      "thinking": "勇者在想借口…",
+      "slam": "第 {n} 问　·　把证物拍上桌",
+      "original": "原供词　{boast}",
+      "markRound": "第 {n} 问",
+      "won": "破案",
+      "lost": "被唬了",
+      "yourPick": "你的判断　{place} · {act}",
+      "copy": "拷贝战报",
+      "copied": "已拷贝",
+      "copyAria": "选取战报以拷贝",
+      "reportTitle": "潜意识打捞员｜{label}",
+      "reportCta": "换你来拆穿勇者！",
+      "again": "随机再玩",
+      "reportNote": "战报不含谜底或你的问句。随机题不计统计。",
+      "daily": "挑战今日同题",
+      "notSaved": "新案件还没存好，请先别离开页面。",
+      "charged": "这一问实扣 {n} 积分。",
+      "checkCharge": "是否扣了积分，请到勇者分页的纪录查看。",
+      "unclear": "结算未明，请先查纪录。",
+      "notDone": "这一问没有完成，请确认纪录后重新估价。",
+      "checkThen": "请先到勇者分页的纪录确认是否扣了积分，再查看结算结果。",
+      "shotCup": "奖杯太重了…",
+      "shotShield": "撞到铁盾！",
+      "reeling": "收线中…",
+      "loadFail": "游戏加载失败。请确认连接，再刷新页面。",
+      "labelMiss": "没戳中",
+      "labelGraze": "擦边",
+      "labelDirect": "戳中",
+      "hintMiss": "两座奖杯掉进中路，水流加快了。",
+      "hintGraze": "追上绿色线索球，捞回来就能解锁一格。",
+      "hintDirect": "避开铁盾，捞到金球就能解锁两格！",
+      "titleWin": [
+        "一钩拆台的读心判官",
+        "专治嘴硬的首席审判官",
+        "S级灵魂打捞王"
+      ],
+      "titleLose": [
+        "深水摸鱼仔",
+        "勇者吹牛后援会会长",
+        "差一步就破案"
+      ],
+      "itemCup": "吹牛奖杯",
+      "itemShield": "铁盾"
+    },
+    "items": {
+      "cup": "吹牛奖杯",
+      "shield": "铁盾"
+    },
+    "cases": [
+      {
+        "boast": "那头巨狼扑向村民，我一个人挡下来，连圣剑都断了！",
+        "place": "雪地营地",
+        "act": "拿圣剑串香肠",
+        "truth": "烤得发烫的圣剑往雪地一插，啪，晚餐变成两串。",
+        "surface": [
+          "蒜味手套",
+          "狼毛披肩",
+          "焦黑木炭"
+        ],
+        "clue": [
+          "营地烤网",
+          "抹油刷"
+        ],
+        "gold": [
+          "烤肉叉保修单",
+          "断剑上的肠衣"
+        ]
+      },
+      {
+        "boast": "我跟暗影刺客在塔顶缠斗三天，连一步都没退！",
+        "place": "城堡雨棚",
+        "act": "披风勾住屋檐",
+        "truth": "披风勾住雨棚，勇者悬了三天。鸽子还在他头顶下了一颗蛋。",
+        "surface": [
+          "鸽子羽毛",
+          "破披风",
+          "一截麻绳"
+        ],
+        "clue": [
+          "滴水槽",
+          "锈铁钩"
+        ],
+        "gold": [
+          "守卫的速写",
+          "挂着布的屋瓦"
+        ]
+      },
+      {
+        "boast": "我中了沼泽女巫的沉睡咒，所以才迟到。",
+        "place": "酒馆柴房",
+        "act": "打牌输到典当盔甲",
+        "truth": "熬夜打牌，押了盔甲还不够付房钱，只好睡柴房。",
+        "surface": [
+          "一张鬼牌",
+          "沾泥的靴",
+          "空钱袋"
+        ],
+        "clue": [
+          "酒馆木杯",
+          "皮甲搭扣"
+        ],
+        "gold": [
+          "老板的欠条",
+          "盔甲当票"
+        ]
+      },
+      {
+        "boast": "我替全队扛下毒气陷阱，舌头到现在都还肿着！",
+        "place": "路边草丛",
+        "act": "偷煮发光野菇",
+        "truth": "锅才滚就偷喝一口，舌头肿到连救命都喊不出来。",
+        "surface": [
+          "小汤锅",
+          "破布条",
+          "一片菜叶"
+        ],
+        "clue": [
+          "路标碎片",
+          "发光菇柄"
+        ],
+        "gold": [
+          "野菇食谱",
+          "药师的诊单"
+        ]
+      },
+      {
+        "boast": "迷宫里有石像鬼偷袭，我才会伤到腰。",
+        "place": "镜子走廊",
+        "act": "练登场姿势闪到腰",
+        "truth": "对着镜子摆到第十八个姿势，勇者就再也直不起腰了。",
+        "surface": [
+          "镜子碎片",
+          "碎石块",
+          "酸痛贴布"
+        ],
+        "clue": [
+          "走廊铜框",
+          "手绘小人"
+        ],
+        "gold": [
+          "姿势练习簿",
+          "求救录音"
+        ]
+      },
+      {
+        "boast": "海妖唱了整晚，我捂住耳朵才保住一条命。",
+        "place": "港边澡堂",
+        "act": "唱歌走音震裂玻璃",
+        "truth": "他在澡堂飙高音，唱碎两扇窗，被老板追了三条街。",
+        "surface": [
+          "海螺",
+          "湿毛巾",
+          "玻璃珠"
+        ],
+        "clue": [
+          "澡堂号牌",
+          "手抄歌谱"
+        ],
+        "gold": [
+          "玻璃赔偿单",
+          "走音录音"
+        ]
+      },
+      {
+        "boast": "我一眼就看破了湖底幻术，这才全身而退。",
+        "place": "市集喷泉",
+        "act": "捞许愿币掉进水里",
+        "truth": "伸手捞自己刚投的硬币，结果头朝下栽进喷泉。",
+        "surface": [
+          "铜币",
+          "一撮水草",
+          "湿袖口"
+        ],
+        "clue": [
+          "市集摊牌",
+          "许愿纸条"
+        ],
+        "gold": [
+          "捞钱目击画",
+          "喷泉罚单"
+        ]
+      },
+      {
+        "boast": "我追风精灵追了一整夜，天亮才找回坐骑！",
+        "place": "马厩门口",
+        "act": "把扫帚当成飞马",
+        "truth": "他跨上挂着马鞍的扫帚，喊了半夜的驾。",
+        "surface": [
+          "一束稻草",
+          "银铃",
+          "旧马鞍"
+        ],
+        "clue": [
+          "马厩钥匙",
+          "扫帚木柄"
+        ],
+        "gold": [
+          "马伕的速写",
+          "骑扫帚剪影"
+        ]
+      },
+      {
+        "boast": "那只冰妖太难缠了，我的手到现在都拔不出来！",
+        "place": "甜品摊",
+        "act": "偷吃冰淇淋黏住手",
+        "truth": "他伸手偷挖整桶冰淇淋，店主只好连桶一起送他回家。",
+        "surface": [
+          "木汤匙",
+          "冰晶",
+          "花手套"
+        ],
+        "clue": [
+          "甜点价牌",
+          "草莓糖浆"
+        ],
+        "gold": [
+          "冻手的冰桶",
+          "店主的罚单"
+        ]
+      },
+      {
+        "boast": "整座山会跟着我的吼声颤抖，魔王都吓跑了！",
+        "place": "钟楼顶",
+        "act": "打喷嚏撞响大钟",
+        "truth": "羽毛钻进鼻子，一个喷嚏让额头撞响大钟。全城提早起床。",
+        "surface": [
+          "白羽毛",
+          "碎铜片",
+          "红手帕"
+        ],
+        "clue": [
+          "钟楼钥匙",
+          "用过的鼻贴"
+        ],
+        "gold": [
+          "额头形凹痕",
+          "报时员证词"
+        ]
+      }
+    ],
+    "decoys": [
+      {
+        "places": [
+          "狼穴",
+          "村口"
+        ],
+        "acts": [
+          "追狼摔倒",
+          "劈柴劈断剑"
+        ]
+      },
+      {
+        "places": [
+          "城门",
+          "瞭望塔"
+        ],
+        "acts": [
+          "迷路绕圈",
+          "追鸽子跌倒"
+        ]
+      },
+      {
+        "places": [
+          "沼泽",
+          "城外帐篷"
+        ],
+        "acts": [
+          "中了睡咒",
+          "喝醉走错路"
+        ]
+      },
+      {
+        "places": [
+          "地道",
+          "公会厨房"
+        ],
+        "acts": [
+          "吸入毒雾",
+          "吃辣呛伤"
+        ]
+      },
+      {
+        "places": [
+          "地下石室",
+          "训练场"
+        ],
+        "acts": [
+          "被落石击中",
+          "弯腰捡钱"
+        ]
+      },
+      {
+        "places": [
+          "海边洞穴",
+          "船长室"
+        ],
+        "acts": [
+          "听见海妖",
+          "偷吹号角"
+        ]
+      },
+      {
+        "places": [
+          "湖畔",
+          "渡口"
+        ],
+        "acts": [
+          "追水怪落水",
+          "跳水洗衣服"
+        ]
+      },
+      {
+        "places": [
+          "森林",
+          "山道"
+        ],
+        "acts": [
+          "追丢飞马",
+          "骑马摔倒"
+        ]
+      },
+      {
+        "places": [
+          "雪山",
+          "冰窖"
+        ],
+        "acts": [
+          "碰到冰妖",
+          "徒手凿冰"
+        ]
+      },
+      {
+        "places": [
+          "山顶",
+          "山谷"
+        ],
+        "acts": [
+          "打呼引发雪崩",
+          "喊到失声"
+        ]
+      }
+    ]
+  },
+  "en": {
+    "card": {
+      "name": "Subconscious Salvager: Three Hooks to Expose a Stubborn Hero",
+      "summary": "The hero says he fought an assassin for three days. So why is there a pigeon egg on his head? Hook evidence from the pool and break him in three rounds of questioning.",
+      "howToPlay": "Time your shot and drop the hook; slam the evidence you catch on the table.\nEach round, write one question and confirm the credits on the button before sending. Catching clue balls unlocks answers.\nAfter three rounds, pick the place and what happened, then reveal the report.",
+      "welcome": "Kyro pushes up his glasses and slides his adventure report across to you. “I barely made it out alive this time. Oh, the salvager is here too?”"
+    },
+    "ui": {
+      "brand": "Subconscious Salvager",
+      "diving": "Diving into the hero's dream…",
+      "caseDaily": "Today's case",
+      "casePast": "Past case",
+      "caseRandom": "Random challenge",
+      "noSaveTitle": "No save found for this chat",
+      "startToday": "Start today's case",
+      "cantPlayTitle": "This card can't be played here yet",
+      "cantPlayNote": "The hero needs to be able to reply and save. Go back to the card page to check where you're playing.",
+      "checkingTitle": "This question is still being checked",
+      "checkingBtn": "See the result",
+      "speakerMiss": "Hero · smirking",
+      "speakerGraze": "Hero · sweating",
+      "speakerDirect": "Hero · not smirking",
+      "seconds": "{n}s",
+      "roundOf": "Round {n} / 3",
+      "bagIdle": "Fish up evidence within three rounds and find out what really happened.",
+      "bagItems": "Hooked: {items}",
+      "itemJoiner": ", ",
+      "fire": "Drop hook",
+      "finish": "Interrogate",
+      "noteMore": "Hook one more, or go straight to the questioning.",
+      "noteFirst": "Line up the dotted guide and drop the hook. The timer starts with your first hook. Avoid the trophies.",
+      "askKicker": "Question {n} · {label}",
+      "mentioned": "He mentioned “{name}”",
+      "doneTitle": "Three questions done. Time to rule on the case.",
+      "doneNote": "Based on the clues you hooked, pick the place and what happened.",
+      "fillForm": "Fill in the case form",
+      "diveAgain": "Keep digging",
+      "formTitle": "Case form",
+      "formNote": "{n} / 2 slots unlocked. Answers tied to clues you didn't hook won't appear.",
+      "whereQ": "Where?",
+      "whatQ": "What did he do?",
+      "reveal": "Reveal the truth",
+      "buyIdle": "Write a question to get an estimate",
+      "refresh": "Estimate again",
+      "inputAria": "Question the hero, up to 50 characters",
+      "placeholder": "How is this evidence different from what you told me?",
+      "count": "{n} / 50",
+      "priceWait": "When you stop typing, this question is used for the estimate. Credits are charged only when you press Interrogate.",
+      "buyEmpty": "Write a question first",
+      "buyLong": "Shorten it to 50 characters",
+      "pricing": "Estimating…",
+      "buyOk": "Interrogate · about {n} credits",
+      "buyMax": "Interrogate · up to {n} credits",
+      "priceNote": "Up to {n} credits are held for this question. You pay only what's used.",
+      "noQuote": "No estimate yet",
+      "quoteFail": "Couldn't estimate. Your question is still here. Check your connection and try again.",
+      "thinking": "The hero is making up an excuse…",
+      "slam": "Question {n} · Slam the evidence on the table",
+      "original": "Original statement: {boast}",
+      "markRound": "Question {n}",
+      "won": "Case solved",
+      "lost": "Fooled",
+      "yourPick": "Your call: {place} · {act}",
+      "copy": "Copy report",
+      "copied": "Copied",
+      "copyAria": "Select the report to copy",
+      "reportTitle": "Subconscious Salvager | {label}",
+      "reportCta": "Your turn to expose the hero!",
+      "again": "Play a random case",
+      "reportNote": "The report doesn't include the answer or your questions. Random cases don't count toward stats.",
+      "daily": "Try today's case",
+      "notSaved": "The new case isn't saved yet. Please stay on this page.",
+      "charged": "This question cost {n} credits.",
+      "checkCharge": "Check the hero tab's history to see whether credits were charged.",
+      "unclear": "Not settled yet. Check the history first.",
+      "notDone": "This question didn't finish. Check the history, then estimate again.",
+      "checkThen": "Check the hero tab's history to see whether credits were charged, then view the result.",
+      "shotCup": "The trophy is too heavy…",
+      "shotShield": "Hit the iron shield!",
+      "reeling": "Reeling in…",
+      "loadFail": "The game didn't load. Check your connection, then refresh the page.",
+      "labelMiss": "Missed",
+      "labelGraze": "Close",
+      "labelDirect": "Nailed it",
+      "hintMiss": "Two trophies fell into the middle lane and the current sped up.",
+      "hintGraze": "Catch the green clue ball to unlock one slot.",
+      "hintDirect": "Dodge the iron shield and catch the gold ball to unlock two slots!",
+      "titleWin": [
+        "One-Hook Mind-Reading Judge",
+        "Chief Judge of Stubborn Liars",
+        "S-Tier Soul Salvager"
+      ],
+      "titleLose": [
+        "Deep-Water Slacker",
+        "President of the Hero's Bragging Fan Club",
+        "One Step From Cracking It"
+      ],
+      "itemCup": "Bragging trophy",
+      "itemShield": "Iron shield"
+    },
+    "items": {
+      "cup": "Bragging trophy",
+      "shield": "Iron shield"
+    },
+    "cases": [
+      {
+        "boast": "That giant wolf lunged at the villagers, and I held it off alone. Even my holy sword snapped!",
+        "place": "Snowy camp",
+        "act": "Skewering sausages on the holy sword",
+        "truth": "He jammed the red-hot holy sword into the snow. Crack! Dinner became two skewers.",
+        "surface": [
+          "Garlicky gloves",
+          "Wolf-fur shawl",
+          "Charred charcoal"
+        ],
+        "clue": [
+          "Camp grill rack",
+          "Basting brush"
+        ],
+        "gold": [
+          "Skewer warranty slip",
+          "Sausage casing on the broken sword"
+        ]
+      },
+      {
+        "boast": "I fought the shadow assassin on the tower top for three days and never gave an inch!",
+        "place": "Castle awning",
+        "act": "Cape snagged on the eaves",
+        "truth": "His cape caught on the awning and the hero dangled there for three days. A pigeon even laid an egg on his head.",
+        "surface": [
+          "Pigeon feather",
+          "Torn cape",
+          "Length of rope"
+        ],
+        "clue": [
+          "Gutter",
+          "Rusty iron hook"
+        ],
+        "gold": [
+          "Guard's sketch",
+          "Roof tile with cloth on it"
+        ]
+      },
+      {
+        "boast": "A swamp witch put a sleeping curse on me. That's why I'm late.",
+        "place": "Tavern woodshed",
+        "act": "Pawning his armor after losing at cards",
+        "truth": "He stayed up gambling, put up his armor and still couldn't cover the room, so he slept in the woodshed.",
+        "surface": [
+          "A joker card",
+          "Muddy boot",
+          "Empty coin purse"
+        ],
+        "clue": [
+          "Tavern mug",
+          "Leather armor buckle"
+        ],
+        "gold": [
+          "The owner's IOU",
+          "Armor pawn ticket"
+        ]
+      },
+      {
+        "boast": "I took the poison-gas trap for the whole party, and my tongue is still swollen!",
+        "place": "Roadside bushes",
+        "act": "Secretly cooking glowing mushrooms",
+        "truth": "The pot had barely boiled when he sneaked a sip. His tongue swelled so much he couldn't even yell for help.",
+        "surface": [
+          "Small soup pot",
+          "Torn rag",
+          "A leaf of greens"
+        ],
+        "clue": [
+          "Signpost splinter",
+          "Glowing mushroom stem"
+        ],
+        "gold": [
+          "Mushroom recipe",
+          "Apothecary's prescription"
+        ]
+      },
+      {
+        "boast": "A gargoyle ambushed me in the maze. That's how I hurt my back.",
+        "place": "Mirror hall",
+        "act": "Throwing out his back practicing an entrance pose",
+        "truth": "By the eighteenth pose in the mirror, the hero couldn't straighten up anymore.",
+        "surface": [
+          "Mirror shard",
+          "Rubble",
+          "Pain-relief patch"
+        ],
+        "clue": [
+          "Brass frame in the hall",
+          "Hand-drawn stick figure"
+        ],
+        "gold": [
+          "Pose practice book",
+          "Recorded call for help"
+        ]
+      },
+      {
+        "boast": "The sea siren sang all night. I covered my ears and barely made it out alive.",
+        "place": "Harbor bathhouse",
+        "act": "Singing off-key and cracking the glass",
+        "truth": "He belted a high note in the bathhouse, shattered two windows and was chased down three streets by the owner.",
+        "surface": [
+          "Conch shell",
+          "Wet towel",
+          "Glass bead"
+        ],
+        "clue": [
+          "Bathhouse locker tag",
+          "Handwritten sheet music"
+        ],
+        "gold": [
+          "Glass damages bill",
+          "Off-key recording"
+        ]
+      },
+      {
+        "boast": "I saw through the lakebed illusion at a glance, and that's how I walked away unharmed.",
+        "place": "Market fountain",
+        "act": "Falling in while fishing for a wishing coin",
+        "truth": "He reached for the coin he'd just tossed in and went headfirst into the fountain.",
+        "surface": [
+          "Copper coin",
+          "Tuft of pondweed",
+          "Wet sleeve cuff"
+        ],
+        "clue": [
+          "Market stall sign",
+          "Wish note"
+        ],
+        "gold": [
+          "Witness drawing of the coin grab",
+          "Fountain fine"
+        ]
+      },
+      {
+        "boast": "I chased a wind sprite all night and only found my mount at dawn!",
+        "place": "Stable door",
+        "act": "Mistaking a broom for a flying horse",
+        "truth": "He climbed onto a broom wearing a saddle and shouted “giddy-up” for half the night.",
+        "surface": [
+          "Bundle of straw",
+          "Silver bell",
+          "Old saddle"
+        ],
+        "clue": [
+          "Stable key",
+          "Broom handle"
+        ],
+        "gold": [
+          "Stable hand's sketch",
+          "Silhouette of someone riding a broom"
+        ]
+      },
+      {
+        "boast": "That ice fiend was so hard to beat that my hand is still stuck!",
+        "place": "Dessert stand",
+        "act": "Hand stuck while stealing ice cream",
+        "truth": "He reached into the tub to steal ice cream, so the shopkeeper sent him home with the whole tub.",
+        "surface": [
+          "Wooden spoon",
+          "Ice crystal",
+          "Floral glove"
+        ],
+        "clue": [
+          "Dessert price sign",
+          "Strawberry syrup"
+        ],
+        "gold": [
+          "Tub his hand froze to",
+          "Shopkeeper's fine"
+        ]
+      },
+      {
+        "boast": "The whole mountain shakes with my roar. Even the Demon Lord ran away!",
+        "place": "Bell tower top",
+        "act": "Sneezing into the big bell",
+        "truth": "A feather got up his nose, and one sneeze sent his forehead into the big bell. The whole city woke up early.",
+        "surface": [
+          "White feather",
+          "Bronze scrap",
+          "Red handkerchief"
+        ],
+        "clue": [
+          "Bell tower key",
+          "Used nose strip"
+        ],
+        "gold": [
+          "Forehead-shaped dent",
+          "Timekeeper's statement"
+        ]
+      }
+    ],
+    "decoys": [
+      {
+        "places": [
+          "Wolf den",
+          "Village gate"
+        ],
+        "acts": [
+          "Tripping while chasing the wolf",
+          "Snapping the sword chopping firewood"
+        ]
+      },
+      {
+        "places": [
+          "City gate",
+          "Watchtower"
+        ],
+        "acts": [
+          "Getting lost and circling",
+          "Tripping while chasing a pigeon"
+        ]
+      },
+      {
+        "places": [
+          "Swamp",
+          "Tent outside the city"
+        ],
+        "acts": [
+          "Hit by a sleeping curse",
+          "Drunk and took a wrong turn"
+        ]
+      },
+      {
+        "places": [
+          "Tunnel",
+          "Guild kitchen"
+        ],
+        "acts": [
+          "Breathing in poison fog",
+          "Choking on spicy food"
+        ]
+      },
+      {
+        "places": [
+          "Underground stone chamber",
+          "Training ground"
+        ],
+        "acts": [
+          "Hit by falling rock",
+          "Bending down to pick up money"
+        ]
+      },
+      {
+        "places": [
+          "Seaside cave",
+          "Captain's cabin"
+        ],
+        "acts": [
+          "Hearing the siren",
+          "Sneaking a blow on the horn"
+        ]
+      },
+      {
+        "places": [
+          "Lakeshore",
+          "Ferry crossing"
+        ],
+        "acts": [
+          "Falling in while chasing a water monster",
+          "Jumping in to do laundry"
+        ]
+      },
+      {
+        "places": [
+          "Forest",
+          "Mountain path"
+        ],
+        "acts": [
+          "Losing the flying horse",
+          "Falling off a horse"
+        ]
+      },
+      {
+        "places": [
+          "Snow mountain",
+          "Ice cellar"
+        ],
+        "acts": [
+          "Touching the ice fiend",
+          "Chipping ice with bare hands"
+        ]
+      },
+      {
+        "places": [
+          "Mountain peak",
+          "Valley"
+        ],
+        "acts": [
+          "Snoring and setting off an avalanche",
+          "Shouting himself hoarse"
+        ]
+      }
+    ]
+  },
+  "ja": {
+    "card": {
+      "name": "潜在意識サルベージャー：三投で強情な勇者を暴け",
+      "summary": "勇者は暗殺者と三日間戦ったと言い張る。じゃあ、頭の上のハトの卵は？ フックで証拠を引き上げ、三回の問い詰めで暴こう。",
+      "howToPlay": "狙いを定めてフックを投げ、引き上げた証拠を机に叩きつけます。\n各ラウンドで質問を1つ書き、ボタンに出るポイントを確認して送ります。手がかり玉を取ると答えが解放されます。\n三ラウンドの後、場所と原因を選んで戦報を見ます。",
+      "welcome": "ケイロは眼鏡を押し上げ、冒険報告書をあなたの前に押しやった。「今回は九死に一生を得たんだ。おや、サルベージャーも来たのか？」"
+    },
+    "ui": {
+      "brand": "潜在意識サルベージャー",
+      "diving": "勇者の夢に潜っています…",
+      "caseDaily": "今日の事件",
+      "casePast": "過去の事件",
+      "caseRandom": "ランダム挑戦",
+      "noSaveTitle": "この会話にはセーブデータがありません",
+      "startToday": "今日の事件を始める",
+      "cantPlayTitle": "ここではまだこのカードを遊べません",
+      "cantPlayNote": "勇者が返事とセーブをできる環境が必要です。カードページに戻って、遊ぶ環境を確認してください。",
+      "checkingTitle": "この質問はまだ確認中です",
+      "checkingBtn": "精算結果を見る",
+      "speakerMiss": "勇者　にやにや",
+      "speakerGraze": "勇者　冷や汗",
+      "speakerDirect": "勇者　にやけが消えた",
+      "seconds": "{n}秒",
+      "roundOf": "第{n} / 3ラウンド",
+      "bagIdle": "三ラウンドのうちに証拠を引き上げ、勇者の本当の失敗を聞き出そう。",
+      "bagItems": "引き上げ済み　{items}",
+      "itemJoiner": "、",
+      "fire": "フックを投げる",
+      "finish": "問い詰める",
+      "noteMore": "もう1つ引き上げるか、そのまま問い詰めましょう。",
+      "noteFirst": "点線に狙いを定めてフックを投げます。最初の1投でタイマーが始まります。トロフィーに注意。",
+      "askKicker": "第{n}問　·　{label}",
+      "mentioned": "勇者は「{name}」の話を持ち出した",
+      "doneTitle": "三問が終わりました。判決の時間です。",
+      "doneNote": "引き上げた手がかりをもとに、場所と原因を選びます。",
+      "fillForm": "結論を書く",
+      "diveAgain": "もう一度潜る",
+      "formTitle": "結論シート",
+      "formNote": "{n} / 2枠が解放済み。引き上げていない手がかりの答えは表示されません。",
+      "whereQ": "どこで？",
+      "whatQ": "何をした？",
+      "reveal": "真相を見る",
+      "buyIdle": "質問を入力して見積もる",
+      "refresh": "もう一度見積もる",
+      "inputAria": "勇者を問い詰める（50字まで）",
+      "placeholder": "この証拠、言っていたことと違わない？",
+      "count": "{n} / 50字",
+      "priceWait": "入力が止まると、この質問で見積もります。ポイントが減るのは「問い詰める」を押したときだけです。",
+      "buyEmpty": "先に質問を書く",
+      "buyLong": "50字以内にしてください",
+      "pricing": "見積もり中…",
+      "buyOk": "勇者を問い詰める · 約{n}ポイント",
+      "buyMax": "勇者を問い詰める · 最大{n}ポイント",
+      "priceNote": "この質問に最大{n}ポイントを確保します。引かれるのは実際に使った分だけです。",
+      "noQuote": "まだ見積もれていません",
+      "quoteFail": "見積もれませんでした。質問は残っています。接続を確認してもう一度お試しください。",
+      "thinking": "勇者が言い訳を考え中…",
+      "slam": "第{n}問　·　証拠を机に叩きつける",
+      "original": "最初の証言　{boast}",
+      "markRound": "第{n}問",
+      "won": "解決",
+      "lost": "だまされた",
+      "yourPick": "あなたの推理　{place} · {act}",
+      "copy": "戦報をコピー",
+      "copied": "コピーしました",
+      "copyAria": "戦報を選択してコピー",
+      "reportTitle": "潜在意識サルベージャー｜{label}",
+      "reportCta": "次はあなたが勇者を暴こう！",
+      "again": "ランダムでもう一回",
+      "reportNote": "戦報には答えも質問文も含まれません。ランダムの事件は集計されません。",
+      "daily": "今日の事件に挑戦",
+      "notSaved": "新しい事件がまだ保存できていません。このページを離れないでください。",
+      "charged": "この質問で{n}ポイント減りました。",
+      "checkCharge": "ポイントが減ったかどうかは、勇者タブの履歴で確認できます。",
+      "unclear": "精算がまだ確定していません。先に履歴を確認してください。",
+      "notDone": "この質問は完了しませんでした。履歴を確認してから、もう一度見積もってください。",
+      "checkThen": "勇者タブの履歴でポイントが減ったかどうかを確認してから、精算結果を見てください。",
+      "shotCup": "トロフィーが重すぎる…",
+      "shotShield": "鉄の盾にぶつかった！",
+      "reeling": "巻き取り中…",
+      "loadFail": "ゲームを読み込めませんでした。接続を確認して、ページを再読み込みしてください。",
+      "labelMiss": "外れ",
+      "labelGraze": "かすった",
+      "labelDirect": "的中",
+      "hintMiss": "トロフィー2つが中央に落ちて、流れが速くなった。",
+      "hintGraze": "緑の手がかり玉に追いつけば、1枠解放されます。",
+      "hintDirect": "鉄の盾をよけて金の玉を取れば、2枠解放されます！",
+      "titleWin": [
+        "一投で暴く読心判事",
+        "強情者を黙らせる首席審判官",
+        "S級魂サルベージャー"
+      ],
+      "titleLose": [
+        "深場でサボる人",
+        "勇者ほら吹き後援会長",
+        "あと一歩で解決"
+      ],
+      "itemCup": "ほら吹きトロフィー",
+      "itemShield": "鉄の盾"
+    },
+    "items": {
+      "cup": "ほら吹きトロフィー",
+      "shield": "鉄の盾"
+    },
+    "cases": [
+      {
+        "boast": "あのでかい狼が村人に飛びかかったのを、俺一人で食い止めたんだ。聖剣まで折れたんだぞ！",
+        "place": "雪の野営地",
+        "act": "聖剣でソーセージを焼く",
+        "truth": "真っ赤に焼けた聖剣を雪に突き刺したら、パキン。夕食が串二本になった。",
+        "surface": [
+          "ニンニク臭い手袋",
+          "狼の毛皮のショール",
+          "真っ黒な炭"
+        ],
+        "clue": [
+          "野営地の焼き網",
+          "油ぬりブラシ"
+        ],
+        "gold": [
+          "焼き串の保証書",
+          "折れた剣に付いたソーセージの皮"
+        ]
+      },
+      {
+        "boast": "影の暗殺者と塔の上で三日三晩戦った。一歩も引かなかったぞ！",
+        "place": "城の庇",
+        "act": "マントが軒に引っかかる",
+        "truth": "マントが庇に引っかかり、勇者は三日間ぶら下がっていた。頭の上にはハトが卵まで産んだ。",
+        "surface": [
+          "ハトの羽根",
+          "破れたマント",
+          "ロープの切れ端"
+        ],
+        "clue": [
+          "雨どい",
+          "錆びた鉄のかぎ"
+        ],
+        "gold": [
+          "衛兵のスケッチ",
+          "布が引っかかった屋根瓦"
+        ]
+      },
+      {
+        "boast": "沼の魔女に眠りの呪いをかけられてな。だから遅刻したんだ。",
+        "place": "酒場の薪小屋",
+        "act": "カードで負けて鎧を質に入れる",
+        "truth": "徹夜でカードをして、鎧を賭けても宿代が足りず、薪小屋で寝るはめになった。",
+        "surface": [
+          "ジョーカー1枚",
+          "泥のついたブーツ",
+          "空の財布"
+        ],
+        "clue": [
+          "酒場の木のジョッキ",
+          "革鎧の留め金"
+        ],
+        "gold": [
+          "店主の借用書",
+          "鎧の質札"
+        ]
+      },
+      {
+        "boast": "毒ガスの罠は俺が全員分引き受けた。舌は今でも腫れたままだ！",
+        "place": "道端の茂み",
+        "act": "光るキノコをこっそり煮る",
+        "truth": "鍋が沸いたとたんこっそり一口すすり、舌が腫れて助けも呼べなくなった。",
+        "surface": [
+          "小さなスープ鍋",
+          "ぼろ布",
+          "菜っ葉1枚"
+        ],
+        "clue": [
+          "道標のかけら",
+          "光るキノコの軸"
+        ],
+        "gold": [
+          "キノコのレシピ",
+          "薬師の診断書"
+        ]
+      },
+      {
+        "boast": "迷宮でガーゴイルに不意打ちされて、腰を痛めたんだ。",
+        "place": "鏡の回廊",
+        "act": "登場ポーズを練習して腰をひねる",
+        "truth": "鏡の前で18個目のポーズを決めたところで、勇者は二度と腰を伸ばせなくなった。",
+        "surface": [
+          "鏡の破片",
+          "瓦礫",
+          "湿布"
+        ],
+        "clue": [
+          "回廊の銅の枠",
+          "手描きの棒人間"
+        ],
+        "gold": [
+          "ポーズ練習帳",
+          "助けを求める録音"
+        ]
+      },
+      {
+        "boast": "海の魔物が一晩中歌っていた。耳をふさいで、やっと命拾いしたんだ。",
+        "place": "港の銭湯",
+        "act": "音程を外して窓ガラスを割る",
+        "truth": "銭湯で高音を張り上げて窓を二枚割り、店主に三つ先の通りまで追いかけられた。",
+        "surface": [
+          "巻き貝",
+          "濡れタオル",
+          "ガラス玉"
+        ],
+        "clue": [
+          "銭湯の下駄箱の札",
+          "手書きの楽譜"
+        ],
+        "gold": [
+          "ガラスの弁償書",
+          "音程を外した録音"
+        ]
+      },
+      {
+        "boast": "湖底の幻術なんて一目で見破った。だから無事に帰れたんだ。",
+        "place": "市場の噴水",
+        "act": "願掛けのコインを拾おうとして落ちる",
+        "truth": "さっき投げたばかりのコインを拾おうと手を伸ばし、頭から噴水に突っ込んだ。",
+        "surface": [
+          "銅貨",
+          "水草のひと房",
+          "濡れた袖口"
+        ],
+        "clue": [
+          "市場の屋台の看板",
+          "願い事の紙切れ"
+        ],
+        "gold": [
+          "コインを拾う姿の目撃スケッチ",
+          "噴水の罰金通知"
+        ]
+      },
+      {
+        "boast": "風の精霊を一晩中追いかけて、夜明けにやっと愛馬を見つけたんだ！",
+        "place": "厩舎の入り口",
+        "act": "ほうきを天馬と間違える",
+        "truth": "鞍をつけたほうきにまたがって、夜中まではいよーと叫んでいた。",
+        "surface": [
+          "わらの束",
+          "銀の鈴",
+          "古い鞍"
+        ],
+        "clue": [
+          "厩舎の鍵",
+          "ほうきの柄"
+        ],
+        "gold": [
+          "馬丁のスケッチ",
+          "ほうきに乗った人影"
+        ]
+      },
+      {
+        "boast": "あの氷の魔物はしつこくてな。手が今でも抜けないんだ！",
+        "place": "スイーツの屋台",
+        "act": "アイスをつまみ食いして手がくっつく",
+        "truth": "アイスの樽に手を突っ込んでつまみ食いしたら、店主が樽ごと家まで送ってくれた。",
+        "surface": [
+          "木のスプーン",
+          "氷の結晶",
+          "花柄の手袋"
+        ],
+        "clue": [
+          "スイーツの値札",
+          "イチゴシロップ"
+        ],
+        "gold": [
+          "手が凍りついた樽",
+          "店主の罰金通知"
+        ]
+      },
+      {
+        "boast": "俺の雄叫びで山全体が震えた。魔王も逃げ出したぞ！",
+        "place": "鐘楼の頂上",
+        "act": "くしゃみで大鐘に頭をぶつける",
+        "truth": "羽根が鼻に入り、くしゃみの勢いでおでこが大鐘に激突。街じゅうが早起きになった。",
+        "surface": [
+          "白い羽根",
+          "銅のかけら",
+          "赤いハンカチ"
+        ],
+        "clue": [
+          "鐘楼の鍵",
+          "使用済みの鼻パッド"
+        ],
+        "gold": [
+          "おでこ型のへこみ",
+          "時報係の証言"
+        ]
+      }
+    ],
+    "decoys": [
+      {
+        "places": [
+          "狼の巣穴",
+          "村の入口"
+        ],
+        "acts": [
+          "狼を追って転ぶ",
+          "薪割りで剣を折る"
+        ]
+      },
+      {
+        "places": [
+          "城門",
+          "物見の塔"
+        ],
+        "acts": [
+          "道に迷ってぐるぐる回る",
+          "ハトを追って転ぶ"
+        ]
+      },
+      {
+        "places": [
+          "沼地",
+          "城外のテント"
+        ],
+        "acts": [
+          "眠りの呪いにかかる",
+          "酔って道を間違える"
+        ]
+      },
+      {
+        "places": [
+          "地下道",
+          "ギルドの厨房"
+        ],
+        "acts": [
+          "毒の霧を吸い込む",
+          "辛い物でむせる"
+        ]
+      },
+      {
+        "places": [
+          "地下の石室",
+          "訓練場"
+        ],
+        "acts": [
+          "落石に当たる",
+          "小銭を拾おうとかがむ"
+        ]
+      },
+      {
+        "places": [
+          "海辺の洞窟",
+          "船長室"
+        ],
+        "acts": [
+          "海の魔物の声を聞く",
+          "こっそり角笛を吹く"
+        ]
+      },
+      {
+        "places": [
+          "湖畔",
+          "渡し場"
+        ],
+        "acts": [
+          "水の魔物を追って落ちる",
+          "飛び込んで洗濯する"
+        ]
+      },
+      {
+        "places": [
+          "森",
+          "山道"
+        ],
+        "acts": [
+          "天馬を見失う",
+          "落馬する"
+        ]
+      },
+      {
+        "places": [
+          "雪山",
+          "氷室"
+        ],
+        "acts": [
+          "氷の魔物に触れる",
+          "素手で氷を削る"
+        ]
+      },
+      {
+        "places": [
+          "山頂",
+          "谷"
+        ],
+        "acts": [
+          "いびきで雪崩を起こす",
+          "叫びすぎて声が出なくなる"
+        ]
+      }
+    ]
+  },
+  "ko": {
+    "card": {
+      "name": "무의식 인양꾼: 갈고리 세 번으로 입만 센 용사를 밝혀라",
+      "summary": "용사는 암살자와 사흘 동안 싸웠다고 우긴다. 그런데 머리 위에 비둘기 알이 왜 있죠? 갈고리로 증거를 건져 세 번의 추궁으로 밝혀내세요.",
+      "howToPlay": "타이밍을 맞춰 갈고리를 던지고, 건진 증거를 탁자에 내려쳐요.\n라운드마다 질문을 한 줄 쓰고, 버튼에 표시된 포인트를 확인한 뒤 보내요. 단서 공을 건지면 답이 열려요.\n세 라운드가 끝나면 장소와 원인을 고르고 결과를 확인해요.",
+      "welcome": "케이로는 안경을 고쳐 쓰고 모험 보고서를 당신 앞으로 밀었다. “이번엔 정말 죽다 살아났어. 어, 인양꾼도 왔어?”"
+    },
+    "ui": {
+      "brand": "무의식 인양꾼",
+      "diving": "용사의 꿈속으로 잠수하는 중…",
+      "caseDaily": "오늘의 사건",
+      "casePast": "지난 사건",
+      "caseRandom": "랜덤 도전",
+      "noSaveTitle": "이 대화에는 사용할 수 있는 저장 데이터가 없어요",
+      "startToday": "오늘의 사건 시작",
+      "cantPlayTitle": "여기서는 아직 이 카드를 할 수 없어요",
+      "cantPlayNote": "용사가 대답하고 저장할 수 있어야 해요. 카드 페이지로 돌아가 플레이 환경을 확인해 주세요.",
+      "checkingTitle": "이번 질문을 아직 확인 중이에요",
+      "checkingBtn": "정산 결과 보기",
+      "speakerMiss": "용사　히죽",
+      "speakerGraze": "용사　식은땀",
+      "speakerDirect": "용사　웃음 사라짐",
+      "seconds": "{n}초",
+      "roundOf": "{n} / 3라운드",
+      "bagIdle": "세 라운드 안에 증거를 건져서 용사의 진짜 실패담을 알아내세요.",
+      "bagItems": "건진 것　{items}",
+      "itemJoiner": ", ",
+      "fire": "갈고리 던지기",
+      "finish": "추궁하러 가기",
+      "noteMore": "하나 더 건지거나 바로 추궁하세요.",
+      "noteFirst": "점선에 맞춰 갈고리를 던져요. 첫 번째 갈고리부터 시간이 흘러요. 트로피는 피하세요.",
+      "askKicker": "{n}번째 질문　·　{label}",
+      "mentioned": "용사가 언급한 것　‘{name}’",
+      "doneTitle": "세 번의 질문이 끝났어요. 이제 판결할 차례예요.",
+      "doneNote": "건진 단서를 바탕으로 장소와 원인을 고르세요.",
+      "fillForm": "결론 작성",
+      "diveAgain": "다시 잠수",
+      "formTitle": "결론 양식",
+      "formNote": "{n} / 2칸 해제됨. 건지지 못한 단서에 해당하는 답은 나타나지 않아요.",
+      "whereQ": "어디에서?",
+      "whatQ": "무슨 일을 했나요?",
+      "reveal": "진실 공개",
+      "buyIdle": "질문을 입력하면 비용을 예상해요",
+      "refresh": "다시 예상",
+      "inputAria": "용사 추궁하기 (최대 50자)",
+      "placeholder": "이 증거, 아까 한 말이랑 다른데요?",
+      "count": "{n} / 50자",
+      "priceWait": "입력을 멈추면 이 질문으로 비용을 예상해요. 포인트는 추궁을 누를 때만 차감돼요.",
+      "buyEmpty": "먼저 질문을 쓰세요",
+      "buyLong": "50자 이내로 줄여 주세요",
+      "pricing": "예상하는 중…",
+      "buyOk": "용사 추궁 · 약 {n}포인트",
+      "buyMax": "용사 추궁 · 최대 {n}포인트",
+      "priceNote": "이 질문에 최대 {n}포인트를 잡아 둬요. 실제로 쓴 만큼만 차감돼요.",
+      "noQuote": "아직 예상하지 못했어요",
+      "quoteFail": "예상하지 못했어요. 질문은 그대로 있어요. 연결을 확인하고 다시 시도해 주세요.",
+      "thinking": "용사가 변명을 생각하는 중…",
+      "slam": "{n}번째 질문　·　증거를 탁자에 내려치기",
+      "original": "처음 진술　{boast}",
+      "markRound": "{n}번째 질문",
+      "won": "해결",
+      "lost": "속았다",
+      "yourPick": "내 추리　{place} · {act}",
+      "copy": "결과 복사",
+      "copied": "복사했어요",
+      "copyAria": "결과를 선택해서 복사",
+      "reportTitle": "무의식 인양꾼｜{label}",
+      "reportCta": "이번엔 당신이 용사를 밝혀 보세요!",
+      "again": "랜덤으로 한 판 더",
+      "reportNote": "결과에는 정답이나 질문 내용이 들어 있지 않아요. 랜덤 사건은 통계에 반영되지 않아요.",
+      "daily": "오늘의 사건 도전",
+      "notSaved": "새 사건이 아직 저장되지 않았어요. 페이지를 떠나지 마세요.",
+      "charged": "이번 질문에서 {n}포인트가 차감됐어요.",
+      "checkCharge": "차감 여부는 용사 탭의 기록에서 확인하세요.",
+      "unclear": "정산이 아직 확정되지 않았어요. 먼저 기록을 확인하세요.",
+      "notDone": "이번 질문은 끝나지 않았어요. 기록을 확인한 뒤 다시 예상해 주세요.",
+      "checkThen": "용사 탭의 기록에서 차감 여부를 확인한 뒤 정산 결과를 보세요.",
+      "shotCup": "트로피가 너무 무거워…",
+      "shotShield": "철 방패에 부딪혔어요!",
+      "reeling": "줄을 감는 중…",
+      "loadFail": "게임을 불러오지 못했어요. 연결을 확인하고 페이지를 새로고침해 주세요.",
+      "labelMiss": "빗나감",
+      "labelGraze": "아슬아슬",
+      "labelDirect": "적중",
+      "hintMiss": "트로피 두 개가 한가운데로 떨어져서 물살이 빨라졌어요.",
+      "hintGraze": "초록색 단서 공을 따라잡아 건지면 한 칸이 열려요.",
+      "hintDirect": "철 방패를 피해 금색 공을 건지면 두 칸이 열려요!",
+      "titleWin": [
+        "한 번에 파헤치는 독심 판관",
+        "고집쟁이 전문 수석 심판관",
+        "S급 영혼 인양왕"
+      ],
+      "titleLose": [
+        "깊은 물속 땡땡이꾼",
+        "용사 허풍 후원회장",
+        "한 끗 차이로 놓친 사건"
+      ],
+      "itemCup": "허풍 트로피",
+      "itemShield": "철 방패"
+    },
+    "items": {
+      "cup": "허풍 트로피",
+      "shield": "철 방패"
+    },
+    "cases": [
+      {
+        "boast": "그 거대한 늑대가 마을 사람들을 덮치는 걸 나 혼자 막았어. 성검까지 부러졌다고!",
+        "place": "눈 덮인 야영지",
+        "act": "성검으로 소시지 굽기",
+        "truth": "새빨갛게 달군 성검을 눈에 꽂자 딱! 저녁 식사가 꼬치 두 개가 됐어요.",
+        "surface": [
+          "마늘 냄새 나는 장갑",
+          "늑대털 숄",
+          "새까만 숯"
+        ],
+        "clue": [
+          "야영지 석쇠",
+          "기름 솔"
+        ],
+        "gold": [
+          "꼬치 보증서",
+          "부러진 검에 붙은 소시지 껍질"
+        ]
+      },
+      {
+        "boast": "그림자 암살자와 탑 꼭대기에서 사흘 동안 싸웠는데 한 걸음도 안 물러났어!",
+        "place": "성 처마 차양",
+        "act": "망토가 처마에 걸림",
+        "truth": "망토가 차양에 걸려서 용사는 사흘 동안 매달려 있었어요. 비둘기가 머리 위에 알까지 낳았죠.",
+        "surface": [
+          "비둘기 깃털",
+          "찢어진 망토",
+          "밧줄 한 토막"
+        ],
+        "clue": [
+          "물받이 홈통",
+          "녹슨 쇠갈고리"
+        ],
+        "gold": [
+          "경비병의 스케치",
+          "천이 걸린 기와"
+        ]
+      },
+      {
+        "boast": "늪의 마녀가 수면 저주를 걸어서 늦은 거야.",
+        "place": "술집 장작 창고",
+        "act": "카드에서 져서 갑옷을 저당 잡힘",
+        "truth": "밤새 카드를 치다가 갑옷을 걸고도 방값이 모자라서 장작 창고에서 자게 됐어요.",
+        "surface": [
+          "조커 한 장",
+          "진흙 묻은 장화",
+          "빈 돈주머니"
+        ],
+        "clue": [
+          "술집 나무잔",
+          "가죽 갑옷 버클"
+        ],
+        "gold": [
+          "주인장의 차용증",
+          "갑옷 전당표"
+        ]
+      },
+      {
+        "boast": "독가스 함정을 내가 파티 전체 대신 맞았어. 혀가 아직도 부어 있다니까!",
+        "place": "길가 수풀",
+        "act": "빛나는 버섯 몰래 끓이기",
+        "truth": "냄비가 끓자마자 몰래 한 입 먹었다가 혀가 부어서 살려 달라는 말도 못 했어요.",
+        "surface": [
+          "작은 국냄비",
+          "찢어진 천 조각",
+          "채소 잎 한 장"
+        ],
+        "clue": [
+          "표지판 조각",
+          "빛나는 버섯 자루"
+        ],
+        "gold": [
+          "버섯 요리법",
+          "약사의 진단서"
+        ]
+      },
+      {
+        "boast": "미궁에서 가고일이 기습해서 허리를 다친 거야.",
+        "place": "거울 복도",
+        "act": "등장 포즈 연습하다 허리 삠",
+        "truth": "거울 앞에서 열여덟 번째 포즈를 잡자 용사는 더 이상 허리를 펼 수 없었어요.",
+        "surface": [
+          "거울 조각",
+          "돌 부스러기",
+          "파스"
+        ],
+        "clue": [
+          "복도 구리 틀",
+          "손으로 그린 졸라맨"
+        ],
+        "gold": [
+          "포즈 연습 노트",
+          "구조 요청 녹음"
+        ]
+      },
+      {
+        "boast": "바다 괴물이 밤새 노래를 불렀어. 귀를 틀어막아서 겨우 목숨을 건졌지.",
+        "place": "항구 목욕탕",
+        "act": "음 이탈로 유리창 깨기",
+        "truth": "목욕탕에서 고음을 내지르다가 창문 두 개를 깨고, 주인에게 세 골목이나 쫓겼어요.",
+        "surface": [
+          "소라",
+          "젖은 수건",
+          "유리구슬"
+        ],
+        "clue": [
+          "목욕탕 번호표",
+          "손으로 베낀 악보"
+        ],
+        "gold": [
+          "유리 배상 청구서",
+          "음 이탈 녹음"
+        ]
+      },
+      {
+        "boast": "호수 바닥의 환술은 한눈에 꿰뚫어 봤어. 그래서 멀쩡히 돌아온 거야.",
+        "place": "시장 분수대",
+        "act": "소원 동전 건지다 빠짐",
+        "truth": "방금 던진 동전을 건지려고 손을 뻗었다가 머리부터 분수에 빠졌어요.",
+        "surface": [
+          "동전",
+          "물풀 한 줌",
+          "젖은 소맷부리"
+        ],
+        "clue": [
+          "시장 노점 간판",
+          "소원 쪽지"
+        ],
+        "gold": [
+          "동전 건지는 모습을 그린 목격 그림",
+          "분수 벌금 고지서"
+        ]
+      },
+      {
+        "boast": "바람의 정령을 밤새 쫓다가 새벽에야 내 말을 찾았어!",
+        "place": "마구간 입구",
+        "act": "빗자루를 천마로 착각함",
+        "truth": "안장을 얹은 빗자루에 올라타서 한밤중까지 이랴를 외쳤어요.",
+        "surface": [
+          "짚 한 단",
+          "은방울",
+          "낡은 안장"
+        ],
+        "clue": [
+          "마구간 열쇠",
+          "빗자루 자루"
+        ],
+        "gold": [
+          "마부의 스케치",
+          "빗자루 탄 사람의 실루엣"
+        ]
+      },
+      {
+        "boast": "그 얼음 요괴가 어찌나 끈질기던지, 내 손이 아직도 안 빠져!",
+        "place": "디저트 가판",
+        "act": "아이스크림 훔쳐 먹다 손이 붙음",
+        "truth": "아이스크림 통에 손을 넣어 훔쳐 먹다가, 주인이 통째로 집까지 보내 줬어요.",
+        "surface": [
+          "나무 숟가락",
+          "얼음 결정",
+          "꽃무늬 장갑"
+        ],
+        "clue": [
+          "디저트 가격표",
+          "딸기 시럽"
+        ],
+        "gold": [
+          "손이 얼어붙은 아이스크림 통",
+          "주인의 벌금 고지서"
+        ]
+      },
+      {
+        "boast": "내 고함에 산 전체가 떨렸어. 마왕도 겁먹고 도망갔다고!",
+        "place": "종탑 꼭대기",
+        "act": "재채기로 대종에 머리 박음",
+        "truth": "깃털이 코에 들어가서 재채기를 하다가 이마로 대종을 쳤어요. 온 도시가 일찍 일어났죠.",
+        "surface": [
+          "하얀 깃털",
+          "구리 조각",
+          "빨간 손수건"
+        ],
+        "clue": [
+          "종탑 열쇠",
+          "쓰고 난 코 패치"
+        ],
+        "gold": [
+          "이마 모양으로 팬 자국",
+          "시보 담당자의 증언"
+        ]
+      }
+    ],
+    "decoys": [
+      {
+        "places": [
+          "늑대 굴",
+          "마을 입구"
+        ],
+        "acts": [
+          "늑대 쫓다 넘어짐",
+          "장작 패다 검이 부러짐"
+        ]
+      },
+      {
+        "places": [
+          "성문",
+          "망루"
+        ],
+        "acts": [
+          "길을 잃고 맴돌기",
+          "비둘기 쫓다 넘어짐"
+        ]
+      },
+      {
+        "places": [
+          "늪",
+          "성 밖 천막"
+        ],
+        "acts": [
+          "수면 저주에 걸림",
+          "취해서 길을 잘못 듦"
+        ]
+      },
+      {
+        "places": [
+          "지하 통로",
+          "길드 주방"
+        ],
+        "acts": [
+          "독안개를 들이마심",
+          "매운 음식에 사레듦"
+        ]
+      },
+      {
+        "places": [
+          "지하 석실",
+          "훈련장"
+        ],
+        "acts": [
+          "낙석에 맞음",
+          "돈 줍느라 허리를 굽힘"
+        ]
+      },
+      {
+        "places": [
+          "바닷가 동굴",
+          "선장실"
+        ],
+        "acts": [
+          "바다 괴물 소리를 들음",
+          "몰래 뿔나팔을 붊"
+        ]
+      },
+      {
+        "places": [
+          "호숫가",
+          "나루터"
+        ],
+        "acts": [
+          "물괴물 쫓다 물에 빠짐",
+          "물에 뛰어들어 빨래함"
+        ]
+      },
+      {
+        "places": [
+          "숲",
+          "산길"
+        ],
+        "acts": [
+          "천마를 놓침",
+          "말에서 떨어짐"
+        ]
+      },
+      {
+        "places": [
+          "설산",
+          "얼음 저장고"
+        ],
+        "acts": [
+          "얼음 요괴에게 닿음",
+          "맨손으로 얼음을 깸"
+        ]
+      },
+      {
+        "places": [
+          "산꼭대기",
+          "골짜기"
+        ],
+        "acts": [
+          "코골이로 눈사태를 냄",
+          "소리치다 목이 쉼"
+        ]
+      }
+    ]
+  }
+}

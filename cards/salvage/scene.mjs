@@ -19,12 +19,12 @@ export function sceneFor(ui) {
     ui.draw(state);
   }
   function shoot(ctx) {
-    if (!ui.enabled() || shot || state.phase !== 'pool') return;
+    if (!ui.enabled() || !state || shot || state.phase !== 'pool') return;
     started = true;
     ctx.dispatch('cast', { ms: Math.floor(clock), offset: Math.floor(offset) });
   }
   function update(ctx, _time, delta) {
-    if (!shot && state.phase !== 'pool') return;
+    if (!state || (!shot && state.phase !== 'pool')) return;
     if (started) clock += Math.min(delta, 60);
     // Practice the swing for as long as needed. The first release starts 20 s.
     if (!shot && started && clock >= LIMIT) {
@@ -51,7 +51,8 @@ export function sceneFor(ui) {
         if (!out && shot.name && shot.kind !== 'shield') carried = { ...shot, r: 21 };
       }
     }
-    const objects = pool(state, clock).filter((o) => o.name !== carried?.name);
+    const objects = pool(state, clock).filter((o) => o.slot !== carried?.slot);
+    for (const obj of objects) obj.name = ui.label(state.id, obj);
     paint(surface.context, objects, clock, hook, carried, reduced);
     surface.refresh();
     ui.tick(started ? Math.max(0, Math.ceil((LIMIT - clock) / 1000)) : 20, shot, started);
@@ -67,7 +68,12 @@ export function sceneFor(ui) {
       scene.scale.on('resize', size);
       scene.input.on('pointerdown', () => shoot(ctx));
       ui.fire = () => shoot(ctx);
-      reset(ctx);
+      if (!state) reset(ctx);
+      else ui.draw(state);
+    },
+    invalidate() {
+      state = null;
+      shot = null;
     },
     rebuild: reset,
     update,

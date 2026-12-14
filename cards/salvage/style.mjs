@@ -58,6 +58,12 @@ export default `.salvage {
  .salvage .face{max-width:108px}
  .salvage .bubble{padding:8px}
 }
+.salvage .row>*{min-width:0}
+.salvage .stamp{white-space:normal;max-width:40%;text-align:center}
+.salvage:lang(ko){word-break:keep-all}
+.salvage:lang(ja){word-break:auto-phrase}
+.salvage:lang(en) .bubble{font-size:15px}
+.salvage .sheet,.salvage .panel,.salvage .stack{grid-template-columns:minmax(0,1fr)}
 @media(prefers-reduced-motion:reduce){.salvage button:active{transform:none}}
 
 `;

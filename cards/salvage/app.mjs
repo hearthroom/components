@@ -1,23 +1,10 @@
 import { portrait } from './art.mjs';
-import { begin, daily, randomCase, cases, choices, grade, salvage } from './game.mjs';
+import { begin, daily, randomCase, choices, grade, gameFor } from './game.mjs';
 import { sceneFor } from './scene.mjs';
-import { cashier } from './payment.mjs';
+import { cashier, recoverQuestion, reason as issue } from './payment.mjs';
 import css from './style.mjs';
 
-// [文案] Traditional Chinese draft. All runtime strings, including testimony,
-// go into text nodes. Only the local illustration is inserted as SVG.
-const labels = { miss: '沒戳中', graze: '擦邊', direct: '戳中' };
-const hints = {
-  miss: '兩座獎盃掉進中路，水流加快了。',
-  graze: '追上綠色線索球，撈回來就能解鎖一格。',
-  direct: '避開鐵盾，撈到金球就能解鎖兩格！',
-};
-const title = (s) =>
-  s.won
-    ? ['一鉤拆台的讀心判官', '專治嘴硬的首席審判官', 'ㄅ級分靈魂打撈王'][
-        Math.min(2, s.rounds.filter((r) => r.hitLevel === 'direct').length)
-      ]
-    : ['深水摸魚仔', '勇者吹牛後援會會長', '差一步就破案'][s.unlocked];
+import { language, format, forLocale, translate } from './cases.mjs';
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   node.className = cls;
@@ -38,12 +25,22 @@ const row = (...items) => {
 };
 
 export async function play(sdk, manifest) {
+  const lang = language(sdk.user?.get()?.locale);
+  const { ui: t, items, cases } = forLocale(lang);
+  const labels = { miss: t.labelMiss, graze: t.labelGraze, direct: t.labelDirect };
+  const hints = { miss: t.hintMiss, graze: t.hintGraze, direct: t.hintDirect };
+  const title = (s) =>
+    s.won
+      ? t.titleWin[Math.min(2, s.rounds.filter((r) => r.hitLevel === 'direct').length)]
+      : t.titleLose[s.unlocked];
+  const local = (s, name) => translate(lang, s.id, name);
+  const reason = (code) => issue(code, lang);
   sdk.stage.open('full');
   const root = div('salvage'),
     sheet = div('sheet'),
     style = el('style', '', css);
   root.tabIndex = -1;
-  root.lang = 'zh-Hant';
+  root.lang = lang;
   const mast = div('mast'),
     talk = div('talk'),
     sea = div('sea'),
@@ -62,11 +59,11 @@ export async function play(sdk, manifest) {
   sheet.append(mast, talk, sea, panel, note);
   root.append(style, sheet);
   sdk.stage.el().replaceChildren(root);
-  say('正在潛入勇者的夢…');
+  say(t.diving);
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
   const [core, { createBarrier }] = await Promise.all(['core', 'barrier'].map(load));
   const seed = () => 'daily:' + daily(Date.now());
-  const game = core.createGame(salvage, sdk, { assetManifest: manifest, seed: seed() });
+  const game = core.createGame(gameFor(lang), sdk, { assetManifest: manifest, seed: seed() });
   const cash = cashier(game.turn);
   let busy = true,
     missing = false,
@@ -96,30 +93,27 @@ export async function play(sdk, manifest) {
       last = s.rounds.at(-1),
       level = grade(s);
     caseLabel =
-      (s.mode === 'daily' ? (s.id === daily(Date.now()) ? '今日同題' : '先前案件') : '隨機挑戰') +
+      (s.mode === 'daily' ? (s.id === daily(Date.now()) ? t.caseDaily : t.casePast) : t.caseRandom) +
       '  #' +
       String(s.id + 1).padStart(2, '0');
-    mast.replaceChildren(div('brand', '潛意識打撈員'), div('', caseLabel));
+    mast.replaceChildren(div('brand', t.brand), div('', caseLabel));
     const fishing = s.phase === 'pool' && !missing && available() && !blocked;
     sea.hidden = !fishing;
     sheet.className = 'sheet' + (fishing ? ' fishing' : '');
     talk.hidden = missing || !available() || blocked;
     if (missing) {
       panel.append(
-        div('title', '這段對話沒有可用的存檔'),
-        button('開始今天的案件', () => fresh(seed()), 'main'),
+        div('title', t.noSaveTitle),
+        button(t.startToday, () => fresh(seed()), 'main'),
       );
       return;
     }
     if (!available()) {
-      panel.append(
-        div('title', '這裡還不能玩這張卡'),
-        div('note', '勇者需要能回話和存檔。請回卡片頁確認遊玩環境。'),
-      );
+      panel.append(div('title', t.cantPlayTitle), div('note', t.cantPlayNote));
       return;
     }
     if (blocked) {
-      panel.append(div('title', '這一問還在核對'), button('查看結算結果', recover, 'main'));
+      panel.append(div('title', t.checkingTitle), button(t.checkingBtn, recover, 'main'));
       return;
     }
     const face = div('face');
@@ -129,41 +123,41 @@ export async function play(sdk, manifest) {
       el(
         'span',
         'who',
-        level === 'direct' ? '勇者　不嘻嘻' : level === 'graze' ? '勇者　冒冷汗' : '勇者　嘻嘻',
+        level === 'direct' ? t.speakerDirect : level === 'graze' ? t.speakerGraze : t.speakerMiss,
       ),
       document.createTextNode(last?.line ?? c.boast),
     );
     talk.append(face, bubble);
     if (fishing) {
-      clock.textContent = '20 秒';
-      turn.textContent = '第 ' + (s.rounds.length + 1) + ' / 3 輪';
+      clock.textContent = format(t.seconds, { n: 20 });
+      turn.textContent = format(t.roundOf, { n: s.rounds.length + 1 });
       const bag = div(
         'bag',
         s.bag.length
-          ? '已撈起　' + s.bag.join('、')
+          ? format(t.bagItems, { items: s.bag.map((x) => local(s, x)).join(t.itemJoiner) })
           : level
             ? hints[level]
-            : '三輪內撈證物，問出勇者真正的敗因。',
+            : t.bagIdle,
       );
-      action = button('放鉤', () => ui.fire?.(), 'main');
-      finish = button('拿去逼問', () => game.dispatch('finish', { ms: s.ready }));
+      action = button(t.fire, () => ui.fire?.(), 'main');
+      finish = button(t.finish, () => game.dispatch('finish', { ms: s.ready }));
       finish.hidden = !s.bag.length;
-      panel.append(
-        bag,
-        row(action, finish),
-        div('note', s.bag.length ? '再撈一件，或直接逼問。' : '看準虛線按放鉤。首鉤開始計時，避開獎盃。'),
-      );
+      panel.append(bag, row(action, finish), div('note', s.bag.length ? t.noteMore : t.noteFirst));
     } else if (s.phase === 'ask') question(s, c);
     else if (s.phase === 'reply') {
       panel.append(
-        div('kicker', '第 ' + s.rounds.length + ' 問　·　' + labels[level]),
-        div('title', s.rounds.length === 3 ? '三問已畢，該你判案了。' : '他提到了「' + last.name + '」'),
-        div('note', s.rounds.length === 3 ? '依你撈回的線索，選出地點和敗因。' : hints[level]),
+        div('kicker', format(t.askKicker, { n: s.rounds.length, label: labels[level] })),
+        div(
+          'title',
+          s.rounds.length === 3 ? t.doneTitle : format(t.mentioned, { name: local(s, last.name) }),
+        ),
+        div('note', s.rounds.length === 3 ? t.doneNote : hints[level]),
         button(
-          s.rounds.length === 3 ? '填結案單' : '下水追查',
+          s.rounds.length === 3 ? t.fillForm : t.diveAgain,
           () => {
             draft = '';
             selected = '';
+            receipt = '';
             game.dispatch('next', {});
           },
           'main',
@@ -172,18 +166,15 @@ export async function play(sdk, manifest) {
     } else if (s.phase === 'solve') {
       const form = div('panel'),
         pick = {};
-      const submit = button('揭曉真相', () => game.dispatch('solve', pick), 'main');
+      const submit = button(t.reveal, () => game.dispatch('solve', pick), 'main');
       submit.disabled = true;
-      form.append(
-        div('title', '結案單'),
-        div('note', '解鎖 ' + s.unlocked + ' / 2 格。沒撈到的線索，對應的答案不會出現。'),
-      );
+      form.append(div('title', t.formTitle), div('note', format(t.formNote, { n: s.unlocked })));
       for (const [i, options] of choices(s).entries()) {
         const key = i ? 'act' : 'place',
           group = div('stack');
-        form.append(div('kicker', i ? '做了什麼？' : '在哪裡？'), group);
+        form.append(div('kicker', i ? t.whatQ : t.whereQ), group);
         for (const value of options) {
-          const b = button(value, () => {
+          const b = button(local(s, value), () => {
             pick[key] = value;
             for (const other of group.children) other.setAttribute('aria-pressed', String(other === b));
             submit.disabled = !pick.place || !pick.act;
@@ -203,15 +194,15 @@ export async function play(sdk, manifest) {
       evidence = div('row'),
       input = el('textarea', ''),
       price = div('note');
-    const buy = button('輸入問句後估價', confirm, 'main'),
-      refresh = button('重新估價', request);
+    const buy = button(t.buyIdle, confirm, 'main'),
+      refresh = button(t.refresh, request);
     price.setAttribute('role', 'status');
     let quote;
     if (!s.bag.includes(selected)) selected = s.bag[0];
-    input.setAttribute('aria-label', '逼問勇者，最多 50 字');
+    input.setAttribute('aria-label', t.inputAria);
     input.rows = 2;
     input.value = draft;
-    input.placeholder = '這件證物怎麼跟你說的不一樣？';
+    input.placeholder = t.placeholder;
     const count = div('note');
     function edit() {
       resetForm();
@@ -220,9 +211,9 @@ export async function play(sdk, manifest) {
       refresh.hidden = true;
       draft = input.value;
       const size = [...draft.trim()].length;
-      count.textContent = size + ' / 50 字';
-      price.textContent = '停筆後會用這句話估價，按逼問才會扣點。';
-      buy.textContent = !size ? '先寫一句逼問' : size > 50 ? '請縮短到 50 字' : '估價中…';
+      count.textContent = format(t.count, { n: size });
+      price.textContent = t.priceWait;
+      buy.textContent = !size ? t.buyEmpty : size > 50 ? t.buyLong : t.pricing;
       if (size && size <= 50 && !busy) timer = setTimeout(request, 750);
     }
     async function request() {
@@ -230,22 +221,21 @@ export async function play(sdk, manifest) {
       const current = formVersion;
       buy.disabled = true;
       refresh.hidden = true;
-      buy.textContent = '估價中…';
+      buy.textContent = t.pricing;
       try {
         const q = await cash.price({ question: draft.trim(), evidence: selected });
         if (!q || current !== formVersion) return;
         quote = q;
         buy.disabled = false;
-        buy.textContent =
-          '逼問勇者 · ' +
-          (q.expectedCharge == null ? '最多 ' + q.maxCharge : '約 ' + q.expectedCharge) +
-          ' 點';
-        price.textContent = '這一問最多預留 ' + q.maxCharge + ' 點，依實際用量扣點。';
-      } catch {
+        buy.textContent = format(q.expectedCharge == null ? t.buyMax : t.buyOk, {
+          n: q.expectedCharge ?? q.maxCharge,
+        });
+        price.textContent = format(t.priceNote, { n: q.maxCharge });
+      } catch (error) {
         if (current !== formVersion) return;
-        buy.textContent = '還沒估到點數';
+        buy.textContent = t.noQuote;
         refresh.hidden = false;
-        price.textContent = '估價失敗，問句還在。請確認連線後再試。';
+        price.textContent = reason(error.code) ?? t.quoteFail;
       }
     }
     async function confirm() {
@@ -253,11 +243,11 @@ export async function play(sdk, manifest) {
       if (quote.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) return request();
       busy = true;
       for (const n of form.querySelectorAll('button,textarea')) n.disabled = true;
-      buy.textContent = '勇者在想藉口…';
+      buy.textContent = t.thinking;
       await settle(() => cash.buy(quote));
     }
     for (const name of s.bag) {
-      const b = button(name, () => {
+      const b = button(local(s, name), () => {
         selected = name;
         for (const other of evidence.children) other.setAttribute('aria-pressed', String(b === other));
         edit();
@@ -268,9 +258,9 @@ export async function play(sdk, manifest) {
     input.oninput = edit;
     input.disabled = busy;
     form.append(
-      div('kicker', '第 ' + (s.rounds.length + 1) + ' 問　·　把證物拍上桌'),
+      div('kicker', format(t.slam, { n: s.rounds.length + 1 })),
       evidence,
-      ...(s.rounds.length ? [div('note', '原供詞　' + c.boast)] : []),
+      ...(s.rounds.length ? [div('note', format(t.original, { boast: c.boast }))] : []),
       input,
       count,
       buy,
@@ -285,38 +275,38 @@ export async function play(sdk, manifest) {
       marks = div('marks');
     for (const [i, r] of s.rounds.entries()) {
       const item = div('');
-      item.append(el('b', '', '第 ' + (i + 1) + ' 問'), labels[r.hitLevel]);
+      item.append(el('b', '', format(t.markRound, { n: i + 1 })), labels[r.hitLevel]);
       marks.append(item);
     }
     card.append(
-      row(div('title', title(s)), div('stamp', s.won ? '破案' : '被唬了')),
+      row(div('title', title(s)), div('stamp', s.won ? t.won : t.lost)),
       marks,
-      div('', '你的判斷　' + s.pick.place + ' · ' + s.pick.act),
+      div('', format(t.yourPick, { place: local(s, s.pick.place), act: local(s, s.pick.act) })),
       div('truth', c.place + ' · ' + c.act),
       div('', c.truth),
     );
-    const copy = button('複製戰報', async () => {
+    const copy = button(t.copy, async () => {
       let link = '';
       try {
         link = sdk.share.link();
       } catch {}
       const text = [
-        '潛意識打撈員｜' + caseLabel,
+        format(t.reportTitle, { label: caseLabel }),
         title(s),
         s.rounds.map((r) => labels[r.hitLevel]).join(' → '),
-        '換你來拆穿勇者！',
+        t.reportCta,
         link,
       ]
         .join('\n')
         .trim();
       try {
         await navigator.clipboard.writeText(text);
-        copy.textContent = '已複製';
+        copy.textContent = t.copied;
       } catch {
         const area = el('textarea', '');
         area.value = text;
         area.readOnly = true;
-        area.setAttribute('aria-label', '選取戰報以複製');
+        area.setAttribute('aria-label', t.copyAria);
         copy.replaceWith(area);
         area.select();
       }
@@ -325,18 +315,18 @@ export async function play(sdk, manifest) {
       card,
       row(
         copy,
-        button('隨機再玩', () => fresh('random:' + randomCase(s.id, Math.random())), 'main'),
+        button(t.again, () => fresh('random:' + randomCase(s.id, Math.random())), 'main'),
       ),
-      div('note', '戰報不含謎底或你的問句。隨機題不計統計。'),
+      div('note', t.reportNote),
     );
-    if (s.id !== daily(Date.now())) panel.append(button('挑戰今日同題', () => fresh(seed())));
+    if (s.id !== daily(Date.now())) panel.append(button(t.daily, () => fresh(seed())));
   }
   async function fresh(key) {
     if (busy) return;
     missing = false;
     receipt = draft = selected = '';
     const token = obsolete;
-    if (!(await begin(game, key)) && token === obsolete) say('新案件還沒存好，請先別離開頁面。');
+    if (!(await begin(game, key)) && token === obsolete) say(t.notSaved);
   }
   async function settle(run) {
     const token = obsolete;
@@ -348,19 +338,24 @@ export async function play(sdk, manifest) {
         blocked = r.status === 'unknown';
         const charge =
           r.settled === true && Number.isFinite(r.charged)
-            ? '這一問實扣 ' + r.charged + ' 點。'
-            : '請到勇者分頁確認扣點。';
+            ? format(t.charged, { n: r.charged })
+            : t.checkCharge;
         receipt =
-          (r.status === 'applied'
-            ? ''
-            : blocked
-              ? '結算未明，請先查紀錄。'
-              : '這一問沒有完成，請確認紀錄後重新估價。') + charge;
+          (r.status === 'applied' ? '' : blocked ? t.unclear : (reason(r.error) ?? t.notDone)) +
+          (r.error === 'UNSENT' ? '' : charge);
       }
-    } catch {
-      if (token === obsolete) {
-        blocked = true;
-        receipt = '請到勇者分頁確認扣點，再查看結算結果。';
+    } catch (error) {
+      if (token !== obsolete) return;
+      blocked = true;
+      receipt = t.checkThen;
+      if (reason(error.code)) {
+        try {
+          const result = await recoverQuestion(game, sdk);
+          if (token === obsolete && (!result || result.rows.at(-1)?.error === 'UNSENT')) {
+            blocked = false;
+            receipt = reason(error.code);
+          }
+        } catch {}
       }
     } finally {
       if (token === obsolete) {
@@ -372,29 +367,30 @@ export async function play(sdk, manifest) {
   async function recover() {
     busy = true;
     blocked = false;
-    await settle(() => game.turn.resume());
+    await settle(() => recoverQuestion(game, sdk));
   }
   const ui = {
     draw,
+    label: (id, o) => items[o.kind] ?? translate(lang, id, o.name),
     enabled: () => !busy && !missing && !blocked && available(),
     tick(seconds, shot) {
       if (!action) return;
-      clock.textContent = seconds + ' 秒';
+      clock.textContent = format(t.seconds, { n: seconds });
       action.disabled = busy || !!shot;
       finish.disabled = action.disabled;
       action.textContent = !shot
-        ? '放鉤'
+        ? t.fire
         : shot.kind === 'cup'
-          ? '獎盃太重了…'
+          ? t.shotCup
           : shot.kind === 'shield'
-            ? '撞到鐵盾！'
-            : '收線中…';
+            ? t.shotShield
+            : t.reeling;
     },
   };
+  const scene = sceneFor(ui);
   let adapter;
   const mount = async () => {
     await adapter.mount(host, game);
-    draw(game.state);
   };
   const barrier = createBarrier({
     sdk,
@@ -412,11 +408,13 @@ export async function play(sdk, manifest) {
   adapter = createPhaserAdapter({
     Phaser,
     sdk,
-    scene: sceneFor(ui),
+    scene,
     config: { audio: { noAudio: true }, backgroundColor: '#103348' },
   });
   game.on('state:change', (e) => {
+    if (!adapter.phaser) scene.invalidate();
     if (e.reason === 'restore') {
+      scene.invalidate();
       missing = false;
       resetForm();
     }
@@ -429,6 +427,7 @@ export async function play(sdk, manifest) {
     }
   });
   function switched() {
+    scene.invalidate();
     obsolete++;
     missing = true;
     busy = false;

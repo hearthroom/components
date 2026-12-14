@@ -28,7 +28,7 @@
         },
         "evidence": {
           "type": "string",
-          "maxLength": 30
+          "maxLength": 96
         },
         "question": {
           "type": "string",

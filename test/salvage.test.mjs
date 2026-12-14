@@ -238,3 +238,105 @@ test('packaged declarations agree with the command, question and tag contracts',
     assert.ok(data.length > 0 && data.length <= 2 * 1024 ** 2);
   }
 });
+
+test('a refused budget cannot turn into a first model call after a top-up and reload', async () => {
+  const { game, sdk, calls } = trial(),
+    g = game();
+  const { recoverQuestion } = await import('../cards/salvage/payment.mjs');
+  g.dispatch('finish', { ms: 20000 });
+  const input = { question: '你把盔甲押了嗎？', evidence: g.state.bag[0] };
+  const quote = await g.turn.plan([{ step: 'question', input }]);
+  const open = sdk.batch.open;
+  sdk.batch.open = async () => {
+    throw Object.assign(new Error('insufficient'), { code: 'INSUFFICIENT' });
+  };
+  await assert.rejects(g.turn.run(quote, { maxCharge: quote.maxCharge }), { code: 'INSUFFICIENT' });
+  sdk.batch.open = open;
+  const next = game();
+  await next.save.restore();
+  await recoverQuestion(next, sdk);
+  assert.equal(calls.length, 0);
+  assert.equal(next.state.phase, 'ask');
+  assert.ok(sdk.save.get('hg-pending') == null);
+  const confirmed = await next.turn.plan([{ step: 'question', input }]);
+  await next.turn.run(confirmed, { maxCharge: confirmed.maxCharge });
+  assert.equal(calls.length, 1);
+});
+
+test('three trophies retain independent slot identity', () => {
+  const g = fresh();
+  ask(g, 'miss');
+  const items = pool(g.state, 0);
+  const hit = land(g, 'cup');
+  assert.equal(items.filter((o) => o.kind === 'cup' && o.slot !== hit.slot).length, 2);
+});
+
+test('on a network interruption reconciliation uses only the original key', async () => {
+  const { game, sdk } = trial(),
+    g = game();
+  const { recoverQuestion } = await import('../cards/salvage/payment.mjs');
+  g.dispatch('finish', { ms: 20000 });
+  const input = { question: '你輸了？', evidence: g.state.bag[0] };
+  const quote = await g.turn.plan([{ step: 'question', input }]);
+  const keys = [],
+    deliver = sdk.context.run;
+  sdk.context.run = async (...args) => {
+    keys.push(args[2].idempotencyKey);
+    if (keys.length < 3) throw Error('network');
+    return deliver(...args);
+  };
+  assert.equal((await g.turn.run(quote, { maxCharge: quote.maxCharge })).rows[0].status, 'unknown');
+  const next = game();
+  await next.save.restore();
+  assert.equal((await recoverQuestion(next, sdk)).rows[0].status, 'applied');
+  assert.equal(keys.length, 3);
+  assert.equal(new Set(keys).size, 1);
+  assert.equal(next.state.rounds.length, 1);
+});
+
+test('quotes retain the reason to change model or wait instead of retrying blindly', async () => {
+  const { cashier, reason } = await import('../cards/salvage/payment.mjs');
+  for (const code of ['MODEL_UNSUPPORTED', 'RATE_LIMITED', 'INSUFFICIENT']) {
+    const cash = cashier({ plan: async () => ({ steps: [{ ok: false, code }] }) });
+    await assert.rejects(cash.price({}), { code });
+    assert.ok(reason(code));
+  }
+});
+
+test('changing language preserves collected evidence, case solution and matching artwork', async () => {
+  const { language, translate, translations, forLocale } = await import('../cards/salvage/cases.mjs');
+  assert.equal(language('zh-CN'), 'zh-Hans');
+  assert.equal(language('zh-TW'), 'zh-Hant');
+  for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    const g = fresh(1);
+    const before = pool(g.state, 0);
+    const localized = translate(lang, 1, before[0].name);
+    assert.equal(localized, translations[lang].cases[1].surface[0]);
+    assert.equal(
+      forLocale(lang).context,
+      lang === 'zh-Hant' ? 'hero' : 'hero_' + lang.toLowerCase().replace('-', '_'),
+    );
+    assert.equal(before[0].icon, 'leaf');
+  }
+});
+
+test('all localized context requests use the corresponding server-side file, without the solution in vars', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { gameFor } = await import('../cards/salvage/game.mjs');
+  const { translations } = await import('../cards/salvage/cases.mjs');
+  const read = (file) => JSON.parse(readFileSync(new URL('../cards/salvage/' + file, import.meta.url)));
+  for (const [lang, dict] of Object.entries(translations)) {
+    const step = gameFor(lang).steps.question;
+    const file = read('contexts/' + step.context + '.json');
+    assert.equal(file.id, step.context);
+    const content = read(file.preset).st.prompts[0].content;
+    for (const [id, record] of dict.cases.entries()) {
+      const g = fresh(id);
+      g.dispatch('finish', { ms: 20000 });
+      const vars = step.vars(g.state, { question: '?', evidence: g.state.bag[0] });
+      assert.equal(vars.evidence, record.surface[0]);
+      assert.ok(content.includes(record.truth) && content.includes(record.gold.join('/')));
+      assert.ok(!JSON.stringify(vars).includes(record.truth));
+    }
+  }
+});
