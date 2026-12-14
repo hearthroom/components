@@ -251,6 +251,25 @@ test('touch release retries a suspended audio context without a second move and 
   assert.equal(resumes, 1);
 });
 
+test('first Safari touch resumes an interrupted context before any pickup sound', async () => {
+  const resumes = [];
+  const t = setup({ create(ctx) {
+    const ac = ctx.listener.context;
+    ac.state = 'interrupted';
+    ac.resume = async () => { resumes.push(ac.state); ac.state = 'running'; };
+  } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  for (const type of ['pointerdown', 'pointerup']) {
+    canvas.dispatchEvent(Object.assign(new Event(type), {
+      pointerType: 'touch', button: 0, isPrimary: true, clientX: 180, clientY: 320,
+    }));
+  }
+  assert.deepEqual(resumes, ['interrupted']);
+  assert.equal(t.game.dispatched.length, 1);
+  t.adapter.unmount();
+});
+
 test('core preload and Three playback share one request per mount and release compressed audio', async t => {
   const { assetApi } = await import('../../game-core/src/assets.mjs');
   const url = 'https://assets.example/pick.mp3';
