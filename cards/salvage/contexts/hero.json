@@ -1,0 +1,69 @@
+{
+  "id": "hero",
+  "name": "勇者",
+  "preset": "contexts/hero.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": [
+    "retort"
+  ],
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "dossier": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "previous": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "maxItems": 2
+        },
+        "unlocked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "hg": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "dossier",
+        "round",
+        "evidence",
+        "question",
+        "previous",
+        "unlocked",
+        "hg"
+      ],
+      "additionalProperties": false
+    },
+    "maxBytes": 12288
+  },
+  "contextBudget": 8000,
+  "maxOutputTokens": 300
+}

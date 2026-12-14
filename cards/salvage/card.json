@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "name": "潛意識打撈員：三鉤拆穿嘴硬勇者",
+  "summary": "勇者說他跟刺客纏鬥三天。那他頭上怎麼有鴿子蛋？下鉤撈證物，三輪逼問拆穿他。",
+  "tags": [
+    "遊戲",
+    "懸疑"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "salvage"
+  },
+  "game": {
+    "engine": "phaser",
+    "tags": [
+      5613,
+      597,
+      1773,
+      4182,
+      4234,
+      3871,
+      1719
+    ],
+    "promoImages": [
+      "promo/pool.png"
+    ],
+    "howToPlay": "看準方向放鉤，撈到證物後拍上桌。\n每輪寫一句逼問，確認按鈕上的點數後送出。撈回線索球解鎖答案。\n三輪後選地點和敗因，揭曉戰報。"
+  },
+  "tools": [
+    {
+      "name": "retort",
+      "description": "以勇者的口吻回應逼問。hitLevel 是判定，item 是該檔物件的序號，line 是狡辯台詞。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "hitLevel": {
+            "type": "string",
+            "enum": [
+              "miss",
+              "graze",
+              "direct"
+            ]
+          },
+          "item": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "hitLevel",
+          "item",
+          "line"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
