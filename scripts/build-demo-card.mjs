@@ -108,6 +108,17 @@ const add = async (key, relative, group, kind, aiGenerated = false) => {
   assets[key] = { path: relative.replace(/^assets\//, ''), bytes: bytes.length, sha256: sha256(bytes), group, kind, aiGenerated };
 };
 for (const [key, [dir, file]] of Object.entries(KEYS)) await add(key, `${dirs[dir]}/${file}`, 'boot', 'script');
+// The CLI lists every file under assets/, so component files no launch key names
+// (the harbor template on other cards) are listed too, outside the boot group.
+const keyed = new Set(Object.values(KEYS).map(([dir, file]) => `${dir}/${file}`));
+for (const item of lock.components) {
+  const dir = Object.keys(dirs).find((d) => dirs[d] === item.dir);
+  for (const f of item.files) {
+    if (keyed.has(`${dir}/${f.path}`)) continue;
+    const kind = KIND[f.path.split('.').pop().toLowerCase()];
+    if (kind) await add(`${item.id.split('/')[1]}/${f.path}`, `${item.dir}/${f.path}`, 'components', kind);
+  }
+}
 await mkdir(path.join(out, 'assets/art'), { recursive: true });
 for (const [key, file] of Object.entries(ART)) {
   await cp(at(CARD, 'art', file), path.join(out, 'assets/art', file));

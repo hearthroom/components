@@ -32,7 +32,16 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
 
     const manifest = read(join(out, 'assets/manifest.json'));
     const scripts = engine === 'phaser' ? ['engine/adapter', 'engine/phaser'] : ['engine/three'];
-    assert.deepEqual(Object.keys(manifest.assets).sort(), ['barrier', 'blip', 'core', 'hero', ...scripts].sort());
+    const boot = Object.entries(manifest.assets).filter(([, a]) => a.group === 'boot').map(([k]) => k);
+    assert.deepEqual(boot.sort(), ['barrier', 'core', ...scripts].sort());
+    assert.ok(manifest.assets.blip && manifest.assets.hero, 'art keyed by name');
+    // Every file under assets/ is listed, as the CLI requires.
+    const listed = new Set(Object.values(manifest.assets).map((a) => a.path));
+    const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
+    for (const file of walk(join(out, 'assets'))) {
+      const rel = file.slice(join(out, 'assets').length + 1);
+      if (rel !== 'manifest.json') assert.ok(listed.has(rel), rel + ' listed in the manifest');
+    }
     assert.equal(manifest.assets.hero.aiGenerated, true);
     assert.equal(manifest.assets.blip.kind, 'audio');
     assert.equal(manifest.assets.hero.group, engine === 'three' ? 'hero' : 'art');
