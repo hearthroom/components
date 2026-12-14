@@ -5,7 +5,7 @@
 //          --hosting library|github [--repo owner/repo --ref main --root assets] --out <dir>
 //
 // A card folder holds card.json, launch.mjs (relative imports are bundled), and
-// optionally definition.md, welcome.md, contexts/, art/ (each file becomes an asset
+// optionally definition.md, welcome.md, README.md, contexts/, art/ (each file becomes an asset
 // keyed by its name without the extension; art.json may set aiGenerated or group per
 // key) and the files game.promoImages lists. The launch rule reads the scripts as
 // assets: core, barrier, and engine/phaser + engine/adapter or engine/three.
@@ -40,6 +40,10 @@ if (!/^(test\/fixtures\/)?cards\/[^/]+$/.test(CARD) || !existsSync(at(CARD, 'car
 // The harbor is the platform's own test card: its template, tools and contexts come
 // from template-harbor, and its name and engine tag follow the engine.
 const HARBOR = CARD === 'cards/harbor';
+// Cards pushed from one account share its media library; each card keeps its own folder
+// so one card's component files never overwrite another's.
+const folder = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.folder;
+if (!HARBOR && (!folder || folder === 'harbor-demo')) throw new Error('card.json media.folder must name this card\'s own library folder');
 
 const SOURCE = 'github:hearthroom/components';
 const ENGINE_DIR = `components/engine-${opts.engine}`;
@@ -171,7 +175,8 @@ const contextFiles = HARBOR ? ['harbormaster.json', 'harbormaster.preset.json']
   : existsSync(at(contextDir)) ? (await readdir(at(contextDir))).filter((f) => f.endsWith('.json')).sort() : [];
 if (contextFiles.length) await mkdir(path.join(out, 'contexts'), { recursive: true });
 for (const file of contextFiles) await cp(at(contextDir, file), path.join(out, 'contexts', file));
-for (const file of ['definition.md', 'welcome.md']) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
+// cards/harbor/README.md documents the repository card, not the card itself.
+for (const file of ['definition.md', 'welcome.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
 for (const file of card.game.promoImages || []) {
   await mkdir(path.dirname(path.join(out, file)), { recursive: true });
   await cp(at(CARD, file), path.join(out, file));
