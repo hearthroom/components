@@ -1204,6 +1204,9 @@ test('a page locked by newer paid progress stays locked across conversation swit
   assert.equal(page.locked, null);
   assert.equal((await page.turn.resume()).rows.at(-1).error, 'newer_progress');
   assert.equal(page.locked, 'newer_progress');
+  const missing = [];
+  page.on('save:missing', event => missing.push(event));
+  const callsBefore = old.calls.length;
 
   const other = fixture({ transcript: { id: 'other', messages: [], contexts: [], revision: '1' } });
   const author = createGame(def, other.sdk);
@@ -1215,13 +1218,18 @@ test('a page locked by newer paid progress stays locked across conversation swit
   old.transcript.contexts = [];
   old.emit('conversation:switch', { conversationId: 'other' });
   assert.equal(await page.save.restore(), false);
+  old.emit('back');
   assert.equal(page.locked, 'newer_progress');
   assert.equal(page.save.startNew(), false);
   assert.equal(await page.save.import(author.save.export()), false);
   assert.equal(page.dispatch(tool, { by: 1 }).ok, false);
   assert.deepEqual(await page.save.checkpoint(), { ok: false, reason: 'denied' });
-  assert.equal((await page.turn.resume()).rows.at(-1).error, 'newer_progress');
+  const cached = await page.turn.resume();
+  assert.equal(cached.rows.at(-1).error, 'newer_progress');
+  assert.deepEqual(await page.turn.resume({ manual: true }), cached);
   await page.turn.cancel();
+  assert.deepEqual(missing, []);
+  assert.equal(old.calls.length, callsBefore);
   assert.equal(old.writes.length, 1);
 
   const reloaded = createGame(def, old.sdk);
