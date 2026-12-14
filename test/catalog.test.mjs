@@ -47,9 +47,12 @@ for (const [dir, { at, manifest }] of manifests) {
   });
 
   // `hearthroom component pack --check` (the source CI) rebuilds this list and fails on any
-  // difference, so the list holds exactly the paths it packs, sorted by path.
-  test(`${dir} lists exactly the files the CLI packs`, () => {
-    assert.deepEqual(manifest.files.map((f) => f.path), packedPaths(at, manifest));
+  // difference. It keeps every file the manifest already lists, adds the ones it always
+  // packs, and sorts by path; so those must all be listed, in path order.
+  test(`${dir} lists the files the CLI packs, in path order`, () => {
+    const listed = manifest.files.map((f) => f.path);
+    for (const p of packedPaths(at, manifest)) assert.ok(listed.includes(p), p + ' is listed');
+    assert.deepEqual(listed, [...listed].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), 'sorted by path');
   });
 }
 
