@@ -1,4 +1,5 @@
 import { messages } from './language.mjs';
+export const repairs = 1;
 export const outcomes = ['great', 'pass', 'miss', 'fumble'];
 export const skills = ['might', 'voice', 'wit'];
 export const pieces = ['wall', 'guard', 'merchant', 'fire', 'chest', 'bridge', 'tower', 'mist', 'hatch', 'boss'];
@@ -61,6 +62,7 @@ function initial() {
     scout: false,
     intel: false,
     hand: null,
+    backup: null,
     last: null,
     report: [],
     over: null,
@@ -123,6 +125,7 @@ const seal = {
         ? 'Give every card a spoken line.'
         : null,
   apply(s, a) {
+    s.backup = null;
     s.hand = a;
     if (s.sticker) s.stickers--;
     s.phase = 'throw';
@@ -172,7 +175,7 @@ const retire = {
   description: 'End play locally with a record of completed rolls.',
   sources: ['player'],
   schema: object({}),
-  validate: (s) => (s.phase === 'plan' ? null : 'Finish the current roll first'),
+  validate: (s) => (s.over ? 'Already over' : null),
   apply(s) {
     s.phase = 'report';
     s.over = 'retired';
@@ -202,23 +205,15 @@ const next = {
 };
 
 export const weakness = (s) => (s.intel ? weak[s.act - 1] : null);
-// Record the fallback language in the log. Replaying after a locale change
-// must produce the same hand, even for prose longer than the model limit.
+// No die is rolled and no resource is spent for an invalid hand.
 const backup = {
-  description: 'Deal the four local cards.',
+  description: 'Pause on a local host line without resolving this act.',
   sources: ['system'],
   schema: object({ language: { type: 'string', enum: Object.keys(messages) } }),
   validate: (s) => (s.phase === 'plan' ? null : 'Hand already dealt'),
   apply(s, { language }) {
-    const lines = messages[language].card.fallback;
-    return seal.apply(s, {
-      skill: 'wit',
-      difficulty: 11,
-      great: { line: lines.great, block: 'tower' },
-      pass: { line: lines.pass, block: 'merchant' },
-      miss: { line: lines.miss, block: 'mist' },
-      fumble: { line: lines.fumble, block: 'fire' },
-    });
+    s.backup = language;
+    return [{ type: 'invalid' }];
   },
 };
 export function definition(language) {
@@ -236,7 +231,7 @@ export function definition(language) {
         context: 'host',
         tool: 'seal',
         purpose: 'declare',
-        repair: 0,
+        repair: repairs,
         vars(s, action) {
           if (s.phase !== 'plan' || typeof action !== 'string' || !action.trim() || action.length > 60)
             throw new Error('Invalid declaration');

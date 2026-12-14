@@ -7,7 +7,7 @@ const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
 const engine = /*hr:engine*/ 'three' /*/hr:engine*/;
 const sdk = window.sdk;
 
-import { localize } from './language.mjs';
+import { localize, messages } from './language.mjs';
 const {
   locale,
   ui,
@@ -46,13 +46,16 @@ const markup = `
     <button class="restore" hidden>${ui.restore}</button>
     <button class="secondary" hidden>${ui.peek}</button>
     <div class="peek"></div>
+    <div class="pricing" hidden>${ui.retryHint}</div>
     <button class="primary" disabled>${ui.setup}</button>
     <div class="ledger" role="status"></div>
+    <button class="finish" hidden>${ui.finishLocal}</button>
   </div>
   <div class="help" hidden>
     <p>${ui.help1}</p>
     <p>${ui.help2}</p>
     <p>${ui.help3}</p>
+    <p>${ui.help4}</p>
   </div>
 </section>`;
 
@@ -67,6 +70,8 @@ async function open(root) {
     hint = find('.hint'),
     input = find('textarea');
   const primary = find('.primary'),
+    finish = find('.finish'),
+    pricing = find('.pricing'),
     peek = find('.peek'),
     more = find('.secondary'),
     ledger = find('.ledger');
@@ -81,7 +86,6 @@ async function open(root) {
     restoring = false,
     missing = false,
     recovery = false,
-    insufficient = false,
     review = false;
   let ticket = null,
     timer,
@@ -113,13 +117,8 @@ async function open(root) {
     clearTimeout(expiry);
     revision++;
     ticket = null;
+    pricing.hidden = true;
     primary.disabled = true;
-  }
-  function showInsufficient() {
-    insufficient = true;
-    ledger.textContent = ui.insufficient;
-    more.textContent = ui.finishLocal;
-    more.hidden = false;
   }
   function quote() {
     invalidate();
@@ -145,6 +144,7 @@ async function open(root) {
           if (version !== revision) return;
           if (!next.valid(input.value.trim())) throw new Error('Expired');
           ticket = next;
+          pricing.hidden = false;
           primary.textContent = t(next.expected == null ? 'declareMax' : 'declareExpected', {
             n: next.expected,
             max: next.max,
@@ -159,7 +159,7 @@ async function open(root) {
             );
         } catch (error) {
           if (version !== revision) return;
-          if (error?.code === 'INSUFFICIENT') showInsufficient();
+          if (error?.code === 'INSUFFICIENT') ledger.textContent = ui.insufficient;
           primary.textContent = ui.quoteFail;
           primary.disabled = false;
         }
@@ -168,6 +168,7 @@ async function open(root) {
   }
 
   function draw() {
+    finish.hidden = blocked() || Boolean(game.state.over);
     if (flying) {
       primary.disabled = true;
       primary.textContent = ui.rolling;
@@ -213,8 +214,7 @@ async function open(root) {
         : ui.finishEmpty;
       primary.textContent = ui.finishAgain;
     } else if (plan) {
-      if (insufficient) showInsufficient();
-      say.textContent = lines[s.act - 1];
+      say.textContent = s.backup ? messages[s.backup].card.fallback.miss : lines[s.act - 1];
       hint.textContent = [
         notice || ui.planHint,
         t('steps', { n: s.steps }),
@@ -307,14 +307,13 @@ async function open(root) {
         ? ui.insufficient
         : t(
             row.status === 'fallback'
-              ? 'receiptFallback'
+              ? 'receiptNoValid'
               : row.status === 'applied'
                 ? 'receiptApplied'
                 : 'receiptNotDone',
             { n: result.charged },
           );
-    insufficient = row?.error === 'INSUFFICIENT' && result.charged === 0;
-    if (game.state.phase === 'throw') input.value = '';
+    if (game.state.phase === 'throw' || row?.status === 'fallback') input.value = '';
   }
   function afterRestore() {
     if (!busy && !restoring && ready && checkPending) {
@@ -333,7 +332,7 @@ async function open(root) {
       if (at === route) receipt(result);
     } catch (error) {
       if (at === route && error?.code === 'INSUFFICIENT') {
-        showInsufficient();
+        ledger.textContent = ui.insufficient;
       } else if (
         at === route &&
         ['Quote changed', 'Turn quote is stale', 'Cannot store pending turn baseline',
@@ -363,7 +362,6 @@ async function open(root) {
         return null;
       });
     if (missing || s.over) {
-      insufficient = false;
       missing = false;
       notice = '';
       input.value = '';
@@ -395,16 +393,15 @@ async function open(root) {
         if (!blocked()) game.dispatch('sticker', { skill: skills[i] });
       }),
   );
+  finish.onclick = () => {
+    if (blocked() || game.state.over) return;
+    invalidate();
+    input.value = '';
+    ledger.textContent = '';
+    if (game.dispatch('retire', {}).ok) save();
+  };
   more.onclick = () => {
     if (blocked()) return;
-    if (game.state.phase === 'plan' && insufficient) {
-      invalidate();
-      insufficient = false;
-      input.value = '';
-      ledger.textContent = '';
-      if (game.dispatch('retire', {}).ok) save();
-      return;
-    }
     review = !review;
     draw();
   };
@@ -431,7 +428,6 @@ async function open(root) {
     sdk.on(event, () => {
       route++;
       checkPending = false;
-      insufficient = false;
       invalidate();
       flying = false;
       restoring = true;

@@ -1,9 +1,13 @@
+import { repairs } from './game.mjs';
+
 export async function offer(game, action) {
   const quote = await game.turn.plan([{ step: 'declare', input: action }]);
+  const max = quote.maxCharge * (1 + repairs);
   if (
     quote.steps.length !== 1 ||
     !quote.steps[0].ok ||
     !Number.isSafeInteger(quote.maxCharge) ||
+    !Number.isSafeInteger(max) ||
     quote.maxCharge < 1
   )
     throw Object.assign(new Error('Quote unavailable'), { code: quote.steps[0]?.code });
@@ -12,13 +16,13 @@ export async function offer(game, action) {
     !used && text === action && (!quote.expiresAt || Date.parse(quote.expiresAt) > Date.now());
   return {
     expected: quote.expectedCharge,
-    max: quote.maxCharge,
+    max,
     expires: quote.expiresAt,
     valid,
     run(text) {
       if (!valid(text)) throw new Error('Quote changed');
       used = true;
-      return game.turn.run(quote, { maxCharge: quote.maxCharge });
+      return game.turn.run(quote, { maxCharge: max });
     },
   };
 }

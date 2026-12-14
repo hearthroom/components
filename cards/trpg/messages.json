@@ -119,7 +119,6 @@
       "saveFail": "進度未存，請先別離開。",
       "receiptUnconfirmed": "是否扣了積分還沒確認，請查看主持人紀錄。",
       "receiptApplied": "這次扣了 {n} 積分。",
-      "receiptFallback": "主持人的牌沒寫好，改用備用牌。這次扣了 {n} 積分。",
       "receiptNotDone": "這次沒完成，請重新確認預估。這次扣了 {n} 積分。",
       "insufficient": "積分不足，未送出。補足積分後請重新確認預估。",
       "noResend": "未重送。上次是否扣了積分，請查看主持人紀錄。",
@@ -130,7 +129,10 @@
       "finishSummary": "完成幕數：{acts} / {max}　·　成功：{wins} 次　·　剩餘：{hp} 顆心",
       "finishRow": "第 {act} 幕 · {scene} · 骰到 {face} · {outcome}",
       "finishEmpty": "第一幕還沒完成，這局沒有戰報。",
-      "finishAgain": "再玩一局"
+      "finishAgain": "再玩一局",
+      "receiptNoValid": "這次沒有得到有效回應，不計這次宣告，仍在這一幕。這次扣了 {n} 積分。",
+      "retryHint": "回覆格式不合時，會在上限內自動再問一次。",
+      "help4": "主持人的回覆格式不合時，會在預估上限內自動再問一次；兩次都不合，就改用備用話，仍停在這一幕，不算失敗。"
     }
   },
   "zh-Hans": {
@@ -253,7 +255,6 @@
       "saveFail": "进度未存，请先别离开。",
       "receiptUnconfirmed": "是否扣了积分还没确认，请查看主持人记录。",
       "receiptApplied": "这次扣了 {n} 积分。",
-      "receiptFallback": "主持人的牌没写好，改用备用牌。这次扣了 {n} 积分。",
       "receiptNotDone": "这次没完成，请重新确认预估。这次扣了 {n} 积分。",
       "insufficient": "积分不足，未送出。补足积分后请重新确认预估。",
       "noResend": "未重送。上次是否扣了积分，请查看主持人记录。",
@@ -264,7 +265,10 @@
       "finishSummary": "完成幕数：{acts} / {max}　·　成功：{wins} 次　·　剩余：{hp} 颗心",
       "finishRow": "第 {act} 幕 · {scene} · 骰到 {face} · {outcome}",
       "finishEmpty": "第一幕还没完成，这局没有战报。",
-      "finishAgain": "再玩一局"
+      "finishAgain": "再玩一局",
+      "receiptNoValid": "这次没有得到有效回应，不计这次宣布，仍在这一幕。这次扣了 {n} 积分。",
+      "retryHint": "回复格式不合时，会在上限内自动再问一次。",
+      "help4": "主持人的回复格式不合时，会在预估上限内自动再问一次；两次都不合，就改用备用话，仍停在这一幕，不算失败。"
     }
   },
   "en": {
@@ -387,7 +391,6 @@
       "saveFail": "Progress wasn't saved. Please stay on this page.",
       "receiptUnconfirmed": "It isn't confirmed whether credits were charged. Check the game master's history.",
       "receiptApplied": "This turn cost {n} credits.",
-      "receiptFallback": "The game master's cards weren't ready, so backup cards were used. This turn cost {n} credits.",
       "receiptNotDone": "This didn't finish. Confirm the estimate again. This turn cost {n} credits.",
       "insufficient": "Not enough credits, so nothing was sent. Top up, then confirm the estimate again.",
       "noResend": "Not resent. Check the game master's history for whether credits were charged last time.",
@@ -398,7 +401,10 @@
       "finishSummary": "Acts finished: {acts} / {max}　·　Successes: {wins}　·　Hearts left: {hp}",
       "finishRow": "Act {act} · {scene} · Rolled {face} · {outcome}",
       "finishEmpty": "The first act isn't finished, so this run has no report.",
-      "finishAgain": "Play again"
+      "finishAgain": "Play again",
+      "receiptNoValid": "No valid response came back this time, so this declaration doesn't count and you stay in this act. This turn cost {n} credits.",
+      "retryHint": "If the reply format is off, the game asks once more within the cap.",
+      "help4": "If the game master's reply format is off, the game asks once more within the estimated cap. If both attempts fail, a backup line is used, you stay in this act, and it doesn't count as a failure."
     }
   },
   "ja": {
@@ -521,7 +527,6 @@
       "saveFail": "進行状況を保存できていません。このページを離れないでください。",
       "receiptUnconfirmed": "ポイントが減ったかどうかがまだ確認できていません。ゲームマスターの履歴を確認してください。",
       "receiptApplied": "今回は{n}ポイント減りました。",
-      "receiptFallback": "ゲームマスターのカードが書けなかったため、予備のカードを使いました。今回は{n}ポイント減りました。",
       "receiptNotDone": "完了しませんでした。見積もりをもう一度確認してください。今回は{n}ポイント減りました。",
       "insufficient": "ポイントが足りないため、送信されませんでした。ポイントを補充してから見積もりを確認し直してください。",
       "noResend": "再送していません。前回ポイントが減ったかどうかは、ゲームマスターの履歴で確認してください。",
@@ -532,7 +537,10 @@
       "finishSummary": "終えた幕：{acts} / {max}　·　成功：{wins}回　·　残りハート：{hp}個",
       "finishRow": "第{act}幕 · {scene} · 出目 {face} · {outcome}",
       "finishEmpty": "第1幕がまだ終わっていないため、今回の戦報はありません。",
-      "finishAgain": "もう一回遊ぶ"
+      "finishAgain": "もう一回遊ぶ",
+      "receiptNoValid": "今回は有効な応答が得られなかったため、この宣言は数えず、この幕にとどまります。今回は{n}ポイント減りました。",
+      "retryHint": "返答の形式が合わないときは、上限の範囲内で1回だけ聞き直します。",
+      "help4": "ゲームマスターの返答の形式が合わない場合は、見積もりの上限の範囲内で1回だけ聞き直します。2回とも合わなければ予備のセリフを使い、この幕にとどまり、失敗にはなりません。"
     }
   },
   "ko": {
@@ -655,7 +663,6 @@
       "saveFail": "진행 상황이 저장되지 않았어요. 페이지를 떠나지 마세요.",
       "receiptUnconfirmed": "포인트가 차감됐는지 아직 확인하지 못했어요. 게임 마스터의 기록을 확인하세요.",
       "receiptApplied": "이번에 {n}포인트가 차감됐어요.",
-      "receiptFallback": "게임 마스터의 카드가 완성되지 않아 예비 카드를 썼어요. 이번에 {n}포인트가 차감됐어요.",
       "receiptNotDone": "끝나지 않았어요. 예상 포인트를 다시 확인하세요. 이번에 {n}포인트가 차감됐어요.",
       "insufficient": "포인트가 부족해서 보내지 않았어요. 포인트를 채운 뒤 예상 포인트를 다시 확인하세요.",
       "noResend": "다시 보내지 않았어요. 지난번에 포인트가 차감됐는지는 게임 마스터의 기록에서 확인하세요.",
@@ -666,7 +673,10 @@
       "finishSummary": "끝낸 막: {acts} / {max}　·　성공: {wins}회　·　남은 하트: {hp}개",
       "finishRow": "{act}막 · {scene} · 주사위 {face} · {outcome}",
       "finishEmpty": "첫 번째 막을 아직 끝내지 않아서 이번 판 결과가 없어요.",
-      "finishAgain": "한 판 더"
+      "finishAgain": "한 판 더",
+      "receiptNoValid": "이번에는 유효한 응답을 받지 못해서 이 선언은 세지 않고, 이 막에 그대로 머물러요. 이번에 {n}포인트가 차감됐어요.",
+      "retryHint": "답변 형식이 맞지 않으면 상한 안에서 한 번 더 물어봐요.",
+      "help4": "게임 마스터의 답변 형식이 맞지 않으면 예상 상한 안에서 한 번 더 물어봐요. 두 번 다 맞지 않으면 예비 대사를 쓰고, 이 막에 그대로 머물며 실패로 치지 않아요."
     }
   }
 }

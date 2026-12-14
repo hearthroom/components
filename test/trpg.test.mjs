@@ -118,7 +118,7 @@ test('only a fresh, matching declaration may run, never twice', async () => {
       plan: async () => q,
       run: async (quote, opts) => {
         assert.equal(quote, q);
-        assert.equal(opts.maxCharge, 41);
+        assert.equal(opts.maxCharge, 82);
         calls++;
       },
     },
@@ -128,6 +128,7 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.throws(() => a.run('B'));
   assert.equal(calls, 0);
   const b = await offer(g, 'B');
+  assert.equal(b.max, 82);
   await b.run('B');
   assert.throws(() => b.run('B'));
   const c = await offer(g, 'C');
@@ -136,9 +137,10 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.equal(calls, 1);
 });
 
-for (const scenario of ['batch denied', 'context denied', 'lost receipt'])
+for (const scenario of ['batch denied', 'context denied', 'lost receipt', 'repair', 'double invalid', 'cap'])
   test('recover without a second charge after ' + scenario, async () => {
-    const crash = scenario !== 'batch denied';
+    const crash = ['context denied', 'lost receipt'].includes(scenario);
+    const repair = ['repair', 'double invalid', 'cap'].includes(scenario);
     const keys = [];
     const { offer, recover } = await import('../cards/trpg/quote.mjs');
     const saved = new Map();
@@ -165,23 +167,25 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt'])
         instances: async () => [],
         list: async () => ({ entries: [] }),
         quoteMany: async () => [{ ok: true, quote }],
-        quote: async () => quote,
+        quote: async (_, vars) => scenario === 'cap' && vars.hgRepair ? { ...quote, maxCharge: 60 } : quote,
         run: async (_, vars, options) => {
           keys.push(options.idempotencyKey);
           runs++;
+          if (runs === 2 && repair) assert.ok(vars.hgRepair);
           if (scenario === 'context denied' && !funds) throw Object.assign(new Error('declined'), { code: 'INSUFFICIENT' });
           return {
             status: 'complete',
             charged: 23,
             settled: true,
-            toolCall: { valid: true, name: 'seal', args: reply },
+            toolCall: { valid: !repair || (runs === 2 && scenario === 'repair'), name: 'seal', args: reply },
           };
         },
       },
       batch: {
-        open: async () => {
+        open: async ({ maxCharge }) => {
           opens++;
-          if (!crash && !funds) throw Object.assign(new Error('rejected'), { code: 'INSUFFICIENT' });
+          if (repair) assert.equal(maxCharge, 82);
+          if (scenario === 'batch denied' && !funds) throw Object.assign(new Error('rejected'), { code: 'INSUFFICIENT' });
           return { batchId: 'sample' };
         },
         close: async () => ({ settled: true }),
@@ -189,6 +193,17 @@ for (const scenario of ['batch denied', 'context denied', 'lost receipt'])
     };
     const g = createGame(trpg, sdk);
     const a = await offer(g, 'A');
+    if (repair) {
+      const result = await a.run('A');
+      assert.equal(opens, 1);
+      assert.equal(runs, scenario === 'cap' ? 1 : 2);
+      assert.equal(new Set(keys).size, runs);
+      assert.equal(result.charged, 23 * runs);
+      assert.equal(g.state.phase, scenario === 'repair' ? 'throw' : 'plan');
+      assert.equal(result.rows.at(-1).status, { repair: 'applied', 'double invalid': 'fallback', cap: 'stopped' }[scenario]);
+      assert.deepEqual(g.state.report, []);
+      return;
+    }
     await a.run('A').catch(() => null);
     assert.equal(opens, 1);
     funds = true;
@@ -240,15 +255,16 @@ test('one-shot terrain changes the next check and consumables do not respawn', (
   assert.equal(h.state.penalty, 0);
 });
 
-test('an invalid hand has a local, bounded fallback and cannot select a second call', () => {
+test('a local fallback cannot count a failure or spend the reserved sticker', () => {
   const g = play();
-  const step = trpg.steps.declare;
-  assert.equal(step.repair, 0);
-  const f = step.fallback();
+  g.dispatch('sticker', { skill: 'wit' });
+  const before = g.state;
+  const f = trpg.steps.declare.fallback();
   assert.ok(g.dispatch(f.name, f.args, { source: 'system' }).ok);
-  assert.equal(g.state.phase, 'throw');
-  assert.ok(g.dispatch('roll', {}).ok);
-  assert.equal(g.state.phase, 'reveal');
+  assert.deepEqual(g.state, { ...before, backup: 'zh-Hant' });
+  assert.equal(g.dispatch('roll', {}).ok, false);
+  assert.ok(seal(g).ok);
+  assert.equal(g.state.backup, null);
 });
 
 test('five locales use the same scene in the estimate, prompt and on-screen fallback', async () => {
@@ -275,7 +291,7 @@ test('five locales use the same scene in the estimate, prompt and on-screen fall
     const f = def.steps.declare.fallback();
     assert.equal(g.dispatch(f.name, f.args).ok, false);
     assert.ok(g.dispatch(f.name, f.args, { source: 'system' }).ok);
-    assert.equal(g.state.hand.pass.line, messages[language].card.fallback.pass);
+    assert.equal(g.state.backup, language);
     assert.deepEqual(g.replay(g.log()), g.state);
   }
 });
@@ -292,7 +308,6 @@ test('free early ending reports only resolved acts, including an empty first act
   const rows = [];
   for (let act = 1; act <= 2; act++) {
     assert.ok(seal(h).ok);
-    assert.equal(h.dispatch('retire', {}).ok, false);
     assert.ok(h.dispatch('roll', {}).ok);
     const { face, outcome } = h.state.last;
     rows.push({ act, face, outcome });
@@ -311,4 +326,15 @@ test('an insufficient estimate stays distinguishable before any paid turn', asyn
   const { offer } = await import('../cards/trpg/quote.mjs');
   const turn = { plan: async () => ({ steps: [{ ok: false, code: 'INSUFFICIENT' }] }) };
   await assert.rejects(offer({ turn }, 'A'), { code: 'INSUFFICIENT' });
+});
+
+test('closing at a paid hand or after a roll never adds a roll to the report', () => {
+  for (const rolled of [false, true]) {
+    const g = play();
+    assert.ok(seal(g).ok);
+    if (rolled) assert.ok(g.dispatch('roll', {}).ok);
+    assert.ok(g.dispatch('retire', {}).ok);
+    assert.equal(g.state.report.length, Number(rolled));
+    assert.equal(g.dispatch('roll', {}).ok, false);
+  }
 });

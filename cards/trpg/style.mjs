@@ -37,7 +37,9 @@ export default `.trpg {
 .trpg textarea::placeholder {color:#74604e}
 .trpg .primary {width:100%;margin-top:9px;min-height:46px;background:#126257;color:white;box-shadow:0 3px #103d39;border-color:#103d39;font-weight:bold;font-size:16px}
 .trpg .primary:disabled {color:#f6f1dd;background:#55534a;border-color:#454437;box-shadow:none}
-.trpg .secondary {font-size:14px;min-height:44px}
+.trpg .secondary,.trpg .finish {font-size:14px;min-height:44px}
+.trpg .finish {margin-top:8px;width:100%}
+.trpg .pricing {font-size:13px;color:#674325}
 .trpg .ledger,.trpg .peek {white-space:pre-line;overflow-wrap:anywhere;font-size:14px;margin-top:7px}
 .trpg .ledger:empty,.trpg .peek:empty {display:none}
 .trpg .ledger {font-size:13px;color:#674325}

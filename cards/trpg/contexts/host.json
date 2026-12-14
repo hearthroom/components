@@ -31,6 +31,7 @@
         "weakness": {
           "type": "string"
         },
+        "hgRepair": { "type": "string" },
         "hg": {
           "type": "object"
         },
