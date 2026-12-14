@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>harbor card smoke</title>
+<style>html,body{margin:0;background:#000}#stage{width:390px;height:640px}</style>
+<div id="stage"></div>
+<pre id="result">pending</pre>
+<script type="module">
+// Runs a built demo card's launch rule against a fake sandbox sdk: first load, one
+// confirmed harbormaster turn, a checkpoint, then a reload that restores the save.
+// The core accepts only https library URLs, so this page serves the card's assets
+// as same-origin /gh/ paths; that exercises the runtime origin resolution as well.
+const card = new URLSearchParams(location.search).get('card');
+const stage = document.getElementById('stage');
+const stored = new Map();
+const calls = [];
+const LINE = '<b>北風要來了</b>';
+let listeners = new Map();
+const quote = { expectedCharge: 2, maxCharge: 3, expiresAt: '2099-12-31T12:00:00Z' };
+
+window.sdk = {
+  version: 'smoke',
+  capabilities: () => ({ contexts: true }),
+  message: { capabilities: () => ({ tools: true }), async send() { calls.push('send'); } },
+  model: { get: () => ({ capabilities: { tools: 'supported', forcedTools: 'supported' } }) },
+  history: { capabilities: () => ({ available: true }), async list() { return { conversationKey: 'h-1', revision: '1', complete: true, cursor: null, items: [] }; } },
+  archive: { async list() { return { items: [{ id: 'conv-1', isCurrent: true }] }; } },
+  stage: { open() { calls.push('stage.open'); }, el: () => stage, visible: () => true, close() {} },
+  save: {
+    get: (k) => structuredClone(stored.get(k)), keys: () => [...stored.keys()],
+    async set(k, v) { calls.push('save.set'); stored.set(k, structuredClone(v)); }, async remove(k) { stored.delete(k); },
+  },
+  batch: { async open(o) { return { batchId: 'b', ...quote, maxCharge: o.maxCharge }; }, async close() { return { charged: 0, settled: true }; } },
+  context: {
+    async quoteMany(items) { calls.push('quoteMany'); return items.map(() => ({ ok: true, quote })); },
+    async quote() { calls.push('quote'); return quote; },
+    async run(id, vars, opts) {
+      calls.push('run:' + id + ':' + (opts && opts.tool));
+      return { status: 'complete', text: '', charged: 2, settled: true, toolCall: { valid: true, name: 'weather', args: { kind: 'storm', line: LINE } } };
+    },
+    async instances() { return []; },
+    async list() { return { entries: [], nextAfterSeq: 0 }; },
+  },
+  on(e, cb) { if (!listeners.has(e)) listeners.set(e, []); listeners.get(e).push(cb); },
+};
+const emit = (e, p) => { for (const cb of listeners.get(e) || []) cb(p); };
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(label, test, tries = 300) {
+  for (let i = 0; i < tries; i++) { if (test()) return; await wait(50); }
+  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText());
+}
+// The launch rule builds root > [canvas host, top bar > [status, actions], note].
+const status = () => stage.firstElementChild?.children[1]?.firstElementChild?.textContent || '';
+const buttons = () => [...stage.querySelectorAll('button')];
+const noteText = () => [...stage.querySelectorAll('div')].map((d) => d.style.whiteSpace === 'pre-line' ? d.textContent : '').join('');
+
+async function launch() {
+  const rules = await (await fetch(`/${card}/rules.json`)).json();
+  const html = rules.rules[0].replace;
+  const code = /<script type="module">([\s\S]*)<\/script>/.exec(html)[1]
+    .replace(/"url":"assets\//g, `"url":"/gh/${card}/assets/`);
+  const s = document.createElement('script');
+  s.type = 'module';
+  s.textContent = code;
+  document.body.append(s);
+}
+
+const out = { card, steps: [], errors: [] };
+addEventListener('error', (e) => out.errors.push(String(e.message)));
+addEventListener('unhandledrejection', (e) => out.errors.push(String(e.reason && e.reason.message || e.reason)));
+try {
+  await launch();
+  await until('first draw', () => /0\/10/.test(status()));
+  await until('canvas', () => !!stage.querySelector('canvas'));
+  out.steps.push({ step: 'loaded', status: status() });
+
+  buttons()[0].click();
+  await until('quote prompt', () => buttons().length >= 5);
+  out.steps.push({ step: 'quote', note: noteText() });
+  buttons().at(-1).click();
+  await until('forecast applied', () => /storm|暴風/.test(status()) && /2/.test(noteText()) && noteText().includes(LINE));
+  out.steps.push({ step: 'forecast', status: status(), note: noteText(), htmlInjected: !!stage.querySelector('b') });
+
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until('checkpoint', () => calls.includes('save.set'));
+  out.steps.push({ step: 'checkpoint', keys: [...stored.keys()] });
+
+  emit('dispose');
+  await wait(200);
+  stage.textContent = '';
+  listeners = new Map();
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  await launch();
+  await until('restored after reload', () => /storm|暴風/.test(status()));
+  await until('canvas after reload', () => !!stage.querySelector('canvas'));
+  out.steps.push({ step: 'reload', status: status() });
+} catch (e) { out.errors.push(String(e && e.stack || e)); }
+out.calls = calls;
+document.getElementById('result').textContent = JSON.stringify(out);
+</script>

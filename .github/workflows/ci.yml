@@ -21,3 +21,4 @@ jobs:
       - run: npm test
       - run: npm run check:dist
       - run: npm run replay:browser
+      - run: npm run smoke:card
