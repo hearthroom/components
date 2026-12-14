@@ -22,7 +22,7 @@ const TEXT = {
     unknown: '這一步沒有完成，是否扣點以港務長分頁的紀錄為準。',
     missing: '找不到這段對話的存檔。要開新的一局嗎？',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
-    newer: '已有較新的遊戲進度，請重新載入這個頁面。',
+    newer: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。',
   },
   en: {
     weather: { calm: 'calm', fog: 'fog', storm: 'storm' },
@@ -38,7 +38,7 @@ const TEXT = {
     unknown: 'This step did not finish. Check the harbormaster tab for whether credits were charged.',
     missing: 'No save was found for this chat. Start a new game?',
     loadFailed: 'The game did not load. Reload the page and try again.',
-    newer: "There's newer game progress. Reload this page.",
+    newer: "There's newer game progress. Reload the page, or leave and reopen this card.",
   },
 };
 
@@ -126,15 +126,15 @@ async function start() {
   const draw = () => {
     const s = game.state;
     status.textContent = t.status(s) + (s.over === 'won' ? ' · ' + t.won : s.over === 'lost' ? ' · ' + t.lost : '');
+    // game.locked: another page went further and this one stays stopped until a fresh
+    // page; a new game here would overwrite that progress.
+    const stale = !!game.locked;
     ask.disabled = stale || busy || !!s.over || !s.started || !game.capabilities.contexts;
     fresh.disabled = stale;
   };
 
   let busy = false;
   let muted = false;
-  // Another page went further in this game and this one stopped: only a page reload
-  // continues, and a new game here would overwrite that progress.
-  let stale = false;
   const ask = el('button', BUTTON, t.ask);
   const fresh = el('button', BUTTON, t.newGame);
   const mute = el('button', BUTTON, t.mute);
@@ -154,7 +154,7 @@ async function start() {
   game.on('capability:missing', () => draw());
   // Main-chat steps are the barrier's; the harbor only has the context step.
   game.on('turn:needs-attention', (e) => {
-    if (e.error === 'newer_progress') { stale = true; draw(); say(t.newer); return; }
+    if (e.error === 'newer_progress') { draw(); say(t.newer); return; }
     if (e.channel !== 'main') say(t.unknown);
   });
   // A new chat has no save yet, so only ask after the player moved to another chat
@@ -197,7 +197,7 @@ async function start() {
     }
   });
   fresh.addEventListener('click', () => {
-    if (busy || stale) return;
+    if (busy || game.locked) return;
     game.save.startNew();
     game.dispatch('start', {}, { source: 'system' });
     say('');
