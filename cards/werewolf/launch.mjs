@@ -506,7 +506,11 @@ async function start(root) {
         title(ui.introTitle),
         node('p', '', ui.introBody),
         hint(tr('introHint', { calls: rules.callsPerNight * rules.nights, total: rules.estimated })),
-        strong(ui.enter, () => game.dispatch('enter', {})),
+        strong(ui.enter, () => {
+          if (game.dispatch('enter', {}).ok) return;
+          recovery = recoveryAction([], game.locked) || 'unverified';
+          draw();
+        }),
       );
     } else if (running) {
       if (s.phase === 'hunt') body.append(label(ui.stealLabel), title(ui.stealTitle), hint(ui.stealHint));
