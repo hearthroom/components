@@ -194,6 +194,8 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     status.textContent = receipt;
     status.hidden = !receipt;
     if (s.phase === 'play') {
+      // The new subtitle and receipt can change the room's height on this same turn.
+      adapter.resize();
       if (mode && mode !== 'guide' && mode !== 'end') modal('');
       if (!s.idle && !mode)
         timer = setTimeout(() => {
@@ -322,7 +324,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       note
     ).trim();
     if (active) {
-      modal('');
+      if (s.phase !== 'play') modal('');
       draw();
     }
   }
