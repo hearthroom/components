@@ -200,7 +200,7 @@ async function open(root) {
     }
     const s = game.state;
     const plan = !restoring && s.phase === 'plan' && !missing && !recovery;
-    find('small').textContent = '第 ' + s.act + ' 幕 · ' + scenes[s.act - 1] + '　成功 ' + s.wins + '/2';
+    find('small').textContent = '第 ' + s.act + ' 幕 · ' + scenes[s.act - 1] + '　成功 ' + s.wins + (s.wins >= 2 ? ' 次 ✓' : '/2');
     find('.hearts').textContent = '♥'.repeat(s.hp) + '♡'.repeat(3 - s.hp);
     find('.hearts').setAttribute('aria-label', '剩下 ' + s.hp + ' 顆心');
     find('.planning').hidden = !plan;
