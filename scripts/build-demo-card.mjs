@@ -35,7 +35,8 @@ if (!opts.out) throw new Error('--out is required');
 if (opts.hosting === 'github' && !opts.repo) throw new Error('--repo is required for GitHub hosting');
 
 const CARD = path.relative(root, path.resolve(root, opts.card)).split(path.sep).join('/');
-if (!/^cards\/[^/]+$/.test(CARD) || !existsSync(at(CARD, 'card.json'))) throw new Error('--card must name a folder under cards/ with a card.json');
+// test/fixtures/cards/ holds the build's own test card.
+if (!/^(test\/fixtures\/)?cards\/[^/]+$/.test(CARD) || !existsSync(at(CARD, 'card.json'))) throw new Error('--card must name a folder under cards/ with a card.json');
 // The harbor is the platform's own test card: its template, tools and contexts come
 // from template-harbor, and its name and engine tag follow the engine.
 const HARBOR = CARD === 'cards/harbor';
