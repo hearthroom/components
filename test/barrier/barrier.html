@@ -303,7 +303,10 @@ const cases = {
     const s = setup({ newGame: true, history: true });
     s.emit('save:missing', { localSlotMismatch: false });
     await settle(0);
-    check(HINT() && !RESTORE(s) && !s.log.includes('new-game'), 'strip only');
+    check(!HINT() && !s.log.includes('new-game'), 'the card starts first');
+    s.emit('state:change', { reason: 'restore', events: [] });
+    s.barrier.mounted();
+    check(HINT() && !RESTORE(s) && !s.log.includes('new-game'), 'strip once mounted, no new game');
     s.barrier.dispose();
   },
   async 'a history answer for the previous chat is dropped'() {
@@ -315,6 +318,43 @@ const cases = {
     answer(true);
     await settle(0);
     check(!HINT() && !s.log.includes('new-game'), 'nothing from the old chat');
+    s.barrier.dispose();
+  },
+  async 'a card guard or the site panel stops the automatic new game'() {
+    const g = setup({ newGame: true, history: false, canRestore: () => false });
+    g.barrier.mounted();
+    g.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(!g.log.includes('new-game') && !RESTORE(g), 'card guard: nothing');
+    g.barrier.dispose();
+    const b = setup({ newGame: true, history: true, pollMs: 20 });
+    b.barrier.mounted();
+    b.game.capabilities = {};
+    b.emit('capability:missing', { capability: 'contexts' });
+    b.emit('save:missing', { localSlotMismatch: false });
+    await settle(0);
+    check(!b.log.includes('new-game') && !HINT(), 'blocked: no new game, no strip');
+    b.game.capabilities = { contexts: true };
+    await settle(80);
+    check(RESTORE(b) && !b.log.includes('new-game'), 'the player chooses once playable');
+    b.barrier.dispose();
+  },
+  'the site panel takes the strip away'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.barrier.offerHistoryRestore();
+    s.game.capabilities = {};
+    s.emit('capability:missing', { capability: 'contexts' });
+    check(!HINT(), 'gone under A');
+    s.barrier.dispose();
+  },
+  'restoreOffered tells a card not to start its own first game'() {
+    const s = setup({ newGame: true });
+    check(s.barrier.restoreOffered === false, 'nothing yet');
+    s.emit('save:missing', { localSlotMismatch: true });
+    check(s.barrier.restoreOffered === true, 'R is up');
+    s.shell('conversation:switch', { conversationId: 'x' });
+    check(s.barrier.restoreOffered === false, 'cleared with the chat');
     s.barrier.dispose();
   },
   'a progress lock takes R and the strip away'() {
