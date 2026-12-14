@@ -106,6 +106,8 @@ card.tools = JSON.parse(await readFile(at('components/template-harbor/templates/
 if (opts.engine === 'three') {
   card.name = card.name.replace('（技術測試）', '（3D 技術測試）');
   card.game.tags.push(4191); // 3D, after the shared gameplay tags.
+} else {
+  card.game.tags.push(3871); // 2D, after the shared gameplay tags.
 }
 
 await mkdir(path.join(out, 'contexts'), { recursive: true });

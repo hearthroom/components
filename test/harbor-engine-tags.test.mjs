@@ -9,7 +9,7 @@ import test from 'node:test';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 
-test('Harbor builds keep author order and append 3D only to Three cards', t => {
+test('Harbor builds keep author order and append 3D to Three and 2D to Phaser cards', t => {
   const seed = read(join(root, 'cards/harbor/card.json'));
   const catalog = read(join(root, 'contracts/game-tags.json'));
   const three = catalog.tags.find(tag => tag.id === 4191);
@@ -26,7 +26,7 @@ test('Harbor builds keep author order and append 3D only to Three cards', t => {
       assert.deepEqual(card.tags, seed.tags);
       assert.deepEqual(card.game.tags.slice(0, seed.game.tags.length), seed.game.tags);
       if (engine === 'three') assert.deepEqual(card.game.tags, [...seed.game.tags, three.id]);
-      else assert.ok(!card.game.tags.includes(three.id));
+      else assert.deepEqual(card.game.tags, [...seed.game.tags, 3871]); // 2D
     }
   }
 });
