@@ -15,6 +15,7 @@ const barrier = createBarrier({
     const quote = await game.turn.retryQuote();
     if (await confirmCost(quote)) await game.turn.run(quote, { maxCharge: quote.maxCharge });
   },
+  onNewGame: () => startNewGame(),        // optional; enables R (restore from chat history)
   needs: ['contexts'],                    // default; pass [] for a main-chat-only card
 });
 await barrier.whenPlayable();             // waits while A is showing
@@ -33,6 +34,14 @@ barrier.mounted();
   mounted again (or the return entry shown if the stage is closed).
 - `onRetry` must resolve when the player cancels the cost prompt. A throw shows B2.
 - `mount` takes no arguments; close over your own host element.
+- With `onNewGame`, the barrier answers `save:missing` after `mounted()` with R. Remove
+  your own "no save" panel and do not call `game.save.restore(undefined, { manual: true })`
+  or `game.turn.cancel()` from any automatic path; R reads the chat history only when the
+  player presses it. The first load of a new chat has no save on purpose, so R does not
+  appear before `mounted()`. If your card knows a save should exist before its first
+  mount, call `barrier.offerRestore()`.
+- `onNewGame` starts a new game in this chat (for example `game.save.startNew()` and
+  your start command). It does not delete the chat.
 
 ## What it shows
 
@@ -42,6 +51,7 @@ barrier.mounted();
 | B1 | `turn:step` on `channel: 'main'` with `delivery: 'not_sent'`, shown after `turn:done` | Dialog: not charged, Agent hint, Try again (when `onRetry`), Back to game |
 | B2 | `turn:needs-attention` on `channel: 'main'`, or a retry that throws | Dialog: check chat history for the charge, Agent hint, Back to game |
 | Newer progress | `turn:needs-attention` with `error: 'newer_progress'`, any channel | Nothing; the barrier leaves it to the card. Another page went further in this game and this one stopped, so the card shows the finalised line (zh-Hant「已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。」, en "There's newer game progress. Reload the page, or leave and reopen this card.") and disables anything that would start or overwrite the game while `game.locked === 'newer_progress'` (it stays set across chat switches, back and restore until a fresh page). Show text only: no reload button, no `location.reload()` and no `save.restore()` in the card. Inside the sandbox frame a frame reload waits on the host and a restore reads the old cache; the player reloads the browser page or leaves the card and comes back. |
+| R | `save:missing` after `mounted()` when `onNewGame` is given, or `barrier.offerRestore()` | Dialog: no save for this chat, restoring costs nothing; Restore from chat history (calls `game.save.restore(undefined, { manual: true })`, busy while reading, closes on success) and Start a new run. On failure only Start a new run is left, as the primary. No close button, no Escape. |
 | Return | `stage:close` after `mounted()` | Bar above `[data-chat="composer"]`; reopens the stage and calls `mount` |
 
 Context steps never raise a barrier. Show their outcome in the card's own status

@@ -103,6 +103,7 @@ async function start(root) {
     root,
     mount,
     unmount: () => adapter?.unmount(),
+    onNewGame: restart,
     needs: ['contexts'],
   });
   await barrier.whenPlayable();
@@ -152,7 +153,7 @@ async function start(root) {
   function restart() {
     if (busy || recovery) return;
     clearPage();
-    game.save.startNew();
+    if (!game.save.startNew()) recovery = recoveryAction([], game.locked) || 'unverified';
     draw();
     root.scrollTop = 0;
   }
@@ -184,7 +185,7 @@ async function start(root) {
     draw();
   });
   game.on('state:change', (event) => {
-    if (event.reason === 'restore' && navigating) {
+    if (event.reason === 'restore' && (navigating || missing)) {
       navigating = false;
       busy = '';
       missing = false;
@@ -444,7 +445,8 @@ async function start(root) {
       spread.classList.add('meeting');
       log.replaceChildren();
       clock.replaceChildren();
-      side.replaceChildren(hint(ui.noSave), strong(ui.newRun, restart));
+      // The shared barrier owns the restore and new-game actions.
+      side.replaceChildren();
       return;
     }
     const s = game.state;
