@@ -15,9 +15,13 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   turn.resume on page load when the previous run was interrupted. A paid turn
   needs a working save store and a verified conversation position.
 - Treat null charge as unknown. Context calls reconcile with the same key.
-  A main-chat send has no correlation receipt in the current sandbox SDK.
-  If its outcome cannot be confirmed, tell the player to check chat history
-  and leave the current attempt untouched.
+  During a live main-chat step, message:done triggers a history check for one
+  new player message with the sent text and its one complete AI reply. Set
+  mainReplyTimeoutMs on createGame to control the time spent waiting while
+  generation is idle. Recovery uses the stored player message ID when known.
+  When confirmation is unavailable, tell the player to check chat history.
+  Require a fresh quote and confirmation before any paid step after a
+  main-chat step.
 - Use game.save.restore to load a checkpoint or reconstruct from context
   history. If save:missing fires after navigation, ask the player before calling
   game.save.startNew. The previous route stays locked while the new route is
@@ -41,6 +45,7 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
 The adapter can subscribe to capability:missing and read capability. For main
 chat, turn:step with delivery=not_sent has charged=0. Call turn.retryQuote to prepare a fresh quote with that unsent step's
 original input and instance. Ask for confirmation before calling turn.run
-again. The turn:needs-attention event with channel=main and delivery=unknown has charged=null. This is the
-signal to show the history-based charge explanation. Context uncertainty
+again. The turn:needs-attention event with channel=main and delivery=unknown
+has charged=null. Its error distinguishes send_failed from confirmation_timeout.
+Show the history-based charge explanation for an unresolved main-chat step. Context uncertainty
 uses channel=context and does not imply anything about Agent mode.

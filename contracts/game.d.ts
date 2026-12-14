@@ -195,6 +195,7 @@ export interface Sdk {
         role: 'user' | 'ai';
         complete: boolean;
         replyTo: string | null;
+        content?: string;
         toolCall?: ToolCall | null;
       }>;
     }>;
@@ -205,6 +206,8 @@ export interface Sdk {
 
 export interface CreateGameOptions {
   seed?: string;
+  /** Idle time to wait for a matching main-chat reply, in milliseconds. Defaults to 15 seconds. */
+  mainReplyTimeoutMs?: number;
   /** The asset manifest injected by the card bootstrap. */
   assetManifest?: AssetManifest;
   componentSaveVersions?: Record<string, number>;

@@ -6,6 +6,22 @@ const USER_CANCEL = Symbol('player cancelled');
 const RECONCILE_ATTEMPTS = 2;
 const modelFailures = new Set(['interrupted', 'stopped', 'failed', 'moderated', 'discarded']);
 const deniedBeforeSend = new Set(['UNAUTHORIZED', 'INVALID_ARGS', 'NOT_SUPPORTED', 'BUSY', 'tool_mode_unsupported']);
+const deniedBatchOpen = new Set(['INSUFFICIENT', 'CHARGE_LIMIT', 'LIMIT_REACHED', 'PAUSED', 'RATE_LIMITED',
+  'BUSY', 'CONFLICT', 'INVALID_ARGS', 'NOT_SUPPORTED', 'CONTEXT_UNAVAILABLE', 'MODEL_UNSUPPORTED', 'BATCH_CLOSED']);
+
+function mainReply(history, operation, matchesUser) {
+  if (!operation.conversationKey || history?.conversationKey !== operation.conversationKey ||
+      !/^\d+$/.test(history.revision) || !/^\d+$/.test(operation.historyRevision) ||
+      BigInt(history.revision) <= BigInt(operation.historyRevision)) return null;
+  const tail = operation.historyTail === null ? -1 : history.items.findIndex((item) => item.id === operation.historyTail);
+  if (operation.historyTail !== null && tail === -1) return null;
+  const appended = history.items.slice(tail + 1);
+  const users = appended.filter((item) => item.role === 'user' && matchesUser(item));
+  if (users.length !== 1 || !users[0].complete) return null;
+  const [user] = users;
+  const replies = appended.slice(appended.indexOf(user) + 1).filter((item) => item.role === 'ai' && item.replyTo === user.id);
+  return replies.length === 1 && replies[0].complete ? { user, reply: replies[0] } : null;
+}
 
 function wait(ms, signal) {
   return new Promise((resolve, reject) => {
@@ -19,12 +35,16 @@ function wait(ms, signal) {
   });
 }
 
-export function turnSystem(runtime, saves) {
+export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   const { def, sdk, emit } = runtime;
   let proposed;
   let unsent;
   let controller;
+  let wakeMain;
+  let wakeMainPhase;
   const calls = [];
+  sdk.on?.('message:done', (message) => wakeMain?.(message));
+  sdk.on?.('generation:phase', () => wakeMainPhase?.());
 
   const getStep = (name) => def.steps && Object.hasOwn(def.steps, name) ? def.steps[name] : undefined;
   const code = (error) => error?.code ?? 'NETWORK';
@@ -111,7 +131,7 @@ export function turnSystem(runtime, saves) {
     return clone(quote);
   }
 
-  async function metered(invoke, signal) {
+  async function metered(invoke, signal, retryRateLimit = true) {
     for (;;) {
       signal?.throwIfAborted();
       const now = Date.now();
@@ -126,7 +146,7 @@ export function turnSystem(runtime, saves) {
       return await invoke();
     } catch (error) {
       const seconds = Number(error?.data?.retryAfter ?? error?.retryAfter);
-      if (['RATE_LIMITED', 'PAUSED'].includes(code(error)) && Number.isFinite(seconds) && seconds >= 0 && seconds <= 3600) {
+      if (retryRateLimit && ['RATE_LIMITED', 'PAUSED'].includes(code(error)) && Number.isFinite(seconds) && seconds >= 0 && seconds <= 3600) {
         await wait(seconds * 1000, signal);
         return meteredOnce(invoke, signal);
       }
@@ -244,9 +264,16 @@ export function turnSystem(runtime, saves) {
         await persist(task, epoch);
       }
 
-      const response = await invokeContext(operation, signal);
+      const response = operation.admissionError
+        ? { status: 'admission_denied', error: operation.admissionError, settled: true, charged: 0 }
+        : await invokeContext(operation, signal);
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (!response) return 'unknown';
+      if (response.status === 'admission_denied' && !operation.admissionError && response.error !== 'cancelled') {
+        // Save the denial before updating the offset, which may fail independently.
+        task.inFlight.admissionError = response.error;
+        await persist(task, epoch);
+      }
       if (response.status !== 'admission_denied') {
         const confirmed = await saves.capture();
         if (epoch !== runtime.epoch) throw new Error('Conversation changed');
@@ -291,32 +318,132 @@ export function turnSystem(runtime, saves) {
     return 'stopped';
   }
 
+  async function waitForMainReply(before, operation, text, send, signal) {
+    const seen = new Set(before?.items.map(({ id }) => id));
+    let observed = 0;
+    let nextCheck = 0;
+    let reading = false;
+    let confirmed;
+    let submission;
+    let wake;
+    let idleSince = Date.now();
+    const poke = () => wake?.();
+    function nextTick(delay) {
+      return new Promise((resolve) => {
+        const timer = setTimeout(done, delay);
+        function done() {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', done);
+          wake = undefined;
+          resolve();
+        }
+        wake = done;
+        signal.addEventListener('abort', done, { once: true });
+      });
+    }
+    wakeMainPhase = poke;
+    wakeMain = (event) => {
+      if (event?.role === 'ai' && !seen.has(event.serverId)) {
+        observed++;
+        nextCheck = 0;
+        poke();
+      }
+    };
+    Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return send();
+    }).then(
+      () => { submission = { sent: true }; },
+      (error) => { submission = { sent: false, error }; },
+    ).finally(poke);
+    try {
+      while (!signal.aborted) {
+        if (submission?.sent === false) return { sendError: submission.error, error: 'send_failed' };
+        if (confirmed?.observed === observed) return { match: confirmed.match };
+        if (submission?.sent && observed && before && !reading && Date.now() >= nextCheck) {
+          const sequence = observed;
+          reading = true;
+          nextCheck = Date.now() + 500;
+          void readHistory(sdk, true).then((history) => {
+            const match = mainReply(history, operation, (user) => user.content === text);
+            if (match) confirmed = { observed: sequence, match };
+          }).catch(() => {}).finally(() => { reading = false; poke(); });
+        }
+        const phase = sdk.generation?.get().phase;
+        if (phase && phase !== 'idle') idleSince = null;
+        else idleSince ??= Date.now();
+        const remaining = idleSince === null ? mainReplyTimeoutMs : mainReplyTimeoutMs - (Date.now() - idleSince);
+        if (remaining <= 0) return { error: 'confirmation_timeout' };
+        await nextTick(Math.min(100, remaining));
+      }
+      return { error: 'confirmation_unavailable' };
+    } finally {
+      wakeMain = undefined;
+      wakeMainPhase = undefined;
+    }
+  }
+
+  function finishMainStep(task, step, item, offset, match, recovering = false) {
+    const applied = step.tool ? adoptModel(step, match.reply) : { ok: true };
+    if (!applied.ok && recovering) return 'unknown';
+    const backup = applied.ok ? null : fallback(step, item);
+    task.inFlight = null;
+    task.stopReason = 'main_charge_unknown';
+    // The durable message proves the reply, but the main channel never exposes its charge here.
+    note(task, row(task, offset, applied.ok ? 'applied' : backup?.ok ? 'fallback' : 'failed', null, null,
+      applied.error));
+    return 'done';
+  }
+
   async function mainStep(task, step, item, offset, epoch) {
-    if (task.inFlight?.channel === 'main') return 'unknown';
-    if (controller.signal.aborted) return 'stopped';
-    const before = await readHistory(sdk, true).catch(() => null);
-    const text = step.text?.(clone(runtime.machine.state), clone(item.input));
-    if (typeof text !== 'string' || !text.trim()) {
+    if (task.inFlight?.channel === 'main') {
+      const operation = task.inFlight;
+      if (!operation.userId) return 'unknown';
+      const history = await readHistory(sdk, true).catch(() => null);
+      if (epoch !== runtime.epoch || controller.signal.aborted) return 'unknown';
+      const match = mainReply(history, operation, (user) => user.id === operation.userId);
+      return match ? finishMainStep(task, step, item, offset, match, true) : 'unknown';
+    }
+    const signal = controller.signal;
+    if (signal.aborted) return 'stopped';
+    const rendered = step.text?.(clone(runtime.machine.state), clone(item.input));
+    const text = typeof rendered === 'string' ? rendered.trim() : '';
+    if (!text) {
       note(task, row(task, offset, 'failed', 0, true, 'invalid_main_text'));
       return 'blocked';
     }
-    task.inFlight = { channel: 'main', historyRevision: before?.revision ?? null };
+    const before = await readHistory(sdk).catch(() => null);
+    if (signal.aborted) return 'stopped';
+    task.inFlight = { channel: 'main', conversationKey: before?.conversationKey ?? null,
+      historyRevision: before?.revision ?? null, historyTail: before?.items.at(-1)?.id ?? null };
     await persist(task, epoch);
-    try {
-      const options = { batch: task.batch, ...(step.tool ? { tool: step.tool } : {}) };
-      await metered(() => sdk.message.send(text, options), controller.signal);
-    } catch (error) {
-      const after = await readHistory(sdk, true).catch(() => null);
+    if (signal.aborted) return 'stopped';
+    const options = { batch: task.batch, ...(step.tool ? { tool: step.tool } : {}) };
+    const result = await metered(() => waitForMainReply(before, task.inFlight, text,
+      () => sdk.message.send(text, options), signal), signal, false).catch((error) => {
+      if (!signal.aborted) throw error;
+      return { error: 'confirmation_unavailable' };
+    });
+    if (epoch !== runtime.epoch) return 'unknown';
+    if (result.match) {
+      task.inFlight.userId = result.match.user.id;
+      await persist(task, epoch);
+      if (signal.aborted || epoch !== runtime.epoch) return 'unknown';
+      return finishMainStep(task, step, item, offset, result.match);
+    }
+    if (result.error === 'send_failed') {
+      const after = await readHistory(sdk).catch(() => null);
+      if (epoch !== runtime.epoch) return 'unknown';
       if (before && after?.conversationKey === before.conversationKey && after.revision === before.revision &&
-          sdk.generation?.get().phase === 'idle' && deniedBeforeSend.has(code(error))) {
+          sdk.generation?.get().phase === 'idle' && deniedBeforeSend.has(code(result.sendError))) {
         task.inFlight = null;
         unsent = { item: clone(item), epoch };
         note(task, row(task, offset, 'failed', 0, true, 'main_not_sent'));
         return 'blocked';
       }
     }
-    // message.send resolves to void. A new history row cannot be correlated
-    // to this call, even when it is the only new message in our current view.
+    task.inFlight.error = result.error;
+    await persist(task, epoch);
     return 'unknown';
   }
 
@@ -335,19 +462,31 @@ export function turnSystem(runtime, saves) {
   }
 
   function unresolvedResult(task) {
-    const provisional = row(task, task.offset, 'unknown', null, null, 'confirmation_unavailable');
+    const provisional = row(task, task.offset, 'unknown', null, null, task.inFlight?.error ?? 'confirmation_unavailable');
     emit('turn:needs-attention', { ...provisional });
     return resultOf({ ...task, rows: [...task.rows, provisional] });
   }
 
   async function advance(task, epoch) {
+    if (epoch !== runtime.epoch) throw new Error('Conversation changed');
     if (task.cancelledPending) {
       runtime.machine.turn = task.turn;
       return unresolvedResult(task);
     }
-    if (!task.batch) {
+    if (!task.batch && !task.stopReason && task.offset < task.steps.length && !controller.signal.aborted) {
       if (task.offset === 0 && !task.inFlight) {
-        const opened = await sdk.batch.open({ maxCharge: task.maxCharge, idempotencyKey: key(task, 'batch', 0) });
+        let opened;
+        try {
+          opened = await sdk.batch.open({ maxCharge: task.maxCharge, idempotencyKey: key(task, 'batch', 0) });
+        } catch (error) {
+          if (epoch === runtime.epoch && deniedBatchOpen.has(code(error))) {
+            task.batchOpenDenied = true;
+            try { await persist(task, epoch); } finally {
+              if (epoch === runtime.epoch) await saves.clearPending();
+            }
+          }
+          throw error;
+        }
         task.batch = opened.batchId;
         await persist(task, epoch);
       } else {
@@ -449,6 +588,10 @@ export function turnSystem(runtime, saves) {
         await saves.clearPending();
         return null;
       }
+      if (task.batchOpenDenied) {
+        await saves.clearPending();
+        return null;
+      }
       if (task.version !== 1 || task.game !== def.id ||
           task.steps.some((item) => getStep(item.step)?.version !== item.version)) {
         const failed = { step: task.steps[task.offset]?.step ?? 'turn', status: 'failed', charged: null,
@@ -484,7 +627,7 @@ export function turnSystem(runtime, saves) {
       const now = await saves.capture();
       if (!saves.positionMatches(task.position, now) || !await saves.pendingBase(task, now, epoch)) return;
       if (task.inFlight) {
-        note(task, row(task, task.offset, 'unknown', null, null, 'confirmation_unavailable'));
+        note(task, row(task, task.offset, 'unknown', null, null, task.inFlight.error ?? 'confirmation_unavailable'));
         task.offset++;
       }
       for (; task.offset < task.steps.length; task.offset++) {
