@@ -11,7 +11,11 @@ const at = (...p) => path.join(root, ...p);
 
 const common = { bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, legalComments: 'inline', logLevel: 'warning' };
 
-await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs')], outfile: at('components/engine-three/dist/index.mjs') });
+const threeLicense = (await readFile(at('node_modules/three/LICENSE'), 'utf8')).trim();
+// The full licence text travels inside the published file, because a card's media
+// library accepts code and data files but not standalone licence texts.
+await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs')], outfile: at('components/engine-three/dist/index.mjs'),
+  banner: { js: '/*! three.js r187 (MIT)\n\n' + threeLicense + '\n*/' } });
 await build({ ...common, entryPoints: [at('components/engine-phaser/src/adapter.mjs')], outfile: at('components/engine-phaser/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor.mjs')], outfile: at('components/template-harbor/dist/harbor.mjs') });
 for (const engine of ['phaser', 'three']) {
@@ -22,17 +26,20 @@ const phaserPkg = at('node_modules/phaser');
 const version = JSON.parse(await readFile(path.join(phaserPkg, 'package.json'), 'utf8')).version;
 if (version !== '4.3.0') throw new Error('engine-phaser pins Phaser 4.3.0, found ' + version);
 await mkdir(at('components/engine-phaser/dist'), { recursive: true });
-await copyFile(path.join(phaserPkg, 'dist/phaser.esm.min.js'), at('components/engine-phaser/dist/phaser.esm.min.js'));
+const phaserLicense = (await readFile(path.join(phaserPkg, 'LICENSE.md'), 'utf8')).trim();
+const phaserCode = await readFile(path.join(phaserPkg, 'dist/phaser.esm.min.js'), 'utf8');
+await writeFile(at('components/engine-phaser/dist/phaser.esm.min.js'), '/*! Phaser 4.3.0 (MIT)\n\n' + phaserLicense + '\n*/\n' + phaserCode);
 await copyFile(path.join(phaserPkg, 'LICENSE.md'), at('components/engine-phaser/dist/PHASER-LICENSE.md'));
 const threePkg = at('node_modules/three');
 const threeVersion = JSON.parse(await readFile(path.join(threePkg, 'package.json'), 'utf8')).version;
 if (threeVersion !== '0.187.0') throw new Error('engine-three pins Three.js r187, found ' + threeVersion);
 await copyFile(path.join(threePkg, 'LICENSE'), at('components/engine-three/dist/THREE-LICENSE'));
 
-// The files a card receives, in a fixed order. Every file here is MIT licensed.
+// The files a card receives, in a fixed order. Every file here is MIT licensed and
+// carries its licence text; the separate licence files stay in the repository.
 const published = {
-  'engine-phaser': ['dist/index.mjs', 'dist/phaser.esm.min.js', 'dist/PHASER-LICENSE.md', 'dist/templates/harbor.mjs'],
-  'engine-three': ['dist/index.mjs', 'dist/THREE-LICENSE', 'dist/templates/harbor.mjs'],
+  'engine-phaser': ['dist/index.mjs', 'dist/phaser.esm.min.js', 'dist/templates/harbor.mjs'],
+  'engine-three': ['dist/index.mjs', 'dist/templates/harbor.mjs'],
   'template-harbor': ['dist/harbor.mjs'],
 };
 for (const [name, list] of Object.entries(published)) {

@@ -31,6 +31,8 @@ for (const [dir, { at, manifest }] of manifests) {
     assert.equal(validate(manifest), true, JSON.stringify(validate.errors));
     assert.ok(manifest.files.some((f) => f.path === manifest.entry), 'entry is a published file');
     for (const f of manifest.files) {
+      // A card hosts these files in the media library, which accepts only these types.
+      assert.match(f.path, /\.(mjs|js|wasm|json|png|jpe?g|gif|webp|svg|mp3|wav|ogg|mp4|webm|woff2?)$/, f.path + ' type');
       const bytes = readFileSync(new URL(f.path, at));
       assert.equal(bytes.length, f.bytes, f.path + ' size');
       assert.equal(createHash('sha256').update(bytes).digest('hex'), f.sha256, f.path + ' hash');

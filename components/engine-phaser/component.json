@@ -34,14 +34,8 @@
     },
     {
       "path": "dist/phaser.esm.min.js",
-      "bytes": 1562034,
-      "sha256": "5d4b22d425d03eca0dddca625c1eaf064e0fc531b988f915f8f2ffe485bc98b3",
-      "license": "MIT"
-    },
-    {
-      "path": "dist/PHASER-LICENSE.md",
-      "bytes": 1100,
-      "sha256": "c3a9ba7e38d4ef33dccf5fdd1046655c63df06714f84776118fe406f43db5cf2",
+      "bytes": 1563161,
+      "sha256": "7fbdd1e707d0268cdce2a8e04eb2177e6bc7425f451fdff4f643d331b3275d95",
       "license": "MIT"
     },
     {
