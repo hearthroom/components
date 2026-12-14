@@ -17,7 +17,7 @@ const barrier = createBarrier({
   },
   needs: ['contexts'],                    // default; pass [] for a main-chat-only card
 });
-if (barrier.blocked) return;              // A is showing: skip loading the engine
+await barrier.whenPlayable();             // waits while A is showing
 await game.save.restore();
 await adapter.mount(host, game);
 barrier.mounted();
@@ -25,7 +25,12 @@ barrier.mounted();
 
 - Create the barrier before `game.save.restore()` and `game.turn.resume()`: a reload
   with a main-chat step in flight raises B2 during boot.
-- `root` must be positioned (`position: relative` or absolute); panels cover it.
+- `root` must be positioned (`position: relative` or absolute); panels cover it. The
+  barrier makes it focusable if it is not.
+- The host can switch a capability on or off while the page is open, so the barrier
+  reads `needs` again every two seconds. When one is lost after `mounted()`, it
+  unmounts the engine under A; when it comes back, A goes away and the engine is
+  mounted again (or the return entry shown if the stage is closed).
 - `onRetry` must resolve when the player cancels the cost prompt. A throw shows B2.
 - `mount` takes no arguments; close over your own host element.
 

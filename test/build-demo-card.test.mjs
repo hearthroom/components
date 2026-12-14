@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,7 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     assert.deepEqual(card.tools, seed.tools);
     assert.ok(existsSync(join(out, 'promo/one.webp')), 'promo image copied');
     assert.deepEqual(readdirSync(join(out, 'contexts')).sort(), ['fixture.json', 'fixture.preset.json']);
-    assert.ok(existsSync(join(out, 'welcome.md')) && !existsSync(join(out, 'definition.md')));
+    assert.ok(existsSync(join(out, 'welcome.md')) && existsSync(join(out, 'README.md')) && !existsSync(join(out, 'definition.md')));
 
     const manifest = read(join(out, 'assets/manifest.json'));
     const scripts = engine === 'phaser' ? ['engine/adapter', 'engine/phaser'] : ['engine/three'];
@@ -67,4 +67,14 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
 test('a card folder outside cards/ is refused', () => {
   assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'components/game-core', '--engine', 'phaser',
     '--hosting', 'library', '--out', join(tmpdir(), 'never')], { cwd: root, stdio: 'pipe' }), /--card must name a folder/);
+});
+
+test('a card reusing the harbor media folder is refused', (t) => {
+  const dir = mkdtempSync(join(root, 'test/fixtures/cards/tmp-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const card = read(join(root, 'test/fixtures/cards/minimal/card.json'));
+  writeFileSync(join(dir, 'card.json'), JSON.stringify({ ...card, media: { folder: 'harbor-demo' } }));
+  writeFileSync(join(dir, 'launch.mjs'), 'const M = /*hr:manifest*/{}/*/hr:manifest*/; const E = /*hr:engine*/""/*/hr:engine*/;\n');
+  assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'phaser',
+    '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /own library folder/);
 });
