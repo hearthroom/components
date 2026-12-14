@@ -24,9 +24,7 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
   let failNextOpen = false;
   const game = {
     capabilities: { contexts, saves: true },
-    // restore() answers false while the turn that found newer progress still holds the game.
-    holdRestores: 0,
-    save: { restore: async () => { if (game.holdRestores > 0) { game.holdRestores--; log.push('restore-busy'); return false; } log.push('restore'); return true; } },
+    save: { restore: async () => { log.push('restore'); return true; } },
     on(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); return () => listeners.get(type).delete(fn); },
   };
   const sdk = {
@@ -74,16 +72,14 @@ const NEWER_CONTEXT = { step: 'forecast', channel: 'context', status: 'unknown',
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const cases = {
-  async 'newer progress elsewhere reloads the save instead of raising B2'() {
+  async 'newer progress elsewhere is left to the card: no B2, no reload'() {
     for (const row of [NEWER_MAIN, NEWER_CONTEXT]) {
       const s = setup();
       s.barrier.mounted();
-      s.game.holdRestores = 2;
       s.emit('turn:needs-attention', row);
+      await settle(300);
       check(!s.panel(), row.channel + ': no barrier panel');
-      await settle(600);
-      check(s.log.filter((x) => x === 'restore').length === 1, row.channel + ': restored once after the turn let go ' + s.log.join(','));
-      check(!s.panel(), row.channel + ': still no panel');
+      check(!s.log.includes('restore') && !s.log.includes('unmount'), row.channel + ': game untouched ' + s.log.join(','));
       s.barrier.dispose();
     }
   },
