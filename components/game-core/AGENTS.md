@@ -78,3 +78,27 @@ again. The turn:needs-attention event with channel=main and delivery=unknown
 has charged=null. Its error distinguishes send_failed from confirmation_timeout.
 Show the history-based charge explanation for an unresolved main-chat step. Context uncertainty
 uses channel=context and does not imply anything about Agent mode.
+
+## Runtime conformance
+
+Run the shared checks on the files from a pinned `official/game-core` bundle
+with `node conformance/run.mjs`. The command loads the sibling
+`dist/index.mjs`. The SDK fixtures use synthetic records and make no network
+or paid calls. The component's `npm test` registers the same runtime cases
+against source through `registerRuntimeConformance(test, { createGame, hashState })`.
+
+For a demo's browser check, import `capturePlayableCanvas` from
+`conformance/canvas.mjs`. Sample the attached canvas and its intended
+viewport container with the renderer's effective `pixelRatio` or its configured
+`fixedBuffer: { width, height }`. Capture
+`before` on the old turn, resize the viewport, then capture `first` at the
+point the new turn first accepts input. Do the measurement there, without
+waiting for another animation frame. Pass `{ before, first }` as JSON via
+`node conformance/run.mjs --canvas <measurements.json>`.
+
+The command reports JSON with `protocol: 1`, stable check `id` strings and
+`passed`, `failed` or `skipped` status. A failed check exits 1. Without
+browser measurements the canvas check is skipped and `complete` is false.
+A static CLI check can reference the runner or read a local report. Run the
+official pinned runner explicitly, without loading executable checks from an
+arbitrary card or component source into a static inspection.
