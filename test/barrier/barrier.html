@@ -14,7 +14,7 @@ const results = [];
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 
-function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000, newGame = false, canRestore, history } = {}) {
+function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000, newGame = false, canRestore, history, onStripChange, historyWaitMs } = {}) {
   stageEl.textContent = '';
   document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
   const listeners = new Map();
@@ -59,6 +59,8 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
     ...(noRetry ? {} : { onRetry: retry }),
     ...(newGame ? { onNewGame: () => { log.push('new-game'); } } : {}),
     ...(canRestore ? { canRestore } : {}),
+    ...(onStripChange ? { onStripChange } : {}),
+    ...(historyWaitMs ? { historyWaitMs } : {}),
     ...(needs ? { needs } : {}),
     pollMs,
   });
@@ -427,6 +429,42 @@ const cases = {
     check(!HINT(), 'no strip left');
     t.barrier.dispose();
     s.barrier.dispose();
+  },
+  'the strip tells the card its height so content can make room'() {
+    const seen = [];
+    const s = setup({ newGame: true, onStripChange: (h) => seen.push(h) });
+    s.barrier.offerHistoryRestore();
+    const h = HINT().getBoundingClientRect().height;
+    check(h > 0 && seen.at(-1) === Math.ceil(h), 'height reported: ' + seen.join());
+    check(s.root.style.getPropertyValue('--hr-game-strip-h') === Math.ceil(h) + 'px' && s.root.dataset.gameStrip === 'shown', 'css variable and flag on root');
+    s.shell('conversation:switch');
+    check(seen.at(-1) === 0 && s.root.style.getPropertyValue('--hr-game-strip-h') === '' && !s.root.dataset.gameStrip, 'cleared when gone');
+    s.barrier.dispose();
+  },
+  async 'a history read that hangs: the card starts after the wait, with the strip'() {
+    const s = setup({ newGame: true, history: () => new Promise(() => {}), historyWaitMs: 60 });
+    s.emit('save:missing', { localSlotMismatch: false });
+    const t0 = performance.now();
+    await s.barrier.whenPlayable();
+    const waited = performance.now() - t0;
+    check(waited >= 50 && waited < 1000, 'released after the wait: ' + Math.round(waited));
+    s.barrier.mounted();
+    check(HINT() && !s.log.includes('new-game'), 'unknown: strip, the card started itself');
+    s.barrier.dispose();
+  },
+  async 'a slow history read: a late answer only updates the strip'() {
+    for (const [late, strip] of [[false, false], [true, true]]) {
+      let answer;
+      const s = setup({ newGame: true, history: () => new Promise((r) => { answer = r; }), historyWaitMs: 40 });
+      s.emit('save:missing', { localSlotMismatch: false });
+      await s.barrier.whenPlayable();
+      s.barrier.mounted();
+      check(HINT(), late + ': strip after the wait');
+      answer(late);
+      await settle(0);
+      check(!!HINT() === strip && !s.log.includes('new-game') && !RESTORE(s), late + ': strip ' + (strip ? 'kept' : 'taken back') + ', the game untouched');
+      s.barrier.dispose();
+    }
   },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });

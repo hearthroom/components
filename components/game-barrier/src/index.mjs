@@ -113,12 +113,17 @@ function injectCss() {
  *                                     save:missing after the first mount with case R
  * @param {() => boolean} [o.canRestore] the card's own guard: false keeps R away (R also
  *                                       stays away while game.locked is set)
+ * @param {(height: number) => void} [o.onStripChange] the fork strip appeared (its height)
+ *                                     or went away (0); resize your engine after
+ *                                     moving content by --hr-game-strip-h
  * @param {string[]} [o.needs] capabilities without which the card cannot be played
  * @param {object} [o.text]    overrides for the barrier copy
+ * @param {number} [o.historyWaitMs] the longest whenPlayable() waits for the first load's
+ *                                    history answer before it counts as unknown
  * @param {number} [o.pollMs]  how often the needed capabilities are read again: the host
  *                             can switch contexts on or off while the page is open
  */
-export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewGame, canRestore, needs = ['contexts'], text, pollMs = 2000 } = {}) {
+export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewGame, canRestore, onStripChange, needs = ['contexts'], text, pollMs = 2000, historyWaitMs = 3000 } = {}) {
   const lang = barrierLocale(sdk?.user?.get?.()?.locale);
   const t = { ...TEXT[lang], ...(text || {}) };
   const offs = [];
@@ -301,9 +306,16 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     hideHint();
     if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
   }
+  // The strip lies over the top of the card; a card that would rather move its content
+  // reads --hr-game-strip-h (or onStripChange) and makes room.
+  function stripHeight(h) {
+    if (h) { root.style.setProperty('--hr-game-strip-h', h + 'px'); root.dataset.gameStrip = 'shown'; }
+    else { root.style.removeProperty('--hr-game-strip-h'); delete root.dataset.gameStrip; }
+    try { onStripChange?.(h); } catch (error) { console.warn('[game-barrier] onStripChange failed', error); }
+  }
   function hideHint() {
     clearTimeout(hintTimer);
-    if (hint) { hint.remove(); hint = null; }
+    if (hint) { hint.remove(); hint = null; stripHeight(0); }
   }
   function showHint() {
     if (blocked || disposed || resume || game.locked) return;
@@ -343,6 +355,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     const busy = button.getBoundingClientRect().width;
     button.textContent = t.restore;
     if (idle && busy) button.style.minWidth = Math.ceil(Math.max(idle, busy)) + 'px';
+    stripHeight(Math.ceil(strip.getBoundingClientRect().height));
   }
 
   function showResume(failed) {
@@ -427,8 +440,11 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     const before = moves;
     let asked;
     try { asked = game.save.historyAvailable(); } catch { asked = null; }
-    const answer = Promise.resolve(asked).catch(() => null).then((found) => {
-      if (first && probing === answer) probing = null;
+    // The first load waits at most historyWaitMs: then the answer counts as unknown (the
+    // strip, and the card starts); a later answer only updates the strip (PM).
+    let decided = false;
+    let timer = null;
+    const apply = (found) => {
       if (disposed || mine !== chat || restoring || game.locked) return;
       if (typeof canRestore === 'function' && !canRestore()) return;
       // Under the site panel nothing starts by itself; the player chooses once playable.
@@ -442,8 +458,19 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       if (found === true) { onNewGame(); showHint(); }
       else if (found === false) onNewGame();
       else showRestore();
+    };
+    const answer = Promise.resolve(asked).catch(() => null).then((found) => {
+      clearTimeout(timer);
+      if (!decided) { decided = true; apply(found); return; }
+      // Late, after the wait ran out: no history after all takes the strip back.
+      if (found === false && mine === chat) { firstAnswer = undefined; hideHint(); }
     });
-    if (first) probing = answer;
+    if (!first) return;
+    const waited = new Promise((resolve) => {
+      timer = setTimeout(() => { if (!decided) { decided = true; apply(null); } resolve(); }, historyWaitMs);
+    });
+    const settled = Promise.race([answer, waited]).then(() => { if (probing === settled) probing = null; });
+    probing = settled;
   }
   // Any restore that lands (the player went back to a chat that has a save) makes R
   // stale; its "new game" would overwrite that progress.

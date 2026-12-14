@@ -55,14 +55,18 @@ barrier.mounted();
     starts its own game and the barrier adds the strip at `mounted()` when the answer
     is earlier progress or unknown (a start reads as a restore, so the strip waits).
   - First load, in order: `await game.save.restore()`; `await barrier.whenPlayable()`
-    (it also waits for the history answer: a `startNew()` before it voids the answer);
+    (it also waits for the history answer, at most `historyWaitMs`, default 3000: a
+    `startNew()` before it voids the answer; after the wait the answer counts as unknown
+    and a later answer only updates the strip: none takes it back, never the game);
     if restore returned false and `barrier.restoreOffered` is false, start your game
     (`startNew()` and your start command with `{ source: 'system' }`; a player-sourced
     start would close the strip); mount the engine; `barrier.mounted()`. While
     `restoreOffered` is true, R is up and the player chooses.
   - The strip sits at the top of `root`, inside the stage (an open stage covers the
-    composer). Set `--hr-game-strip-top` on `root` to keep your own header visible
-    above it. An answer that arrives after the player's first command is dropped.
+    composer), over your content. Set `--hr-game-strip-top` on `root` so it lands below
+    your header, or make room: while it shows, `root` has `data-game-strip="shown"` and
+    `--hr-game-strip-h` (its height), and `onStripChange(height)` is called (0 when it
+    goes); move your content by that height and resize your engine. An answer that arrives after the player's first command is dropped.
   - `canRestore()` returning false also stops the automatic `onNewGame()`. Under the
     site panel (A) nothing starts by itself; the player gets R once playable.
   - The strip yields to the return entry (the stage is closed then), follows the same locks as R, and goes away
