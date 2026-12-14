@@ -14,7 +14,7 @@
       "type": "string",
       "pattern": "^([a-z0-9-]{2,32}/[a-z0-9-]{2,48})$",
       "not": {
-        "pattern": "[\\r\\n]"
+        "pattern": "[\\r\\n]|^gh/"
       }
     },
     "version": {
@@ -231,6 +231,47 @@
         "root"
       ],
       "additionalProperties": false
+    },
+    "reservedSourceName": {
+      "enum": [
+        "official",
+        "community",
+        "gh"
+      ]
+    },
+    "sourceName": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/name"
+        },
+        {
+          "not": {
+            "const": "gh"
+          }
+        }
+      ]
+    },
+    "personalSourceName": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/name"
+        },
+        {
+          "not": {
+            "$ref": "#/definitions/reservedSourceName"
+          }
+        }
+      ]
+    },
+    "componentKind": {
+      "type": "string",
+      "enum": [
+        "core",
+        "engine-adapter",
+        "ui",
+        "template",
+        "asset-pack"
+      ]
     }
   }
 }
