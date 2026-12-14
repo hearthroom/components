@@ -21,6 +21,7 @@ function wait(ms, signal) {
 export function turnSystem(runtime, saves) {
   const { def, sdk, emit } = runtime;
   let proposed;
+  let unsent;
   let controller;
   const calls = [];
 
@@ -245,10 +246,11 @@ export function turnSystem(runtime, saves) {
       const response = await invokeContext(operation, signal);
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (!response) return 'unknown';
-      if (response.status !== 'admission_denied' && response.callId) {
+      if (response.status !== 'admission_denied') {
         const confirmed = await saves.capture();
         if (epoch !== runtime.epoch) throw new Error('Conversation changed');
-        if (!saves.positionMatches(task.position, confirmed) || !confirmed.contexts.some((scope) =>
+        if (!saves.positionMatches(task.position, confirmed)) return 'unknown';
+        if (response.callId && !confirmed.contexts.some((scope) => (scope.source ?? 'card') === 'card' &&
           scope.context === operation.context && (scope.instance ?? '') === (operation.instance ?? '') &&
           scope.entries.some((entry) => entry.callId === response.callId))) return 'unknown';
         task.position = confirmed.position;
@@ -307,6 +309,7 @@ export function turnSystem(runtime, saves) {
       if (before && after?.conversationKey === before.conversationKey && after.revision === before.revision &&
           sdk.generation?.get().phase === 'idle' && deniedBeforeSend.has(code(error))) {
         task.inFlight = null;
+        unsent = { item: clone(item), epoch };
         note(task, row(task, offset, 'failed', 0, true, 'main_not_sent'));
         return 'blocked';
       }
@@ -395,6 +398,7 @@ export function turnSystem(runtime, saves) {
       throw new Error('Turn requires an accepted quote and positive charge limit');
     }
     proposed = undefined;
+    unsent = undefined;
     return exclusive(async (epoch) => {
       if (!runtime.capabilities().saves) {
         emit('capability:missing', { capability: 'saves' });
@@ -516,5 +520,10 @@ export function turnSystem(runtime, saves) {
     });
   }
 
-  return { turn: { plan, run, resume, cancel }, ai: { call, narrate } };
+  async function retryQuote() {
+    if (!unsent || unsent.epoch !== runtime.epoch) throw new Error('No step was confirmed as unsent');
+    return plan([unsent.item]);
+  }
+
+  return { turn: { plan, run, resume, cancel, retryQuote }, ai: { call, narrate } };
 }

@@ -66,6 +66,7 @@ export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
   run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
   resume(): Promise<TurnResult | null>;
+  retryQuote(): Promise<TurnQuote>;
   cancel(): Promise<void>;
 }
 
@@ -101,7 +102,8 @@ export interface TurnResult {
 
 export type CoreFeedbackEvent =
   | ({ type: 'turn:step' | 'turn:needs-attention' } & TurnRow)
-  | { type: 'capability:missing'; capability: Capability; step?: string };
+  | { type: 'capability:missing'; capability: Capability; step?: string }
+  | { type: 'save:missing' };
 
 export type GameEventFor<T extends string> =
   T extends CoreFeedbackEvent['type'] ? CoreFeedbackEvent & { type: T } : GameEvent;

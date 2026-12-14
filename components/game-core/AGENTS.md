@@ -34,7 +34,8 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
 ## Feedback events
 
 The adapter can subscribe to capability:missing and read capability. For main
-chat, turn:step with delivery=not_sent has charged=0. The turn:needs-attention
-event with channel=main and delivery=unknown has charged=null. This is the
+chat, turn:step with delivery=not_sent has charged=0. Call turn.retryQuote to prepare a fresh quote with that unsent step's
+original input and instance. Ask for confirmation before calling turn.run
+again. The turn:needs-attention event with channel=main and delivery=unknown has charged=null. This is the
 signal to show the history-based charge explanation. Context uncertainty
 uses channel=context and does not imply anything about Agent mode.

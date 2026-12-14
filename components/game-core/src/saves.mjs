@@ -248,7 +248,7 @@ export function saveSystem(runtime) {
   }
 
   async function coldReplay(now, available) {
-    const segments = now?.contexts.flatMap((scope) => scope.entries
+    const segments = now?.contexts.filter((scope) => (scope.source ?? 'card') === 'card').flatMap((scope) => scope.entries
       .filter((entry) => entry.role === undefined || entry.role === 'user')
       .map((entry) => entry.vars?.hg).filter(Boolean)) ?? [];
     if (!segments.length || segments.some((segment) => segment.broken)) return null;

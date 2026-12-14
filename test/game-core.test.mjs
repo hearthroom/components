@@ -453,3 +453,25 @@ test('truncating a previously adopted context anchor invalidates the pending tur
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, before);
   assert.equal(reopened.state.value, 0);
 });
+
+test('retry quote restores the confirmed-not-sent step input and never sends by itself', async () => {
+  const f = fixture();
+  let status = 'UNAUTHORIZED';
+  f.sdk.message.send = async (text) => {
+    f.calls.push(['main.attempt', text]);
+    throw Object.assign(new Error('Denied'), { code: status });
+  };
+  const def = definition();
+  def.steps.main.text = (_, input) => input.text;
+  const game = createGame(def, f.sdk);
+  const original = await game.turn.plan([{ step: 'main', input: { text: 'original step input' }, instance: 'same-instance' }]);
+  await game.turn.run(original, { maxCharge: 5 });
+  const retry = await game.turn.retryQuote();
+  assert.notEqual(retry.id, original.id);
+  assert.deepEqual(f.calls.filter(([kind]) => kind === 'main.attempt').map(([, text]) => text), ['original step input']);
+  status = 'NETWORK';
+  await game.turn.run(retry, { maxCharge: 5 });
+  assert.deepEqual(f.calls.filter(([kind]) => kind === 'main.attempt').map(([, text]) => text),
+    ['original step input', 'original step input']);
+  await assert.rejects(game.turn.retryQuote(), /confirmed as unsent/);
+});
