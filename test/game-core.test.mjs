@@ -1,0 +1,291 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGame, hashState } from '../components/game-core/src/index.mjs';
+
+const tool = 'move';
+const planSteps = [{ step: 'resolve' }];
+const quote = { expectedCharge: 2, maxCharge: 3, expiresAt: '2099-12-31T12:00:00Z' };
+const model = (by = 2) => ({
+  status: 'complete', text: 'ok', charged: 2, settled: true,
+  toolCall: { valid: true, name: tool, args: { by } },
+});
+const noArgs = { type: 'object', maxProperties: 0 };
+
+function definition(overrides = {}) {
+  return {
+    id: 'fixture-game',
+    saveVersion: 1,
+    initial: (seed) => ({ seed, value: 0 }),
+    commands: {
+      move: {
+        description: 'Move by a number',
+        schema: { type: 'object', required: ['by'], additionalProperties: false, properties: { by: { type: 'integer' } } },
+        validate: (_, { by }) => by === 0 ? 'Zero move' : null,
+        apply(state, { by }) {
+          state.value += by;
+          return [{ type: 'moved' }];
+        },
+      },
+      roll: {
+        description: 'Roll',
+        schema: noArgs,
+        apply(state, _, { rng }) {
+          state.value += rng.int(100);
+          return [];
+        },
+      },
+      broken: {
+        description: 'Reject after changing the draft',
+        schema: noArgs,
+        apply(state, _, { rng }) {
+          state.value += rng.int(100);
+          throw new Error('reject');
+        },
+      },
+    },
+    project: (state) => ({ before: state.value }),
+    steps: {
+      resolve: { version: 1, channel: 'context', context: 'turn', tool, purpose: 'resolve',
+        fallback: () => ({ name: tool, args: { by: 1 } }) },
+      main: { version: 1, channel: 'main', tool, purpose: 'resolve', text: () => 'Recorded move',
+        fallback: () => ({ name: tool, args: { by: 100 } }) },
+    },
+    ...overrides,
+  };
+}
+
+function fixture({ stored = new Map(), transcript = { id: 'opaque', messages: [], contexts: [], revision: '1' } } = {}) {
+  const writes = [];
+  const calls = [];
+  let listeners = new Map();
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    message: { capabilities: () => ({ tools: true }), async send(...args) { calls.push(['send', ...args]); } },
+    generation: { get: () => ({ phase: 'idle' }) },
+    history: {
+      capabilities: () => ({ available: true }),
+      async list() { return { conversationKey: 'history-' + transcript.id, revision: transcript.revision,
+        complete: true, cursor: null, items: structuredClone(transcript.messages) }; },
+    },
+    archive: { async list() { return { items: [{ id: transcript.id, isCurrent: true }] }; } },
+    save: {
+      get: (key) => structuredClone(stored.get(key)),
+      keys: () => [...stored.keys()],
+      async set(key, value) { writes.push(key); stored.set(key, structuredClone(value)); },
+      async remove(key) { stored.delete(key); },
+    },
+    batch: {
+      async open(opts) { calls.push(['open', opts]); return { batchId: 'batch', ...quote, maxCharge: opts.maxCharge }; },
+      async close(id) { calls.push(['close', id]); return { charged: 0, settled: true }; },
+    },
+    context: {
+      async quoteMany(items) { calls.push(['plan', items]); return items.map(() => ({ ok: true, quote })); },
+      async quote(id, vars, opts) { calls.push(['quote', id, vars, opts]); return quote; },
+      async run(id, vars, opts) { calls.push(['run', id, vars, opts]); return model(); },
+      async instances() { return [{ context: 'turn', instance: '', source: 'card' }]; },
+      async list() { return { entries: structuredClone(transcript.contexts), nextAfterSeq: 0 }; },
+    },
+    on(event, listener) {
+      if (!listeners.has(event)) listeners.set(event, []);
+      listeners.get(event).push(listener);
+    },
+  };
+  return { sdk, calls, stored, writes, transcript,
+    emit(event, payload) { for (const listener of listeners.get(event) ?? []) listener(payload); } };
+}
+
+test('commands are atomic, share schema validation, and replay the seeded RNG', async () => {
+  const def = definition();
+  const game = createGame(def, {}, { seed: 'custom seed' });
+  assert.equal(game.dispatch('move', { by: '2' }, { source: 'model' }).ok, false);
+  assert.equal(game.dispatch('broken', {}).ok, false);
+  assert.equal(game.dispatch('move', { by: 2 }).ok, true);
+  assert.equal(game.dispatch('roll', {}).ok, true);
+  const observed = game.state;
+  assert.equal(Reflect.set(observed, 'value', 999) && game.state.value === 999, false);
+  assert.deepEqual(game.replay(game.log()), game.state);
+  assert.equal(await hashState({ b: 2, a: 1 }), await hashState({ a: 1, b: 2 }));
+  assert.deepEqual(game.log().map((row) => row.g), [1, 2]);
+});
+
+test('planning charges nothing, stale confirmation cannot run, and each final quote uses the actual input', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'custom' });
+  const stale = await game.turn.plan(planSteps);
+  assert.equal(f.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+  game.dispatch(tool, { by: 1 });
+  await assert.rejects(game.turn.run(stale, { maxCharge: 6 }), /stale/i);
+  const confirmed = await game.turn.plan([...planSteps, ...planSteps]);
+  const result = await game.turn.run(confirmed, { maxCharge: 6 });
+  assert.equal(result.charged, 4);
+  const quotes = f.calls.filter(([kind]) => kind === 'quote');
+  const runs = f.calls.filter(([kind]) => kind === 'run');
+  assert.equal(quotes[1][2].before, 3);
+  assert.deepEqual(quotes[1][2], runs[1][2]);
+  assert.equal(runs[1][2].hg.commands[0].args.by, 2);
+  assert.equal(game.state.value, 5);
+});
+
+test('unsettled context stops unknown, recovers with the same key, then a new route uses a new key', async () => {
+  const f = fixture();
+  const run = f.sdk.context.run;
+  f.sdk.context.run = async (...args) => { await run(...args); return { ...model(), settled: false }; };
+  const game = createGame(definition(), f.sdk, { seed: 'seed' });
+  const attention = [];
+  game.on('turn:needs-attention', (event) => attention.push(event));
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.deepEqual(result.rows.map((row) => row.status), ['unknown']);
+  assert.equal(game.state.value, 0);
+  assert.equal(attention.length, 1);
+  const keys = () => f.calls.filter(([kind]) => kind === 'run').map((call) => call[3].idempotencyKey);
+  assert.equal(new Set(keys()).size, 1);
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk, { seed: 'different' });
+  const resumed = await reopened.turn.resume();
+  assert.equal(resumed.rows.at(-1).status, 'applied');
+  assert.equal(reopened.state.value, 2);
+  assert.equal(new Set(keys()).size, 1);
+  await reopened.save.checkpoint();
+  assert.equal(await reopened.save.restore(), true);
+  await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(new Set(keys()).size, 2);
+});
+
+test('main chat with unknown identity never adopts another tab reply, falls back, or resends', async () => {
+  const f = fixture();
+  f.transcript.messages.push({ id: 'from-another-tab', role: 'user', complete: true, replyTo: null });
+  const game = createGame(definition(), f.sdk, { seed: 'seed' });
+  const result = await game.turn.run(await game.turn.plan([{ step: 'main' }, ...planSteps]), { maxCharge: 10 });
+  assert.equal(result.rows[0].status, 'unknown');
+  assert.equal(result.rows[0].charged, null);
+  f.transcript.messages.push({ id: 'unrelated-answer', role: 'ai', complete: true,
+    replyTo: 'from-another-tab', toolCall: model().toolCall });
+  const reopened = createGame(definition(), f.sdk, { seed: 'seed' });
+  await reopened.turn.resume();
+  assert.equal(f.calls.filter(([kind]) => kind === 'send').length, 1);
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
+  assert.equal(reopened.state.value, 0);
+});
+
+test('fork recovery uses the custom initial seed and fails closed on a gap or missing baseline', async () => {
+  const f = fixture();
+  const first = createGame(definition(), f.sdk, { seed: 'author-selected seed' });
+  const run = f.sdk.context.run;
+  first.dispatch('roll', {});
+  f.sdk.context.run = async (...args) => {
+    f.transcript.contexts.push({ seq: 1, vars: structuredClone(args[1]) });
+    await run(...args);
+    return { ...model(), toolCall: null, status: 'failed' };
+  };
+  const def = definition();
+  def.steps.resolve.fallback = () => null;
+  await createGame(def, f.sdk).save.restore();
+  const expected = first.state;
+  await first.turn.run(await first.turn.plan(planSteps), { maxCharge: 3 });
+  f.transcript.id = 'fork';
+  f.stored.clear();
+  const fork = createGame(def, f.sdk, { seed: 'irrelevant' });
+  assert.equal(await fork.save.restore(), true);
+  assert.deepEqual(fork.state, expected);
+  const hg = f.transcript.contexts[0].vars.hg;
+  hg.commands[0].g = 2;
+  const missing = [];
+  fork.on('save:missing', (event) => missing.push(event));
+  assert.equal(await fork.save.restore(), false);
+  assert.equal(missing.length, 1);
+});
+
+test('snapshot index is written last, rejects oversized saves and checks rollback positions', async () => {
+  const f = fixture();
+  const def = definition();
+  def.commands.fill = { description: 'Synthetic snapshot payload', schema: noArgs,
+    apply(state) { state.large = '港'.repeat(70000); return []; } };
+  f.transcript.messages = [{ id: 'before', role: 'user', complete: true, replyTo: null }];
+  const game = createGame(def, f.sdk, { seed: 'seed' });
+  await game.save.checkpoint('before');
+  assert.deepEqual(f.writes, ['hg-0', 'hg-meta']);
+  const previous = structuredClone(f.stored.get('hg-meta'));
+  f.transcript.messages.push({ id: 'after', role: 'ai', complete: true, replyTo: 'before' });
+  game.dispatch(tool, { by: 2 });
+  const set = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-1') throw new Error('host refused write');
+    return set(key, value);
+  };
+  assert.deepEqual(await game.save.checkpoint('partial'), { ok: false, reason: 'denied' });
+  assert.deepEqual(f.stored.get('hg-meta'), previous);
+  f.sdk.save.set = set;
+  await game.save.checkpoint('after');
+  const after = game.save.slots().find((slot) => slot.label === 'after').slot;
+  game.dispatch('fill', {});
+  assert.deepEqual(await game.save.checkpoint('huge'), { ok: false, reason: 'over-budget' });
+  f.transcript.messages.pop();
+  assert.equal(await game.save.restore(after), false);
+  assert.equal(await game.save.restore(), true);
+  assert.equal(game.state.value, 0);
+});
+
+test('version migration is explicit and unavailable negotiated capabilities prevent paid work', async () => {
+  const f = fixture();
+  const v1 = createGame(definition(), f.sdk, { seed: 'v1' });
+  v1.dispatch(tool, { by: 42 });
+  await v1.save.checkpoint();
+  const v2 = createGame(definition({ saveVersion: 2, migrate: (from, state) => ({ ...state, migrated: from }) }), f.sdk);
+  assert.equal(await v2.save.restore(), true);
+  assert.deepEqual(v2.state, { seed: 'v1', value: 42, migrated: 1 });
+  f.sdk.capabilities = () => ({ contexts: false });
+  const missing = [];
+  const unsupported = createGame(definition({ requires: ['contexts'] }), f.sdk);
+  unsupported.on('capability:missing', (event) => missing.push(event));
+  const planned = await unsupported.turn.plan(planSteps);
+  assert.equal(planned.steps[0].ok, false);
+  assert.equal(f.calls.some(([kind]) => kind === 'run' || kind === 'open'), false);
+  assert.ok(missing.some((event) => event.capability === 'contexts'));
+});
+
+test('confirmed pre-send denial is zero charge, while an ambiguous transport never says free', async () => {
+  for (const [error, expectedStatus, expectedCharge] of [['UNAUTHORIZED', 'failed', 0], ['NETWORK', 'unknown', null]]) {
+    const f = fixture();
+    f.sdk.message.send = async () => { throw Object.assign(new Error('Denied'), { code: error }); };
+    const game = createGame(definition(), f.sdk);
+    const result = await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
+    assert.equal(result.rows[0].status, expectedStatus);
+    assert.equal(result.rows[0].charged, expectedCharge);
+  }
+});
+
+test('explicit cancellation retires an unknown main operation without a second send', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const result = await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
+  assert.equal(result.rows[0].status, 'unknown');
+  await game.turn.cancel();
+  assert.equal(f.stored.has('hg-pending'), false);
+  assert.equal(await game.turn.resume(), null);
+  assert.equal(f.calls.filter(([kind]) => kind === 'send').length, 1);
+});
+
+test('repair and late denial use the confirmed budget and keep adopted game history', async () => {
+  const f = fixture();
+  const run = f.sdk.context.run;
+  f.sdk.context.run = async (...args) => { await run(...args); return model(0); };
+  const game = createGame(definition(), f.sdk);
+  const result = await game.turn.run(await game.turn.plan([...planSteps, ...planSteps]), { maxCharge: 5 });
+  assert.deepEqual(result.rows.map((row) => row.status), ['failed', 'fallback', 'stopped']);
+  assert.equal(result.charged, 4);
+  const runs = f.calls.filter(([kind]) => kind === 'run');
+  assert.equal(runs.length, 2);
+  assert.notEqual(runs[0][3].idempotencyKey, runs[1][3].idempotencyKey);
+  assert.deepEqual(runs[1][2], f.calls.filter(([kind]) => kind === 'quote')[1][2]);
+  assert.equal(game.state.value, 1);
+});
+
+test('portable browser bundle exposes the same deterministic API and does not need runtime imports', async () => {
+  const built = await import('../components/game-core/dist/index.mjs');
+  const def = definition();
+  const game = built.createGame(def, {}, { seed: 'bundle-match' });
+  game.dispatch('roll', {});
+  const source = createGame(def, {}, { seed: 'bundle-match' });
+  source.dispatch('roll', {});
+  assert.equal(await built.hashState(game.state), await hashState(source.state));
+});

@@ -8,5 +8,7 @@
   "owner": "hearthroom",
   "contact": "https://github.com/hearthroom/components/issues",
   "license": "MIT",
-  "components": []
+  "components": [
+    "components/game-core"
+  ]
 }

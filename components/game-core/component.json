@@ -1,0 +1,56 @@
+{
+  "id": "official/game-core",
+  "version": "1.0.0",
+  "kind": "core",
+  "engine": "none",
+  "license": "MIT",
+  "authors": [
+    "hearthroom",
+    "Starcandy Soft"
+  ],
+  "title": {
+    "zh-Hant": "遊戲核心",
+    "en": "Game core"
+  },
+  "summary": {
+    "zh-Hant": "沙箱遊戲的命令、回合、回放、存檔與素材載入。",
+    "en": "Commands, turns, replay, saves, and asset loading for sandbox games."
+  },
+  "rating": "G",
+  "cover": "media/cover.webp",
+  "requires": {
+    "protocol": 1,
+    "capabilities": [],
+    "components": {}
+  },
+  "entry": "dist/index.mjs",
+  "files": [
+    {
+      "path": "dist/index.mjs",
+      "bytes": 158018,
+      "sha256": "b975bbebf644848c59780c7bc8f3129289530748fcbcd660ddbf7b73e9ecf747",
+      "license": "MIT"
+    }
+  ],
+  "provides": {
+    "commands": [],
+    "events": [
+      "state:change",
+      "turn:quote",
+      "turn:step",
+      "turn:done",
+      "turn:needs-attention",
+      "save:written",
+      "save:over-budget",
+      "save:missing",
+      "capability:missing",
+      "asset:fallback",
+      "asset:missing"
+    ],
+    "contexts": [],
+    "tools": [],
+    "variables": null
+  },
+  "saveVersion": 1,
+  "agentGuide": "AGENTS.md"
+}

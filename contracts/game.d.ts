@@ -36,6 +36,7 @@ export interface CommandDef<S, A> {
 
 export interface Game<S> {
   readonly state: S;
+  readonly derived?: unknown;
   readonly turnNo: number;
   readonly capabilities: Record<Capability, boolean>;
   dispatch(name: string, args: unknown, opts?: { source?: CommandSource }):
@@ -136,8 +137,9 @@ export type ToolCall = { name: string; valid: true; args: Record<string, unknown
 
 export interface Sdk {
   capabilities?(): { contexts: boolean };
-  archive?: { list(): Promise<unknown> };
-  shared?: { read(...args: any[]): Promise<unknown> };
+  archive?: { list(): Promise<{ items: Array<{ id: string; isCurrent: boolean; messageCount?: number }> }> };
+  shared?: { read(key: string): Promise<unknown> };
+  generation?: { get(): { phase: string } };
   context?: {
     quoteMany(items: Array<{ id: string; vars: Record<string, unknown>; instance?: string }>):
       Promise<Array<{ ok: true; quote: ContextQuote } | { ok: false; code: string }>>;
@@ -152,7 +154,7 @@ export interface Sdk {
     }): Promise<{ status: string; text: string; charged: number; settled: boolean; toolCall?: ToolCall | null }>;
     instances?(): Promise<Array<{ context: string; instance: string; source: string }>>;
     list?(id: string, options?: { instance?: string; source?: string; afterSeq?: number; limit?: number }): Promise<{
-      entries: Array<{ seq: number; vars?: unknown }>;
+      entries: Array<{ seq: number; role?: string; vars?: unknown }>;
       nextAfterSeq: number;
     }>;
   };
@@ -186,6 +188,11 @@ export interface CreateGameOptions {
   seed?: string;
   /** The asset manifest injected by the card bootstrap. */
   assetManifest?: AssetManifest;
+  componentSaveVersions?: Record<string, number>;
+  /** Declared shared key for a read-only capability check. */
+  sharedProbeKey?: string;
 }
 
 export declare function createGame<S>(def: GameDefinition<S>, sdk: Sdk, opts?: CreateGameOptions): Game<S>;
+
+export declare function hashState(state: unknown): Promise<string>;

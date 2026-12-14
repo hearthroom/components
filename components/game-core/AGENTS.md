@@ -1,0 +1,31 @@
+# Hearthroom game core
+
+Import createGame and hashState from dist/index.mjs. TypeScript consumers can
+use the shared game interface at ../../contracts/game.d.ts. Pass the existing
+sandbox sdk and the asset manifest supplied by the card bootstrap.
+
+- Make initial(seed) and command handlers deterministic. Use ctx.rng for random
+  choices. Each apply receives a mutable draft of the JSON state. Keep
+  recalculated values in derive(state). Read them via game.derived.
+- Route moves through game.dispatch. Core validates the same schema for every
+  source and emits each command event after it commits. The state:change event
+  carries the command events or reason=restore when the adapter should rebuild.
+- Await turn.plan and show the player's expected charge and limit. On explicit
+  confirmation call turn.run with maxCharge. Keep result rows visible and allow
+  turn.resume on page load when the previous run was interrupted. A paid turn
+  needs a working save store and a verified conversation position.
+- Treat null charge as unknown. Context calls reconcile with the same key.
+  A main-chat send has no correlation receipt in the current sandbox SDK.
+  If its outcome cannot be confirmed, tell the player to check chat history
+  and leave the current attempt untouched.
+- Use game.save.restore to load a checkpoint or reconstruct from context
+  history. If save:missing fires, let the player decide whether to start over.
+  Bind archive and shared capabilities to a real SDK read. For shared, pass
+  sharedProbeKey with an already declared key.
+- The replay envelope in context vars is model-visible and counts toward input
+  cost. Keep secrets, author-only information and private data out of command
+  arguments. Only adopted commands are stored in this envelope. Replay stops
+  at the last recoverable context record when no matching snapshot is present.
+- Use game.assets.url for all URLs and game.assets.preload for required groups.
+  The browser bundle is self-contained. It does not load code from external
+  package CDNs.

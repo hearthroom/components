@@ -1,0 +1,386 @@
+import { byteLength, canonical, clone, executionId, hashState, initialMachine } from './state.mjs';
+
+const META = 'hg-meta';
+const PENDING = 'hg-pending';
+const KEYS = Array.from({ length: 6 }, (_, index) => 'hg-' + index);
+const MAX_VALUE = 64 * 1024;
+const MAX_HG = 8 * 1024;
+const PAGE_LIMIT = 100;
+
+export async function readHistory(sdk, content = false) {
+  if (!sdk.history?.capabilities().available) return null;
+  const items = [];
+  let revision;
+  let conversationKey;
+  let cursor;
+  do {
+    const page = await sdk.history.list({ limit: PAGE_LIMIT, content, ...(cursor ? { cursor, revision } : {}) });
+    if (revision !== undefined && (page.revision !== revision || page.conversationKey !== conversationKey)) return null;
+    ({ revision, conversationKey } = page);
+    items.push(...page.items);
+    cursor = page.cursor;
+    if (page.complete) return { conversationKey, revision, items };
+  } while (cursor);
+  return null;
+}
+
+async function readContexts(sdk) {
+  if (!sdk.capabilities?.().contexts) return [];
+  if (!sdk.context?.instances || !sdk.context.list) return null;
+  const scopes = await sdk.context.instances();
+  return Promise.all(scopes.map(async ({ context, instance, source }) => {
+    const entries = [];
+    let afterSeq = 0;
+    for (;;) {
+      const page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
+      entries.push(...page.entries);
+      if (page.entries.length < PAGE_LIMIT || page.nextAfterSeq <= afterSeq) break;
+      afterSeq = page.nextAfterSeq;
+    }
+    return { context, instance, source, entries };
+  }));
+}
+
+function contextKey(scope) {
+  return canonical([scope.context, scope.instance ?? '', scope.source ?? 'card']);
+}
+
+function splitSnapshot(text) {
+  if (byteLength(text) > 3 * MAX_VALUE) return null;
+  const chunks = [];
+  let chunk = '';
+  let size = 2; // JSON string delimiters used by sdk.save.
+  for (const character of text) {
+    const sizeOfCharacter = byteLength(JSON.stringify(character)) - 2;
+    if (size + sizeOfCharacter > MAX_VALUE) {
+      chunks.push(chunk);
+      chunk = '';
+      size = 2;
+    }
+    chunk += character;
+    size += sizeOfCharacter;
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks.length <= 3 ? chunks : null;
+}
+
+function validIndex(value, gameId) {
+  if (!value || value.version !== 1 || value.game !== gameId || !Array.isArray(value.entries) ||
+      value.entries.length > KEYS.length) throw new Error('Invalid save index');
+  const keys = new Set();
+  const slots = new Set();
+  for (const row of value.entries) {
+    if (typeof row.slot !== 'string' || slots.has(row.slot) || !Array.isArray(row.keys) ||
+        !row.keys.length || row.keys.length > 3 || row.keys.some((key) => !KEYS.includes(key) || keys.has(key)) ||
+        new Set(row.keys).size !== row.keys.length) throw new Error('Invalid snapshot index entry');
+    slots.add(row.slot);
+    for (const key of row.keys) keys.add(key);
+  }
+  return value;
+}
+
+export function saveSystem(runtime) {
+  const { def, sdk, emit } = runtime;
+  let writer = Promise.resolve();
+  let positionConversation;
+  const writes = [];
+  let writeQueue = Promise.resolve();
+
+  function set(key, value) {
+    const next = writeQueue.then(async () => {
+      while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
+      if (writes.length === 20) {
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, writes[0] + 60000 - Date.now())));
+        while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
+      }
+      writes.push(Date.now());
+      await sdk.save.set(key, value);
+    });
+    writeQueue = next.catch(() => {});
+    return next;
+  }
+
+  function get(key) {
+    return sdk.save?.get(key);
+  }
+
+  function index() {
+    const value = get(META);
+    return value == null ? { version: 1, game: def.id, entries: [] } : validIndex(clone(value), def.id);
+  }
+
+  async function capture() {
+    const [history, archive, contexts] = await Promise.all([
+      readHistory(sdk).catch(() => null),
+      sdk.archive?.list().catch(() => null),
+      readContexts(sdk).catch(() => null),
+    ]);
+    const current = archive?.items?.find((item) => item.isCurrent);
+    const conversation = current?.id ?? positionConversation;
+    if ((!conversation && !history?.conversationKey) || (!history && current?.messageCount !== 0) || !contexts) return null;
+    const position = {
+      conversation: conversation ?? history.conversationKey,
+      message: history?.items.at(-1)?.id ?? null,
+      historyKey: history?.conversationKey ?? null,
+      contexts: contexts.map((scope) => ({
+        key: contextKey(scope), seq: scope.entries.at(-1)?.seq ?? 0,
+      })),
+    };
+    return { position, history, contexts };
+  }
+
+  function positionMatches(old, now) {
+    if (!old || !now || old.conversation !== now.position.conversation) return false;
+    if (old.historyKey && old.historyKey !== now.history?.conversationKey) return false;
+    if (old.message && !now.history?.items.some((item) => item.id === old.message)) return false;
+    return old.contexts.every(({ key, seq }) => seq === 0 || now.contexts.some((scope) => (
+      contextKey(scope) === key && scope.entries.some((entry) => entry.seq === seq)
+    )));
+  }
+
+  function snapshot() {
+    return {
+      game: def.id,
+      saveVersion: def.saveVersion,
+      componentVersions: runtime.componentSaveVersions,
+      execution: runtime.execution,
+      machine: clone(runtime.machine),
+    };
+  }
+
+  function parseSnapshot(data) {
+    if (data.game !== def.id || !Number.isSafeInteger(data.saveVersion) || data.saveVersion < 1 ||
+        data.saveVersion > def.saveVersion || typeof data.execution !== 'string') throw new Error('Unsupported save');
+    const machine = data.machine;
+    if (!machine || typeof machine.seed !== 'string' || !Number.isSafeInteger(machine.rng) ||
+        machine.rng < 0 || machine.rng > 0xffffffff || !Number.isSafeInteger(machine.g) ||
+        machine.g < 0 || !Number.isSafeInteger(machine.turn) || machine.turn < 0) throw new Error('Invalid snapshot');
+    if (data.saveVersion < def.saveVersion) {
+      if (!def.migrate) throw new Error('No migration for this save');
+      return { ...machine, state: clone(def.migrate(data.saveVersion, clone(machine.state))) };
+    }
+    return clone(machine);
+  }
+
+  async function readSnapshot(entry) {
+    const chunks = entry.keys.map((key) => get(key));
+    if (chunks.some((chunk) => typeof chunk !== 'string')) return null;
+    try {
+      const record = JSON.parse(chunks.join(''));
+      if (await hashState(record) !== entry.integrity || await hashState(record.machine.state) !== record.stateHash) return null;
+      return { record, machine: parseSnapshot(record) };
+    } catch {
+      return null;
+    }
+  }
+
+  async function writeCheckpoint(label, frame, epoch) {
+    if (!runtime.capabilities().saves) return { ok: false, reason: 'denied' };
+    const now = await capture();
+    if (!now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
+    const stateHash = await hashState(frame.machine.state);
+    const record = { ...frame, stateHash, position: now.position };
+    const text = canonical(record);
+    const chunks = splitSnapshot(text);
+    if (!chunks) {
+      emit('save:over-budget', { bytes: byteLength(text) });
+      return { ok: false, reason: 'over-budget' };
+    }
+    try {
+      const old = index();
+      // Adapted from the licensed seed's retained-store logic. Protect the
+      // latest complete snapshot while allocating the next snapshot's chunks.
+      const protectedSlot = get(PENDING)?.slot;
+      const previous = old.entries.find((entry) => entry.slot === protectedSlot) ?? old.entries.findLast((entry) => entry.conversation === now.position.conversation) ?? old.entries.at(-1);
+      const occupied = new Set(old.entries.flatMap((entry) => entry.keys));
+      const candidates = KEYS.filter((key) => !occupied.has(key));
+      for (const row of old.entries) {
+        if (row !== previous) candidates.push(...row.keys);
+      }
+      const keys = candidates.slice(0, chunks.length);
+      if (keys.length !== chunks.length) {
+        emit('save:over-budget', { bytes: byteLength(text) });
+        return { ok: false, reason: 'over-budget' };
+      }
+      const entry = {
+        slot: executionId(), keys, bytes: byteLength(text), conversation: now.position.conversation,
+        turn: frame.machine.turn, integrity: await hashState(record),
+        ...(label === undefined ? {} : { label: String(label).slice(0, 100) }),
+      };
+      for (let i = 0; i < keys.length; i++) {
+        if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
+        await set(keys[i], chunks[i]);
+      }
+      if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
+      const entries = old.entries.filter((row) => !row.keys.some((key) => keys.includes(key)));
+      await set(META, { ...old, entries: [...entries, entry] });
+      emit('save:written', { slot: entry.slot, bytes: entry.bytes });
+      return { ok: true, bytes: entry.bytes, entry, record };
+    } catch {
+      return { ok: false, reason: 'denied' };
+    }
+  }
+
+  function checkpoint(label) {
+    const frame = snapshot();
+    const epoch = runtime.epoch;
+    const started = writer.then(() => writeCheckpoint(label, frame, epoch));
+    writer = started.catch(() => {});
+    return started;
+  }
+
+  async function guardedCheckpoint(label) {
+    const result = await checkpoint(label);
+    return result.ok ? { ok: true, bytes: result.bytes } : result;
+  }
+
+  function baseline(record) {
+    return { kind: 'snapshot', g: record.machine.g, hash: record.stateHash };
+  }
+
+  async function coldReplay(now, available) {
+    const segments = now?.contexts.flatMap((scope) => scope.entries
+      .filter((entry) => entry.role === undefined || entry.role === 'user')
+      .map((entry) => entry.vars?.hg).filter(Boolean)) ?? [];
+    if (!segments.length || segments.some((segment) => segment.broken)) return null;
+
+    const latest = segments.reduce((left, right) => left.through >= right.through ? left : right);
+    const base = latest.base;
+    if (!base || !Number.isSafeInteger(base.g) || !Number.isSafeInteger(latest.through) || base.g > latest.through) return null;
+    let machine;
+    if (base.kind === 'initial' && base.g === 0 && typeof base.seed === 'string') {
+      machine = initialMachine(def, base.seed);
+    } else if (base.kind === 'snapshot') {
+      const match = available.find((item) => item.record.stateHash === base.hash && item.record.machine.g === base.g);
+      if (!match) return null;
+      machine = match.machine;
+    } else {
+      return null;
+    }
+
+    const bySequence = new Map();
+    for (const segment of segments) {
+      if (!Array.isArray(segment.commands) || !Number.isSafeInteger(segment.from) ||
+          !Number.isSafeInteger(segment.through) || segment.through - segment.from + 1 !== segment.commands.length) return null;
+      if (canonical(segment.base) !== canonical(base)) {
+        if (segment.through <= base.g) continue;
+        return null;
+      }
+      for (const [offset, row] of segment.commands.entries()) {
+        if (row.g !== segment.from + offset) return null;
+        if (row.g <= machine.g) continue;
+        if (bySequence.has(row.g) && canonical(row) !== canonical(bySequence.get(row.g))) return null;
+        bySequence.set(row.g, row);
+      }
+    }
+    const rows = [...bySequence.values()].sort((a, b) => a.g - b.g);
+    if (rows.length !== latest.through - machine.g) return null;
+    try {
+      return { machine: runtime.engine.replay(machine, rows), replayBase: machine, rows, base };
+    } catch {
+      return null;
+    }
+  }
+
+  async function restore(slot) {
+    if (runtime.busy) return false;
+    const epoch = ++runtime.epoch;
+    try {
+      const now = await capture();
+      const entries = runtime.capabilities().saves ? index().entries.toReversed() : [];
+      const available = [];
+      for (const entry of entries) {
+        const found = await readSnapshot(entry);
+        if (!found || !positionMatches(found.record.position, now)) continue;
+        available.push(found);
+        if (slot && entry.slot !== slot) continue;
+        if (runtime.epoch !== epoch) return false;
+        runtime.adopt(found.machine, baseline(found.record));
+        return true;
+      }
+      if (!slot) {
+        const result = await coldReplay(now, available);
+        if (result && runtime.epoch === epoch) {
+          runtime.adopt(result.machine, result.base, result.rows, result.replayBase);
+          return true;
+        }
+      }
+    } catch { /* invalid or unavailable storage has no authoritative state */ }
+    if (runtime.epoch === epoch) emit('save:missing', {});
+    return false;
+  }
+
+  async function pendingBase(task, now) {
+    const entry = index().entries.find((row) => row.slot === task.slot);
+    const found = entry ? await readSnapshot(entry) : null;
+    if (!found || !positionMatches(task.position, now) || !positionMatches(found.record.position, now)) return false;
+    const machine = runtime.engine.replay(found.machine, task.commands);
+    runtime.adopt(machine, task.replayBaseline, task.commands.slice(), found.machine, task.execution, task.sentThrough);
+    runtime.carry = task.carry ?? [];
+    return true;
+  }
+
+  async function writePending(task) {
+    const data = clone(task);
+    if (byteLength(canonical(data)) > MAX_VALUE) throw new Error('Pending turn exceeds the storage budget');
+    await set(PENDING, data);
+  }
+
+  async function clearPending() {
+    if (get(PENDING) != null) await sdk.save.remove(PENDING);
+  }
+
+  async function packet(allowCheckpoint = true) {
+    const build = () => ({
+      execution: runtime.execution,
+      base: runtime.base,
+      from: runtime.sentThrough + 1,
+      through: runtime.machine.g,
+      commands: [...runtime.carry, ...runtime.rows].filter((row) => row.g > runtime.sentThrough),
+    });
+    let hg = build();
+    if (!runtime.broken && byteLength(canonical(hg)) <= MAX_HG) return hg;
+    if (allowCheckpoint && !runtime.broken) {
+      const result = await checkpoint();
+      if (result.ok) {
+        runtime.base = baseline(result.record);
+        runtime.sentThrough = result.record.machine.g;
+        hg = build();
+        if (byteLength(canonical(hg)) <= MAX_HG) return hg;
+      }
+    }
+    if (allowCheckpoint) runtime.broken = true;
+    return { broken: true, execution: runtime.execution };
+  }
+
+  function slots() {
+    try {
+      return index().entries.map(({ slot, turn, label, bytes, conversation }) => ({
+        slot, turn, bytes, conversation, ...(label === undefined ? {} : { label }),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  async function importSnapshot(text) {
+    if (runtime.busy || typeof text !== 'string' || byteLength(text) > 3 * MAX_VALUE) return false;
+    try {
+      const data = JSON.parse(text);
+      const machine = parseSnapshot(data);
+      const hash = await hashState(machine.state);
+      if (runtime.busy) return false;
+      runtime.adopt(machine, { kind: 'snapshot', g: machine.g, hash });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return {
+    api: { checkpoint: guardedCheckpoint, restore, slots, export: () => canonical(snapshot()), import: importSnapshot },
+    capture, positionMatches, pendingBase, writePending, clearPending, packet, checkpoint,
+    pending: () => get(PENDING),
+    conversation: (id) => { positionConversation = id; },
+  };
+}
