@@ -1,5 +1,5 @@
 import { canonical, clone, executionId } from './state.mjs';
-import { readHistory } from './saves.mjs';
+import { contextKey, readHistory } from './saves.mjs';
 
 const MAX_STEPS = 16;
 const USER_CANCEL = Symbol('player cancelled');
@@ -45,10 +45,9 @@ function knownMainReply(history, operation) {
 function contextAdmission(task, history) {
   const operation = task.inFlight;
   if (operation.vars.hg?.operation !== operation.key) return 'missing';
-  const scopeKey = canonical([operation.context, operation.instance ?? '', 'card']);
+  const scopeKey = contextKey({ context: operation.context, instance: operation.instance });
   const after = task.position.contexts.find(({ key }) => key === scopeKey)?.seq ?? 0;
-  const entries = history.contexts.find(({ context, instance, source }) =>
-    canonical([context, instance ?? '', source ?? 'card']) === scopeKey)?.entries ?? [];
+  const entries = history.contexts.find(scope => contextKey(scope) === scopeKey)?.entries ?? [];
   const matches = entries.filter((entry) => entry.seq > after && entry.role === 'user' &&
     entry.vars?.hg?.operation === operation.key);
   if (!matches.length) return 'missing';
@@ -343,9 +342,8 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         Object.assign(task.inFlight, { error: response.error, recoveryRefused: true, ...waitHint(response) });
         if (pendingOperation) {
           const confirmed = await saves.capture();
-          if (epoch !== runtime.epoch || !saves.positionMatches(task.position, confirmed) || hasLaterAdmission(task, confirmed)) {
-            return 'unknown';
-          }
+          if (epoch !== runtime.epoch || !saves.positionMatches(task.position, confirmed)) return 'unknown';
+          if (hasLaterAdmission(task, confirmed)) return 'stale';
         }
         await persist(task, epoch);
         return 'unknown';
@@ -371,7 +369,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         const confirmed = await saves.capture();
         if (epoch !== runtime.epoch) throw new Error('Conversation changed');
         if (!saves.positionMatches(task.position, confirmed)) return 'unknown';
-        if (pendingOperation && hasLaterAdmission(task, confirmed)) return 'unknown';
+        if (pendingOperation && hasLaterAdmission(task, confirmed)) return 'stale';
         if (response.callId && !confirmed.contexts.some((scope) => (scope.source ?? 'card') === 'card' &&
           scope.context === operation.context && (scope.instance ?? '') === (operation.instance ?? '') &&
           scope.entries.some((entry) => entry.callId === response.callId))) return 'unknown';
@@ -501,7 +499,11 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     const history = await readHistory(sdk, true).catch(() => null);
     if (epoch !== runtime.epoch || controller.signal.aborted) return 'unknown';
     const match = knownMainReply(history, operation);
-    return match ? finishMainStep(task, step, item, offset, match, true) : 'unknown';
+    if (!match) return 'unknown';
+    const now = await saves.capture();
+    if (epoch !== runtime.epoch || controller.signal.aborted || !saves.positionMatches(task.position, now)) return 'unknown';
+    if (hasLaterAdmission(task, now)) return 'stale';
+    return finishMainStep(task, step, item, offset, match, true);
   }
 
   async function mainStep(task, step, item, offset, epoch) {
@@ -588,8 +590,22 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     return resultOf({ ...task, rows: [...task.rows, provisional] });
   }
 
+  function newerProgress(task) {
+    runtime.routeReady = false;
+    proposed = undefined;
+    const step = task.steps[task.offset]?.step ?? task.steps.at(-1)?.step ?? 'turn';
+    const channel = getStep(step)?.channel;
+    const record = { step, ...(channel ? { channel } : {}), status: 'unknown', charged: null,
+      settled: null, error: 'newer_progress' };
+    emit('turn:needs-attention', record);
+    return resultOf({ ...task, rows: [...task.rows, record] });
+  }
+
   async function keepUnresolved(task, epoch) {
     if (controller.signal.reason === USER_CANCEL && !task.cancelledPending) {
+      const now = await saves.capture();
+      if (epoch !== runtime.epoch) return unresolvedResult(task);
+      if (now && hasLaterAdmission(task, now)) return newerProgress(task);
       task.cancelledPending = true;
       await persist(task, epoch);
     }
@@ -717,19 +733,37 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   function hasLaterAdmission(task, now) {
-    const laterKeys = new Set();
-    for (let offset = task.offset; offset < task.steps.length; offset++) {
-      const step = getStep(task.steps[offset].step);
-      const isInFlight = offset === task.offset && task.inFlight;
-      if (step.channel === 'main') {
-        if (!isInFlight && now.position.message !== task.position.message) return true;
-        continue;
-      }
-      const firstAttempt = isInFlight ? (task.inFlight.attempt ?? 0) + 1 : 0;
-      for (let attempt = firstAttempt; attempt <= repairCount(step); attempt++) laterKeys.add(key(task, offset, attempt));
-    }
-    return now.contexts.some(scope => scope.entries.some(entry =>
-      entry.role === 'user' && laterKeys.has(entry.vars?.hg?.operation)));
+    if (mainHistoryContinued(task, now)) return true;
+    const anchors = new Map(task.position.contexts.map(({ key, seq }) => [key, seq]));
+    const operation = task.inFlight;
+    const originalScope = operation?.channel === 'context'
+      ? contextKey({ context: operation.context, instance: operation.instance }) : null;
+    const gamePrefix = `hg:${task.game}:`;
+    return now.contexts.some(scope => {
+      if ((scope.source ?? 'card') !== 'card') return false;
+      const scopeKey = contextKey(scope);
+      const after = anchors.get(scopeKey) ?? 0;
+      return scope.entries.some(entry => {
+        const marker = entry.vars?.hg?.operation;
+        return entry.seq > after && entry.role === 'user' && entry.callId &&
+          typeof marker === 'string' && marker.startsWith(gamePrefix) &&
+          !(scopeKey === originalScope && marker === operation?.key);
+      });
+    });
+  }
+
+  function mainHistoryContinued(task, now) {
+    const tail = task.position.message;
+    if (now.position.message === tail) return false;
+    const operation = task.inFlight;
+    if (operation?.channel !== 'main' || !operation.userId || !now.history) return true;
+    const items = now.history.items;
+    const index = tail === null ? -1 : items.findIndex(item => item.id === tail);
+    if (tail !== null && index === -1) return true;
+    const appended = items.slice(index + 1);
+    const [user, reply] = appended;
+    return appended.length > 2 || user?.role !== 'user' || user.id !== operation.userId ||
+      Boolean(reply && (reply.role !== 'ai' || reply.replyTo !== user.id));
   }
 
   async function reconcile(task, now, epoch, manual) {
@@ -739,7 +773,8 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     const offset = task.offset;
     if (!operation && offset < task.steps.length && task.batch) {
       const fresh = await closeForReconciliation(task, now, epoch);
-      if (!fresh || hasLaterAdmission(task, fresh)) return unresolvedResult(task);
+      if (!fresh) return unresolvedResult(task);
+      if (hasLaterAdmission(task, fresh)) return newerProgress(task);
     }
     if (operation && offset < task.steps.length && !task.stopReason) {
       const item = task.steps[offset];
@@ -754,10 +789,9 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         if (admission === 'missing' || (admission === 'accepted' && mayHaveMoreWork)) {
           // Fence further admissions on the older page, then account for any that already happened.
           const fresh = await closeForReconciliation(task, now, epoch);
-          if (!fresh || hasLaterAdmission(task, fresh)) return unresolvedResult(task);
+          if (!fresh) return unresolvedResult(task);
+          if (hasLaterAdmission(task, fresh)) return newerProgress(task);
           admission = contextAdmission(task, fresh);
-        } else if (hasLaterAdmission(task, now)) {
-          return unresolvedResult(task);
         }
         if (admission === 'ambiguous') return keepUnresolved(task, epoch);
         if (admission === 'missing') {
@@ -771,6 +805,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         }
       }
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
+      if (status === 'stale') return newerProgress(task);
       if (status === 'unknown') return keepUnresolved(task, epoch);
       finishStep(task, status);
     }
@@ -786,6 +821,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       const saved = saves.pending(now.position);
       if (!saved) return null;
       const task = clone(saved);
+      if (hasLaterAdmission(task, now)) return newerProgress(task);
       if (!saves.positionMatches(task.position, now)) {
         await saves.clearPending();
         return null;
@@ -828,7 +864,24 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       const saved = saves.pending(now.position);
       if (!saved) return;
       const task = clone(saved);
-      if (!saves.positionMatches(task.position, now) || !await saves.pendingBase(task, now, epoch)) return;
+      if (hasLaterAdmission(task, now)) {
+        newerProgress(task);
+        return;
+      }
+      if (!saves.positionMatches(task.position, now)) return;
+      const fresh = await closeForReconciliation(task, now, epoch);
+      if (!fresh) return;
+      if (hasLaterAdmission(task, fresh)) {
+        newerProgress(task);
+        return;
+      }
+      if (!await saves.pendingBase(task, fresh, epoch)) return;
+      const beforeWrite = await saves.capture();
+      if (epoch !== runtime.epoch || !saves.positionMatches(task.position, beforeWrite)) return;
+      if (hasLaterAdmission(task, beforeWrite)) {
+        newerProgress(task);
+        return;
+      }
       if (task.inFlight) {
         note(task, row(task, task.offset, 'unknown', null, null, task.inFlight.error ?? 'confirmation_unavailable'));
         task.offset++;
