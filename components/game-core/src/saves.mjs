@@ -683,13 +683,16 @@ export function saveSystem(runtime) {
         runtime.adopt(found.machine, baseline(found.record));
         return true;
       }
-      if (!slot && manual === true) {
+      if (!slot && manual === true && now) {
         const result = await coldReplay(now, available);
-        if (result && runtime.epoch === epoch) {
-          if (paidConflict(result.position)) {
-            runtime.lockProgress('progress_unverified');
-            return false;
-          }
+        if (runtime.epoch !== epoch) return false;
+        // Without a replay baseline nothing in the observed paid history has been restored.
+        const represented = result?.position ?? { ...now.position, paid: [], mainReceipt: null, mainReceiptRevision: null };
+        if (paidConflict(represented)) {
+          runtime.lockProgress('progress_unverified');
+          return false;
+        }
+        if (result) {
           adoptPosition(result.position);
           runtime.adopt(result.machine, result.base, result.rows, result.replayBase);
           return true;
