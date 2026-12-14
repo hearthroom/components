@@ -97,7 +97,12 @@
         "差一步就破案"
       ],
       "itemCup": "吹牛獎盃",
-      "itemShield": "鐵盾"
+      "itemShield": "鐵盾",
+      "finishButton": "免費結案，查看戰報",
+      "finishTitle": "提早結案",
+      "finishAsked": "已逼問 {n} / {max} 次",
+      "finishNote": "依已撈到的證物與供詞結案，不再呼叫勇者。",
+      "finishNone": "還沒取得供詞"
     },
     "items": {
       "cup": "吹牛獎盃",
@@ -496,7 +501,12 @@
         "差一步就破案"
       ],
       "itemCup": "吹牛奖杯",
-      "itemShield": "铁盾"
+      "itemShield": "铁盾",
+      "finishButton": "免费结案，查看战报",
+      "finishTitle": "提前结案",
+      "finishAsked": "已逼问 {n} / {max} 次",
+      "finishNote": "依已捞到的证物与供词结案，不再呼叫勇者。",
+      "finishNone": "还没取得供词"
     },
     "items": {
       "cup": "吹牛奖杯",
@@ -895,7 +905,12 @@
         "One Step From Cracking It"
       ],
       "itemCup": "Trophy",
-      "itemShield": "Iron shield"
+      "itemShield": "Iron shield",
+      "finishButton": "Close the case for free and see the report",
+      "finishTitle": "Close early",
+      "finishAsked": "Questioned {n} / {max} times",
+      "finishNote": "The case closes on the evidence and statements so far, and the hero isn't called again.",
+      "finishNone": "No statements yet"
     },
     "items": {
       "cup": "Trophy",
@@ -1294,7 +1309,12 @@
         "あと一歩で解決"
       ],
       "itemCup": "トロフィー",
-      "itemShield": "鉄の盾"
+      "itemShield": "鉄の盾",
+      "finishButton": "無料で終了して戦報を見る",
+      "finishTitle": "早めに終了",
+      "finishAsked": "{n} / {max}回問い詰めました",
+      "finishNote": "ここまでの証拠と供述で終了し、勇者は呼び出しません。",
+      "finishNone": "供述はまだありません"
     },
     "items": {
       "cup": "トロフィー",
@@ -1693,7 +1713,12 @@
         "한 끗 차이로 놓친 사건"
       ],
       "itemCup": "허풍 트로피",
-      "itemShield": "철 방패"
+      "itemShield": "철 방패",
+      "finishButton": "무료로 마무리하고 결과 보기",
+      "finishTitle": "일찍 마무리",
+      "finishAsked": "{n} / {max}번 추궁했어요",
+      "finishNote": "지금까지 건져 올린 증거와 진술로 마무리하고, 용사는 더 부르지 않아요.",
+      "finishNone": "아직 진술이 없어요"
     },
     "items": {
       "cup": "허풍 트로피",

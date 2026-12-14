@@ -30,9 +30,11 @@ export async function play(sdk, manifest) {
   const labels = { miss: t.labelMiss, graze: t.labelGraze, direct: t.labelDirect };
   const hints = { miss: t.hintMiss, graze: t.hintGraze, direct: t.hintDirect };
   const title = (s) =>
-    s.won
-      ? t.titleWin[Math.min(2, s.rounds.filter((r) => r.hitLevel === 'direct').length)]
-      : t.titleLose[s.unlocked];
+    s.early
+      ? t.finishTitle
+      : s.won
+        ? t.titleWin[Math.min(2, s.rounds.filter((r) => r.hitLevel === 'direct').length)]
+        : t.titleLose[s.unlocked];
   const local = (s, name) => translate(lang, s.id, name);
   const reason = (code) => issue(code, lang);
   sdk.stage.open('full');
@@ -80,6 +82,7 @@ export async function play(sdk, manifest) {
     draft = '',
     selected = '',
     receipt = '',
+    shortfall = false,
     blocked = false;
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
@@ -197,6 +200,16 @@ export async function play(sdk, manifest) {
       evidence = div('row'),
       input = el('textarea', ''),
       price = div('note');
+    const close = button(t.finishButton, () => {
+      if (busy || blocked || !shortfall || game.turn.pending()) return;
+      resetForm();
+      shortfall = false;
+      draft = selected = receipt = '';
+      game.dispatch('closeCase', {});
+    });
+    const free = div('stack');
+    free.append(div('note', t.finishNote), close);
+    free.hidden = !shortfall;
     const buy = button(t.buyIdle, confirm, 'main'),
       refresh = button(t.refresh, request);
     price.setAttribute('role', 'status');
@@ -207,7 +220,7 @@ export async function play(sdk, manifest) {
     input.value = draft;
     input.placeholder = t.placeholder;
     const count = div('note');
-    function edit() {
+    function edit(initial = false) {
       resetForm();
       quote = null;
       buy.disabled = true;
@@ -217,7 +230,13 @@ export async function play(sdk, manifest) {
       count.textContent = format(t.count, { n: size });
       price.textContent = t.priceWait;
       buy.textContent = !size ? t.buyEmpty : size > 50 ? t.buyLong : t.pricing;
-      if (size && size <= 50 && !busy) timer = setTimeout(request, 750);
+      if (size && size <= 50 && !busy) {
+        if (initial === true && shortfall) {
+          refresh.hidden = false;
+          buy.textContent = t.noQuote;
+          price.textContent = '';
+        } else timer = setTimeout(request, 750);
+      }
     }
     async function request() {
       resetForm();
@@ -239,6 +258,10 @@ export async function play(sdk, manifest) {
         buy.textContent = t.noQuote;
         refresh.hidden = false;
         price.textContent = reason(error.code) ?? t.quoteFail;
+        if (error.code === 'INSUFFICIENT') {
+          shortfall = true;
+          free.hidden = false;
+        }
       }
     }
     async function confirm() {
@@ -269,9 +292,10 @@ export async function play(sdk, manifest) {
       buy,
       price,
       refresh,
+      free,
     );
     panel.append(form);
-    edit();
+    edit(true);
   }
   function report(s, c) {
     const card = div('verdict'),
@@ -281,13 +305,22 @@ export async function play(sdk, manifest) {
       item.append(el('b', '', format(t.markRound, { n: i + 1 })), labels[r.hitLevel]);
       marks.append(item);
     }
-    card.append(
-      row(div('title', title(s)), div('stamp', s.won ? t.won : t.lost)),
-      marks,
-      div('', format(t.yourPick, { place: local(s, s.pick.place), act: local(s, s.pick.act) })),
-      div('truth', c.place + ' · ' + c.act),
-      div('', c.truth),
-    );
+    if (s.early) {
+      const found = [...new Set([...s.rounds.flatMap((r) => r.bag), ...s.bag])];
+      card.append(
+        div('title', title(s)),
+        div('', s.rounds.length ? format(t.finishAsked, { n: s.rounds.length, max: 3 }) : t.finishNone),
+      );
+      if (s.rounds.length) card.append(marks);
+      card.append(div('', format(t.bagItems, { items: found.map((x) => local(s, x)).join(t.itemJoiner) })));
+    } else {
+      card.append(
+        row(div('title', title(s)), div('stamp', s.won ? t.won : t.lost)),
+        marks,
+        div('', format(t.yourPick, { place: local(s, s.pick.place), act: local(s, s.pick.act) })),
+      );
+    }
+    card.append(div('truth', c.place + ' · ' + c.act), div('', c.truth));
     const copy = button(t.copy, async () => {
       let link = '';
       try {
@@ -327,6 +360,7 @@ export async function play(sdk, manifest) {
   async function fresh(key) {
     if (busy) return;
     missing = false;
+    shortfall = false;
     receipt = draft = selected = '';
     const token = obsolete;
     // startNew redraws immediately. The core may still be waiting for its
@@ -343,14 +377,14 @@ export async function play(sdk, manifest) {
       const r = result?.rows?.at(-1);
       if (r) {
         blocked = r.status === 'unknown';
+        shortfall = !blocked && r.error === 'INSUFFICIENT';
         if (r.status === 'applied') saving.hidden = true;
         const charge =
           r.settled === true && Number.isFinite(r.charged)
             ? format(t.charged, { n: r.charged })
             : t.checkCharge;
         receipt =
-          (r.status === 'applied' ? '' : blocked ? t.unclear : (reason(r.error) ?? t.notDone)) +
-          charge;
+          (r.status === 'applied' ? '' : blocked ? t.unclear : (reason(r.error) ?? t.notDone)) + charge;
       }
     } catch (error) {
       if (token !== obsolete) return;
@@ -358,6 +392,7 @@ export async function play(sdk, manifest) {
       receipt = t.checkThen;
       if (reason(error.code) && !game.turn.pending()) {
         blocked = false;
+        shortfall = error.code === 'INSUFFICIENT';
         receipt = reason(error.code);
       }
     } finally {
@@ -432,6 +467,7 @@ export async function play(sdk, manifest) {
   function switched() {
     scene.invalidate();
     obsolete++;
+    shortfall = false;
     saving.hidden = true;
     missing = true;
     busy = false;

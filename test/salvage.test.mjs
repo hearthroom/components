@@ -343,3 +343,30 @@ test('all localized context requests use the corresponding server-side file, wit
     }
   }
 });
+
+test('free closure keeps only earned evidence and actual testimony, even before the first paid answer', async () => {
+  for (const n of [0, 1, 2]) {
+    const { game, calls } = trial();
+    const g = game();
+    assert.equal(g.dispatch('closeCase', {}).ok, false);
+    for (let i = 0; i < n; i++) ask(g, 'graze');
+    land(g, n ? 'clue' : 'surface');
+    assert.ok(g.dispatch('finish', { ms: 20000 }).ok);
+    const before = g.state;
+    assert.ok(g.dispatch('closeCase', {}).ok);
+    assert.equal(g.state.phase, 'report');
+    assert.equal(g.state.early, true);
+    assert.equal(g.state.pick, undefined);
+    assert.equal(g.state.won, undefined);
+    assert.deepEqual(g.state.bag, before.bag);
+    assert.deepEqual(g.state.rounds, before.rounds);
+    assert.equal(g.dispatch('closeCase', {}).ok, false);
+    assert.equal(reply(g, 'direct').ok, false);
+    assert.deepEqual(g.replay(g.log()), g.state);
+    assert.ok((await g.save.checkpoint()).ok);
+    const restored = game();
+    assert.ok(await restored.save.restore());
+    assert.deepEqual(restored.state, g.state);
+    assert.equal(calls.length, 0);
+  }
+});

@@ -169,6 +169,15 @@ export const salvage = {
         return [{ type: 'next' }];
       },
     ),
+    closeCase: command(
+      schema({}),
+      (s) => (s.phase === 'ask' ? null : 'no open question'),
+      (s) => {
+        s.early = true;
+        s.phase = 'report';
+        return [{ type: 'report' }];
+      },
+    ),
     solve: command(
       schema({ place: { type: 'string' }, act: { type: 'string' } }),
       (s, a) => {
