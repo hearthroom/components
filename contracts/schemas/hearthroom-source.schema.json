@@ -8,7 +8,7 @@
       "const": 1
     },
     "name": {
-      "$ref": "shared.schema.json#/definitions/name"
+      "$ref": "shared.schema.json#/definitions/sourceName"
     },
     "title": {
       "$ref": "shared.schema.json#/definitions/localizedText"
