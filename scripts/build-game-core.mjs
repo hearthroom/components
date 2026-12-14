@@ -30,12 +30,18 @@ const output = await build({
   write: false,
 });
 const bytes = output.outputFiles[0].contents;
-const files = [{
-  path: 'dist/index.mjs',
-  bytes: bytes.length,
-  sha256: createHash('sha256').update(bytes).digest('hex'),
+const conformance = ['canvas.mjs', 'fixture.mjs', 'run.mjs', 'runtime.mjs']
+  .map(name => 'conformance/' + name);
+const artifacts = await Promise.all(
+  conformance.map(async path => [path, await readFile(new URL(path, root))]),
+);
+artifacts.push(['dist/index.mjs', bytes]);
+const files = artifacts.map(([path, content]) => ({
+  path,
+  bytes: content.length,
+  sha256: createHash('sha256').update(content).digest('hex'),
   license: 'MIT',
-}];
+}));
 const expectedManifest = JSON.stringify({ ...manifest, files }, null, 2) + '\n';
 if (process.argv.includes('--check')) {
   if (Buffer.compare(await readFile(distribution), bytes) !== 0 ||
