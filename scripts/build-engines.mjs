@@ -1,4 +1,4 @@
-// Builds the engine and template components' dist/ files and writes the files list of
+// Builds the engine, template and barrier components' dist/ files and writes the files list of
 // each component.json. The output is committed, and CI rebuilds it and fails on any
 // difference, so the published files and their hashes always match this source.
 import { build } from 'esbuild';
@@ -18,6 +18,7 @@ await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs
   banner: { js: '/*! three.js r187 (MIT)\n\n' + threeLicense + '\n*/' } });
 await build({ ...common, entryPoints: [at('components/engine-phaser/src/adapter.mjs')], outfile: at('components/engine-phaser/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor.mjs')], outfile: at('components/template-harbor/dist/harbor.mjs') });
+await build({ ...common, entryPoints: [at('components/game-barrier/src/index.mjs')], outfile: at('components/game-barrier/dist/index.mjs') });
 for (const engine of ['phaser', 'three']) {
   await build({ ...common, entryPoints: [at(`components/engine-${engine}/templates/harbor/index.mjs`)], outfile: at(`components/engine-${engine}/dist/templates/harbor.mjs`) });
 }
@@ -41,6 +42,7 @@ const published = {
   'engine-phaser': ['dist/index.mjs', 'dist/phaser.esm.min.js', 'dist/templates/harbor.mjs'],
   'engine-three': ['dist/index.mjs', 'dist/templates/harbor.mjs'],
   'template-harbor': ['dist/harbor.mjs'],
+  'game-barrier': ['dist/index.mjs'],
 };
 for (const [name, list] of Object.entries(published)) {
   const manifestPath = at('components', name, 'component.json');

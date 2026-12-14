@@ -68,6 +68,23 @@
       "rating": "G",
       "license": "MIT",
       "dir": "components/template-harbor"
+    },
+    {
+      "id": "official/game-barrier",
+      "version": "1.0.0",
+      "kind": "ui",
+      "engine": "none",
+      "title": {
+        "zh-Hant": "遊戲擋板與回到遊戲",
+        "en": "Game barriers and return entry"
+      },
+      "summary": {
+        "zh-Hant": "站台不能玩時的整頁說明、主對話那一步沒有完成時的對話框，以及關掉舞台後輸入列上方的「回到遊戲」。五種語言，顏色跟著遊玩殼。",
+        "en": "A full-stage notice when the site cannot run the card, a dialog when a main-chat step did not finish, and a Back to game entry above the composer after the stage closes. Five languages, colours from the play shell."
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/game-barrier"
     }
   ]
 }

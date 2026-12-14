@@ -20,10 +20,8 @@ const TEXT = {
     failed: '這一步沒有完成，沒有扣點。', stopped: '已停止。',
     failedCharged: (c) => `這一步沒有完成，已用掉的部分扣了 ${c} 點。`,
     unknown: '這一步沒有完成，是否扣點以港務長分頁的紀錄為準。',
-    noContexts: '這個站台目前不能請港務長預報，開船與賣貨照常可玩。',
     missing: '找不到這段對話的存檔。要開新的一局嗎？',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
-    resume: '回到遊戲', resumeFailed: '沒能回到遊戲，請再試一次。',
   },
   en: {
     weather: { calm: 'calm', fog: 'fog', storm: 'storm' },
@@ -37,15 +35,13 @@ const TEXT = {
     failed: 'This step did not finish. No credits were charged.', stopped: 'Stopped.',
     failedCharged: (c) => `This step did not finish. ${c} credits were charged for what it used.`,
     unknown: 'This step did not finish. Check the harbormaster tab for whether credits were charged.',
-    noContexts: 'This site cannot ask the harbormaster yet. Sailing and selling still work.',
     missing: 'No save was found for this chat. Start a new game?',
     loadFailed: 'The game did not load. Reload the page and try again.',
-    resume: 'Back to game', resumeFailed: "Couldn't get back to the game. Try again.",
   },
 };
 
 const sdk = window.sdk;
-const lang = /^zh/i.test(navigator.language || '') ? 'zh-Hant' : 'en';
+const lang = /^zh/i.test((sdk && sdk.user && sdk.user.get().locale) || '') ? 'zh-Hant' : 'en';
 const t = TEXT[lang];
 
 function url(key) {
@@ -62,23 +58,6 @@ function el(tag, style, text) {
 }
 
 const BUTTON = 'font:inherit;min-height:44px;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(10,24,40,.72);color:#fff;cursor:pointer';
-
-// The resume entry lives in the chat page, right above the composer, so it is drawn
-// with the shell's --chat-* colours rather than the stage's own palette.
-const RESUME_CSS = `
-.hr-game-resume{flex:none;padding:8px 12px;border-top:1px solid var(--chat-border);background:var(--chat-bg);color:var(--chat-text)}
-.hr-game-resume__fail{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px;color:var(--chat-text)}
-.hr-game-resume__fail::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#e5484d}
-.hr-game-resume__btn{display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;width:100%;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--chat-accent) 55%,transparent);background:color-mix(in srgb,var(--chat-accent) 14%,var(--chat-bg));color:var(--chat-text);font:inherit;cursor:pointer}
-.hr-game-resume__btn:disabled{cursor:default}
-.hr-game-resume__btn:focus-visible{outline:2px solid var(--chat-accent);outline-offset:2px}
-.hr-game-resume__btn svg{flex:none;width:20px;height:20px}
-.hr-game-resume__btn[aria-busy="true"] svg{animation:hr-game-resume-spin .9s linear infinite}
-@media (min-width:700px){.hr-game-resume__btn{width:auto}}
-@media (prefers-reduced-motion:reduce){.hr-game-resume__btn[aria-busy="true"] svg{animation:none}}
-@keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}`;
-const PAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3.2a2.4 2.4 0 0 1-4.2 1.1L14.6 15H9.4l-1.6 1.8a2.4 2.4 0 0 1-4.2-1.1L3 12.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.5h.01M17.5 13h.01"/></svg>';
-const SPIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>';
 
 async function start() {
   if (!sdk || !sdk.stage) return;
@@ -115,12 +94,19 @@ async function start() {
 
   // The HUD wraps to two rows on a phone; the board is laid out below its real height.
   const hudInsets = () => ({ top: bar.offsetTop + bar.offsetHeight + 8, bottom: 8 });
-  let game; let adapter; let harborScene;
+  let game; let adapter; let harborScene; let barrier;
   try {
     const core = await import(url('core'));
     const template = await import(url('template'));
+    const { createBarrier } = await import(url('barrier'));
     harborScene = template.harborScene;
     game = core.createGame(template.harbor, sdk, { assetManifest: MANIFEST });
+    // The harbor is played through the harbormaster, so a site without contexts shows
+    // the "can't play here" panel instead of a game that cannot finish. Back with the
+    // stage open, or a chat switch, closes the stage; the barrier's return entry
+    // above the composer mounts the engine again into the same root.
+    barrier = createBarrier({ sdk, game, root, mount: () => adapter.mount(host, game), unmount: () => adapter.unmount() });
+    if (barrier.blocked) return;
     if (ENGINE === 'three') {
       const { THREE, createThreeAdapter } = await import(url('engine/three'));
       adapter = createThreeAdapter({ THREE, sdk, scene: harborScene({ waterKey: 'water', crateKey: 'crate', sfxKey: 'sfx-pick', insets: hudInsets }) });
@@ -159,8 +145,9 @@ async function start() {
   // The model's line is untrusted text: it is only ever set through textContent.
   let line = '';
   game.on('weather:changed', (e) => { line = typeof e.line === 'string' ? e.line : ''; });
-  game.on('capability:missing', (e) => { if (e.capability === 'contexts') say(t.noContexts); draw(); });
-  game.on('turn:needs-attention', () => say(t.unknown));
+  game.on('capability:missing', () => draw());
+  // Main-chat steps are the barrier's; the harbor only has the context step.
+  game.on('turn:needs-attention', (e) => { if (e.channel !== 'main') say(t.unknown); });
   // A new chat has no save yet, so only ask after the player moved to another chat
   // or rewound; the first restore on page load just keeps the fresh game.
   let booting = true;
@@ -186,7 +173,7 @@ async function start() {
     let running = false;
     try {
       const quote = await game.turn.plan([{ step: 'forecast' }]);
-      if (!quote.steps.every((s) => s.ok)) { say(t.noContexts); return; }
+      if (!quote.steps.every((s) => s.ok)) { say(t.failed); return; }
       const proceed = await new Promise((resolve) => say(t.quote(quote.expectedCharge ?? quote.maxCharge, quote.maxCharge), [[t.cancel, () => resolve(false)], [t.confirm, () => resolve(true)]]));
       if (!proceed) { say(''); return; }
       say(t.asking);
@@ -211,66 +198,6 @@ async function start() {
     mute.textContent = muted ? t.unmute : t.mute;
   });
 
-  // Back with the stage open, or a chat switch, closes the stage and the adapter
-  // unmounts. The game itself stays, so a bar above the composer brings it back.
-  // Back can land at any await below, so every mount checks the stage is still open.
-  let resume = null;
-  let ready = false;
-  function hideResume() { if (resume) { resume.remove(); resume = null; } }
-  function showResume(failed) {
-    if (!document.getElementById('hr-game-resume-css')) {
-      const css = document.createElement('style');
-      css.id = 'hr-game-resume-css';
-      css.textContent = RESUME_CSS;
-      document.head.append(css);
-    }
-    hideResume();
-    resume = document.createElement('div');
-    resume.className = 'hr-game-resume';
-    if (failed) {
-      const fail = el('p', '', t.resumeFailed);
-      fail.className = 'hr-game-resume__fail';
-      fail.setAttribute('role', 'alert');
-      resume.append(fail);
-    }
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'hr-game-resume__btn';
-    button.innerHTML = PAD_ICON;
-    button.append(t.resume);
-    button.addEventListener('click', reopen);
-    resume.append(button);
-    const composer = document.querySelector('[data-chat="composer"]');
-    if (composer && composer.parentNode) composer.before(resume);
-    else (document.querySelector('[data-chat="root"]') || document.body).append(resume);
-    button.focus({ preventScroll: true });
-  }
-  async function reopen() {
-    const button = resume && resume.querySelector('button');
-    if (!button || button.disabled) return;
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    button.firstElementChild.outerHTML = SPIN_ICON;
-    try {
-      sdk.stage.open('full');
-      const box = sdk.stage.el();
-      if (!box) throw new Error('stage unavailable');
-      if (root.parentNode !== box) { box.textContent = ''; box.append(root); }
-      await adapter.mount(host, game);
-      if (!sdk.stage.visible()) { adapter.unmount(); showResume(false); return; }
-    } catch (error) {
-      console.warn('[harbor] resume failed', error);
-      try { adapter.unmount(); } catch (e) { /* nothing mounted */ }
-      sdk.stage.close();
-      showResume(true);
-      return;
-    }
-    hideResume();
-    draw();
-    root.focus({ preventScroll: true });
-  }
-  sdk.on('stage:close', () => { if (ready) showResume(false); });
-
   await game.save.restore().catch(() => false);
   booting = false;
   draw();
@@ -281,8 +208,7 @@ async function start() {
     say(t.loadFailed);
     return;
   }
-  ready = true;
-  if (!sdk.stage.visible()) { adapter.unmount(); showResume(false); }
+  barrier.mounted();
   report(await game.turn.resume().catch(() => null));
   draw();
 }
