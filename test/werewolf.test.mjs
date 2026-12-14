@@ -1,0 +1,205 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../components/game-core/dist/index.mjs';
+import { guild, actors, cup, tickMs, route, sight, evidence, patrol } from '../cards/werewolf/game.mjs';
+const game = () => createGame(guild, {}, { seed: 'night' });
+function doIt(g, name, args = {}, source = 'player') {
+  const result = g.dispatch(name, args, { source });
+  assert.ok(result.ok, result.error);
+}
+function ticks(g, n) {
+  for (let i = 0; i < n; i++) doIt(g, 'tick', {}, 'system');
+}
+function enter(g) {
+  doIt(g, 'enter');
+  doIt(g, 'walk', { to: cup });
+  while (g.state.phase === 'hunt') ticks(g, 1);
+  assert.equal(g.state.phase, 'dark');
+}
+test('free prologue expires without starting the blackout', () => {
+  const g = game();
+  doIt(g, 'enter');
+  ticks(g, 60000 / tickMs);
+  assert.equal(g.state.end, 'locked');
+  assert.equal(g.turnNo, 0);
+  assert.equal(g.dispatch('plant', { who: 'knight' }).ok, false);
+});
+test('walls block light and walking, records and planting survive replay', () => {
+  assert.equal(sight(3, 1, 5), false);
+  assert.ok(route(3, 5).length > 2);
+  const g = game();
+  enter(g);
+  doIt(g, 'plant', { who: 'knight' });
+  assert.equal(g.dispatch('plant', { who: 'seer' }).ok, false);
+  doIt(g, 'walk', { to: 119 });
+  ticks(g, 30000 / tickMs - 1);
+  assert.equal(g.state.phase, 'dark');
+  ticks(g, 1);
+  assert.equal(g.state.phase, 'table');
+  assert.equal(g.state.drops[0].at, cup);
+  assert.deepEqual(g.replay(g.log()), g.state);
+  for (const id of actors) assert.match(evidence(g.state, id, 0), new RegExp(g.state.book[id][0].room));
+});
+const reply = { line: '別拿我的手套作文章。', pick: 0 };
+const votes = { you: -2, seer: 0, cook: 0, knight: 2, clerk: 0 };
+const table = { ...Object.fromEntries(actors.map((id) => [id, reply])), votes };
+test('only the game can expel a suspect, evidence and deltas cannot be forged', () => {
+  const g = game();
+  enter(g);
+  doIt(g, 'plant', { who: 'knight' });
+  ticks(g, 120);
+  const model = (args) => g.dispatch('testify', args, { source: 'model' }).ok;
+  assert.equal(model({ ...table, votes: { ...votes, you: -3 } }), false);
+  assert.equal(model({ ...table, cook: { ...reply, pick: 999 } }), false);
+  assert.equal(model({ ...table, winner: 'you' }), false);
+  assert.equal(model(table), true);
+  assert.equal(model(table), false);
+  const solo = guild.steps.seer.vars(g.state, { lie: '投騎士' });
+  assert.equal(solo.lie, '投騎士');
+  assert.deepEqual(Object.keys(solo.witnesses), ['seer']);
+  for (const id of ['seer', 'cook']) doIt(g, id + 'Reply', { ...reply, votes }, 'model');
+  assert.equal(g.state.out[0], 'knight');
+  assert.equal(g.state.phase, 'interval');
+  doIt(g, 'next');
+  ticks(g, 79);
+  assert.equal(g.state.phase, 'dark');
+  ticks(g, 1);
+  assert.equal(model(table), false); // Cannot reuse a first-night observation.
+  const recent = (id) => ({ ...reply, pick: g.state.book[id].length - 1 });
+  assert.equal(
+    model({
+      ...table,
+      ...Object.fromEntries(['seer', 'cook', 'clerk'].map((id) => [id, recent(id)])),
+      votes: { ...votes, knight: 0, clerk: 2 },
+    }),
+    true,
+  );
+  assert.equal(g.dispatch('knightReply', { ...reply, votes }, { source: 'model' }).ok, false);
+  for (const id of ['seer', 'cook'])
+    doIt(g, id + 'Reply', { ...recent(id), votes: { ...votes, clerk: 2 } }, 'model');
+  assert.equal(g.state.end, 'won');
+  assert.equal(g.state.calls, 6);
+  assert.deepEqual(g.replay(g.log()), g.state);
+  assert.ok(Object.values(g.state.scores).every((n) => n >= 0 && n <= 10));
+});
+
+import { planHearing, hearingSession } from '../cards/werewolf/hearing.mjs';
+import { readFileSync } from 'node:fs';
+function fixture() {
+  const stored = new Map(),
+    requests = [],
+    runs = [];
+  const quote = { expectedCharge: 17, maxCharge: 25 };
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    history: {
+      capabilities: () => ({ available: true }),
+      list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }),
+    },
+    save: {
+      keys: () => [...stored.keys()],
+      get: (k) => stored.get(k),
+      set: async (k, v) => stored.set(k, v),
+      remove: async (k) => stored.delete(k),
+    },
+    batch: { open: async () => ({ batchId: 'local' }), close: async () => ({ settled: true }) },
+    context: {
+      instances: async () => [],
+      list: async () => ({ entries: [] }),
+      quoteMany: async (items) => {
+        requests.push(...items);
+        return [{ ok: true, quote }];
+      },
+      quote: async () => quote,
+      run: async (id, vars, o) => {
+        runs.push({ id, vars });
+        return {
+          status: 'complete',
+          settled: true,
+          charged: 17,
+          toolCall: {
+            valid: true,
+            name: o.tool,
+            args: id === 'table' ? table : { ...reply, votes: { ...votes, you: 9 } },
+          },
+        };
+      },
+    },
+  };
+  const session = hearingSession(createGame, guild, sdk, { seed: 'night' });
+  return { sdk, g: session.game, execute: session.execute, requests, runs };
+}
+test('real turn API keeps replays and other seats out of quotes; invalid speech incurs no repair', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { g, requests, runs, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  await assert.rejects(planHearing(g, 'seer', '偷跑'));
+  const q = await planHearing(g, 'table', '');
+  assert.equal(runs.length, 0);
+  assert.equal(q.expectedCharge, 17);
+  await execute(q);
+  t.mock.timers.tick(61000);
+  const q2 = await planHearing(g, 'cook', '我在找鹽。');
+  assert.equal(runs.length, 1);
+  const r = await execute(q2);
+  assert.equal(r.rows[0].status, 'fallback');
+  assert.equal(runs.length, 2);
+  assert.deepEqual(requests, runs);
+  for (const call of runs) assert.deepEqual(call.vars.hg.commands, []);
+  assert.deepEqual(Object.keys(runs[1].vars.witnesses), ['cook']);
+  assert.deepEqual(runs[1].vars.witnesses.cook.memory, [reply.line]);
+  assert.equal(runs[1].vars.lie, '我在找鹽。');
+});
+test('each context is bound to its own schema and the shared tag catalog', () => {
+  const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+  const card = json('../cards/werewolf/card.json');
+  const catalog = json('../contracts/game-tags.json');
+  assert.ok(card.tags.length && card.game.tags.every((id) => catalog.tags.some((t) => t.id === id)));
+  for (const [id, step] of Object.entries(guild.steps)) {
+    const ctx = json('../cards/werewolf/contexts/' + id + '.json');
+    assert.equal(ctx.history, 'none');
+    assert.deepEqual(ctx.tools, [step.tool]);
+    assert.deepEqual(card.tools.find((t) => t.name === step.tool).schema, guild.commands[step.tool].schema);
+    assert.ok(JSON.stringify(json('../cards/werewolf/' + ctx.preset)).includes(step.tool));
+  }
+});
+
+test('stealing in three beams starts suspicion at seven and leaves three records', () => {
+  const g = game();
+  doIt(g, 'enter');
+  for (let i = 0; i < 54; i++) {
+    const probe = { ...g.state, clock: g.state.clock + 11 };
+    if (actors.filter((id) => patrol(probe, id).cells.includes(cup)).length === 3) break;
+    ticks(g, 1);
+  }
+  doIt(g, 'walk', { to: cup });
+  while (g.state.phase === 'hunt') ticks(g, 1);
+  assert.equal(g.state.lit.length, 3);
+  assert.equal(g.state.scores.you, 7);
+  for (const id of g.state.lit) assert.equal(g.state.book[id][0].sec, 0);
+  doIt(g, 'plant', { who: 'knight' });
+  assert.equal(g.state.scores.you, 9);
+  assert.equal(g.state.scores.knight, 1);
+});
+
+test('a refused batch cannot spend on reopening after a top-up', async () => {
+  const { g, sdk, runs, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const q = await planHearing(g, 'table', '');
+  const open = sdk.batch.open;
+  sdk.batch.open = async () => {
+    throw Object.assign(new Error('Insufficient'), { code: 'INSUFFICIENT' });
+  };
+  assert.equal((await execute(q)).refused, 'INSUFFICIENT');
+  assert.equal(sdk.save.get('hg-pending'), undefined);
+  sdk.batch.open = open;
+  const { game: reopened, execute: resume } = hearingSession(createGame, guild, sdk);
+  await reopened.save.restore();
+  await resume();
+  assert.equal(runs.length, 0);
+  assert.equal(reopened.state.phase, 'table');
+  assert.equal(sdk.save.get('hg-pending'), undefined);
+});

@@ -1,0 +1,413 @@
+{
+  "formatVersion": 1,
+  "name": "公會停電三十秒：兇手其實就是你",
+  "summary": "你偷了聖爵。趁黑溜走、留下別人的信物，再對四位各有記憶的幹部說謊。兩次放逐，都得躲過。",
+  "tags": [
+    "遊戲", "懸疑"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "guild-blackout"
+  },
+  "game": {
+    "engine": "phaser",
+    "tags": [
+      745697,
+      1687,
+      5716,
+      6426,
+      3871,
+      1684,
+      4182
+    ],
+    "howToPlay": "點書房拿聖爵，停電後躲開四道燈光，找地方丟下一件信物。\n敲鐘聽證，再點名兩次，用一句謊話把嫌疑推給別人。每次先看報價再確認。\n懷疑最高者出局，同分先抓你。再躲過第二夜與第二次放逐就贏。",
+    "promoImages": [
+      "promo/night.png"
+    ]
+  },
+  "hosting": {
+    "assets": "library"
+  },
+  "tools": [
+    {
+      "name": "testify",
+      "description": "交回在席幹部的發言、目擊編號與全桌合計的懷疑變化。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "seer": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 55
+              },
+              "pick": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "line",
+              "pick"
+            ],
+            "additionalProperties": false
+          },
+          "cook": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 55
+              },
+              "pick": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "line",
+              "pick"
+            ],
+            "additionalProperties": false
+          },
+          "knight": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 55
+              },
+              "pick": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "line",
+              "pick"
+            ],
+            "additionalProperties": false
+          },
+          "clerk": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 55
+              },
+              "pick": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "line",
+              "pick"
+            ],
+            "additionalProperties": false
+          },
+          "votes": {
+            "type": "object",
+            "properties": {
+              "you": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "seer": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "cook": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "knight": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "clerk": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "you",
+              "seer",
+              "cook",
+              "knight",
+              "clerk"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "seer",
+          "cook",
+          "knight",
+          "clerk",
+          "votes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "seerReply",
+      "description": "交回你的回話、目擊編號與懷疑變化。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 55
+          },
+          "pick": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "votes": {
+            "type": "object",
+            "properties": {
+              "you": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "seer": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "cook": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "knight": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "clerk": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "you",
+              "seer",
+              "cook",
+              "knight",
+              "clerk"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "line",
+          "pick",
+          "votes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cookReply",
+      "description": "交回你的回話、目擊編號與懷疑變化。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 55
+          },
+          "pick": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "votes": {
+            "type": "object",
+            "properties": {
+              "you": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "seer": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "cook": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "knight": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "clerk": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "you",
+              "seer",
+              "cook",
+              "knight",
+              "clerk"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "line",
+          "pick",
+          "votes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "knightReply",
+      "description": "交回你的回話、目擊編號與懷疑變化。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 55
+          },
+          "pick": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "votes": {
+            "type": "object",
+            "properties": {
+              "you": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "seer": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "cook": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "knight": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "clerk": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "you",
+              "seer",
+              "cook",
+              "knight",
+              "clerk"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "line",
+          "pick",
+          "votes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "clerkReply",
+      "description": "交回你的回話、目擊編號與懷疑變化。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 55
+          },
+          "pick": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "votes": {
+            "type": "object",
+            "properties": {
+              "you": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "seer": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "cook": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "knight": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "clerk": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "you",
+              "seer",
+              "cook",
+              "knight",
+              "clerk"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "line",
+          "pick",
+          "votes"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
