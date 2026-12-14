@@ -1,0 +1,28 @@
+import messages from './messages.json' with { type: 'json' };
+export function language(raw) {
+  const code = String(raw || 'zh-Hant').toLowerCase();
+  if (code.startsWith('zh')) return /hans|cn|sg/.test(code) ? 'zh-Hans' : 'zh-Hant';
+  return ['en', 'ko', 'ja'].find((k) => code.startsWith(k)) || 'en';
+}
+export const locale = language(globalThis.window?.sdk?.user?.get?.()?.locale);
+export const strings = messages[locale];
+export function t(key, params = {}) {
+  return strings[key].replace(/\{(\w+)\}/g, (_, name) => params[name]);
+}
+export function translated(s, key) {
+  const base = messages['zh-Hant'];
+  const value = s[key];
+  if (!s.index) {
+    for (const k of ['line', 'sign', 'promise', 'spike']) if (value === base[k]) return strings[k];
+    for (const k of Object.keys(base.reactions)) if (value === base.reactions[k]) return strings.reactions[k];
+    if (key === 'line' && s.grudge && !s.stats.turns && !s.idle) return t('grudge', s.grudge);
+  }
+  if (key === 'line' && value === base.spike) return strings.spike;
+  if (key === 'sign' && value === base.chaosSign) return strings.chaosSign;
+  if (s.offline) {
+    if (s.phase === 'report') return strings.closing;
+    for (const k of Object.keys(base.substitute))
+      if (value === base.substitute[k]) return strings.substitute[k];
+  }
+  return value;
+}

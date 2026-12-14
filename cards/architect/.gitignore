@@ -1,0 +1,4 @@
+build/
+proof/
+node_modules/
+*.local

@@ -1,0 +1,367 @@
+import { doorQuotes } from './door.mjs';
+import { tally } from './game.mjs';
+import { t, strings, translated, locale } from './copy.mjs';
+const { guesses, verdicts, presets } = strings;
+import { icon, arrows, portrait, envelope, sound, muted } from './art.mjs';
+
+function add(parent, tag, cls = '', text = '') {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function button(parent, text, fn, cls = '') {
+  const el = add(parent, 'button', cls, text);
+  el.type = 'button';
+  el.addEventListener('click', fn);
+  return el;
+}
+export function interfaceFor({ root, sdk, game, adapter, scene }) {
+  const sky = add(root, 'div', 'sky');
+  sky.setAttribute('aria-hidden', 'true');
+  for (let i = 1; i < 106; i++) {
+    const size = i % 7 ? 1 + (i % 3) : 9;
+    add(sky, 'i', size === 9 ? 'star' : '').style.cssText =
+      'left:' +
+      ((i * 41.35) % 100) +
+      '%;top:' +
+      ((i * i * 19.11) % 100) +
+      '%;width:' +
+      size +
+      'px;height:' +
+      size +
+      'px';
+  }
+  const world = add(root, 'div', 'world');
+  const header = add(world, 'header');
+  add(header, 'b', '', t('title'));
+  const tools = add(header, 'div', 'row');
+  const guide = button(tools, '?', instructions, 'ico');
+  guide.setAttribute('aria-label', t('guide'));
+  const volume = button(
+    tools,
+    '',
+    () => {
+      scene.activate();
+      adapter.setMuted(!adapter.muted);
+      audio();
+    },
+    'ico',
+  );
+  function audio() {
+    volume.innerHTML = icon(adapter.muted ? muted : sound);
+    volume.setAttribute('aria-label', t(adapter.muted ? 'sound' : 'mute'));
+  }
+  audio();
+  const info = add(world, 'div', 'row info');
+  const room = add(info, 'strong'),
+    turns = add(info, 'span'),
+    score = add(info, 'span');
+  const ribbon = add(world, 'div', 'ribbon'),
+    promise = add(ribbon, 'span'),
+    seal = add(ribbon, 'div', 'seal');
+  seal.innerHTML = envelope;
+  const bet = add(seal, 'span');
+  const view = add(world, 'div', 'view'),
+    host = add(view, 'div', 'host');
+  const help = button(view, t('help'), () => game.dispatch('rescue', {}), 'help');
+  const hint = add(world, 'div', 'hint');
+  const voice = add(world, 'div', 'voice');
+  add(voice, 'div', 'face').innerHTML = portrait;
+  const body = add(voice, 'div'),
+    name = add(body, 'div', 'label'),
+    line = add(body, 'div', 'words');
+  line.setAttribute('aria-live', 'polite');
+  const actions = add(world, 'div', 'controls');
+  for (const action of ['left', 'near', 'flip', 'away', 'right']) {
+    const btn = button(actions, '', () => move(action), action === 'flip' ? 'primary' : '');
+    btn.innerHTML = icon(arrows[action]);
+    add(btn, 'span', '', t(action));
+    btn.dataset.action = action;
+  }
+  const status = add(world, 'div', 'receipt');
+  const overlay = add(root, 'div', 'overlay'),
+    sheet = add(overlay, 'div', 'sheet');
+  overlay.hidden = true;
+  sheet.tabIndex = -1;
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  let active = false,
+    initialized = false,
+    missing = false,
+    mode = '',
+    last = performance.now(),
+    timer,
+    receipt = '',
+    failure = '',
+    form,
+    route = 0;
+
+  const gate = doorQuotes(game, locale, estimate, finish, sdk);
+  function modal(kind) {
+    mode = kind;
+    world.inert = !!kind;
+    overlay.hidden = !kind;
+    sheet.replaceChildren();
+    overlay.scrollTop = 0;
+    if (kind) {
+      sheet.focus({ preventScroll: true });
+      clearTimeout(timer);
+    }
+  }
+  function instructions() {
+    if (!active || mode) return;
+    modal('guide');
+    add(sheet, 'h2', '', t('guide'));
+    add(sheet, 'div', 'line', t('rules'));
+    button(
+      sheet,
+      t('close'),
+      () => {
+        modal('');
+        draw();
+        guide.focus();
+      },
+      'primary',
+    );
+  }
+  function move(action) {
+    if (
+      !active ||
+      mode ||
+      scene.moving ||
+      game.state.phase !== 'play' ||
+      host.querySelector('canvas') == null
+    )
+      return;
+    scene.activate();
+    const now = performance.now(),
+      dt = Math.min(3600000, Math.max(0, Math.round(now - last)));
+    if (game.dispatch('tilt', { action, dt }).ok) last = now;
+  }
+  function save() {
+    if (!active || missing || gate.running || !initialized) return;
+    const id = route;
+    game.save.checkpoint().then((r) => {
+      if (id === route && !r.ok) {
+        status.hidden = false;
+        status.textContent = t('saveError');
+      }
+    });
+  }
+  function draw() {
+    if (!active || missing) return;
+    clearTimeout(timer);
+    const s = game.state,
+      r = tally(s.history);
+    room.textContent = t('room', { n: s.index + 1 });
+    turns.textContent = t('turns', { n: s.stats.turns });
+    score.textContent = t('score', { p: r.player, a: r.architect });
+    promise.textContent = t('vow') + '「' + translated(s, 'promise') + '」';
+    bet.textContent = s.seal.opened ? t('opened') + guesses[s.seal.kind] : t('sealed');
+    help.hidden = !s.idle;
+    help.disabled = s.phase !== 'play';
+    name.textContent = t(s.board.hit ? 'crushed' : 'architect');
+    line.textContent = translated(s, 'line');
+    voice.classList.toggle('hit', s.board.hit);
+    hint.textContent = t(s.board.open ? 'exit' : s.index === 0 && !s.stats.turns ? 'tutorial' : 'goal');
+    status.textContent = receipt;
+    status.hidden = !receipt;
+    if (s.phase === 'play') {
+      if (mode && mode !== 'guide') modal('');
+      if (!s.idle && !mode)
+        timer = setTimeout(() => {
+          if (active && !mode) game.dispatch('idle', {});
+        }, 15000);
+    } else if (s.phase === 'door' && mode !== 'door' && !gate.running) door(s);
+    else if (s.phase === 'report' && mode !== 'report') report(s);
+  }
+  function door(s) {
+    modal('door');
+    form = {};
+    const final = s.index === 3;
+    add(sheet, 'h2', '', s.stats.rescue ? t('rescued') : t('door', { n: s.index + 1 }));
+    add(sheet, 'div', 'label', guesses[s.seal.kind] + ' · ' + t(s.seal.opened ? 'opened' : 'lost'));
+    add(sheet, 'div', 'line', t('vow') + '「' + translated(s, 'promise') + '」');
+    form.fields = [];
+    if (!final) {
+      const label = add(sheet, 'label', '', t('next'));
+      label.htmlFor = 'inv-pledge';
+      const field = add(sheet, 'textarea');
+      field.id = label.htmlFor;
+      field.rows = 2;
+      field.placeholder = t('hint');
+      field.value = s.next;
+      form.field = field;
+      form.fields.push(field);
+      field.oninput = () => {
+        field.value = Array.from(field.value).slice(0, 50).join('');
+        gate.edit(field.value);
+      };
+      const choices = add(sheet, 'div', 'choices');
+      for (const text of presets)
+        form.fields.push(
+          button(choices, text, () => {
+            field.value = text;
+            gate.edit(text);
+          }),
+        );
+    }
+    form.cost = add(sheet, 'div', 'receipt');
+    form.cost.setAttribute('role', 'status');
+    form.confirm = button(sheet, t(final ? 'inspect' : 'enter'), () => gate.accept(), 'primary');
+    form.retry = button(sheet, t('retry'), () => gate.edit(form.field?.value || '', true));
+    form.alert = add(sheet, 'div', 'alert', failure);
+    form.alert.hidden = !failure;
+    if (failure) {
+      estimate({ status: 'error' });
+      if (failure === t('unknown')) {
+        form.retry.hidden = true;
+        form.cost.hidden = true;
+        for (const el of form.fields) el.disabled = true;
+      }
+    } else gate.edit(s.next, true);
+  }
+  function estimate({ status, quote }) {
+    if (mode !== 'door') return;
+    const busy = status === 'running';
+    form.cost.textContent = quote ? t('cost', { n: quote.expectedCharge, max: quote.maxCharge }) : t(status);
+    form.retry.hidden = status !== 'error';
+    form.confirm.disabled = !quote;
+    for (const el of form.fields) el.disabled = busy;
+    if (busy) {
+      failure = '';
+      form.alert.hidden = true;
+    }
+  }
+  function finish(result) {
+    if (missing) return;
+    const rows = result?.rows || [],
+      known = rows.length && rows.every((r) => r.settled === true && Number.isSafeInteger(r.charged));
+    const note = known ? t('charged', { n: rows.reduce((n, r) => n + r.charged, 0) }) : t('unknown');
+    const s = game.state;
+    failure =
+      s.phase === 'door' ? (result?.refused ? t('failed') : known ? t('failed') + note : t('unknown')) : '';
+    receipt = (s.offline ? t('fallback') : s.replaced ? t('replaced') : '') + note;
+    if (active) {
+      modal('');
+      draw();
+    }
+  }
+  function report(s) {
+    modal('report');
+    const r = tally(s.history);
+    add(sheet, 'div', 'label', t('report'));
+    add(
+      sheet,
+      'h2',
+      '',
+      t(r.player === r.architect ? 'tie' : r.player > r.architect ? 'won' : 'defeat') +
+        ' · ' +
+        r.player +
+        ' ∶ ' +
+        r.architect,
+    );
+    add(sheet, 'div', 'line', translated(s, 'line'));
+    for (const row of s.history) {
+      const entry = add(sheet, 'div', 'record');
+      add(
+        entry,
+        'strong',
+        '',
+        row.room + ' · ' + (row.room === 1 ? strings.promise : row.promise) + '　' + verdicts[row.verdict],
+      );
+      add(entry, 'div', 'label', guesses[row.bet] + '　' + t(row.correct ? 'opened' : 'lost'));
+    }
+    add(sheet, 'div', '', t('stats', { d: r.degrees, h: r.hits, p: r.penalty }));
+    if (receipt) add(sheet, 'div', 'receipt', receipt);
+    button(
+      sheet,
+      t('again'),
+      () => {
+        receipt = '';
+        game.dispatch('again', {});
+      },
+      'primary',
+    );
+  }
+  function enter() {
+    if (!initialized) return;
+    active = true;
+    last = performance.now();
+    if (missing) {
+      modal('missing');
+      add(sheet, 'div', 'line', t('missing'));
+      button(sheet, t('fresh'), () => game.save.startNew(), 'primary');
+      return;
+    }
+    if (gate.running) {
+      modal('pending');
+      add(sheet, 'div', 'line', t('running'));
+      return;
+    }
+    modal('');
+    draw();
+  }
+  function leave() {
+    active = false;
+    gate.close();
+    clearTimeout(timer);
+  }
+  function navigation() {
+    route++;
+    failure = receipt = '';
+    leave();
+    missing = true;
+    modal('pending');
+  }
+  sdk.on('stage:close', () => {
+    save();
+    leave();
+  });
+  sdk.on('back', navigation);
+  sdk.on('conversation:switch', navigation);
+  game.on('save:missing', () => {
+    if (initialized) {
+      missing = true;
+      if (sdk.stage.visible()) enter();
+    }
+  });
+  game.on('state:change', (e) => {
+    if (e.reason === 'restore') {
+      missing = false;
+      gate.close();
+      failure = receipt = '';
+      if (initialized && sdk.stage.visible()) enter();
+      return;
+    }
+    if (!active) return;
+    clearTimeout(timer);
+    if (e.events.some((x) => x.type === 'pledged')) return;
+    if (e.events.some((x) => x.type === 'entered')) last = performance.now();
+    if (!gate.running) {
+      if (!e.events.some((x) => x.type === 'tilted')) draw();
+      if (e.events.some((x) => x.type === 'entered')) save();
+    }
+  });
+  const visibility = () => {
+    if (document.hidden) save();
+  };
+  document.addEventListener('visibilitychange', visibility);
+  return {
+    host,
+    move,
+    enter,
+    draw,
+    ready(pending) {
+      initialized = true;
+      if (pending) finish(pending);
+      if (sdk.stage.visible()) enter();
+    },
+    dispose() {
+      leave();
+      document.removeEventListener('visibilitychange', visibility);
+    },
+  };
+}

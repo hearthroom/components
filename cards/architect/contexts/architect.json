@@ -1,0 +1,62 @@
+{
+  "id": "architect",
+  "name": "地下城建築師",
+  "preset": "contexts/architect.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": [
+    "judge",
+    "inspect"
+  ],
+  "input": {
+    "schema": {
+      "type": "object",
+      "required": [
+        "record",
+        "history",
+        "next",
+        "locale",
+        "final",
+        "hg"
+      ],
+      "properties": {
+        "record": {
+          "type": "object"
+        },
+        "history": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object"
+          }
+        },
+        "next": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "locale": {
+          "type": "string"
+        },
+        "final": {
+          "type": "boolean"
+        },
+        "hg": {
+          "type": "object"
+        },
+        "hgRepair": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false
+    },
+    "maxBytes": 16384
+  },
+  "contextBudget": 8000,
+  "maxOutputTokens": 800
+}

@@ -1,0 +1,126 @@
+{
+  "formatVersion": 1,
+  "name": "別把房間倒過來：地下城建築師在尖叫",
+  "summary": "把整間密室倒過來，砸爛建築師的擴音器。每過一扇門，就撂句狠話，看看下一間他怎麼讓你食言。",
+  "type": "game",
+  "language": "zh-Hant",
+  "tags": [
+    "遊戲"
+  ],
+  "media": {
+    "folder": "architect"
+  },
+  "hosting": {
+    "assets": "library"
+  },
+  "game": {
+    "engine": "three",
+    "tags": [
+      1664,
+      4191,
+      1719,
+      6129,
+      4234,
+      597,
+      1684,
+      4182
+    ],
+    "howToPlay": "在房間上滑動或按方向鈕翻轉重力。踩開關或用重物砸開裂紋，滑進出口。\n進下一間前撂句狠話，讓建築師設局。停住 15 秒會出現求救鈕。\n每扇門確認積分後才請建築師出手，第四扇門領取驗收報告。"
+  },
+  "tools": [
+    {
+      "name": "judge",
+      "description": "Judge the previous promise and arrange the next room.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "kept",
+              "miss",
+              "twist"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90
+          },
+          "sign": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 14
+          },
+          "bet": {
+            "type": "string",
+            "enum": [
+              "coin",
+              "turns",
+              "quick",
+              "rescue"
+            ]
+          },
+          "blocks": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "obey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "defy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "chaos": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "verdict",
+          "line",
+          "sign",
+          "bet",
+          "blocks",
+          "obey",
+          "defy",
+          "chaos"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inspect",
+      "description": "Write the final inspection.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "kept",
+              "miss",
+              "twist"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90
+          }
+        },
+        "required": [
+          "verdict",
+          "line"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

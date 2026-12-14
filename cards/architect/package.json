@@ -1,0 +1,9 @@
+{
+  "name": "architect-four-doors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "cd ../.. && node scripts/build-demo-card.mjs --card cards/architect --engine three --hosting library --out cards/architect/build/card"
+  }
+}
