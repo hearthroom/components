@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const port = Number(process.argv[2] || 19753);
@@ -18,34 +18,13 @@ const bundle = async (code) =>
       legalComments: 'inline',
     })
   ).outputFiles[0].text;
-async function prepare() {
-  const output = resolve(root, 'build/card');
-  if (existsSync(output + '/rules.json')) {
-    const rule = JSON.parse(get('build/card/rules.json')).rules[0].replace;
-    const manifest = JSON.parse(get('build/card/assets/manifest.json'));
-    for (const a of Object.values(manifest.assets))
-      assets.set('/gh/' + a.path, get('build/card/assets/' + a.path));
-    return rule.replaceAll('assets/components/official/', '/gh/components/official/');
+function prepare() {
+  const rule = JSON.parse(get('build/card/rules.json')).rules[0].replace;
+  const manifest = JSON.parse(get('build/card/assets/manifest.json'));
+  for (const a of Object.values(manifest.assets)) {
+    if(a.kind==='script')assets.set('/gh/'+a.path,get('build/card/assets/'+a.path));
   }
-  const boot = { version: 1, assets: {} };
-  for (const [key, dir] of [
-    ['core', 'game-core'],
-    ['engine/three', 'engine-three'],
-    ['barrier', 'game-barrier'],
-  ]) {
-    const url = '/gh/' + dir + '.mjs';
-    boot.assets[key] = { url, kind: 'script', group: 'boot' };
-    assets.set(
-      url,
-      dir === 'game-barrier'
-        ? get('qa/preview-barrier.mjs')
-        : get('../../components/' + dir + '/dist/index.mjs'),
-    );
-  }
-  const code = get('launch.mjs').replace(/\/\*hr:manifest\*\/[\s\S]*?\/\*\/hr:manifest\*\//, () =>
-    JSON.stringify(boot),
-  );
-  return '<script type="module">' + (await bundle(code)) + '</script>';
+  return rule.replaceAll('"url":"assets/', '"url":"/gh/');
 }
 const fake = await bundle(`
  import {fixture} from './qa/sdk.mjs';
@@ -59,7 +38,7 @@ const fake = await bundle(`
  window.sdk=f.sdk;window.fixture=f;
  document.onkeydown=e=>{if(e.key==='Escape') {f.sdk.stage.close()}};
 `);
-const launch = await prepare();
+const launch = prepare();
 const doc =
   '<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本機合成測試 · 四扇門</title><style>body{margin:0}#stage{height:100dvh;width:100vw}footer{padding:15px}</style><body data-chat="root"><div id="stage"></div><footer data-chat="composer">本機合成測試 · 無實際扣款</footer><script type="module">' +
   fake +

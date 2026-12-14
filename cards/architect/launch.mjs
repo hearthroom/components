@@ -7,6 +7,8 @@ import { css } from './src/style.mjs';
 
 // prettier-ignore
 const manifest = /*hr:manifest*/{version:1,assets:{}} /*/hr:manifest*/;
+// prettier-ignore
+const engine = /*hr:engine*/'three'/*/hr:engine*/;
 const load = (key) => import(new URL(manifest.assets[key].url, location.origin).href);
 async function launch(sdk) {
   if (!sdk?.stage) return;
@@ -39,7 +41,7 @@ async function launch(sdk) {
       needs: ['contexts'],
     });
     if (barrier.blocked) return;
-    const { THREE, createThreeAdapter } = await load('engine/three');
+    const { THREE, createThreeAdapter } = await load('engine/'+engine);
     if (barrier.blocked) return;
     const scene = dungeonScene(
       (a) => ui.move(a),
