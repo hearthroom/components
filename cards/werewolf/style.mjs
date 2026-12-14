@@ -1,6 +1,6 @@
 export const style = `
 .guild {--gold:#ffcf82;--paper:#fff0d9;--quiet:#c3b4b3;--rail:#514252;--ink:#151321;--panel:#231e2e;
-  width:100%;height:100%;overflow:auto;overscroll-behavior:contain;color:var(--paper);background:
+  position:relative;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;color:var(--paper);background:
   radial-gradient(ellipse at 25% 40%,#37273f,transparent 64%),var(--ink);
   font:15px/1.55 system-ui,sans-serif;letter-spacing:.025em;container-type:inline-size;isolation:isolate}
 .guild * {box-sizing:border-box}

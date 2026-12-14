@@ -5,6 +5,8 @@ import { style } from './style.mjs';
 
 // prettier-ignore
 const MANIFEST = /*hr:manifest*/{version:1,assets:{}}; /*/hr:manifest*/
+// prettier-ignore
+const ENGINE = /*hr:engine*/'phaser'/*/hr:engine*/;
 const sdk = window.sdk;
 function node(tag, cls = '', value) {
   const el = document.createElement(tag);
@@ -31,6 +33,7 @@ const asset = (k) => new URL(MANIFEST.assets[k].url, location.href).href;
 
 // [文案] zh-Hant draft. All testimony, player text and receipts are rendered as text.
 async function start(root) {
+  if (ENGINE !== 'phaser') throw new Error('This card requires Phaser');
   const host = node('div', 'host'),
     side = node('div', 'side'),
     clock = node('div'),
