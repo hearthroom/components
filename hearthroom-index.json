@@ -1,4 +1,22 @@
 {
   "protocol": 1,
-  "components": []
+  "components": [
+    {
+      "id": "official/game-core",
+      "version": "1.0.0",
+      "kind": "core",
+      "engine": "none",
+      "title": {
+        "en": "Game core",
+        "zh-Hant": "遊戲核心"
+      },
+      "summary": {
+        "en": "Commands, turns, replay, saves, and asset loading for sandbox games.",
+        "zh-Hant": "沙箱遊戲的命令、回合、回放、存檔與素材載入。"
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/game-core"
+    }
+  ]
 }

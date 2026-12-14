@@ -14,9 +14,25 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   confirmation call turn.run with maxCharge. Keep result rows visible and allow
   turn.resume on page load when the previous run was interrupted. A paid turn
   needs a working save store and a verified conversation position.
+  The quoted limit already includes configured repairs. Expected charge counts
+  the initial calls. If a repair quote exceeds the remaining confirmed budget,
+  use the step's free fallback with a budget_exceeded result when available.
 - Use turn.pending() to read the local step and its not-sent, in-flight or
-  finished state. It makes no network calls. Use turn.resume for recovery.
+  finished state after game.save.restore has identified the current conversation.
+  It makes no network calls. Use turn.resume for recovery.
 - Treat null charge as unknown. Context calls reconcile with the same key.
+  On reopen, pass a stored key to the SDK only after context history proves
+  admission. Close the turn when the receipt is missing. When evidence
+  conflicts or the settlement remains unclear, keep the turn unresolved.
+  Recovery can adopt the submitted result or use a free fallback. Ask for a
+  fresh quote and confirmation before any later paid step or repair.
+  When an operation is paused or rate limited, show retryAfter seconds from
+  the quote step or result row if the SDK supplied a delay. Let the player
+  confirm again when ready. A rejected batch open emits a stopped turn:step
+  with the same hint and rejects with the original SDK error.
+  If a settlement check was refused, use turn.resume({ manual: true }) only
+  in response to the player's request to check again. This checks admission
+  again and can fetch the same operation once. Use turn.resume() on page load.
   During a live main-chat step, message:done triggers a history check for one
   new player message with the sent text and its one complete AI reply. Set
   mainReplyTimeoutMs on createGame to control the time spent waiting while
@@ -29,10 +45,17 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   game.save.startNew. The previous route stays locked while the new route is
   unverified. Bind archive and shared capabilities to a real SDK read. For shared, pass
   sharedProbeKey with an already declared key.
+- The automatic turn journal shares one 64 KiB key across conversations. If a
+  new journal will not fit, the core leaves existing data in place and emits
+  save:over-budget before model submission. A named checkpoint can move a
+  completed journal into the separately indexed snapshot storage.
 - The replay envelope in context vars is model-visible and counts toward input
   cost. Keep secrets, author-only information and private data out of command
   arguments. Only adopted commands are stored in this envelope. Replay stops
   at the last recoverable context record when no matching snapshot is present.
+  Steps that need private game state can set replay to 'none' and supply public
+  facts with vars. The journal keeps the private checkpoint in save storage.
+  The envelope carries the route, checkpoint reference and operation identity.
 - Use game.assets.url for URL-based loaders and game.assets.preload for required
   groups. An adapter that decodes audio should pass await game.assets.audioBytes(key)
   to decodeAudioData. This shares the preload download and works before audio
