@@ -544,13 +544,8 @@ async function start(root) {
       );
       side.append(history);
     }
-    // The meeting hides the board. Refresh Phaser before the first pointer
-    // event can use the zero-sized canvas left by the hidden layout.
-    if (revealingBoard && adapter.phaser) {
-      const { scale } = adapter.phaser;
-      scale.getParentBounds();
-      scale.refresh();
-    }
+    // The meeting hides the board. Restore its size before the first tap.
+    if (revealingBoard) adapter.resize();
   }
   function updateWatch(s) {
     const watch = side.querySelector('.watch');

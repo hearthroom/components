@@ -13,7 +13,18 @@ function fakePhaser() {
       this.destroyed = false;
       this.loop = { sleeping: false, sleep: () => { this.loop.sleeping = true; }, wake: () => { this.loop.sleeping = false; } };
       this.sound = { mute: false, paused: 0, resumed: 0, pauseAll: () => this.sound.paused++, resumeAll: () => this.sound.resumed++ };
-      this.scale = { resized: [], resize: (w, h) => this.scale.resized.push([w, h]) };
+      // Like Phaser's scale manager in RESIZE mode: the parent box is re-read on demand
+      // and refresh() sizes the canvas from it.
+      this.scale = {
+        parent: [0, 0], resized: [],
+        getParentBounds: () => {
+          const now = [config.parent.clientWidth, config.parent.clientHeight];
+          if (now[0] === this.scale.parent[0] && now[1] === this.scale.parent[1]) return false;
+          this.scale.parent = now;
+          return true;
+        },
+        refresh: () => this.scale.resized.push([...this.scale.parent]),
+      };
       this.canvas = { parentNode: config.parent };
       config.parent.appendChild(this.canvas);
       config.parent.removeChild = (c) => { config.parent.children = config.parent.children.filter((x) => x !== c); c.parentNode = null; };
@@ -131,4 +142,25 @@ test('unmount while the page is hidden still releases the game and clears the st
   t.sdk.emit('stage:close');
   assert.equal(g.wokenForDestroy, true, 'loop must be awake for destroy to finish');
   assert.deepEqual(t.el.children, []);
+});
+
+// A card can open input for a new turn before the stage's ResizeObserver fires (the
+// werewolf map comes back from a hidden meeting at 0×0). resize() aligns Phaser now.
+test('resize() sets the canvas to the container size right away, once per change', async () => {
+  const t = setup();
+  t.adapter.resize();
+  t.el.clientWidth = 358; t.el.clientHeight = 358;
+  await t.adapter.mount(t.el, t.game);
+  const scale = t.games[0].scale;
+  scale.getParentBounds();
+  scale.resized.length = 0;
+  t.el.clientWidth = 575; t.el.clientHeight = 575;
+  t.adapter.resize();
+  assert.deepEqual(scale.resized, [[575, 575]]);
+  t.adapter.resize();
+  assert.deepEqual(scale.resized, [[575, 575]], 'no repeat when nothing changed');
+  t.adapter.unmount();
+  t.el.clientWidth = 600;
+  t.adapter.resize();
+  assert.deepEqual(scale.resized, [[575, 575]], 'nothing after unmount');
 });
