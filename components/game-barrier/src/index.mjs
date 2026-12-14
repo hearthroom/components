@@ -38,7 +38,7 @@ const CSS = `
 .hr-game-barrier--step{background:color-mix(in srgb,var(--chat-modal-bg) 72%,transparent)}
 .hr-game-barrier__box{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:min(360px,100%);max-height:100%;overflow:auto}
 .hr-game-barrier--site .hr-game-barrier__box{align-items:center;text-align:center}
-.hr-game-barrier--step .hr-game-barrier__box{padding:20px;border:1px solid var(--chat-border);border-radius:16px;background:var(--chat-modal-surface);box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.hr-game-barrier--step .hr-game-barrier__box{padding:20px;border:1px solid var(--chat-border);border-radius:16px;background:var(--chat-modal-bg,var(--chat-modal-surface));box-shadow:0 12px 32px rgba(0,0,0,.28)}
 .hr-game-barrier__icon{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--chat-modal-muted) 18%,transparent);color:var(--chat-modal-muted)}
 .hr-game-barrier__icon svg{width:28px;height:28px}
 .hr-game-barrier__title{margin:0;font-size:18px;font-weight:600;line-height:1.35}
@@ -51,7 +51,8 @@ const CSS = `
 /* The shell has no on-accent variable and white on the light accent is under 3:1, so the
    primary label is the one fixed colour here (6.7-7.0:1 on both default accents). */
 .hr-game-barrier__btn--primary{border:0;background:var(--chat-modal-accent);color:#17171c}
-.hr-game-barrier__btn--secondary{border:1px solid var(--chat-border);background:transparent;color:var(--chat-modal-text)}
+.hr-game-barrier__btn--secondary{border:1px solid var(--chat-modal-btn-border,var(--chat-border));background:var(--chat-modal-btn-bg,transparent);color:var(--chat-modal-text)}
+.hr-game-barrier__btn--secondary:disabled{color:var(--chat-modal-muted);opacity:.6;cursor:default}
 .hr-game-barrier__btn:focus-visible{outline:2px solid var(--chat-modal-accent);outline-offset:2px}
 .hr-game-barrier:lang(ja){line-break:strict;word-break:auto-phrase}
 .hr-game-barrier:lang(ko){word-break:keep-all}
@@ -104,12 +105,14 @@ function injectCss() {
  *                                             with the player and runs it
  * @param {() => void} [o.onNewGame] starts a new game; with it the barrier answers
  *                                     save:missing after the first mount with case R
+ * @param {() => boolean} [o.canRestore] the card's own guard: false keeps R away (R also
+ *                                       stays away while game.locked is set)
  * @param {string[]} [o.needs] capabilities without which the card cannot be played
  * @param {object} [o.text]    overrides for the barrier copy
  * @param {number} [o.pollMs]  how often the needed capabilities are read again: the host
  *                             can switch contexts on or off while the page is open
  */
-export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewGame, needs = ['contexts'], text, pollMs = 2000 } = {}) {
+export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewGame, canRestore, needs = ['contexts'], text, pollMs = 2000 } = {}) {
   const lang = barrierLocale(sdk?.user?.get?.()?.locale);
   const t = { ...TEXT[lang], ...(text || {}) };
   const offs = [];
@@ -213,7 +216,8 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   // never automatic). A failed restore emits save:missing again; restoring ignores it.
   let restoring = false;
   function showRestore() {
-    if (blocked || disposed || typeof onNewGame !== 'function') return;
+    if (blocked || disposed || typeof onNewGame !== 'function' || game.locked) return;
+    if (typeof canRestore === 'function' && !canRestore()) return;
     clearPanel();
     const id = 'hr-game-barrier-' + (++seq);
     panel = node('div', 'hr-game-barrier hr-game-barrier--step');
@@ -331,6 +335,11 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   });
   // A new chat's first load has no save on purpose, so R waits for the first mount.
   listen('save:missing', () => { if (ready && !restoring) showRestore(); });
+  // Any restore that lands (the player went back to a chat that has a save) makes R
+  // stale; its "new game" would overwrite that progress.
+  listen('state:change', (e) => {
+    if (e?.reason === 'restore' && panel?.dataset.barrier === 'restore' && !restoring) { clearPanel(); root.focus?.({ preventScroll: true }); }
+  });
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 

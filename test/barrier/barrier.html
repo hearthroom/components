@@ -14,7 +14,7 @@ const results = [];
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 
-function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000, newGame = false } = {}) {
+function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000, newGame = false, canRestore } = {}) {
   stageEl.textContent = '';
   document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
   const listeners = new Map();
@@ -56,6 +56,7 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
     unmount: () => { log.push('unmount'); },
     ...(noRetry ? {} : { onRetry: retry }),
     ...(newGame ? { onNewGame: () => { log.push('new-game'); } } : {}),
+    ...(canRestore ? { canRestore } : {}),
     ...(needs ? { needs } : {}),
     pollMs,
   });
@@ -129,6 +130,35 @@ const cases = {
     left[0].click();
     check(s.log.includes('new-game') && !RESTORE(s), 'new game closes it');
     s.barrier.dispose();
+  },
+  'a restore from elsewhere (back to a chat that has a save) closes R'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.emit('save:missing', {});
+    check(RESTORE(s), 'shown for the chat without a save');
+    s.emit('state:change', { reason: 'command', events: [] });
+    check(RESTORE(s), 'a command does not close it');
+    s.emit('state:change', { reason: 'restore', events: [] });
+    check(!RESTORE(s) && !s.log.includes('new-game'), 'closed by the restore, no new game');
+    s.barrier.dispose();
+  },
+  'a locked game or a card guard keeps R away'() {
+    const a = setup({ newGame: true });
+    a.barrier.mounted();
+    a.game.locked = 'newer_progress';
+    a.emit('save:missing', {});
+    a.barrier.offerRestore();
+    check(!RESTORE(a), 'game.locked');
+    a.barrier.dispose();
+    let allowed = false;
+    const b = setup({ newGame: true, canRestore: () => allowed });
+    b.barrier.mounted();
+    b.emit('save:missing', {});
+    check(!RESTORE(b), 'card guard says no');
+    allowed = true;
+    b.emit('save:missing', {});
+    check(RESTORE(b), 'card guard says yes');
+    b.barrier.dispose();
   },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });
