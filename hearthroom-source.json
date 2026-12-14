@@ -9,6 +9,9 @@
   "contact": "https://github.com/hearthroom/components/issues",
   "license": "MIT",
   "components": [
-    "components/game-core"
+    "components/game-core",
+    "components/engine-phaser",
+    "components/engine-three",
+    "components/template-harbor"
   ]
 }

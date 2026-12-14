@@ -1,7 +1,9 @@
-// Builds the engine components' dist/ files. The output is committed, and CI rebuilds
-// it and fails on any difference, so the published files always match this source.
+// Builds the engine and template components' dist/ files and writes the files list of
+// each component.json. The output is committed, and CI rebuilds it and fails on any
+// difference, so the published files and their hashes always match this source.
 import { build } from 'esbuild';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -12,6 +14,9 @@ const common = { bundle: true, format: 'esm', platform: 'browser', target: 'es20
 await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs')], outfile: at('components/engine-three/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/engine-phaser/src/adapter.mjs')], outfile: at('components/engine-phaser/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor.mjs')], outfile: at('components/template-harbor/dist/harbor.mjs') });
+for (const engine of ['phaser', 'three']) {
+  await build({ ...common, entryPoints: [at(`components/engine-${engine}/templates/harbor/index.mjs`)], outfile: at(`components/engine-${engine}/dist/templates/harbor.mjs`) });
+}
 
 const phaserPkg = at('node_modules/phaser');
 const version = JSON.parse(await readFile(path.join(phaserPkg, 'package.json'), 'utf8')).version;
@@ -23,3 +28,19 @@ const threePkg = at('node_modules/three');
 const threeVersion = JSON.parse(await readFile(path.join(threePkg, 'package.json'), 'utf8')).version;
 if (threeVersion !== '0.187.0') throw new Error('engine-three pins Three.js r187, found ' + threeVersion);
 await copyFile(path.join(threePkg, 'LICENSE'), at('components/engine-three/dist/THREE-LICENSE'));
+
+// The files a card receives, in a fixed order. Every file here is MIT licensed.
+const published = {
+  'engine-phaser': ['dist/index.mjs', 'dist/phaser.esm.min.js', 'dist/PHASER-LICENSE.md', 'dist/templates/harbor.mjs'],
+  'engine-three': ['dist/index.mjs', 'dist/THREE-LICENSE', 'dist/templates/harbor.mjs'],
+  'template-harbor': ['dist/harbor.mjs'],
+};
+for (const [name, list] of Object.entries(published)) {
+  const manifestPath = at('components', name, 'component.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.files = await Promise.all(list.map(async (file) => {
+    const bytes = await readFile(at('components', name, file));
+    return { path: file, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), license: 'MIT' };
+  }));
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+}

@@ -116,3 +116,13 @@ test('command schemas reject unknown keys the same way the card tool schema will
     assert.equal(cmd.schema.additionalProperties, false, name);
   }
 });
+
+test('the published weather tool uses the weather command schema', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const tools = JSON.parse(await readFile(new URL('../templates/tools.json', import.meta.url), 'utf8'));
+  assert.deepEqual(tools.map((t) => t.name), ['weather']);
+  assert.deepEqual(tools[0].schema, harbor.commands.weather.schema);
+  const context = JSON.parse(await readFile(new URL('../templates/contexts/harbormaster.json', import.meta.url), 'utf8'));
+  assert.equal(context.id, harbor.steps.forecast.context);
+  assert.deepEqual(context.tools, [harbor.steps.forecast.tool]);
+});

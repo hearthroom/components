@@ -1,0 +1,63 @@
+{
+  "id": "official/engine-phaser",
+  "version": "1.0.0",
+  "kind": "engine-adapter",
+  "engine": "phaser",
+  "license": "MIT",
+  "authors": [
+    "hearthroom"
+  ],
+  "title": {
+    "zh-Hant": "Phaser 4 適配",
+    "en": "Phaser 4 adapter"
+  },
+  "summary": {
+    "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景，畫面只讀遊戲狀態，點擊轉成命令。附港口範本。",
+    "en": "Runs a Phaser 4.3 scene on the full-page stage. The scene reads game state and turns taps into commands. Includes the harbor template."
+  },
+  "rating": "G",
+  "cover": "media/cover.webp",
+  "requires": {
+    "protocol": 1,
+    "capabilities": [],
+    "components": {
+      "official/game-core": "^1.0.0"
+    }
+  },
+  "entry": "dist/index.mjs",
+  "files": [
+    {
+      "path": "dist/index.mjs",
+      "bytes": 3221,
+      "sha256": "c2763d89ee7abfaf7bbf885f66dd03fc1ebd484c989c6dd35f761132b0b4ba1d",
+      "license": "MIT"
+    },
+    {
+      "path": "dist/phaser.esm.min.js",
+      "bytes": 1562034,
+      "sha256": "5d4b22d425d03eca0dddca625c1eaf064e0fc531b988f915f8f2ffe485bc98b3",
+      "license": "MIT"
+    },
+    {
+      "path": "dist/PHASER-LICENSE.md",
+      "bytes": 1100,
+      "sha256": "c3a9ba7e38d4ef33dccf5fdd1046655c63df06714f84776118fe406f43db5cf2",
+      "license": "MIT"
+    },
+    {
+      "path": "dist/templates/harbor.mjs",
+      "bytes": 5110,
+      "sha256": "35fae636abaecaa7b0eb9b23e09218bcfddb81427b3731e045a96b61fe3a69c2",
+      "license": "MIT"
+    }
+  ],
+  "provides": {
+    "commands": [],
+    "events": [],
+    "contexts": [],
+    "tools": [],
+    "variables": null
+  },
+  "saveVersion": 1,
+  "agentGuide": "AGENTS.md"
+}

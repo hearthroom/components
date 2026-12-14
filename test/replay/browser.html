@@ -6,14 +6,14 @@
 <pre id="result">pending</pre>
 <script type="module">
 // Browser half of the §3.4 replay: the same seed and log, with player commands sent
-// through each engine adapter's ctx.dispatch, using the published dist files.
+// through each engine adapter's ctx.dispatch, using the published dist files: each
+// engine's template bundle carries its own copy of the game definition.
 import { createGame, hashState } from '/components/game-core/dist/index.mjs';
-import { harbor } from '/components/template-harbor/dist/harbor.mjs';
 import Phaser from '/components/engine-phaser/dist/phaser.esm.min.js';
 import { createPhaserAdapter } from '/components/engine-phaser/dist/index.mjs';
 import { THREE, createThreeAdapter } from '/components/engine-three/dist/index.mjs';
-import { harborScene as phaserScene } from '/components/engine-phaser/templates/harbor/scene.mjs';
-import { harborScene as threeScene } from '/components/engine-three/templates/harbor/scene.mjs';
+import { harbor, harborScene as phaserScene } from '/components/engine-phaser/dist/templates/harbor.mjs';
+import { harbor as threeHarbor, harborScene as threeScene } from '/components/engine-three/dist/templates/harbor.mjs';
 import { SEED, drive } from '/test/replay/harbor-log.mjs';
 
 const sdk = { on() {} };
@@ -35,7 +35,7 @@ function capture(scene) {
   };
 }
 
-async function run(engine, makeAdapter, scene) {
+async function run(engine, makeAdapter, scene, harbor) {
   const el = document.getElementById('stage');
   const game = createGame(harbor, sdk, { seed: SEED });
   const { seen, scene: wrapped } = capture(scene);
@@ -61,8 +61,8 @@ async function run(engine, makeAdapter, scene) {
 const out = { results: [], errors: [] };
 addEventListener('error', (e) => out.errors.push(String(e.message)));
 try {
-  out.results.push(await run('phaser', (scene) => createPhaserAdapter({ Phaser, sdk, scene }), phaserScene({ autoStart: false })));
-  out.results.push(await run('three', (scene) => createThreeAdapter({ THREE, sdk, scene }), threeScene({ autoStart: false })));
+  out.results.push(await run('phaser', (scene) => createPhaserAdapter({ Phaser, sdk, scene }), phaserScene({ autoStart: false }), harbor));
+  out.results.push(await run('three', (scene) => createThreeAdapter({ THREE, sdk, scene }), threeScene({ autoStart: false }), threeHarbor));
 } catch (e) { out.errors.push(String(e && e.stack || e)); }
 document.getElementById('result').textContent = JSON.stringify(out);
 </script>

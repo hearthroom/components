@@ -1,0 +1,63 @@
+{
+  "id": "official/template-harbor",
+  "version": "1.0.0",
+  "kind": "template",
+  "engine": "none",
+  "license": "MIT",
+  "authors": [
+    "hearthroom"
+  ],
+  "title": {
+    "zh-Hant": "港口範本",
+    "en": "Harbor template"
+  },
+  "summary": {
+    "zh-Hant": "最小可玩的遊戲定義：開船載貨、回港賣錢，港務長用一次 AI 呼叫決定下一段的天氣。",
+    "en": "A minimal playable game: sail, collect cargo, sell at the dock, and let the harbormaster set the next leg’s weather with one AI call."
+  },
+  "rating": "G",
+  "cover": "media/cover.webp",
+  "requires": {
+    "protocol": 1,
+    "capabilities": [
+      "contexts"
+    ],
+    "components": {
+      "official/game-core": "^1.0.0"
+    }
+  },
+  "entry": "dist/harbor.mjs",
+  "files": [
+    {
+      "path": "dist/harbor.mjs",
+      "bytes": 3081,
+      "sha256": "2e86adc38d78690e40362af3f1666859ce33efac7f5b5205121fddd3a6b28b91",
+      "license": "MIT"
+    }
+  ],
+  "provides": {
+    "commands": [
+      "start",
+      "move",
+      "dock",
+      "weather"
+    ],
+    "events": [
+      "harbor:started",
+      "boat:moved",
+      "crate:picked",
+      "cargo:sold",
+      "harbor:over",
+      "weather:changed"
+    ],
+    "contexts": [
+      "templates/contexts/harbormaster.json"
+    ],
+    "tools": [
+      "templates/tools.json"
+    ],
+    "variables": null
+  },
+  "saveVersion": 1,
+  "agentGuide": "AGENTS.md"
+}
