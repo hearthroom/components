@@ -188,8 +188,9 @@ async function open(root) {
   function draw() {
     finish.hidden = blocked() || Boolean(game.state.over);
     if (stale()) {
+      invalidate();
       find('.voice').classList.remove('busy');
-      say.textContent = ui.newerProgress;
+      say.textContent = game.locked === 'newer_progress' ? ui.newerProgress : ui.progressUnverified;
       hint.textContent = ui.paused;
       primary.setAttribute('aria-busy', 'false');
       for (const control of [primary, abandon, more, find('.restore'), checkHint, find('.planning')])
@@ -342,7 +343,9 @@ async function open(root) {
       .checkpoint()
       .catch(() => null)
       .then((r) => {
-        if (at === route && !stale() && !r?.ok) ledger.textContent += ui.saveFail;
+        if (at !== route || !ready) return;
+        if (stale()) draw();
+        else if (!r?.ok) ledger.textContent += ui.saveFail;
       });
   }
   function receipt(result) {
@@ -387,8 +390,8 @@ async function open(root) {
     invalidate();
     draw();
     try {
-      const { result, newerProgress, pending } = await observeTurn(game, task);
-      if (at !== route || newerProgress) return;
+      const { result, locked, pending } = await observeTurn(game, task);
+      if (at !== route || locked) return;
       if (abandon) {
         recovery = pending;
         ledger.textContent = pending ? '' : ui.noResend;
@@ -431,13 +434,14 @@ async function open(root) {
       return run(() => recover(game, { manual: true }));
     }
     if (missing || s.over) {
-      missing = false;
-      reestimate = false;
-      notice = '';
-      input.value = '';
+      // Only a successful start emits the restore event that resets the panel.
+      if (!game.save.startNew()) {
+        missing = true;
+        draw();
+        return;
+      }
       ledger.textContent = '';
-      review = false;
-      if (game.save.startNew()) save();
+      save();
     } else if (s.phase === 'plan') {
       if (reestimate) {
         reestimate = false;
@@ -460,6 +464,7 @@ async function open(root) {
     restoring = true;
     draw();
     await game.save.restore(undefined, { manual: true });
+    if (stale()) draw();
   };
   input.oninput = quote;
   stickers.forEach(
@@ -533,7 +538,7 @@ async function open(root) {
   await adapter.mount(host, game);
   barrier.mounted();
   ready = true;
-  if (missing) draw();
+  if (missing || stale()) draw();
   else await run(() => recover(game));
 }
 

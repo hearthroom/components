@@ -29,12 +29,12 @@ export async function offer(game, action) {
 
 // A navigation or restore can happen after the original attention event.
 // Only a fresh game instance can use the newer save.
-export const needsReload = (game) => game.locked === 'newer_progress';
+export const needsReload = (game) => Boolean(game.locked);
 
 export async function observeTurn(game, operation) {
   const result = await operation();
   // A failed batch close can leave the old journal in place without throwing.
-  return { result, newerProgress: needsReload(game), pending: Boolean(game.turn.pending()) };
+  return { result, locked: game.locked, pending: Boolean(game.turn.pending()) };
 }
 
 // The core owns admission, replay and the original idempotency key.

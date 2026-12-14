@@ -144,7 +144,8 @@
       "reconcileHint": "核對只讀取上一次的結果，不會重新送出。",
       "reconcileUnknown": "還沒有取得結果。請稍後再核對，或到主持人紀錄查看；也可以放棄這次宣告。",
       "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
-      "abandonUnknown": "這次宣告還沒有放棄成功，請稍後再放棄一次，或先核對結果。是否扣了積分，可到主持人紀錄查看。"
+      "abandonUnknown": "這次宣告還沒有放棄成功，請稍後再放棄一次，或先核對結果。是否扣了積分，可到主持人紀錄查看。",
+      "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
     }
   },
   "zh-Hans": {
@@ -292,7 +293,8 @@
       "reconcileHint": "核对只读取上一次的结果，不会重新送出。",
       "reconcileUnknown": "还没有取得结果。请稍后再核对，或到主持人记录查看；也可以放弃这次宣布。",
       "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。",
-      "abandonUnknown": "这次宣布还没有放弃成功，请稍后再放弃一次，或先核对结果。是否扣了积分，可到主持人记录查看。"
+      "abandonUnknown": "这次宣布还没有放弃成功，请稍后再放弃一次，或先核对结果。是否扣了积分，可到主持人记录查看。",
+      "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。"
     }
   },
   "en": {
@@ -440,7 +442,8 @@
       "reconcileHint": "Checking only retrieves the last result. It doesn't resend.",
       "reconcileUnknown": "No result yet. Check again later or look at the game master's history. You can also drop this declaration.",
       "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card.",
-      "abandonUnknown": "This declaration wasn't dropped yet. Try dropping it again in a moment, or check the result first. To see whether credits were charged, look at the game master's history."
+      "abandonUnknown": "This declaration wasn't dropped yet. Try dropping it again in a moment, or check the result first. To see whether credits were charged, look at the game master's history.",
+      "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card."
     }
   },
   "ja": {
@@ -588,7 +591,8 @@
       "reconcileHint": "確認では前回の結果を取得するだけで、再送信はしません。",
       "reconcileUnknown": "まだ結果を取得できていません。しばらくしてからもう一度確認するか、ゲームマスターの履歴をご確認ください。この宣言をやめることもできます。",
       "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
-      "abandonUnknown": "この宣言はまだやめられていません。しばらくしてからもう一度やめるか、先に結果を確認してください。ポイントが減ったかどうかは、ゲームマスターの履歴で確認できます。"
+      "abandonUnknown": "この宣言はまだやめられていません。しばらくしてからもう一度やめるか、先に結果を確認してください。ポイントが減ったかどうかは、ゲームマスターの履歴で確認できます。",
+      "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
     }
   },
   "ko": {
@@ -736,7 +740,8 @@
       "reconcileHint": "확인은 지난번 결과만 가져오며, 다시 보내지 않아요.",
       "reconcileUnknown": "아직 결과를 받지 못했어요. 잠시 뒤에 다시 확인하거나 게임 마스터의 기록을 확인하세요. 이번 선언을 포기할 수도 있어요.",
       "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
-      "abandonUnknown": "이번 선언을 아직 포기하지 못했어요. 잠시 뒤에 다시 포기하거나 먼저 결과를 확인하세요. 포인트가 차감됐는지는 게임 마스터의 기록에서 확인할 수 있어요."
+      "abandonUnknown": "이번 선언을 아직 포기하지 못했어요. 잠시 뒤에 다시 포기하거나 먼저 결과를 확인하세요. 포인트가 차감됐는지는 게임 마스터의 기록에서 확인할 수 있어요.",
+      "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
     }
   }
 }

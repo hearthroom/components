@@ -137,6 +137,17 @@ test('only a fresh, matching declaration may run, never twice', async () => {
   assert.equal(calls, 1);
 });
 
+test('an unverified paid position blocks local and manual recovery even with a cached turn', async () => {
+  const { recover, needsReload } = await import('../cards/trpg/quote.mjs');
+  const game = {
+    locked: 'progress_unverified',
+    turn: { pending: () => ({ step: 'declare' }), resume: () => assert.fail('locked page resumed') },
+  };
+  assert.equal(needsReload(game), true);
+  assert.equal(await recover(game), null);
+  assert.equal(await recover(game, { manual: true }), null);
+});
+
 for (const scenario of [
   'batch denied', 'context denied', 'lost receipt', 'refused recovery', 'newer progress', 'cancel offline',
   'repair', 'double invalid', 'cap',
@@ -253,11 +264,11 @@ for (const scenario of [
         };
         const attempt = () => observeTurn(reboot, () => reboot.turn.cancel());
         const first = await attempt();
-        assert.equal(first.newerProgress, false);
+        assert.equal(first.locked, null);
         assert.equal(first.pending, true);
         assert.equal(reboot.locked, null);
         // The second close also fails, but the core's final read now sees the later turn.
-        assert.equal((await attempt()).newerProgress, true);
+        assert.equal((await attempt()).locked, 'newer_progress');
         assert.equal(reboot.locked, 'newer_progress');
         assert.equal(closes, 2);
         assert.deepEqual(saved, baseline);
@@ -273,10 +284,10 @@ for (const scenario of [
         assert.deepEqual(contextCalls, []);
         assert.equal(stale.locked, null);
         const outcome = await observeTurn(stale, () => op(stale));
-        assert.equal(outcome.newerProgress, true);
+        assert.equal(outcome.locked, 'newer_progress');
         assert.equal(await stale.save.restore(), false);
         const rebuilt = await observeTurn(stale, () => recover(stale));
-        assert.equal(rebuilt.newerProgress, true);
+        assert.equal(rebuilt.locked, 'newer_progress');
         assert.equal(rebuilt.result, null);
         assert.equal(stale.save.startNew(), false);
         assert.deepEqual(saved, baseline);
