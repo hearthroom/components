@@ -592,13 +592,20 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
 
   function newerProgress(task) {
     runtime.routeReady = false;
+    runtime.epoch++;
     proposed = undefined;
+    unsent = undefined;
     const step = task.steps[task.offset]?.step ?? task.steps.at(-1)?.step ?? 'turn';
     const channel = getStep(step)?.channel;
     const record = { step, ...(channel ? { channel } : {}), status: 'unknown', charged: null,
       settled: null, error: 'newer_progress' };
-    emit('turn:needs-attention', record);
-    return resultOf({ ...task, rows: [...task.rows, record] });
+    runtime.progressLock = resultOf({ ...task, rows: [...task.rows, record] });
+    return reportProgressLock();
+  }
+
+  function reportProgressLock() {
+    emit('turn:needs-attention', runtime.progressLock.rows.at(-1));
+    return clone(runtime.progressLock);
   }
 
   async function keepUnresolved(task, epoch) {
@@ -814,6 +821,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   async function resume({ manual = false } = {}) {
+    if (runtime.progressLock) return reportProgressLock();
     if (!runtime.capabilities().saves) return null;
     return exclusive(async (epoch) => {
       const now = await saves.capture();
@@ -857,7 +865,12 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       controller.abort(discardPending ? USER_CANCEL : undefined);
       return;
     }
-    if (!discardPending || !runtime.capabilities().saves) return;
+    if (!discardPending) return;
+    if (runtime.progressLock) {
+      reportProgressLock();
+      return;
+    }
+    if (!runtime.capabilities().saves) return;
     await exclusive(async (epoch) => {
       const now = await saves.capture();
       if (!now || epoch !== runtime.epoch) return;
@@ -870,7 +883,13 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       }
       if (!saves.positionMatches(task.position, now)) return;
       const fresh = await closeForReconciliation(task, now, epoch);
-      if (!fresh) return;
+      if (!fresh) {
+        const checked = await saves.capture();
+        if (epoch !== runtime.epoch) return;
+        if (checked && hasLaterAdmission(task, checked)) newerProgress(task);
+        else if (task.offset < task.steps.length) unresolvedResult(task);
+        return;
+      }
       if (hasLaterAdmission(task, fresh)) {
         newerProgress(task);
         return;

@@ -267,7 +267,7 @@ export function saveSystem(runtime) {
   }
 
   async function guardedCheckpoint(label) {
-    if (runtime.busy) return { ok: false, reason: 'denied' };
+    if (runtime.busy || runtime.progressLock) return { ok: false, reason: 'denied' };
     const epoch = runtime.epoch;
     const result = await checkpoint(label);
     if (result.ok && epoch === runtime.epoch && currentJournal()?.completed) await clearPending(currentPosition, true);
@@ -325,7 +325,7 @@ export function saveSystem(runtime) {
   }
 
   async function restore(slot) {
-    if (runtime.busy) return false;
+    if (runtime.busy || runtime.progressLock) return false;
     const epoch = ++runtime.epoch;
     try {
       const now = await capture();
@@ -437,12 +437,12 @@ export function saveSystem(runtime) {
   }
 
   async function importSnapshot(text) {
-    if (runtime.busy || typeof text !== 'string' || byteLength(text) > 3 * MAX_VALUE) return false;
+    if (runtime.busy || runtime.progressLock || typeof text !== 'string' || byteLength(text) > 3 * MAX_VALUE) return false;
     try {
       const data = JSON.parse(text);
       const machine = parseSnapshot(data);
       const hash = await hashState(machine.state);
-      if (runtime.busy) return false;
+      if (runtime.busy || runtime.progressLock) return false;
       runtime.adopt(machine, { kind: 'snapshot', g: machine.g, hash });
       return true;
     } catch {
@@ -451,7 +451,7 @@ export function saveSystem(runtime) {
   }
 
   function startNew(seed = executionId()) {
-    if (runtime.busy || typeof seed !== 'string') return false;
+    if (runtime.busy || runtime.progressLock || typeof seed !== 'string') return false;
     runtime.epoch++;
     runtime.adopt(initialMachine(def, seed), { kind: 'initial', seed, g: 0 });
     return true;

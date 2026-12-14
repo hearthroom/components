@@ -71,7 +71,7 @@ export function createGame(def, sdk, options = {}) {
     def, sdk, engine, machine, emit, capabilities, probe,
     componentSaveVersions: clone({ 'official/game-core': 1, ...options.componentSaveVersions }),
     replayBase: machine, base: { kind: 'initial', seed, g: 0 }, rows: [], carry: [], sentThrough: 0,
-    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, routeReady: true,
+    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, routeReady: true, progressLock: null,
     adopt(next, base, rows = [], original = next, execution = executionId(), sentThrough = next.g, notify = true) {
       runtime.machine = next;
       runtime.routeReady = true;
@@ -134,6 +134,7 @@ export function createGame(def, sdk, options = {}) {
     get derived() { return def.derive?.(clone(runtime.machine.state)); },
     get turnNo() { return runtime.machine.turn; },
     get capabilities() { return capabilities(); },
+    get locked() { return runtime.progressLock ? 'newer_progress' : null; },
     dispatch(name, args, { source = 'player' } = {}) {
       if (runtime.busy) return { ok: false, error: 'A turn is in progress' };
       if (!runtime.routeReady) return { ok: false, error: 'Restore or start a new game first' };
