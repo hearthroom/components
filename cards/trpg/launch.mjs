@@ -385,15 +385,15 @@ async function open(root) {
     invalidate();
     draw();
     try {
-      const { result, newerProgress } = await observeTurn(game, task);
+      const { result, newerProgress, pending } = await observeTurn(game, task);
       if (at !== route) return;
       if (newerProgress) {
         // The save cache belongs to the whole card. A conversation switch
         // does not refresh it, so only a new page can lift this block.
         stale = true;
       } else if (abandon) {
-        recovery = false;
-        ledger.textContent = ui.noResend;
+        recovery = checked = pending;
+        ledger.textContent = pending ? '' : ui.noResend;
       } else receipt(result);
     } catch (error) {
       const wait = waitMessage(error);

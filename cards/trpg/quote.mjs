@@ -36,7 +36,8 @@ export async function observeTurn(game, operation) {
   });
   try {
     const result = await operation();
-    return { result, newerProgress };
+    // A failed batch close can leave the old journal in place without throwing.
+    return { result, newerProgress, pending: Boolean(game.turn.pending()) };
   } finally {
     off();
   }

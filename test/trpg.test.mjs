@@ -138,11 +138,11 @@ test('only a fresh, matching declaration may run, never twice', async () => {
 });
 
 for (const scenario of [
-  'batch denied', 'context denied', 'lost receipt', 'refused recovery', 'newer progress',
+  'batch denied', 'context denied', 'lost receipt', 'refused recovery', 'newer progress', 'cancel offline',
   'repair', 'double invalid', 'cap',
 ])
   test('declaration charges and recovery: ' + scenario, async () => {
-    const admitted = ['lost receipt', 'refused recovery', 'newer progress'].includes(scenario);
+    const admitted = ['lost receipt', 'refused recovery', 'newer progress', 'cancel offline'].includes(scenario);
     const crash = scenario === 'context denied' || admitted;
     const repair = ['repair', 'double invalid', 'cap'].includes(scenario);
     const keys = [];
@@ -222,14 +222,28 @@ for (const scenario of [
     funds = true;
     const reboot = createGame(trpg, sdk);
     await reboot.save.restore();
-    if (scenario === 'newer progress') {
+    if (scenario === 'newer progress' || scenario === 'cancel offline') {
       const { observeTurn } = await import('../cards/trpg/quote.mjs');
       const later = structuredClone(entries[0]);
       later.seq++;
       later.callId = 'later';
       later.vars.hg.operation += ':next';
-      entries.push(later);
       const baseline = structuredClone(saved);
+      if (scenario === 'cancel offline') {
+        sdk.batch.close = async () => {
+          entries.push(later);
+          throw new Error('offline');
+        };
+        const attempt = () => observeTurn(reboot, () => reboot.turn.cancel());
+        const first = await attempt();
+        assert.equal(first.newerProgress, false);
+        assert.equal(first.pending, true);
+        assert.equal((await attempt()).newerProgress, true);
+        assert.deepEqual(saved, baseline);
+        assert.deepEqual([opens, runs], [1, 1]);
+        return;
+      }
+      entries.push(later);
       for (const op of [game => recover(game), game => recover(game, { manual: true }), game => game.turn.cancel()]) {
         const stale = createGame(trpg, sdk);
         await stale.save.restore();
