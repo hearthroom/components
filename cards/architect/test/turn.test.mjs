@@ -536,11 +536,18 @@ test('a stale door receives the reload signal without overwriting a later room o
   const result = await resumeDoor(page, { manual: true });
   assert.equal(result.rows.at(-1).error, 'newer_progress');
   assert.deepEqual(notices, ['newer_progress']);
-  assert.equal(page.turn.pending(), null);
+  for (const event of ['conversation:switch', 'back']) {
+    stale.emit(event);
+    assert.equal(await page.save.restore(), false);
+    assert.equal(page.locked, 'newer_progress');
+    assert.equal(page.save.startNew(), false);
+    assert.equal(page.turn.pending(), null);
+  }
   assert.equal((await page.save.checkpoint()).ok, false);
   assert.deepEqual(stale.storage, cached);
   assert.deepEqual(stale.calls, []);
   const fresh = make(live.sdk);
+  assert.equal(fresh.locked, null);
   assert.ok(await fresh.save.restore());
   assert.deepEqual(fresh.state, current.state);
 });

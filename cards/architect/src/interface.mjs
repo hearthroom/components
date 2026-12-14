@@ -369,8 +369,17 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       'primary',
     );
   }
+  function showProgressLock() {
+    if (game.locked !== 'newer_progress') return false;
+    if (mode !== 'reload') {
+      leave();
+      modal('reload');
+      add(sheet, 'div', 'alert', t('newerProgress')).setAttribute('role', 'alert');
+    }
+    return true;
+  }
   function enter() {
-    if (!initialized || mode === 'reload') return;
+    if (!initialized || showProgressLock()) return;
     active = true;
     last = performance.now();
     if (missing) {
@@ -393,6 +402,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     clearTimeout(timer);
   }
   function navigation() {
+    if (showProgressLock()) return;
     route++;
     draft = failure = receipt = '';
     leave();
@@ -400,12 +410,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     modal('pending');
   }
   // Both resume and cancel can discover later progress. Cancel has no result row.
-  game.on('turn:needs-attention', (row) => {
-    if (row.error !== 'newer_progress') return;
-    leave();
-    modal('reload');
-    add(sheet, 'div', 'alert', t('newerProgress')).setAttribute('role', 'alert');
-  });
+  game.on('turn:needs-attention', showProgressLock);
   sdk.on('stage:close', () => {
     save();
     leave();
