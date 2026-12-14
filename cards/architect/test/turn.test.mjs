@@ -96,27 +96,41 @@ test('insufficient credits cannot silently open another batch after reload', asy
   assert.equal(restored.state.phase, 'door');
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 });
-test('an interruption before refusal cleanup also returns to confirmation', async () => {
+// A reload may see either v1 write, regardless of which version is now running.
+// Capture an actual core snapshot at the open boundary, before its cleanup.
+async function interruptedDoor(cancelled) {
   const { sdk, calls } = fixture();
   const open = sdk.batch.open;
+  let snapshot;
   sdk.batch.open = async () => {
+    snapshot = sdk.save.get('hg-pending');
     throw Object.assign(Error('denied'), { code: 'INSUFFICIENT' });
   };
-  const g = make(sdk);
-  const save = sdk.save.set;
-  sdk.save.set = async (k, v) => {
-    if (v?.offset === 1) throw Error('power lost');
-    return save(k, v);
-  };
-  await assert.rejects(cross(g));
-  sdk.save.set = save;
+  await cross(make(sdk));
   sdk.batch.open = open;
+  assert.equal(snapshot.offset, 0);
+  if (cancelled) {
+    snapshot.offset = 1;
+    snapshot.rows.push({
+      step: 'design',
+      channel: 'context',
+      status: 'stopped',
+      charged: 0,
+      settled: true,
+      error: 'cancelled',
+    });
+  }
+  await sdk.save.set('hg-pending', snapshot);
   const restored = make(sdk);
   await restored.save.restore();
   await resumeDoor(restored, sdk);
   assert.equal(restored.state.phase, 'door');
+  assert.equal(sdk.save.get('hg-pending'), undefined);
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
-});
+}
+test('an interruption before refusal cleanup also returns to confirmation', () => interruptedDoor(false));
+test('cancelled journal surviving a failed completion checkpoint is cleared on reload', () =>
+  interruptedDoor(true));
 import { createArchitect, runDoor, resumeDoor } from '../src/paid.mjs';
 test('an already opened unresolved batch is never cleared as a refusal', async () => {
   const { sdk, calls } = fixture(null, 'unknown');
@@ -216,28 +230,4 @@ test('failed persistence of an opened batch is not a refusal and closes the batc
   assert.equal(closed, 1);
   assert.equal(result.refused, undefined);
   assert.equal(result.rows[0].status, 'unknown');
-});
-test('cancelled journal surviving a failed completion checkpoint is cleared on reload', async () => {
-  const { sdk, calls } = fixture();
-  const open = sdk.batch.open,
-    save = sdk.save.set;
-  sdk.batch.open = async () => {
-    throw Object.assign(Error('insufficient'), { code: 'INSUFFICIENT' });
-  };
-  let cancelled = false;
-  sdk.save.set = async (k, v) => {
-    if (cancelled) throw Error('storage unavailable');
-    if (v?.offset === 1) cancelled = true;
-    return save(k, v);
-  };
-  await assert.rejects(cross(make(sdk)));
-  assert.equal(sdk.save.get('hg-pending').offset, 1);
-  sdk.save.set = save;
-  sdk.batch.open = open;
-  const restored = make(sdk);
-  await restored.save.restore();
-  await resumeDoor(restored, sdk);
-  assert.equal(restored.state.phase, 'door');
-  assert.equal(sdk.save.get('hg-pending'), undefined);
-  assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 });

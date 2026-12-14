@@ -81,6 +81,9 @@ export async function runDoor(game, sdk, quote, next = '') {
       if (!attempt.batch && error.code === 'INSUFFICIENT') return { refused: true };
       return unknown();
     }
+    // Newer cores remove the journal before rethrowing the refusal.
+    if (!entry && attempt.started && !attempt.batch && error.code === 'INSUFFICIENT')
+      return { refused: true };
     if (!attempt.started && !entry) return { saveFailed: true };
     return unknown();
   } finally {

@@ -1,6 +1,6 @@
 import { doorQuotes } from './door.mjs';
 import { tally } from './game.mjs';
-import { t, strings, translated, locale } from './copy.mjs';
+import { boast, t, strings, translated, locale } from './copy.mjs';
 const { guesses, verdicts, presets } = strings;
 import { icon, arrows, portrait, envelope, sound, muted } from './art.mjs';
 
@@ -159,7 +159,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     room.textContent = t('room', { n: s.index + 1 });
     turns.textContent = t('turns', { n: s.stats.turns });
     score.textContent = t('score', { p: r.player, a: r.architect });
-    promise.textContent = t('vow') + '「' + translated(s, 'promise') + '」';
+    promise.textContent = boast(translated(s, 'promise'));
     bet.textContent = s.seal.opened ? t('opened') + guesses[s.seal.kind] : t('sealed');
     help.hidden = !s.idle;
     help.disabled = s.phase !== 'play';
@@ -184,7 +184,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     const final = s.index === 3;
     add(sheet, 'h2', '', s.stats.rescue ? t('rescued') : t('door', { n: s.index + 1 }));
     add(sheet, 'div', 'label', guesses[s.seal.kind] + ' · ' + t(s.seal.opened ? 'opened' : 'lost'));
-    add(sheet, 'div', 'line', t('vow') + '「' + translated(s, 'promise') + '」');
+    add(sheet, 'div', 'line', boast(translated(s, 'promise')));
     form.fields = [];
     if (!final) {
       const label = add(sheet, 'label', '', t('next'));

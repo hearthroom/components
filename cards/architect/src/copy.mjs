@@ -26,3 +26,8 @@ export function translated(s, key) {
   }
   return value;
 }
+
+export function boast(text, lang = locale) {
+  const [open, close] = { en: [' “', '”'], ko: [' ‘', '’'], 'zh-Hans': ['“', '”'] }[lang] || ['「', '」'];
+  return messages[lang].vow + open + text + close;
+}

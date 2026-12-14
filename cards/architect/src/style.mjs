@@ -25,6 +25,7 @@ export const css = `
 #inversion canvas:focus{outline:none}
 #inversion .voice{display:flex;align-items:center;gap:12px;border-radius:18px;background:linear-gradient(118deg,#422d54,#2b2143);border:1px solid #aa7ea478;box-shadow:0 5px 0 #100d2455;padding:10px 13px;min-height:92px;overflow-wrap:anywhere}
 #inversion .face{width:62px;flex:none}
+#inversion .ribbon>span,#inversion .words{text-wrap:balance;word-break:normal}
 #inversion .voice .words{font-size:clamp(15px,2cqh,18px);line-height:1.45}
 #inversion .voice.hit .words{font-size:14px;color:#edc5de}
 #inversion .ribbon{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere;font-size:14px}
@@ -53,6 +54,7 @@ export const css = `
  #inversion .controls button{padding:4px 0;gap:0;font-size:13px}
 }
 @container (min-aspect-ratio: 6/5) and (max-height: 690px){
+ #inversion .sky{right:51%}
  #inversion .world{max-width:none;padding:8px 12px;display:grid;grid-template-columns:1fr min(390px,49%);grid-template-rows:auto auto auto 1fr auto auto auto;overflow:auto}
  #inversion .view{grid-row:1/-1;grid-column:1;min-height:300px}
  #inversion .world>:not(.view){grid-column:2}
