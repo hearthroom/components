@@ -103,7 +103,10 @@ const card = JSON.parse(await readFile(at('cards/harbor/card.json'), 'utf8'));
 card.game.engine = opts.engine;
 card.hosting = lock.hosting.assets === 'library' ? { assets: 'library' } : { assets: 'github', github: lock.hosting.github };
 card.tools = JSON.parse(await readFile(at('components/template-harbor/templates/tools.json'), 'utf8'));
-if (opts.engine === 'three') card.name = card.name.replace('（技術測試）', '（3D 技術測試）');
+if (opts.engine === 'three') {
+  card.name = card.name.replace('（技術測試）', '（3D 技術測試）');
+  card.game.tags.push(4191); // 3D, after the shared gameplay tags.
+}
 
 await mkdir(path.join(out, 'contexts'), { recursive: true });
 for (const file of ['harbormaster.json', 'harbormaster.preset.json']) {
