@@ -6,13 +6,13 @@ export default `.salvage {
   padding: max(10px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
 }
 .salvage,.salvage *{box-sizing:border-box}
-.salvage :is(button,textarea){font:inherit;border-radius:14px;border:1px solid #6998a9;background:#153c51;color:#fff;padding:10px 14px;min-height:46px}
-.salvage button{cursor:pointer;font-weight:750;touch-action:manipulation}
-.salvage button:active{transform:translateY(2px)}
-.salvage button:disabled{opacity:.64;cursor:default}
-.salvage button[aria-pressed=true]{color:var(--mint);background:#154c51;border-color:var(--mint)}
-.salvage button.main{color:var(--ink);font-size:18px;background:var(--gold);border-color:#ffe6ae;box-shadow:0 4px 0 #b76b35}
-.salvage :focus-visible{outline:3px solid white;outline-offset:3px}
+.salvage :where(.sheet) :is(button,textarea){font:inherit;border-radius:14px;border:1px solid #6998a9;background:#153c51;color:#fff;padding:10px 14px;min-height:46px}
+.salvage :where(.sheet) button{cursor:pointer;font-weight:750;touch-action:manipulation}
+.salvage :where(.sheet) button:active{transform:translateY(2px)}
+.salvage :where(.sheet) button:disabled{opacity:.64;cursor:default}
+.salvage :where(.sheet) button[aria-pressed=true]{color:var(--mint);background:#154c51;border-color:var(--mint)}
+.salvage :where(.sheet) button.main{color:var(--ink);font-size:18px;background:var(--gold);border-color:#ffe6ae;box-shadow:0 4px 0 #b76b35}
+.salvage :where(.sheet) :focus-visible{outline:3px solid white;outline-offset:3px}
 .salvage .sheet{margin:auto;display:grid;max-width:514px;gap:12px;align-content:center;min-height:100%}
 .salvage .mast,.salvage .row,.salvage .talk{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .salvage .mast{font-size:13px;color:var(--mist);font-weight:700;letter-spacing:.06em}
@@ -40,8 +40,8 @@ export default `.salvage {
 .salvage .bag,.salvage .kicker{color:var(--mint);font-weight:750;font-size:14px}
 .salvage .panel{background:#103348;padding:16px;border-radius:18px;display:grid;gap:12px}
 .salvage .title{font-weight:900;font-size:23px;line-height:1.26}
-.salvage textarea{width:100%;resize:vertical;background:#092238;min-height:82px}
-.salvage textarea::placeholder{color:var(--mist)}
+.salvage :where(.sheet) textarea{width:100%;resize:vertical;background:#092238;min-height:82px}
+.salvage :where(.sheet) textarea::placeholder{color:var(--mist)}
 .salvage .verdict{display:grid;gap:12px;padding:20px;color:var(--ink);background:var(--paper);border-radius:18px;box-shadow:0 6px #d19755}
 .salvage .stamp{transform:rotate(-5deg);border:3px double currentColor;color:#a23828;border-radius:9px;font-size:19px;padding:4px 6px;font-weight:900;white-space:nowrap;flex:none}
 .salvage .marks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
@@ -72,6 +72,6 @@ export default `.salvage {
 .salvage:lang(ja){word-break:auto-phrase}
 .salvage:lang(en) .bubble{font-size:15px}
 .salvage .sheet,.salvage .panel,.salvage .stack{grid-template-columns:minmax(0,1fr)}
-@media(prefers-reduced-motion:reduce){.salvage button:active{transform:none}}
+@media(prefers-reduced-motion:reduce){.salvage :where(.sheet) button:active{transform:none}}
 
 `;
