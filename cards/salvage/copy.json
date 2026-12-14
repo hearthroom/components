@@ -109,7 +109,8 @@
       "waitSeconds": "目前暫時無法送出。約 {seconds} 秒後，請重新估價並確認。",
       "waitNone": "目前暫時無法送出。請稍後重新估價並確認。",
       "reconcileWaitSeconds": "目前暫時無法核對。約 {seconds} 秒後可以再核對。",
-      "reconcileWaitNone": "目前暫時無法核對。請稍後再核對。"
+      "reconcileWaitNone": "目前暫時無法核對。請稍後再核對。",
+      "newerProgress": "已有較新的遊戲進度，請重新載入這個頁面。"
     },
     "items": {
       "cup": "吹牛獎盃",
@@ -520,7 +521,8 @@
       "waitSeconds": "目前暂时无法送出。约 {seconds} 秒后，请重新估价并确认。",
       "waitNone": "目前暂时无法送出。请稍后重新估价并确认。",
       "reconcileWaitSeconds": "目前暂时无法核对。约 {seconds} 秒后可以再核对。",
-      "reconcileWaitNone": "目前暂时无法核对。请稍后再核对。"
+      "reconcileWaitNone": "目前暂时无法核对。请稍后再核对。",
+      "newerProgress": "已有较新的游戏进度，请重新载入这个页面。"
     },
     "items": {
       "cup": "吹牛奖杯",
@@ -931,7 +933,8 @@
       "waitSeconds": "Can't send right now. In about {seconds} sec, estimate again and confirm.",
       "waitNone": "Can't send right now. Try again a little later: estimate again and confirm.",
       "reconcileWaitSeconds": "Can't check right now. You can check again in about {seconds} sec.",
-      "reconcileWaitNone": "Can't check right now. Check again a little later."
+      "reconcileWaitNone": "Can't check right now. Check again a little later.",
+      "newerProgress": "There's newer game progress. Reload this page."
     },
     "items": {
       "cup": "Trophy",
@@ -1342,7 +1345,8 @@
       "waitSeconds": "現在は送信できません。約{seconds}秒後に、見積もりをやり直して確認してください。",
       "waitNone": "現在は送信できません。しばらくしてから、見積もりをやり直して確認してください。",
       "reconcileWaitSeconds": "現在は確認できません。約{seconds}秒後にもう一度確認できます。",
-      "reconcileWaitNone": "現在は確認できません。しばらくしてからもう一度確認してください。"
+      "reconcileWaitNone": "現在は確認できません。しばらくしてからもう一度確認してください。",
+      "newerProgress": "より新しいゲームの進行状況があります。このページを再読み込みしてください。"
     },
     "items": {
       "cup": "トロフィー",
@@ -1753,7 +1757,8 @@
       "waitSeconds": "지금은 보낼 수 없어요. 약 {seconds}초 뒤에 예상 포인트를 다시 받아 확인하세요.",
       "waitNone": "지금은 보낼 수 없어요. 잠시 뒤에 예상 포인트를 다시 받아 확인하세요.",
       "reconcileWaitSeconds": "지금은 확인할 수 없어요. 약 {seconds}초 뒤에 다시 확인할 수 있어요.",
-      "reconcileWaitNone": "지금은 확인할 수 없어요. 잠시 뒤에 다시 확인하세요."
+      "reconcileWaitNone": "지금은 확인할 수 없어요. 잠시 뒤에 다시 확인하세요.",
+      "newerProgress": "더 최근의 게임 진행 상황이 있어요. 이 페이지를 새로고침하세요."
     },
     "items": {
       "cup": "허풍 트로피",

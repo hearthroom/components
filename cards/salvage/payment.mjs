@@ -56,6 +56,12 @@ export async function recoverQuestion(game, { manual = false } = {}) {
   return result;
 }
 
+// The old page can no longer reconcile a turn once the core has seen later progress.
+export function recoveryAction(row) {
+  if (row.error === 'newer_progress') return 'reload';
+  return row.status === 'unknown' ? 'check' : null;
+}
+
 const issues = {
   INSUFFICIENT: [
     '積分不足以預留這一問的上限。請換個模型或補足積分，再重新估價。',

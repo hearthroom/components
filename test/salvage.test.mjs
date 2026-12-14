@@ -622,3 +622,24 @@ test('a throttled receipt requires manual confirmation and matching evidence to 
   assert.equal(await recoverQuestion(await reopen()), null);
   assert.equal(keys.length, 4);
 });
+
+test('a later admitted question requires reload instead of another receipt check on the old page', async () => {
+  const { recoverQuestion, recoveryAction } = await import('../cards/salvage/payment.mjs');
+  const { reopen, entries, accepted, sdk, keys } = await interruptedQuestion();
+  const stale = await reopen();
+  const later = structuredClone(accepted);
+  later.seq++;
+  later.callId = 'later';
+  later.vars.hg.operation += ':next';
+  entries.push(accepted, later);
+  const before = sdk.save.get('hg-pending');
+  assert.ok(before);
+  const result = await recoverQuestion(stale, { manual: true });
+  const row = result.rows.at(-1);
+  assert.equal(row.error, 'newer_progress');
+  assert.equal(keys.length, 2);
+  assert.deepEqual(sdk.save.get('hg-pending'), before);
+  assert.equal(recoveryAction(row), 'reload');
+  assert.equal(recoveryAction({ status: 'unknown', error: 'RATE_LIMITED' }), 'check');
+  assert.equal(recoveryAction({ status: 'applied' }), null);
+});

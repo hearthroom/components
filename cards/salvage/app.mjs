@@ -1,7 +1,7 @@
 import { portrait } from './art.mjs';
 import { ROUNDS, begin, daily, randomCase, choices, grade, gameFor, plainLine } from './game.mjs';
 import { sceneFor, POOL_SIZE } from './scene.mjs';
-import { cashier, recoverQuestion, reason as issue } from './payment.mjs';
+import { cashier, recoverQuestion, recoveryAction, reason as issue } from './payment.mjs';
 import css from './style.mjs';
 
 import { language, format, forLocale, translate } from './cases.mjs';
@@ -86,7 +86,7 @@ export async function play(sdk, manifest) {
     draft = '',
     selected = '',
     receipt = '',
-    blocked = false;
+    blocked = null;
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
     clearTimeout(timer);
@@ -110,7 +110,11 @@ export async function play(sdk, manifest) {
     if (fishing && sea.hidden) loading.hidden = false;
     sea.hidden = !fishing;
     sheet.className = 'sheet' + (fishing ? ' fishing' : '');
-    talk.hidden = missing || !available() || blocked;
+    talk.hidden = missing || !available() || !!blocked;
+    if (blocked === 'reload') {
+      mast.replaceChildren(div('brand', t.brand));
+      return;
+    }
     if (missing) {
       panel.append(
         div('title', t.noSaveTitle),
@@ -402,7 +406,12 @@ export async function play(sdk, manifest) {
       if (token !== obsolete) return;
       const r = result?.rows?.at(-1);
       if (r) {
-        blocked = r.status === 'unknown';
+        blocked = recoveryAction(r);
+        if (blocked === 'reload') {
+          saving.hidden = true;
+          receipt = t.newerProgress;
+          return;
+        }
         if (r.status === 'applied') saving.hidden = true;
         const charge =
           result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged)
@@ -421,11 +430,11 @@ export async function play(sdk, manifest) {
       }
     } catch (error) {
       if (token !== obsolete) return;
-      blocked = true;
+      blocked = 'check';
       receipt = t.checkThen;
       const refusal = reason(stopped && stopped.error === error.code ? stopped : error);
       if (refusal && !game.turn.pending()) {
-        blocked = false;
+        blocked = null;
         receipt = refusal;
       }
     } finally {
@@ -438,7 +447,7 @@ export async function play(sdk, manifest) {
   }
   async function recover(options) {
     busy = true;
-    blocked = false;
+    blocked = null;
     await settle(() => recoverQuestion(game, options));
   }
   const ui = {
@@ -526,7 +535,7 @@ export async function play(sdk, manifest) {
     saving.hidden = true;
     missing = true;
     busy = false;
-    blocked = false;
+    blocked = null;
     draft = selected = receipt = '';
     resetForm();
     draw(game.state);
