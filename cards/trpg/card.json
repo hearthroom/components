@@ -1,0 +1,104 @@
+{
+  "formatVersion": 1,
+  "hosting": { "assets": "library" },
+  "name": "主持人快瘋了：一顆骰子拆掉史詩劇本",
+  "summary": "主持人準備了三年的史詩，你打算向骷髏推銷鈣片。寫下行動，甩出一顆骰子，看看他怎麼接。",
+  "tags": ["西幻", "遊戲", "搞笑"],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "trpg-demo"
+  },
+  "game": {
+    "engine": "three",
+    "tags": [122, 17389, 7556, 4191, 4182, 4234],
+    "promoImages": ["promo/table.png"],
+    "howToPlay": "你是紅帽。點亮起的鄰格走最多三步，寫下行動，想加分就先貼紙條。\n看過報價再宣告。等主持人蓋好四張牌，往上甩骰子，點數加成達到難度就算成功。\n四幕成功兩次並活下來就贏。每幕宣告一次，走位、擲骰和看牌都免費。"
+  },
+  "tools": [
+    {
+      "name": "seal",
+      "description": "為同一動作預寫大成功 great、成功 pass、失敗 miss、大失敗 fumble 四種下場。每張用一句話演出不同後果，選一塊對應棋子放上桌。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string",
+            "enum": ["might", "voice", "wit"]
+          },
+          "difficulty": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 17
+          },
+          "great": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "block": {
+                "type": "string",
+                "enum": ["wall", "guard", "merchant", "fire", "chest", "bridge", "tower", "mist", "hatch", "boss"]
+              }
+            },
+            "required": ["line", "block"],
+            "additionalProperties": false
+          },
+          "pass": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "block": {
+                "type": "string",
+                "enum": ["wall", "guard", "merchant", "fire", "chest", "bridge", "tower", "mist", "hatch", "boss"]
+              }
+            },
+            "required": ["line", "block"],
+            "additionalProperties": false
+          },
+          "miss": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "block": {
+                "type": "string",
+                "enum": ["wall", "guard", "merchant", "fire", "chest", "bridge", "tower", "mist", "hatch", "boss"]
+              }
+            },
+            "required": ["line", "block"],
+            "additionalProperties": false
+          },
+          "fumble": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "block": {
+                "type": "string",
+                "enum": ["wall", "guard", "merchant", "fire", "chest", "bridge", "tower", "mist", "hatch", "boss"]
+              }
+            },
+            "required": ["line", "block"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["skill", "difficulty", "great", "pass", "miss", "fumble"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
