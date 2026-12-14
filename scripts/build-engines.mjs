@@ -3,7 +3,7 @@
 // difference, so the published files and their hashes always match this source.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -36,19 +36,39 @@ const threeVersion = JSON.parse(await readFile(path.join(threePkg, 'package.json
 if (threeVersion !== '0.187.0') throw new Error('engine-three pins Three.js r187, found ' + threeVersion);
 await copyFile(path.join(threePkg, 'LICENSE'), at('components/engine-three/dist/THREE-LICENSE'));
 
-// The files a card receives, in a fixed order. Every file here is MIT licensed and
-// carries its licence text; the separate licence files stay in the repository.
-const published = {
-  'engine-phaser': ['dist/index.mjs', 'dist/phaser.esm.min.js', 'dist/templates/harbor.mjs'],
-  'engine-three': ['dist/index.mjs', 'dist/templates/harbor.mjs'],
-  'template-harbor': ['dist/harbor.mjs'],
-  'game-barrier': ['dist/index.mjs'],
-};
-for (const [name, list] of Object.entries(published)) {
-  const manifestPath = at('components', name, 'component.json');
+// Each component.json lists the files `hearthroom component pack` would pack, sorted by
+// path, because the source CI rebuilds that list and fails on any difference: the entry,
+// declared contexts, tools and variables, a context's .preset.json companion, and every
+// file under dist/ and assets/ except Markdown, licence and dot files. Each listed file is
+// MIT licensed; the code files carry their licence text, the repository keeps the rest.
+async function packedPaths(dir, manifest) {
+  const paths = new Set([manifest.entry, manifest.provides?.variables, ...(manifest.provides?.contexts || []), ...(manifest.provides?.tools || [])]);
+  for (const p of [null, undefined, '']) paths.delete(p);
+  async function walk(rel) {
+    let entries;
+    try { entries = await readdir(path.join(dir, rel), { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    for (const e of entries) {
+      const name = `${rel}/${e.name}`;
+      if (e.isDirectory()) { await walk(name); continue; }
+      const base = e.name.toLowerCase();
+      if (!(base.endsWith('.md') || base.includes('license') || base.startsWith('.'))) paths.add(name);
+    }
+  }
+  await walk('dist');
+  await walk('assets');
+  for (const c of manifest.provides?.contexts || []) {
+    const companion = c.replace(/\.json$/, '') + '.preset.json';
+    if (await stat(path.join(dir, companion)).then((s) => s.isFile(), () => false)) paths.add(companion);
+  }
+  return [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+for (const name of ['engine-phaser', 'engine-three', 'template-harbor', 'game-barrier']) {
+  const dir = at('components', name);
+  const manifestPath = path.join(dir, 'component.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  manifest.files = await Promise.all(list.map(async (file) => {
-    const bytes = await readFile(at('components', name, file));
+  manifest.files = await Promise.all((await packedPaths(dir, manifest)).map(async (file) => {
+    const bytes = await readFile(path.join(dir, file));
     return { path: file, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), license: 'MIT' };
   }));
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');

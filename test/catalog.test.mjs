@@ -1,7 +1,7 @@
 // Every component the official source lists must pass its contract and match the files
 // it publishes: the catalog and `component add` trust these manifests byte for byte.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
@@ -45,6 +45,33 @@ for (const [dir, { at, manifest }] of manifests) {
     }
     for (const dep of Object.keys(manifest.requires.components)) assert.ok(ids.has(dep), dep + ' is in this source');
   });
+
+  // `hearthroom component pack --check` (the source CI) rebuilds this list and fails on any
+  // difference, so the list holds exactly the paths it packs, sorted by path.
+  test(`${dir} lists exactly the files the CLI packs`, () => {
+    assert.deepEqual(manifest.files.map((f) => f.path), packedPaths(at, manifest));
+  });
+}
+
+function packedPaths(at, manifest) {
+  const paths = new Set([manifest.entry, manifest.provides.variables, ...manifest.provides.contexts, ...manifest.provides.tools]);
+  paths.delete(null); paths.delete(undefined); paths.delete('');
+  const walk = (rel) => {
+    if (!existsSync(new URL(rel, at))) return;
+    for (const e of readdirSync(new URL(rel, at), { withFileTypes: true })) {
+      const name = `${rel}/${e.name}`;
+      if (e.isDirectory()) { walk(name); continue; }
+      const base = e.name.toLowerCase();
+      if (base.endsWith('.md') || base.includes('license') || base.startsWith('.')) continue;
+      paths.add(name);
+    }
+  };
+  walk('dist'); walk('assets');
+  for (const c of manifest.provides.contexts) {
+    const companion = c.replace(/\.json$/, '') + '.preset.json';
+    if (existsSync(new URL(companion, at))) paths.add(companion);
+  }
+  return [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 // The site lists this source from hearthroom-index.json alone, so every row must say
@@ -60,7 +87,11 @@ test('the source index matches the manifests it lists', () => {
   assert.deepEqual(index.components, [...manifests].map(([dir, { manifest: m }]) => ({
     id: m.id, version: m.version, kind: m.kind, engine: m.engine, title: m.title, summary: m.summary,
     rating: m.rating, license: m.license || source.license, dir,
-  })));
+  })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), 'rows match the manifests, sorted by id as the CLI writes them');
+  // The CLI compares the compacted bytes, so language maps keep their keys sorted as it writes them.
+  for (const r of index.components) {
+    for (const map of [r.title, r.summary]) assert.deepEqual(Object.keys(map), Object.keys(map).sort(), r.id + ' language keys sorted');
+  }
   const rows = index.components.map((r) => r.id);
   assert.equal(new Set(rows).size, rows.length, 'IDs are unique');
   for (const id of rows) assert.ok(id.startsWith(source.name + '/'), id + ' uses the source name');

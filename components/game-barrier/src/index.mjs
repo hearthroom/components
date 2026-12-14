@@ -128,6 +128,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   function block() {
     if (blocked || disposed) return;
     blocked = true;
+    poll();
     playable = new Promise((resolve) => { release = resolve; });
     clearPanel();
     hideResume();
@@ -276,8 +277,15 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 
+  // Re-reading starts once there is something to act on: a running engine to put away,
+  // or a panel to lift. Not during boot, so an engine's preload has no extra timer.
+  let timer = null;
+  function poll() {
+    if (timer || disposed || !needs.length) return;
+    timer = setInterval(() => { if (missing()) block(); else unblock(); }, pollMs);
+  }
+
   if (missing()) block();
-  const timer = needs.length ? setInterval(() => { if (missing()) block(); else unblock(); }, pollMs) : null;
 
   function dispose() {
     if (disposed) return;
@@ -298,6 +306,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
     mounted() {
       if (disposed || blocked) return;
       ready = true;
+      poll();
       if (!sdk.stage.visible()) { unmount(); showResume(false); }
     },
     dispose,

@@ -33,6 +33,24 @@
       "bytes": 3081,
       "sha256": "2e86adc38d78690e40362af3f1666859ce33efac7f5b5205121fddd3a6b28b91",
       "license": "MIT"
+    },
+    {
+      "path": "templates/contexts/harbormaster.json",
+      "bytes": 880,
+      "sha256": "50e4f9af8989855ae96d776674fce75a5f984d712294bf81a4c52762a2bf869e",
+      "license": "MIT"
+    },
+    {
+      "path": "templates/contexts/harbormaster.preset.json",
+      "bytes": 1232,
+      "sha256": "f84014f97667250fdcb8d5fcfce27675c3899694a10f7e65cf5f81edc149fb47",
+      "license": "MIT"
+    },
+    {
+      "path": "templates/tools.json",
+      "bytes": 482,
+      "sha256": "08fe69c4b828ee6497566d8e2e364ffec74164cec2c974b1752174ae5df91b36",
+      "license": "MIT"
     }
   ],
   "provides": {
