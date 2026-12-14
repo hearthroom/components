@@ -9,7 +9,16 @@ const WEATHER_TINT = { calm: 0x1d4e6b, fog: 0x4a5560, storm: 0x2b2440 };
 // labels(state) returns the status line in the player's language; the card supplies it.
 const defaultLabels = (s) => `${s.coins}/10 · ${s.cargo} · ${s.fuel} · ${s.weather}${s.over ? ' · ' + s.over : ''}`;
 
-export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sfx-pick', labels = defaultLabels, autoStart = true } = {}) {
+// Fits a size×size board under the card's HUD: `top` is how much of the stage the HUD
+// covers (it wraps to two rows on a phone), and the board is centred in what is left.
+export function boardLayout({ width, height, top = 64, bottom = 16 }, size) {
+  const cell = Math.max(8, Math.floor(Math.min(width, height - top - bottom) / size));
+  const free = Math.max(0, height - top - bottom - cell * size);
+  return { cell, origin: { x: Math.floor((width - cell * size) / 2), y: top + Math.floor(free / 2) } };
+}
+
+// insets() returns { top, bottom } in stage pixels; the card measures its HUD and supplies it.
+export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sfx-pick', labels = defaultLabels, autoStart = true, insets = () => ({}) } = {}) {
   let layer = null;
   let hud = null;
   let cell = 48;
@@ -17,8 +26,7 @@ export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sf
 
   function layout(ctx) {
     const { width, height } = ctx.scene.scale;
-    cell = Math.floor(Math.min(width, height - 80) / SIZE);
-    origin = { x: Math.floor((width - cell * SIZE) / 2), y: 64 };
+    ({ cell, origin } = boardLayout({ width, height, ...insets() }, SIZE));
   }
 
   function draw(ctx) {

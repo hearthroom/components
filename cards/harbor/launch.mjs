@@ -113,6 +113,8 @@ async function start() {
     note.style.display = 'block';
   }
 
+  // The HUD wraps to two rows on a phone; the board is laid out below its real height.
+  const hudInsets = () => ({ top: bar.offsetTop + bar.offsetHeight + 8, bottom: 8 });
   let game; let adapter; let harborScene;
   try {
     const core = await import(url('core'));
@@ -121,11 +123,11 @@ async function start() {
     game = core.createGame(template.harbor, sdk, { assetManifest: MANIFEST });
     if (ENGINE === 'three') {
       const { THREE, createThreeAdapter } = await import(url('engine/three'));
-      adapter = createThreeAdapter({ THREE, sdk, scene: harborScene({ waterKey: 'water', crateKey: 'crate', sfxKey: 'sfx-pick' }) });
+      adapter = createThreeAdapter({ THREE, sdk, scene: harborScene({ waterKey: 'water', crateKey: 'crate', sfxKey: 'sfx-pick', insets: hudInsets }) });
     } else {
       const Phaser = (await import(url('engine/phaser'))).default;
       const { createPhaserAdapter } = await import(url('engine/adapter'));
-      adapter = createPhaserAdapter({ Phaser, sdk, scene: harborScene({ boatKey: 'boat', crateKey: 'crate', sfxKey: 'sfx-pick', labels: () => '' }) });
+      adapter = createPhaserAdapter({ Phaser, sdk, scene: harborScene({ boatKey: 'boat', crateKey: 'crate', sfxKey: 'sfx-pick', labels: () => '', insets: hudInsets }) });
     }
   } catch (error) {
     say(t.loadFailed);
