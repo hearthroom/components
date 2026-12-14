@@ -1,0 +1,73 @@
+{
+  "protocol": 1,
+  "components": [
+    {
+      "id": "official/game-core",
+      "version": "1.0.0",
+      "kind": "core",
+      "engine": "none",
+      "title": {
+        "zh-Hant": "遊戲核心",
+        "en": "Game core"
+      },
+      "summary": {
+        "zh-Hant": "沙箱遊戲的命令、回合、回放、存檔與素材載入。",
+        "en": "Commands, turns, replay, saves, and asset loading for sandbox games."
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/game-core"
+    },
+    {
+      "id": "official/engine-phaser",
+      "version": "1.0.0",
+      "kind": "engine-adapter",
+      "engine": "phaser",
+      "title": {
+        "zh-Hant": "Phaser 4 適配",
+        "en": "Phaser 4 adapter"
+      },
+      "summary": {
+        "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景，畫面只讀遊戲狀態，點擊轉成命令。附港口範本。",
+        "en": "Runs a Phaser 4.3 scene on the full-page stage. The scene reads game state and turns taps into commands. Includes the harbor template."
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/engine-phaser"
+    },
+    {
+      "id": "official/engine-three",
+      "version": "1.0.0",
+      "kind": "engine-adapter",
+      "engine": "three",
+      "title": {
+        "zh-Hant": "Three.js 適配",
+        "en": "Three.js adapter"
+      },
+      "summary": {
+        "zh-Hant": "Three.js r187 與適配層打包成單一模組，用幾何物件加圖片貼圖搭 3D 場景。附港口範本。",
+        "en": "Three.js r187 and the adapter in one module, for 3D scenes built from geometry and image textures. Includes the harbor template."
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/engine-three"
+    },
+    {
+      "id": "official/template-harbor",
+      "version": "1.0.0",
+      "kind": "template",
+      "engine": "none",
+      "title": {
+        "zh-Hant": "港口範本",
+        "en": "Harbor template"
+      },
+      "summary": {
+        "zh-Hant": "最小可玩的遊戲定義：開船載貨、回港賣錢，港務長用一次 AI 呼叫決定下一段的天氣。",
+        "en": "A minimal playable game: sail, collect cargo, sell at the dock, and let the harbormaster set the next leg’s weather with one AI call."
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/template-harbor"
+    }
+  ]
+}

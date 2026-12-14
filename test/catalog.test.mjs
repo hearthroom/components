@@ -8,7 +8,7 @@ import Ajv from 'ajv';
 
 const root = new URL('../', import.meta.url);
 const ajv = new Ajv({ allErrors: true });
-for (const name of ['shared', 'hearthroom-source', 'component']) {
+for (const name of ['shared', 'hearthroom-source', 'component', 'hearthroom-index']) {
   ajv.addSchema(JSON.parse(readFileSync(new URL(`contracts/schemas/${name}.schema.json`, root))));
 }
 const schema = (name) => ajv.getSchema(`https://hearthroom.github.io/components/contracts/schemas/${name}.schema.json`);
@@ -46,3 +46,22 @@ for (const [dir, { at, manifest }] of manifests) {
     for (const dep of Object.keys(manifest.requires.components)) assert.ok(ids.has(dep), dep + ' is in this source');
   });
 }
+
+// The site lists this source from hearthroom-index.json alone, so every row must say
+// exactly what the manifest says, with the source's license filled in where a component
+// inherits it. scripts/build-index.mjs writes the file; this keeps it from going stale.
+test('the source index matches the manifests it lists', () => {
+  const file = new URL('hearthroom-index.json', root);
+  assert.ok(existsSync(file), 'hearthroom-index.json exists at the source root');
+  assert.ok(statSync(file).size <= 512 * 1024, 'index is at most 512 KiB');
+  const index = JSON.parse(readFileSync(file));
+  const validate = schema('hearthroom-index');
+  assert.equal(validate(index), true, JSON.stringify(validate.errors));
+  assert.deepEqual(index.components, [...manifests].map(([dir, { manifest: m }]) => ({
+    id: m.id, version: m.version, kind: m.kind, engine: m.engine, title: m.title, summary: m.summary,
+    rating: m.rating, license: m.license || source.license, dir,
+  })));
+  const rows = index.components.map((r) => r.id);
+  assert.equal(new Set(rows).size, rows.length, 'IDs are unique');
+  for (const id of rows) assert.ok(id.startsWith(source.name + '/'), id + ' uses the source name');
+});

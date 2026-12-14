@@ -8,8 +8,9 @@
   "scripts": {
     "test": "tsc --noEmit && node scripts/build-game-core.mjs --check && node --test test/*.test.mjs test/replay/*.test.mjs components/*/test/*.test.mjs tools/*/test/*.test.mjs",
     "build:game-core": "node scripts/build-game-core.mjs",
+    "build:index": "node scripts/build-index.mjs",
     "build": "node scripts/build-game-core.mjs && node scripts/build-engines.mjs",
-    "check:dist": "node scripts/build-engines.mjs && git diff --exit-code -- components/engine-phaser/dist components/engine-three/dist components/template-harbor/dist components/engine-phaser/component.json components/engine-three/component.json components/template-harbor/component.json && test -z \"$(git status --porcelain -- components/engine-phaser/dist components/engine-three/dist components/template-harbor/dist)\"",
+    "check:dist": "node scripts/build-engines.mjs && node scripts/build-index.mjs && git diff --exit-code -- hearthroom-index.json components/engine-phaser/dist components/engine-three/dist components/template-harbor/dist components/engine-phaser/component.json components/engine-three/component.json components/template-harbor/component.json && test -z \"$(git status --porcelain -- components/engine-phaser/dist components/engine-three/dist components/template-harbor/dist)\"",
     "replay:browser": "node scripts/replay-browser.mjs",
     "smoke:card": "node scripts/card-smoke.mjs"
   },
