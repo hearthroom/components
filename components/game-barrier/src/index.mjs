@@ -466,11 +466,12 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       // card's own start voids a read still on its way (unknown), so ask once more.
       if (mine !== chat || disposed) return;
       if (found === false) { firstAnswer = undefined; hideHint(); return; }
-      if (found === null && first) {
+      // Once the player has moved, the strip is gone and stays gone: nothing to ask.
+      if (found === null && first && moves === before) {
         let again;
         try { again = game.save.historyAvailable(); } catch { again = null; }
         Promise.resolve(again).catch(() => null).then((next) => {
-          if (next === false && mine === chat && !disposed) { firstAnswer = undefined; hideHint(); }
+          if (next === false && mine === chat && !disposed && moves === before) { firstAnswer = undefined; hideHint(); }
         });
       }
     });
