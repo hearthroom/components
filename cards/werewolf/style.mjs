@@ -3,7 +3,18 @@ export const style = `
   position:relative;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;color:var(--paper);background:
   radial-gradient(ellipse at 25% 40%,#37273f,transparent 64%),var(--ink);
   font:15px/1.55 system-ui,sans-serif;letter-spacing:.025em;container-type:inline-size;isolation:isolate}
-.guild * {box-sizing:border-box}
+.guild * {box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.guild:lang(ko) {word-break:keep-all}
+.guild:lang(en) .person {display:grid;grid-template-columns:100px 1fr 44px;gap:8px;align-items:center;text-align:left}
+.guild:lang(en) .person span {grid-column:1;grid-row:1}
+.guild:lang(en) .person b {grid-column:3;grid-row:1;text-align:right;font-size:15px}
+.guild:lang(en) .scores {display:grid;gap:3px}
+.guild:lang(en) .track {grid-column:2;grid-row:1}
+.guild:lang(en) .choices {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+.guild:lang(en) .folio .sub {letter-spacing:0}
+.guild:lang(en) .mark {display:none}
+.guild:lang(en) .eyebrow {letter-spacing:0}
+.guild .head>div:last-child {flex:none;max-width:36%}
 .guild h1,.guild h2,.guild p {margin:0}
 .guild :is(h1,h2) {font-family:Georgia,"Songti TC",serif;line-height:1.28;font-weight:800;letter-spacing:.05em}
 .guild h1 {font-size:clamp(20px,5cqw,32px)}
@@ -47,7 +58,7 @@ export const style = `
 .guild .danger {color:#ff9995}
 .guild .charges {font-size:13px;overflow-wrap:anywhere;color:var(--quiet)}
 .guild .notice {color:#ffdfac}
-.guild summary {cursor:pointer;min-height:36px;line-height:36px}
+.guild summary {cursor:pointer;min-height:44px;line-height:1.5;padding:10px 0}
 .guild .spread.meeting .board {display:none}
 .guild .spread:not(.meeting) .log {display:none}
 .guild .legend {border-top:1px solid var(--rail);padding-top:12px}

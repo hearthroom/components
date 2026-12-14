@@ -1,0 +1,842 @@
+{
+  "zh-Hant": {
+    "card": {
+      "name": "公會停電三十秒：兇手其實就是你",
+      "summary": "你偷了聖爵。趁黑溜走、留下別人的信物，再對四位各有記憶的幹部說謊。兩次放逐，都得躲過。",
+      "howToPlay": "點書房拿聖爵，停電後躲開四道燈光，找地方丟下一件信物。\n敲鐘聽證，再點名兩次，用一句謊話把嫌疑推給別人。每次先看預估積分再確認。\n懷疑最高者出局，同分先抓你。再躲過第二夜與第二次放逐就贏。",
+      "welcome": "「等一下，書房的聖爵呢？」管家伸手敲鐘。你把沾了金粉的手藏在斗篷底下，朝騎士那邊瞥了一眼。"
+    },
+    "names": {
+      "you": "你",
+      "seer": "占卜師",
+      "cook": "廚娘",
+      "knight": "騎士",
+      "clerk": "帳房",
+      "table": "全桌"
+    },
+    "props": {
+      "seer": "星盤",
+      "cook": "圍裙",
+      "knight": "手套",
+      "clerk": "印章"
+    },
+    "rooms": {
+      "hall": "大廳",
+      "corridor": "長廊",
+      "study": "書房",
+      "kitchen": "廚房",
+      "cellar": "酒窖",
+      "garden": "花園"
+    },
+    "scene": {
+      "study": "書 房",
+      "kitchen": "廚 房",
+      "cellar": "酒 窖",
+      "garden": "花 園",
+      "hall": "大 廳",
+      "cup": "聖爵",
+      "you": "你"
+    },
+    "evidence": {
+      "line": "{name} ｜ 第 {round} 夜 · {sec} 秒 · {room} ｜ {what}",
+      "sawTake": "看見你取走聖爵",
+      "lit": "燈光照到你",
+      "unseen": "整晚沒照到你",
+      "sawPlant": "看見你放下{name}的{prop}"
+    },
+    "voices": {
+      "seer": {
+        "trait": "在意預言是否應驗，愛用星象比喻，怕人知道自己的預言常出錯。",
+        "samples": [
+          "星盤說你那夜不在書房，可星盤也算錯過。",
+          "這番話像逆行的水星，聽著順，軌跡卻不對。",
+          "你的說法和星象對得上，這回我信你。"
+        ]
+      },
+      "cook": {
+        "trait": "護著學徒，常用菜名打比方，最討厭有人冤枉做事的人。",
+        "samples": [
+          "你這話像沒放鹽的湯，吃不出味道。",
+          "學徒整晚在我眼皮底下，別賴他！",
+          "鍋裡煮什麼我最清楚，你這說法火候剛好。"
+        ]
+      },
+      "knight": {
+        "trait": "重視名譽，說話短促，自尊受挫會急著為自己辯解。",
+        "samples": [
+          "胡說。那晚我守著走廊。",
+          "你敢以名譽起誓？我不敢說謊。",
+          "……我信你。別讓我後悔。"
+        ]
+      },
+      "clerk": {
+        "trait": "句句要對得上帳，對太完美的說詞格外多疑。",
+        "samples": [
+          "你說在花園，帳上沒有這一筆。",
+          "太完整了。真的總有缺角，假的才這麼齊。",
+          "數字對得上。我先記下，不等於信。"
+        ]
+      }
+    },
+    "fallbackLine": "我只認這份紀錄。",
+    "ui": {
+      "title": "公會停電三十秒",
+      "sub": "兇手其實就是你",
+      "loading": "管家正在點燈…",
+      "busyCheckSave": "正在查找這段對話的存檔…",
+      "busyRecord": "正在記錄發言，存檔繁忙時可能要等一分鐘…",
+      "busyDismiss": "正在放棄未確認的發言…",
+      "busyReconcile": "正在核對上次發言…",
+      "busyQuote": "正在核對存檔與預估…",
+      "unconfirmedOpen": "上一次發言是否已預留積分還沒確認。請先核對餘額與積分記錄，放棄這次發言後才能重新預估。",
+      "refused": "積分不足，這次沒有送出。補足積分後請重新預估。",
+      "receiptUncertain": "是否扣了積分還沒確認。請先查看積分記錄，再核對這一回合。",
+      "stepFailed": "這一步沒有完成，請檢查積分與模型後重新預估。",
+      "fallbackNotice": "這次沒有有效發言，改讀目擊原文。",
+      "dismissed": "已放棄這次發言。積分以積分記錄為準。",
+      "dismissFail": "未能核對進度，請稍後再試。",
+      "reconcilePending": "還沒核對完。請稍後再查這次發言。",
+      "quoteFail": "無法取得預估，這次沒有送出。請檢查模型和積分後再試。",
+      "quoteSaveFail": "無法確認存檔或預估，這次沒有送出。請稍後再試。",
+      "resultUnknown": "未能確認發言結果。請查看積分記錄，再核對這一回合。",
+      "statusApplied": "已發言",
+      "statusFallback": "發言無效，改讀目擊原文，懷疑不變",
+      "statusStopped": "已停止",
+      "statusFailed": "未完成",
+      "statusPending": "待核對",
+      "receiptCharged": "{who} · {status} · 扣 {n} 積分",
+      "receiptCheck": "{who} · {status} · 請查看積分記錄",
+      "receiptsSummary": "本次開啟的扣點紀錄 · {n}",
+      "tagTable": "{name}  ／  全桌發言",
+      "tagCall": "{name}  ／  點名對質",
+      "noChange": "懷疑不變",
+      "notesHeader": "目擊紀錄  ／  第 {round} 夜",
+      "scoreOut": "出局",
+      "scoreHeader": "懷疑值  ／  最高者出局，同分先抓你",
+      "lieTo": "對{name}說「{lie}」",
+      "maxCharge": "本次最多扣 {max} 積分，實扣依模型用量。",
+      "confirmTableExpected": "全桌發言 · 約 {n} 積分",
+      "confirmTableMax": "全桌發言 · 最多 {n} 積分",
+      "confirmCallExpected": "點名{name} · 約 {n} 積分",
+      "confirmCallMax": "點名{name} · 最多 {n} 積分",
+      "cancel": "取消",
+      "tableHint": "全桌作證後，可點名兩次替自己辯解。每次發言前都能先看預估。",
+      "ringBell": "敲鐘開會 · 查看預估",
+      "liePlaceholder": "編一句謊話，替自己脫身",
+      "lieAria": "你的辯詞",
+      "sendCall": "對{name}說 · 查看預估",
+      "panelTitle": "公會議事廳",
+      "reconcile": "核對上次發言",
+      "dismiss": "已核對，放棄這次發言",
+      "noSave": "找不到這段對話的存檔。要開新的一局嗎？",
+      "newRun": "開新局",
+      "hudSeconds": "{n} 秒",
+      "hudProgress": "發言進度",
+      "introGuild": "月蝕公會　◆　密令 01",
+      "introTitle": "今晚，你是內鬼。",
+      "introBody": "去左上角的書房偷走聖爵。停電後躲開燈光，把一件信物留在現場，嫁禍給別人。",
+      "introHint": "兩輪會議都別被投出去。全局最多 {calls} 次正常發言，預估約 {total} 積分，依模型而異。每次由你確認。",
+      "enter": "潛入公會 · 不扣積分",
+      "stealLabel": "偷取聖爵",
+      "stealTitle": "點左上角的金杯",
+      "stealHint": "點地面移動。拿到聖爵才會停電，逾時管家就鎖門。",
+      "darkLabel": "第 {round} 夜　／　停電中",
+      "plantHint": "點一下，把信物留在腳下。書房最可疑，被看見反而會露餡。",
+      "plantedSeen": "{room}留下了{name}的{prop}。被看見了，你的懷疑 +{n}。",
+      "plantedHidden": "{room}留下了{name}的{prop}。繼續躲開燈光。",
+      "exileLabel": "第一次放逐",
+      "exileTitle": "{name}被關進地牢。",
+      "exileHint": "你暫時安全了。下次停電只有 {sec} 秒，換個地方再栽贓一次。",
+      "nextNight": "開始第二夜",
+      "endLabel": "公會裁決",
+      "endWon": "你帶著聖爵溜走了。",
+      "endLost": "你被關進了地牢。",
+      "endLocked": "管家鎖門了。",
+      "endNoChalice": "沒拿到聖爵，沒有呼叫幹部。",
+      "endExiled": "被放逐的人　{names}",
+      "again": "再玩一局",
+      "listSep": "、",
+      "meetingLabel": "第 {round} 次會議",
+      "meetingTable": "燈亮了，誰看見你？",
+      "meetingCall": "點名對質　{n} / {max}",
+      "lostItem": "{room}的失物　{name}的{prop}",
+      "watchHunt": "紅斗篷是你，先看清巡邏路線。",
+      "watchLit": "{names}照到你了！",
+      "watchHidden": "藏在暗處，點地面移動。",
+      "loadFail": "公會暫時無法開啟。請重新整理頁面再試。",
+      "expired": "預估已過期，這次沒有送出。請重新預估並確認。"
+    }
+  },
+  "zh-Hans": {
+    "card": {
+      "name": "公会停电三十秒：凶手其实就是你",
+      "summary": "你偷了圣爵。趁黑溜走、留下别人的信物，再对四位各有记忆的干部说谎。两次放逐，都得躲过。",
+      "howToPlay": "点书房拿圣爵，停电后躲开四道灯光，找地方丢下一件信物。\n敲钟听证，再点名两次，用一句谎话把嫌疑推给别人。每次先看预估积分再确认。\n怀疑最高者出局，同分先抓你。再躲过第二夜与第二次放逐就赢。",
+      "welcome": "“等一下，书房的圣爵呢？”管家伸手敲钟。你把沾了金粉的手藏在斗篷底下，朝骑士那边瞥了一眼。"
+    },
+    "names": {
+      "you": "你",
+      "seer": "占卜师",
+      "cook": "厨娘",
+      "knight": "骑士",
+      "clerk": "帐房",
+      "table": "全桌"
+    },
+    "props": {
+      "seer": "星盘",
+      "cook": "围裙",
+      "knight": "手套",
+      "clerk": "印章"
+    },
+    "rooms": {
+      "hall": "大厅",
+      "corridor": "长廊",
+      "study": "书房",
+      "kitchen": "厨房",
+      "cellar": "酒窖",
+      "garden": "花园"
+    },
+    "scene": {
+      "study": "书 房",
+      "kitchen": "厨 房",
+      "cellar": "酒 窖",
+      "garden": "花 园",
+      "hall": "大 厅",
+      "cup": "圣爵",
+      "you": "你"
+    },
+    "evidence": {
+      "line": "{name} ｜ 第 {round} 夜 · {sec} 秒 · {room} ｜ {what}",
+      "sawTake": "看见你取走圣爵",
+      "lit": "灯光照到你",
+      "unseen": "整晚没照到你",
+      "sawPlant": "看见你放下{name}的{prop}"
+    },
+    "voices": {
+      "seer": {
+        "trait": "在意预言是否应验，爱用星象比喻，怕人知道自己的预言常出错。",
+        "samples": [
+          "星盘说你那夜不在书房，可星盘也算错过。",
+          "这番话像逆行的水星，听着顺，轨迹却不对。",
+          "你的说法和星象对得上，这回我信你。"
+        ]
+      },
+      "cook": {
+        "trait": "护着学徒，常用菜名打比方，最讨厌有人冤枉做事的人。",
+        "samples": [
+          "你这话像没放盐的汤，吃不出味道。",
+          "学徒整晚在我眼皮底下，别赖他！",
+          "锅里煮什么我最清楚，你这说法火候刚好。"
+        ]
+      },
+      "knight": {
+        "trait": "重视名誉，说话短促，自尊受挫会急着为自己辩解。",
+        "samples": [
+          "胡说。那晚我守着走廊。",
+          "你敢以名誉起誓？我不敢说谎。",
+          "……我信你。别让我后悔。"
+        ]
+      },
+      "clerk": {
+        "trait": "句句要对得上帐，对太完美的说词格外多疑。",
+        "samples": [
+          "你说在花园，帐上没有这一笔。",
+          "太完整了。真的总有缺角，假的才这么齐。",
+          "数字对得上。我先记下，不等于信。"
+        ]
+      }
+    },
+    "fallbackLine": "我只认这份记录。",
+    "ui": {
+      "title": "公会停电三十秒",
+      "sub": "凶手其实就是你",
+      "loading": "管家正在点灯…",
+      "busyCheckSave": "正在查找这段对话的存盘…",
+      "busyRecord": "正在记录发言，存盘繁忙时可能要等一分钟…",
+      "busyDismiss": "正在放弃未确认的发言…",
+      "busyReconcile": "正在核对上次发言…",
+      "busyQuote": "正在核对存盘与预估…",
+      "unconfirmedOpen": "上一次发言是否已预留积分还没确认。请先核对余额与积分记录，放弃这次发言后才能重新预估。",
+      "refused": "积分不足，这次没有送出。补足积分后请重新预估。",
+      "receiptUncertain": "是否扣了积分还没确认。请先查看积分记录，再核对这一回合。",
+      "stepFailed": "这一步没有完成，请检查积分与模型后重新预估。",
+      "fallbackNotice": "这次没有有效发言，改读目击原文。",
+      "dismissed": "已放弃这次发言。积分以积分记录为准。",
+      "dismissFail": "未能核对进度，请稍后再试。",
+      "reconcilePending": "还没核对完。请稍后再查这次发言。",
+      "quoteFail": "无法取得预估，这次没有送出。请检查模型和积分后再试。",
+      "quoteSaveFail": "无法确认存盘或预估，这次没有送出。请稍后再试。",
+      "resultUnknown": "未能确认发言结果。请查看积分记录，再核对这一回合。",
+      "statusApplied": "已发言",
+      "statusFallback": "发言无效，改读目击原文，怀疑不变",
+      "statusStopped": "已停止",
+      "statusFailed": "未完成",
+      "statusPending": "待核对",
+      "receiptCharged": "{who} · {status} · 扣 {n} 积分",
+      "receiptCheck": "{who} · {status} · 请查看积分记录",
+      "receiptsSummary": "本次打开的扣点记录 · {n}",
+      "tagTable": "{name}  ／  全桌发言",
+      "tagCall": "{name}  ／  点名对质",
+      "noChange": "怀疑不变",
+      "notesHeader": "目击记录  ／  第 {round} 夜",
+      "scoreOut": "出局",
+      "scoreHeader": "怀疑值  ／  最高者出局，同分先抓你",
+      "lieTo": "对{name}说“{lie}”",
+      "maxCharge": "本次最多扣 {max} 积分，实扣依模型用量。",
+      "confirmTableExpected": "全桌发言 · 约 {n} 积分",
+      "confirmTableMax": "全桌发言 · 最多 {n} 积分",
+      "confirmCallExpected": "点名{name} · 约 {n} 积分",
+      "confirmCallMax": "点名{name} · 最多 {n} 积分",
+      "cancel": "取消",
+      "tableHint": "全桌作证后，可点名两次替自己辩解。每次发言前都能先看预估。",
+      "ringBell": "敲钟开会 · 查看预估",
+      "liePlaceholder": "编一句谎话，替自己脱身",
+      "lieAria": "你的辩词",
+      "sendCall": "对{name}说 · 查看预估",
+      "panelTitle": "公会议事厅",
+      "reconcile": "核对上次发言",
+      "dismiss": "已核对，放弃这次发言",
+      "noSave": "找不到这段对话的存盘。要开新的一局吗？",
+      "newRun": "开新局",
+      "hudSeconds": "{n} 秒",
+      "hudProgress": "发言进度",
+      "introGuild": "月蚀公会　◆　密令 01",
+      "introTitle": "今晚，你是内鬼。",
+      "introBody": "去左上角的书房偷走圣爵。停电后躲开灯光，把一件信物留在现场，嫁祸给别人。",
+      "introHint": "两轮会议都别被投出去。全局最多 {calls} 次正常发言，预估约 {total} 积分，依模型而异。每次由你确认。",
+      "enter": "潜入公会 · 不扣积分",
+      "stealLabel": "偷取圣爵",
+      "stealTitle": "点左上角的金杯",
+      "stealHint": "点地面移动。拿到圣爵才会停电，逾时管家就锁门。",
+      "darkLabel": "第 {round} 夜　／　停电中",
+      "plantHint": "点一下，把信物留在脚下。书房最可疑，被看见反而会露馅。",
+      "plantedSeen": "{room}留下了{name}的{prop}。被看见了，你的怀疑 +{n}。",
+      "plantedHidden": "{room}留下了{name}的{prop}。继续躲开灯光。",
+      "exileLabel": "第一次放逐",
+      "exileTitle": "{name}被关进地牢。",
+      "exileHint": "你暂时安全了。下次停电只有 {sec} 秒，换个地方再栽赃一次。",
+      "nextNight": "开始第二夜",
+      "endLabel": "公会裁决",
+      "endWon": "你带着圣爵溜走了。",
+      "endLost": "你被关进了地牢。",
+      "endLocked": "管家锁门了。",
+      "endNoChalice": "没拿到圣爵，没有调用干部。",
+      "endExiled": "被放逐的人　{names}",
+      "again": "再玩一局",
+      "listSep": "、",
+      "meetingLabel": "第 {round} 次会议",
+      "meetingTable": "灯亮了，谁看见你？",
+      "meetingCall": "点名对质　{n} / {max}",
+      "lostItem": "{room}的失物　{name}的{prop}",
+      "watchHunt": "红斗篷是你，先看清巡逻路线。",
+      "watchLit": "{names}照到你了！",
+      "watchHidden": "藏在暗处，点地面移动。",
+      "loadFail": "公会暂时无法打开。请刷新页面再试。",
+      "expired": "预估已过期，这次没有发送。请重新预估并确认。"
+    }
+  },
+  "en": {
+    "card": {
+      "name": "Thirty-Second Guild Blackout: The Culprit Is You",
+      "summary": "You stole the Chalice. Slip away in the dark, leave someone else's keepsake behind, and lie to four officers who each remember what they saw. Survive both banishments.",
+      "howToPlay": "Tap the study to take the Chalice. When the lights go out, dodge the four light beams and drop one keepsake somewhere.\nRing the bell for the hearing, then name two officers and push the blame onto someone else with a single lie. Check the estimated credits before each confirm.\nThe most suspected officer is banished, and ties go to you. Survive the second night and the second banishment to win.",
+      "welcome": "“Wait, where's the Chalice from the study?” The butler reaches for the bell. You tuck your gold-dusted hand under your cloak and glance toward the knight."
+    },
+    "names": {
+      "you": "You",
+      "seer": "Seer",
+      "cook": "Cook",
+      "knight": "Knight",
+      "clerk": "Bookkeeper",
+      "table": "The whole table"
+    },
+    "props": {
+      "seer": "astrolabe",
+      "cook": "apron",
+      "knight": "gauntlet",
+      "clerk": "seal"
+    },
+    "rooms": {
+      "hall": "Great Hall",
+      "corridor": "Corridor",
+      "study": "Study",
+      "kitchen": "Kitchen",
+      "cellar": "Wine Cellar",
+      "garden": "Garden"
+    },
+    "scene": {
+      "study": "Study",
+      "kitchen": "Kitchen",
+      "cellar": "Cellar",
+      "garden": "Garden",
+      "hall": "Hall",
+      "cup": "Chalice",
+      "you": "You"
+    },
+    "evidence": {
+      "line": "{name} | Night {round} · {sec}s · {room} | {what}",
+      "sawTake": "Saw you take the Chalice",
+      "lit": "Light caught you",
+      "unseen": "Never saw you all night",
+      "sawPlant": "Saw you set down {name}'s {prop}"
+    },
+    "voices": {
+      "seer": {
+        "trait": "Cares whether prophecies come true, speaks in star metaphors, and hates anyone knowing how often the predictions miss.",
+        "samples": [
+          "The stars say you weren't in the study. They've erred before.",
+          "That's Mercury in retrograde: smooth words, wrong orbit.",
+          "Your story fits the stars. I'll believe you this once."
+        ]
+      },
+      "cook": {
+        "trait": "Protects the apprentice, compares everything to dishes, and can't stand anyone blaming the one who does the work.",
+        "samples": [
+          "That story is soup without salt. No flavor.",
+          "My apprentice was in my sight all night. Leave them out!",
+          "I know every pot in here. Your story is cooked just right."
+        ]
+      },
+      "knight": {
+        "trait": "Values honor, speaks in short bursts, and rushes to defend himself when his pride is hurt.",
+        "samples": [
+          "Nonsense. I held the corridor that night.",
+          "Swear on your honor. I can't lie.",
+          "...I believe you. Don't make me regret it."
+        ]
+      },
+      "clerk": {
+        "trait": "Every word must match the books, and a story that is too perfect makes the clerk suspicious.",
+        "samples": [
+          "You say the garden. The ledger has no such entry.",
+          "Too complete. True stories have gaps. False ones balance.",
+          "The numbers match. I'll note it. That isn't trust."
+        ]
+      }
+    },
+    "fallbackLine": "I go by this record.",
+    "ui": {
+      "title": "Guild Blackout in Thirty Seconds",
+      "sub": "The culprit is you",
+      "loading": "The butler is lighting the lamps…",
+      "busyCheckSave": "Looking up this chat's save…",
+      "busyRecord": "Recording the statement. If saving is busy, this can take up to a minute…",
+      "busyDismiss": "Dropping the unconfirmed statement…",
+      "busyReconcile": "Checking the last statement…",
+      "busyQuote": "Checking the save and the estimate…",
+      "unconfirmedOpen": "It isn't confirmed whether credits were reserved for the last statement. Check your balance and credit history. You can request a new estimate after dropping this statement.",
+      "refused": "Not enough credits, so nothing was sent. Top up and request the estimate again.",
+      "receiptUncertain": "It isn't confirmed whether credits were charged. Check the credit history, then verify this round.",
+      "stepFailed": "This step didn't finish. Check your credits and the model, then request the estimate again.",
+      "fallbackNotice": "No valid statement came back, so the witness record is read as is.",
+      "dismissed": "Statement dropped. The credit history is the source of truth for credits.",
+      "dismissFail": "Couldn't verify progress. Try again shortly.",
+      "reconcilePending": "Not verified yet. Check this statement again shortly.",
+      "quoteFail": "Couldn't get an estimate, so nothing was sent. Check the model and your credits, then try again.",
+      "quoteSaveFail": "Couldn't confirm the save or the estimate, so nothing was sent. Try again shortly.",
+      "resultUnknown": "Couldn't confirm the result of the statement. Check the credit history, then verify this round.",
+      "statusApplied": "Spoke",
+      "statusFallback": "Invalid statement, witness record read as is, suspicion unchanged",
+      "statusStopped": "Stopped",
+      "statusFailed": "Not finished",
+      "statusPending": "To verify",
+      "receiptCharged": "{who} · {status} · {n} credits charged",
+      "receiptCheck": "{who} · {status} · Check the credit history",
+      "receiptsSummary": "Charges this session · {n}",
+      "tagTable": "{name}  /  Table statement",
+      "tagCall": "{name}  /  Confrontation",
+      "noChange": "Suspicion unchanged",
+      "notesHeader": "Witness record  /  Night {round}",
+      "scoreOut": "Out",
+      "scoreHeader": "Suspicion  /  Highest is out, ties go to you",
+      "lieTo": "To {name}: “{lie}”",
+      "maxCharge": "Up to {max} credits this time. The actual charge follows model usage.",
+      "confirmTableExpected": "Table statement · about {n} credits",
+      "confirmTableMax": "Table statement · up to {n} credits",
+      "confirmCallExpected": "Confront {name} · about {n} credits",
+      "confirmCallMax": "Confront {name} · up to {n} credits",
+      "cancel": "Cancel",
+      "tableHint": "After the table testifies, you can confront two officers to defend yourself. You see an estimate before each statement.",
+      "ringBell": "Ring the bell · See estimate",
+      "liePlaceholder": "Make up a lie to get out of this",
+      "lieAria": "Your defense",
+      "sendCall": "Say to {name} · See estimate",
+      "panelTitle": "Guild council",
+      "reconcile": "Check last statement",
+      "dismiss": "Checked, drop this statement",
+      "noSave": "Couldn't find this chat's save. Start a new run?",
+      "newRun": "New run",
+      "hudSeconds": "{n}s",
+      "hudProgress": "Statements",
+      "introGuild": "Eclipse Guild　◆　Secret order 01",
+      "introTitle": "Tonight, you're the traitor.",
+      "introBody": "Steal the Chalice from the study in the top left. When the lights go out, dodge the beams, leave a keepsake at the scene, and frame someone else.",
+      "introHint": "Don't get voted out in either meeting. A whole run has at most {calls} regular statements, estimated at about {total} credits, depending on the model. You confirm each one.",
+      "enter": "Sneak in · Free",
+      "stealLabel": "Steal the Chalice",
+      "stealTitle": "Tap the gold cup in the top left",
+      "stealHint": "Tap the floor to move. The lights go out only once you hold the Chalice, and if time runs out the butler locks the doors.",
+      "darkLabel": "Night {round}　/　Blackout",
+      "plantHint": "Tap once to leave a keepsake underfoot. The study is the most suspicious spot, and being seen there gives you away.",
+      "plantedSeen": "Left {name}'s {prop} in the {room}. You were seen, so your suspicion rises by {n}.",
+      "plantedHidden": "Left {name}'s {prop} in the {room}. Keep avoiding the lights.",
+      "exileLabel": "First banishment",
+      "exileTitle": "{name} was thrown in the dungeon.",
+      "exileHint": "You're safe for now. The next blackout lasts only {sec} seconds, so frame someone else from a new spot.",
+      "nextNight": "Start night two",
+      "endLabel": "Guild verdict",
+      "endWon": "You slipped away with the Chalice.",
+      "endLost": "You were thrown in the dungeon.",
+      "endLocked": "The butler locked the doors.",
+      "endNoChalice": "No Chalice taken, no officers called.",
+      "endExiled": "Banished　{names}",
+      "again": "Play again",
+      "listSep": ", ",
+      "meetingLabel": "Meeting {round}",
+      "meetingTable": "Lights on. Who saw you?",
+      "meetingCall": "Confrontation　{n} / {max}",
+      "lostItem": "{room}, lost item　{name}'s {prop}",
+      "watchHunt": "You're Red Cloak. Learn the patrol routes first.",
+      "watchLit": "{names} caught you in the light!",
+      "watchHidden": "You're in the dark. Tap the floor to move.",
+      "loadFail": "The guild can't open right now. Refresh the page and try again.",
+      "expired": "This estimate expired. Nothing was sent. Get a new estimate and confirm it."
+    }
+  },
+  "ja": {
+    "card": {
+      "name": "ギルド停電30秒：犯人は実はあなた",
+      "summary": "聖杯を盗んだのはあなた。暗闇に紛れて逃げ、他人の持ち物を現場に残し、それぞれ記憶を持つ4人の幹部に嘘をつきます。2回の追放を、どちらも切り抜けましょう。",
+      "howToPlay": "書斎をタップして聖杯を取り、停電したら4本の光を避けて、どこかに持ち物をひとつ置きます。\n鐘を鳴らして聴取を開き、2回指名して、嘘をひとつ使って疑いを他の人に押しつけます。確定する前に、毎回見積もりのポイントを確認してください。\n疑いがいちばん高い人が追放されます。同点ならあなたが先です。2夜目と2回目の追放を切り抜ければ勝ちです。",
+      "welcome": "「待て、書斎の聖杯はどこだ？」執事が鐘に手を伸ばす。金粉のついた手をマントの下に隠し、あなたは騎士のほうをちらりと見た。"
+    },
+    "names": {
+      "you": "あなた",
+      "seer": "占い師",
+      "cook": "料理番",
+      "knight": "騎士",
+      "clerk": "帳簿係",
+      "table": "全員"
+    },
+    "props": {
+      "seer": "星図盤",
+      "cook": "エプロン",
+      "knight": "手袋",
+      "clerk": "印章"
+    },
+    "rooms": {
+      "hall": "大広間",
+      "corridor": "回廊",
+      "study": "書斎",
+      "kitchen": "厨房",
+      "cellar": "酒蔵",
+      "garden": "庭園"
+    },
+    "scene": {
+      "study": "書斎",
+      "kitchen": "厨房",
+      "cellar": "酒蔵",
+      "garden": "庭園",
+      "hall": "大広間",
+      "cup": "聖杯",
+      "you": "あなた"
+    },
+    "evidence": {
+      "line": "{name} ｜ 第{round}夜 · {sec}秒 · {room} ｜ {what}",
+      "sawTake": "あなたが聖杯を取るのを見た",
+      "lit": "明かりがあなたを照らした",
+      "unseen": "一晩中あなたを照らさなかった",
+      "sawPlant": "あなたが{name}の{prop}を置くのを見た"
+    },
+    "voices": {
+      "seer": {
+        "trait": "予言が当たるかどうかを気にして、星にたとえて話します。予言がよく外れることは知られたくありません。",
+        "samples": [
+          "星盤では、あの夜あなたは書斎にいません。でも星も外します。",
+          "水星が逆行したような話ね。滑らかなのに、軌道がずれてる。",
+          "星の巡りと合っています。今回は信じましょう。"
+        ]
+      },
+      "cook": {
+        "trait": "見習いをかばい、料理にたとえて話し、働く者に濡れ衣を着せる人が大嫌いです。",
+        "samples": [
+          "塩の入ってないスープみたいな話だね。味がしない。",
+          "見習いは一晩中あたしの目の前にいたよ。濡れ衣はやめな！",
+          "鍋の中身はあたしが一番知ってる。その話は火加減がいい。"
+        ]
+      },
+      "knight": {
+        "trait": "名誉を重んじ、短く言い切ります。誇りを傷つけられると、慌てて自分を弁護します。",
+        "samples": [
+          "戯言だ。あの夜、回廊を守っていたのは私だ。",
+          "名誉にかけて誓えるか。私は偽れない。",
+          "……信じよう。後悔させるなよ。"
+        ]
+      },
+      "clerk": {
+        "trait": "言葉のひとつひとつが帳簿と合っていなければ気が済まず、整いすぎた話ほど疑います。",
+        "samples": [
+          "庭にいたとのことですが、帳簿にその記載はありません。",
+          "整いすぎです。本物には欠けがあり、偽物ほど揃います。",
+          "数字は合いますね。記録はしますが、信じたとは限りません。"
+        ]
+      }
+    },
+    "fallbackLine": "私はこの記録だけを信じます。",
+    "ui": {
+      "title": "ギルド停電30秒",
+      "sub": "犯人は実はあなた",
+      "loading": "執事が明かりを灯しています…",
+      "busyCheckSave": "この会話のセーブデータを探しています…",
+      "busyRecord": "発言を記録しています。セーブが混み合っていると1分ほどかかることがあります…",
+      "busyDismiss": "未確認の発言を取り下げています…",
+      "busyReconcile": "前回の発言を確認しています…",
+      "busyQuote": "セーブデータと見積もりを確認しています…",
+      "unconfirmedOpen": "前回の発言でポイントが確保されたかどうかが確認できていません。残高とポイント履歴を確認してください。この発言を取り下げると、見積もりをやり直せます。",
+      "refused": "ポイントが足りないため、送信されませんでした。ポイントを補充してから見積もりをやり直してください。",
+      "receiptUncertain": "ポイントが減ったかどうかがまだ確認できていません。先にポイント履歴を確認してから、このラウンドを照合してください。",
+      "stepFailed": "このステップは完了しませんでした。ポイントとモデルを確認して、見積もりをやり直してください。",
+      "fallbackNotice": "有効な発言がなかったため、目撃記録をそのまま読みます。",
+      "dismissed": "この発言を取り下げました。ポイントはポイント履歴を基準にします。",
+      "dismissFail": "進行状況を確認できませんでした。しばらくしてからもう一度お試しください。",
+      "reconcilePending": "まだ確認が終わっていません。しばらくしてからもう一度確認してください。",
+      "quoteFail": "見積もりを取得できず、送信されませんでした。モデルとポイントを確認して、もう一度お試しください。",
+      "quoteSaveFail": "セーブデータか見積もりを確認できず、送信されませんでした。しばらくしてからもう一度お試しください。",
+      "resultUnknown": "発言の結果を確認できませんでした。ポイント履歴を確認してから、このラウンドを照合してください。",
+      "statusApplied": "発言済み",
+      "statusFallback": "発言が無効のため目撃記録をそのまま読み、疑いは変わらず",
+      "statusStopped": "停止",
+      "statusFailed": "未完了",
+      "statusPending": "要確認",
+      "receiptCharged": "{who} · {status} · {n}ポイント消費",
+      "receiptCheck": "{who} · {status} · ポイント履歴を確認してください",
+      "receiptsSummary": "今回のポイント消費履歴 · {n}",
+      "tagTable": "{name}  ／  全員の発言",
+      "tagCall": "{name}  ／  指名しての追及",
+      "noChange": "疑いは変わらず",
+      "notesHeader": "目撃記録  ／  第{round}夜",
+      "scoreOut": "追放",
+      "scoreHeader": "疑い度  ／  最も高い人が追放、同点ならあなたが先",
+      "lieTo": "{name}に「{lie}」と言う",
+      "maxCharge": "今回は最大{max}ポイント。実際の消費はモデルの使用量で決まります。",
+      "confirmTableExpected": "全員の発言 · 約{n}ポイント",
+      "confirmTableMax": "全員の発言 · 最大{n}ポイント",
+      "confirmCallExpected": "{name}を追及 · 約{n}ポイント",
+      "confirmCallMax": "{name}を追及 · 最大{n}ポイント",
+      "cancel": "キャンセル",
+      "tableHint": "全員が証言したあと、2回まで指名して自分を弁護できます。発言の前に毎回見積もりを確認できます。",
+      "ringBell": "鐘を鳴らして会議 · 見積もりを見る",
+      "liePlaceholder": "切り抜けるための嘘をひとつ考えよう",
+      "lieAria": "あなたの弁明",
+      "sendCall": "{name}に言う · 見積もりを見る",
+      "panelTitle": "ギルド会議室",
+      "reconcile": "前回の発言を確認",
+      "dismiss": "確認済み、この発言を取り下げる",
+      "noSave": "この会話のセーブデータが見つかりません。新しいゲームを始めますか？",
+      "newRun": "新しいゲーム",
+      "hudSeconds": "{n}秒",
+      "hudProgress": "発言の進み具合",
+      "introGuild": "月蝕ギルド　◆　密命 01",
+      "introTitle": "今夜、あなたが内通者です。",
+      "introBody": "左上の書斎から聖杯を盗み出します。停電したら光を避け、持ち物をひとつ現場に残して、他の人に罪を着せましょう。",
+      "introHint": "2回の会議のどちらでも追放されないこと。1回のプレイで通常の発言は最大{calls}回、見積もりは約{total}ポイントで、モデルによって変わります。毎回あなたが確認します。",
+      "enter": "ギルドに潜入 · ポイントは減りません",
+      "stealLabel": "聖杯を盗む",
+      "stealTitle": "左上の金の杯をタップ",
+      "stealHint": "床をタップして移動します。聖杯を手に入れるまで停電は起きず、時間切れになると執事が扉を閉めます。",
+      "darkLabel": "第{round}夜　／　停電中",
+      "plantHint": "タップして足元に持ち物を残します。書斎がいちばん怪しく、見られるとかえってばれます。",
+      "plantedSeen": "{room}に{name}の{prop}を残した。見られたため、疑いが{n}上がった。",
+      "plantedHidden": "{room}に{name}の{prop}を残した。引き続き光を避けよう。",
+      "exileLabel": "1回目の追放",
+      "exileTitle": "{name}は地下牢に入れられた。",
+      "exileHint": "ひとまず安全です。次の停電は{sec}秒だけ。場所を変えて、もう一度罪を着せましょう。",
+      "nextNight": "2夜目を始める",
+      "endLabel": "ギルドの裁定",
+      "endWon": "聖杯を持って逃げ切った。",
+      "endLost": "あなたは地下牢に入れられた。",
+      "endLocked": "執事が扉を閉めた。",
+      "endNoChalice": "聖杯は取れず、幹部も呼ばれませんでした。",
+      "endExiled": "追放された人　{names}",
+      "again": "もう一回遊ぶ",
+      "listSep": "、",
+      "meetingLabel": "第{round}回会議",
+      "meetingTable": "明かりがついた。誰があなたを見た？",
+      "meetingCall": "指名しての追及　{n} / {max}",
+      "lostItem": "{room}の落とし物　{name}の{prop}",
+      "watchHunt": "あなたは赤いマント。まず巡回ルートを見極めよう。",
+      "watchLit": "{names}に照らされた！",
+      "watchHidden": "暗がりに隠れています。床をタップして移動しよう。",
+      "loadFail": "ギルドを開けませんでした。ページを再読み込みしてください。",
+      "expired": "見積もりの有効期限が切れました。送信されていません。もう一度見積もりを確認してください。"
+    }
+  },
+  "ko": {
+    "card": {
+      "name": "길드 정전 30초: 범인은 사실 당신",
+      "summary": "성배를 훔친 건 당신이에요. 어둠을 틈타 빠져나가 남의 소지품을 남기고, 각자 기억을 가진 간부 네 명에게 거짓말을 하세요. 두 번의 추방을 모두 피해야 해요.",
+      "howToPlay": "서재를 눌러 성배를 챙기고, 정전되면 빛줄기 네 개를 피해 소지품 하나를 어딘가에 놓아요.\n종을 쳐서 청문을 열고, 두 번 지목해 거짓말 한마디로 의심을 다른 사람에게 떠넘겨요. 확정하기 전에 매번 예상 포인트를 확인하세요.\n의심이 가장 높은 사람이 추방돼요. 동점이면 당신이 먼저예요. 둘째 밤과 두 번째 추방까지 피하면 승리해요.",
+      "welcome": "“잠깐, 서재의 성배는 어디 갔지?” 집사가 종을 치려고 손을 뻗는다. 당신은 금가루가 묻은 손을 망토 속에 감추고 기사 쪽을 힐끗 본다."
+    },
+    "names": {
+      "you": "당신",
+      "seer": "점술가",
+      "cook": "주방장",
+      "knight": "기사",
+      "clerk": "장부 담당",
+      "table": "전원"
+    },
+    "props": {
+      "seer": "별자리판",
+      "cook": "앞치마",
+      "knight": "장갑",
+      "clerk": "도장"
+    },
+    "rooms": {
+      "hall": "대연회장",
+      "corridor": "회랑",
+      "study": "서재",
+      "kitchen": "주방",
+      "cellar": "와인 저장고",
+      "garden": "정원"
+    },
+    "scene": {
+      "study": "서재",
+      "kitchen": "주방",
+      "cellar": "저장고",
+      "garden": "정원",
+      "hall": "대연회장",
+      "cup": "성배",
+      "you": "당신"
+    },
+    "evidence": {
+      "line": "{name} ｜ {round}번째 밤 · {sec}초 · {room} ｜ {what}",
+      "sawTake": "당신이 성배를 가져가는 걸 봤어요",
+      "lit": "불빛이 당신을 비췄어요",
+      "unseen": "밤새 당신을 비추지 못했어요",
+      "sawPlant": "당신이 {name}의 {prop} 두는 걸 봤어요"
+    },
+    "voices": {
+      "seer": {
+        "trait": "예언이 맞는지 신경 쓰고 별에 빗대어 말해요. 자기 예언이 자주 틀린다는 걸 들키기 싫어해요.",
+        "samples": [
+          "별은 서재에 안 계셨다 하네요. 별도 틀리지만요.",
+          "역행하는 수성 같네요. 매끈한데 궤도가 틀려요.",
+          "별의 흐름과 맞아요. 이번엔 믿어 볼게요."
+        ]
+      },
+      "cook": {
+        "trait": "견습생을 감싸고 요리에 빗대어 말하며, 일하는 사람에게 누명을 씌우는 걸 제일 싫어해요.",
+        "samples": [
+          "소금 안 넣은 국 같은 말이네. 맛이 없어.",
+          "견습생은 밤새 내 눈앞에 있었어! 덮어씌우지 마.",
+          "냄비 속은 내가 제일 잘 알아. 불 조절이 딱 맞네."
+        ]
+      },
+      "knight": {
+        "trait": "명예를 중시하고 짧게 말해요. 자존심이 상하면 서둘러 자신을 변호해요.",
+        "samples": [
+          "헛소리. 그날 밤 회랑은 내가 지켰다.",
+          "명예를 걸고 맹세할 수 있나. 나는 거짓말 못 한다.",
+          "……믿겠다. 후회하게 하지 마라."
+        ]
+      },
+      "clerk": {
+        "trait": "모든 말이 장부와 맞아야 하고, 너무 완벽한 이야기일수록 더 의심해요.",
+        "samples": [
+          "정원에 계셨다고요? 장부에 그런 기록은 없습니다.",
+          "너무 완벽합니다. 진짜엔 빈틈이 있습니다.",
+          "숫자는 맞습니다. 기록하되, 믿지는 않습니다."
+        ]
+      }
+    },
+    "fallbackLine": "저는 이 기록만 믿습니다.",
+    "ui": {
+      "title": "길드 정전 30초",
+      "sub": "범인은 사실 당신",
+      "loading": "집사가 등불을 켜는 중이에요…",
+      "busyCheckSave": "이 대화의 저장 데이터를 찾는 중…",
+      "busyRecord": "발언을 기록하는 중이에요. 저장이 몰리면 1분쯤 걸릴 수 있어요…",
+      "busyDismiss": "확인되지 않은 발언을 포기하는 중…",
+      "busyReconcile": "지난 발언을 확인하는 중…",
+      "busyQuote": "저장 데이터와 예상 포인트를 확인하는 중…",
+      "unconfirmedOpen": "지난 발언에 포인트가 확보됐는지 아직 확인하지 못했어요. 잔액과 포인트 내역을 확인하세요. 이번 발언을 포기하면 예상 포인트를 다시 받을 수 있어요.",
+      "refused": "포인트가 부족해서 보내지 않았어요. 포인트를 채운 뒤 예상 포인트를 다시 확인하세요.",
+      "receiptUncertain": "포인트가 차감됐는지 아직 확인하지 못했어요. 먼저 포인트 내역을 확인한 뒤 이번 라운드를 대조하세요.",
+      "stepFailed": "이 단계가 끝나지 않았어요. 포인트와 모델을 확인하고 예상 포인트를 다시 받으세요.",
+      "fallbackNotice": "유효한 발언이 없어서 목격 기록을 그대로 읽어요.",
+      "dismissed": "이번 발언을 포기했어요. 포인트는 포인트 내역을 기준으로 해요.",
+      "dismissFail": "진행 상황을 확인하지 못했어요. 잠시 뒤에 다시 시도하세요.",
+      "reconcilePending": "아직 확인이 끝나지 않았어요. 잠시 뒤에 이번 발언을 다시 확인하세요.",
+      "quoteFail": "예상 포인트를 받지 못해서 보내지 않았어요. 모델과 포인트를 확인하고 다시 시도하세요.",
+      "quoteSaveFail": "저장 데이터나 예상 포인트를 확인하지 못해서 보내지 않았어요. 잠시 뒤에 다시 시도하세요.",
+      "resultUnknown": "발언 결과를 확인하지 못했어요. 포인트 내역을 확인한 뒤 이번 라운드를 대조하세요.",
+      "statusApplied": "발언함",
+      "statusFallback": "발언이 무효여서 목격 기록을 그대로 읽음, 의심 변화 없음",
+      "statusStopped": "중단됨",
+      "statusFailed": "미완료",
+      "statusPending": "확인 필요",
+      "receiptCharged": "{who} · {status} · {n}포인트 차감",
+      "receiptCheck": "{who} · {status} · 포인트 내역 확인 필요",
+      "receiptsSummary": "이번에 연 차감 내역 · {n}",
+      "tagTable": "{name}  ／  전원 발언",
+      "tagCall": "{name}  ／  지목 추궁",
+      "noChange": "의심 변화 없음",
+      "notesHeader": "목격 기록  ／  {round}번째 밤",
+      "scoreOut": "탈락",
+      "scoreHeader": "의심 수치  ／  가장 높은 사람이 탈락, 동점이면 당신이 먼저",
+      "lieTo": "{name}에게 ‘{lie}’",
+      "maxCharge": "이번에는 최대 {max}포인트예요. 실제 차감은 모델 사용량에 따라 정해져요.",
+      "confirmTableExpected": "전원 발언 · 약 {n}포인트",
+      "confirmTableMax": "전원 발언 · 최대 {n}포인트",
+      "confirmCallExpected": "{name} 추궁 · 약 {n}포인트",
+      "confirmCallMax": "{name} 추궁 · 최대 {n}포인트",
+      "cancel": "취소",
+      "tableHint": "전원이 증언한 뒤에는 두 번 지목해서 스스로 변호할 수 있어요. 발언 전마다 예상 포인트를 먼저 볼 수 있어요.",
+      "ringBell": "종 치고 회의 · 예상 포인트 보기",
+      "liePlaceholder": "빠져나갈 거짓말을 한마디 지어내세요",
+      "lieAria": "당신의 변론",
+      "sendCall": "{name}에게 말하기 · 예상 포인트 보기",
+      "panelTitle": "길드 회의실",
+      "reconcile": "지난 발언 확인",
+      "dismiss": "확인했어요, 이번 발언 포기",
+      "noSave": "이 대화의 저장 데이터를 찾을 수 없어요. 새 판을 시작할까요?",
+      "newRun": "새 판 시작",
+      "hudSeconds": "{n}초",
+      "hudProgress": "발언 진행",
+      "introGuild": "월식 길드　◆　밀명 01",
+      "introTitle": "오늘 밤, 당신이 내부자예요.",
+      "introBody": "왼쪽 위 서재에서 성배를 훔치세요. 정전되면 빛을 피해 소지품 하나를 현장에 남기고 다른 사람에게 누명을 씌워요.",
+      "introHint": "두 번의 회의에서 모두 추방당하지 마세요. 한 판에 일반 발언은 최대 {calls}번이고, 예상 포인트는 약 {total}포인트로 모델에 따라 달라요. 매번 직접 확인해요.",
+      "enter": "길드에 잠입 · 포인트 차감 없음",
+      "stealLabel": "성배 훔치기",
+      "stealTitle": "왼쪽 위 금잔을 누르세요",
+      "stealHint": "바닥을 눌러 이동해요. 성배를 손에 넣어야 정전되고, 시간이 지나면 집사가 문을 잠가요.",
+      "darkLabel": "{round}번째 밤　／　정전 중",
+      "plantHint": "한 번 눌러서 발밑에 소지품을 남겨요. 서재가 가장 수상하고, 거기서 들키면 오히려 들통나요.",
+      "plantedSeen": "{room}에 {name}의 소지품을 남겼어요({prop}). 들켜서 의심이 {n}만큼 올랐어요.",
+      "plantedHidden": "{room}에 {name}의 소지품을 남겼어요({prop}). 계속 빛을 피하세요.",
+      "exileLabel": "첫 번째 추방",
+      "exileTitle": "지하 감옥에 갇힌 사람: {name}",
+      "exileHint": "일단 안전해요. 다음 정전은 {sec}초뿐이니 다른 곳에서 다시 누명을 씌우세요.",
+      "nextNight": "둘째 밤 시작",
+      "endLabel": "길드 판결",
+      "endWon": "성배를 들고 빠져나갔어요.",
+      "endLost": "당신은 지하 감옥에 갇혔어요.",
+      "endLocked": "집사가 문을 잠갔어요.",
+      "endNoChalice": "성배를 얻지 못해서 간부를 부르지 않았어요.",
+      "endExiled": "추방된 사람　{names}",
+      "again": "한 판 더",
+      "listSep": ", ",
+      "meetingLabel": "{round}번째 회의",
+      "meetingTable": "불이 켜졌어요. 누가 당신을 봤을까요?",
+      "meetingCall": "지목 추궁　{n} / {max}",
+      "lostItem": "{room}의 분실물　{name}의 {prop}",
+      "watchHunt": "당신은 빨간 망토예요. 먼저 순찰 경로를 파악하세요.",
+      "watchLit": "{names}의 불빛에 들켰어요!",
+      "watchHidden": "어둠 속에 숨어 있어요. 바닥을 눌러 이동하세요.",
+      "loadFail": "길드를 열지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
+      "expired": "예상 금액이 만료되어 전송되지 않았습니다. 다시 예상 금액을 확인해 주세요."
+    }
+  }
+}

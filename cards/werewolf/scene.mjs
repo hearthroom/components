@@ -21,7 +21,7 @@ function text(c, line, a, b, size, color) {
   c.fillStyle = color;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText(line, a, b);
+  c.fillText(line, a, b, 106);
 }
 function glow(c, a, b, n, color) {
   const gradient = c.createRadialGradient(a, b, 1, a, b, n);
@@ -59,7 +59,7 @@ function shelf(c, a, b, type) {
   box(c, -23, -21, 46, 3, '#cd9053');
   c.restore();
 }
-function scenery(c) {
+function scenery(c, words) {
   box(c, 0, 0, side, side, '#100f1c');
   for (let j = 0; j < 13; j++)
     for (let i = 0; i < 13; i++) {
@@ -137,11 +137,11 @@ function scenery(c) {
       diamond(c, a, b - 9, 5, '#fff2a0');
     }
   for (const [a, b, label] of [
-    [3, 1.15, '書 房'],
-    [10, 1.15, '廚 房'],
-    [3, 11.85, '酒 窖'],
-    [10, 11.85, '花 園'],
-    [6.5, 0.5, '大 廳'],
+    [3, 1.15, words.study],
+    [10, 1.15, words.kitchen],
+    [3, 11.85, words.cellar],
+    [10, 11.85, words.garden],
+    [6.5, 0.5, words.hall],
   ]) {
     box(c, a * cell - 56, b * cell - 18, 112, 36, '#171424ec');
     text(c, label, a * cell, b * cell, 25, '#f1d6ac');
@@ -248,7 +248,7 @@ function sprite(c, id, a, b) {
     );
   c.restore();
 }
-function paint(c, bg, s) {
+function paint(c, bg, s, words) {
   c.drawImage(bg, 0, 0);
   if (s.phase === 'dark') box(c, 0, 0, side, side, '#06052560');
   for (const point of s.path) diamond(c, px(point), py(point), 4, '#ffdd9a');
@@ -281,17 +281,17 @@ function paint(c, bg, s) {
   if (['intro', 'hunt'].includes(s.phase)) {
     glow(c, px(cup), py(cup), 84, '#ffcf49');
     sprite(c, 'cup', px(cup), py(cup));
-    text(c, '聖爵', px(cup), py(cup) + 39, 24, '#fff0ac');
+    text(c, words.cup, px(cup), py(cup) + 39, 24, '#fff0ac');
   }
   const a = px(s.at),
     b = py(s.at);
   glow(c, a, b, 65, s.lit.length ? '#ff152d' : '#ff635441');
   sprite(c, 'you', a, b);
-  box(c, a - 21, b - 60, 42, 30, '#ab2b3c');
-  text(c, '你', a, b - 44, 22, '#fff6da');
+  box(c, a - 26, b - 60, 52, 30, '#ab2b3c');
+  text(c, words.you, a, b - 44, 22, '#fff6da');
   diamond(c, a, b - 30, 4, '#ab2b3c');
 }
-export function guildScene(active) {
+export function guildScene(active, words) {
   let elapsed = 0,
     texture,
     image,
@@ -301,7 +301,7 @@ export function guildScene(active) {
     image.setPosition(width / 2, height / 2).setDisplaySize(Math.min(width, height), Math.min(width, height));
   };
   function draw(ctx) {
-    paint(texture.context, bg, ctx.game.state);
+    paint(texture.context, bg, ctx.game.state, words);
     texture.refresh();
   }
   return {
@@ -310,7 +310,7 @@ export function guildScene(active) {
       elapsed = 0;
       bg = document.createElement('canvas');
       bg.width = bg.height = side;
-      scenery(bg.getContext('2d'));
+      scenery(bg.getContext('2d'), words);
       texture = scene.textures.createCanvas('manor', side, side);
       image = scene.add.image(0, 0, 'manor');
       resize(scene);

@@ -2,7 +2,7 @@ import { alive } from './game.mjs';
 
 // hg is model-visible. Rebase on a verified snapshot to omit movement and other
 // speakers' command arguments, including when the player cancels and asks again.
-export async function planHearing(game, id, lie) {
+export async function planHearing(game, id, lie, locale = 'zh-Hant') {
   const s = game.state;
   if (
     id === 'table'
@@ -16,7 +16,7 @@ export async function planHearing(game, id, lie) {
     if (!saved.ok || !slot || !(await game.save.restore(slot))) throw new Error('Checkpoint unavailable');
     if (JSON.stringify(game.state) !== JSON.stringify(s)) throw new Error('Hearing changed');
   }
-  return game.turn.plan([{ step: id, input: { lie } }]);
+  return game.turn.plan([{ step: id, input: { lie, locale } }]);
 }
 
 // Only a fresh confirmation may open a new batch. A restored in-flight context

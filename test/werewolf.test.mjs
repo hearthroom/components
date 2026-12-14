@@ -1,3 +1,4 @@
+import { dictionary } from '../cards/werewolf/i18n.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/dist/index.mjs';
@@ -38,7 +39,8 @@ test('walls block light and walking, records and planting survive replay', () =>
   assert.equal(g.state.phase, 'table');
   assert.equal(g.state.drops[0].at, cup);
   assert.deepEqual(g.replay(g.log()), g.state);
-  for (const id of actors) assert.match(evidence(g.state, id, 0), new RegExp(g.state.book[id][0].room));
+  for (const id of actors)
+    assert.match(evidence(g.state, id, 0), new RegExp(dictionary('zh-Hant').rooms[g.state.book[id][0].room]));
 });
 const reply = { line: '別拿我的手套作文章。', pick: 0 };
 const votes = { you: -2, seer: 0, cook: 0, knight: 2, clerk: 0 };
@@ -272,4 +274,24 @@ test('expired quote stays unsent, keeps the meeting and requires fresh approval'
   assert.equal(g.state.phase, 'table');
   assert.equal(g.turnNo, 0);
   assert.equal(sdk.save.get('hg-pending'), undefined);
+});
+
+test('one ledger renders across five locales and sends the selected witness voice', () => {
+  const g = game();
+  enter(g);
+  doIt(g, 'plant', { who: 'cook' });
+  ticks(g, 120);
+  const s = g.state;
+  assert.doesNotMatch(JSON.stringify(s.book), /\p{Script=Han}/u);
+  const lines = new Set();
+  for (const locale of ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko']) {
+    const vars = guild.steps.seer.vars(s, { lie: '?', locale });
+    assert.equal(vars.locale, locale);
+    assert.ok(vars.witnesses.seer.voice);
+    const line = evidence(s, 'seer', 0, locale);
+    assert.doesNotMatch(line, /undefined|\{\w+\}/);
+    lines.add(line);
+    if (locale === 'en') assert.doesNotMatch(JSON.stringify(vars), /\p{Script=Han}/u);
+  }
+  assert.equal(lines.size, 5);
 });

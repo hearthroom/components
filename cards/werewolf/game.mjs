@@ -1,7 +1,6 @@
-// [文案] Guild names, evidence and the default replies are draft zh-Hant.
+import { dictionary, language, format } from './i18n.mjs';
+export const rules = { callsPerNight: 3, nights: 2, estimated: 115, secondSeconds: 20, seenPenalty: 2 };
 export const actors = ['seer', 'cook', 'knight', 'clerk'];
-export const names = { you: '你', seer: '占卜師', cook: '廚娘', knight: '騎士', clerk: '帳房' };
-export const props = { seer: '星盤', cook: '圍裙', knight: '手套', clerk: '印章' };
 export const tickMs = 250;
 export const cup = 24;
 const seats = ['you', ...actors];
@@ -17,9 +16,9 @@ export function floor(i) {
   return i >= 0 && i < 121 && !(wall(x(i)) && !door(y(i))) && !(wall(y(i)) && !door(x(i)));
 }
 export function room(i) {
-  if (i === 60) return '大廳';
-  if ([4, 5, 6].includes(x(i)) || [4, 5, 6].includes(y(i))) return '長廊';
-  return y(i) < 5 ? (x(i) < 5 ? '書房' : '廚房') : x(i) < 5 ? '酒窖' : '花園';
+  if (i === 60) return 'hall';
+  if ([4, 5, 6].includes(x(i)) || [4, 5, 6].includes(y(i))) return 'corridor';
+  return y(i) < 5 ? (x(i) < 5 ? 'study' : 'kitchen') : x(i) < 5 ? 'cellar' : 'garden';
 }
 function step(i, d) {
   const j = i + d;
@@ -68,24 +67,33 @@ export function patrol(s, id) {
 }
 const clamp = (n) => Math.max(0, Math.min(10, n));
 const watchers = (s) => alive(s).filter((id) => patrol(s, id).cells.includes(s.at));
-const elapsed = (s) => (s.round === 1 ? 30 : 20) - s.left / 4;
-const record = (s, id, what) => s.book[id].push({ round: s.round, sec: elapsed(s), room: room(s.at), what });
-export function evidence(s, id, index) {
+const elapsed = (s) => (s.round === 1 ? 30 : rules.secondSeconds) - s.left / 4;
+const record = (s, id, what, owner = null) =>
+  s.book[id].push({ round: s.round, sec: elapsed(s), room: room(s.at), what, owner });
+export function evidence(s, id, index, locale) {
+  const t = dictionary(locale);
   const e = s.book[id][index];
-  return names[id] + ' ｜ 第 ' + e.round + ' 夜 · ' + e.sec + ' 秒 · ' + e.room + ' ｜ ' + e.what;
+  const what = format(t.evidence[e.what], { name: t.names[e.owner], prop: t.props[e.owner] });
+  return format(t.evidence.line, {
+    name: t.names[id],
+    round: e.round,
+    sec: e.sec,
+    room: t.rooms[e.room],
+    what,
+  });
 }
 function watch(s) {
   const now = watchers(s);
   for (const id of now) {
     if (s.lit.includes(id)) continue;
-    if (!s.book[id].some((e) => e.round === s.round)) s.scores.you = clamp(s.scores.you + 2);
-    record(s, id, s.left === 120 ? '看見你取走聖爵' : '燈光照到你');
+    if (!s.book[id].some((e) => e.round === s.round)) s.scores.you = clamp(s.scores.you + rules.seenPenalty);
+    record(s, id, s.left === 120 ? 'sawTake' : 'lit');
   }
   s.lit = now;
 }
 function dark(s) {
   s.phase = 'dark';
-  s.left = s.round === 1 ? 120 : 80;
+  s.left = s.round === 1 ? 120 : rules.secondSeconds * 4;
   s.lit = [];
   s.path = [];
   watch(s);
@@ -109,7 +117,7 @@ function tick(s) {
             round: s.round,
             sec: elapsed(s),
             room: room(patrol(s, id).at),
-            what: '整晚沒照到你',
+            what: 'unseen',
           });
         }
       }
@@ -136,7 +144,7 @@ const action = (fields, allowed, apply, sources = ['player']) => ({
 });
 const votes = object(map(seats, () => ({ type: 'integer', minimum: -2, maximum: 2 })));
 const phrase = {
-  line: { type: 'string', minLength: 1, maxLength: 55 },
+  line: { type: 'string', minLength: 1, maxLength: 80 },
   pick: { type: 'integer', minimum: 0 },
 };
 const seatsAt = (s, id) => (id === 'table' ? alive(s) : [id]);
@@ -147,7 +155,7 @@ function expel(s) {
   const order = seats.filter((id) => !s.out.includes(id)).sort((a, b) => s.scores[b] - s.scores[a]);
   const loser = order[0];
   s.out.push(loser);
-  if (loser === 'you' || s.round === 2) {
+  if (loser === 'you' || s.round === rules.nights) {
     s.phase = 'end';
     s.end = loser === 'you' ? 'lost' : 'won';
   } else s.phase = 'interval';
@@ -176,7 +184,7 @@ function replyCommand(id) {
       const lines = seatsAt(s, id).map((who) => ({ who, ...part(a, id, who) }));
       s.minutes.push({ round: s.round, lines, changes: map(seats, (k) => s.scores[k] - before[k]) });
       s.phase = 'question';
-      if (++s.calls % 3 === 0) expel(s);
+      if (++s.calls % rules.callsPerNight === 0) expel(s);
       return [{ type: 'guild:heard' }];
     },
   };
@@ -232,10 +240,10 @@ export const guild = {
         const seen = watchers(s);
         s.drops.push({ at: s.at, who: a.who, seen, round: s.round });
         if (seen.length) {
-          for (const id of seen) record(s, id, '看見你放下' + names[a.who] + '的' + props[a.who]);
-          s.scores.you = clamp(s.scores.you + 2);
+          for (const id of seen) record(s, id, 'sawPlant', a.who);
+          s.scores.you = clamp(s.scores.you + rules.seenPenalty);
         } else {
-          const value = s.at === cup ? 6 : room(s.at) === '長廊' ? 3 : 5;
+          const value = s.at === cup ? 6 : room(s.at) === 'corridor' ? 3 : 5;
           s.scores[a.who] = clamp(s.scores[a.who] + value);
         }
       },
@@ -257,21 +265,30 @@ export const guild = {
     tool: tool(id),
     purpose: id,
     repair: 0,
-    vars: (s, input) => ({
-      round: s.round,
-      lie: id === 'table' ? '' : input.lie,
-      scores: s.scores,
-      absent: s.out,
-      clues: s.drops.map((d) => [d.round, room(d.at), names[d.who] + props[d.who]]),
-      witnesses: map(seatsAt(s, id), (who) => ({
-        notes: s.book[who]
-          .flatMap((e, i) => (e.round === s.round ? [[i, evidence(s, who, i)]] : []))
-          .slice(-5),
-        memory: s.minutes.flatMap((m) => m.lines.filter((l) => l.who === who).map((l) => l.line)).slice(-3),
-      })),
-    }),
-    fallback: (s) => {
-      const silent = (who) => ({ line: '我只認這份紀錄。', pick: Math.max(0, s.book[who].length - 1) });
+    vars: (s, input) => {
+      const locale = language(input?.locale);
+      const t = dictionary(locale);
+      return {
+        locale,
+        round: s.round,
+        lie: id === 'table' ? '' : input.lie,
+        scores: s.scores,
+        absent: s.out,
+        clues: s.drops.map((d) => [d.round, t.rooms[room(d.at)], t.names[d.who], t.props[d.who]]),
+        witnesses: map(seatsAt(s, id), (who) => ({
+          voice: { name: t.names[who], trait: t.voices[who].trait, sample: t.voices[who].samples[0] },
+          notes: s.book[who]
+            .flatMap((e, i) => (e.round === s.round ? [[i, evidence(s, who, i, locale)]] : []))
+            .slice(-5),
+          memory: s.minutes.flatMap((m) => m.lines.filter((l) => l.who === who).map((l) => l.line)).slice(-3),
+        })),
+      };
+    },
+    fallback: (s, input) => {
+      const silent = (who) => ({
+        line: dictionary(input?.locale).fallbackLine,
+        pick: Math.max(0, s.book[who].length - 1),
+      });
       return {
         name: tool(id),
         args: { ...(id === 'table' ? map(actors, silent) : silent(id)), votes: map(seats, () => 0) },

@@ -43,6 +43,16 @@
         },
         "hg": {
           "type": "object"
+        },
+        "locale": {
+          "type": "string",
+          "enum": [
+            "zh-Hant",
+            "zh-Hans",
+            "en",
+            "ja",
+            "ko"
+          ]
         }
       },
       "required": [
@@ -52,7 +62,8 @@
         "absent",
         "clues",
         "witnesses",
-        "hg"
+        "hg",
+        "locale"
       ],
       "additionalProperties": false
     },
