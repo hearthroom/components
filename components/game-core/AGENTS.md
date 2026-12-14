@@ -18,21 +18,18 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   the initial calls. If a repair quote exceeds the remaining confirmed budget,
   use the step's free fallback with a budget_exceeded result when available.
 - Use turn.pending() to read the local step and its not-sent, in-flight or
-  finished state after game.save.restore has identified the current conversation.
-  It makes no network calls. Use turn.resume for recovery.
-- Treat null charge as unknown. Context calls reconcile with the same key.
-  On reopen, pass a stored key to the SDK only after context history proves
-  admission. Close the turn when the receipt is missing. When evidence
-  conflicts or the settlement remains unclear, keep the turn unresolved.
+  finished state after game.save.restore identifies the current conversation.
+  On page load, turn.resume() also reads the local journal and makes no Context
+  requests. Connect turn.resume({ manual: true }) to the player's check-result
+  action. It checks admission before it can fetch the same operation once.
+  When evidence conflicts or the settlement remains unclear, keep the turn
+  unresolved.
   Recovery can adopt the submitted result or use a free fallback. Ask for a
   fresh quote and confirmation before any later paid step or repair.
   When an operation is paused or rate limited, show retryAfter seconds from
   the quote step or result row if the SDK supplied a delay. Let the player
   confirm again when ready. A rejected batch open emits a stopped turn:step
   with the same hint and rejects with the original SDK error.
-  If a settlement check was refused, use turn.resume({ manual: true }) only
-  in response to the player's request to check again. This checks admission
-  again and can fetch the same operation once. Use turn.resume() on page load.
   When turn:needs-attention reports newer_progress, ask the player to reload
   the game page to read the newer saved progress. Read game.locked when
   rebuilding the screen after a conversation switch. The lock stays until
@@ -44,11 +41,16 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   When confirmation is unavailable, tell the player to check chat history.
   Require a fresh quote and confirmation before any paid step after a
   main-chat step.
-- Use game.save.restore to load a checkpoint or reconstruct from context
-  history. If save:missing fires after navigation, ask the player before calling
-  game.save.startNew. The previous route stays locked while the new route is
-  unverified. Bind archive and shared capabilities to a real SDK read. For shared, pass
-  sharedProbeKey with an already declared key.
+- Use game.save.restore to identify the current conversation and load the local
+  checkpoint. It does not query Context history. If save:missing fires, offer
+  a player-initiated game.save.restore(undefined, { manual: true }) to recover
+  from Context history. Ask before starting a new game. Bind archive and shared
+  capabilities to a real SDK read. For shared, pass sharedProbeKey with an
+  already declared key.
+- The save writer compares each journal or checkpoint with the highest paid
+  position it knows for the conversation. A settled receipt outranks its
+  pending admission. If the SDK cannot verify the position, keep the original
+  journal. Save storage has no cross-device compare-and-set.
 - The automatic turn journal shares one 64 KiB key across conversations. If a
   new journal will not fit, the core leaves existing data in place and emits
   save:over-budget before model submission. A named checkpoint can move a

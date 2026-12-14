@@ -87,7 +87,129 @@ export function saveSystem(runtime) {
   const writes = [];
   let writeQueue = Promise.resolve();
 
-  function set(key, value) {
+  // One monotonic paid position per context scope and conversation. A settled
+  // receipt outranks its earlier admission even when the request seq is equal.
+  const paidByConversation = new Map();
+  let statePosition;
+  let lastChecked;
+
+  function sameRoute(a, b) {
+    return a?.conversation === b?.conversation &&
+      (!a?.historyKey || !b?.historyKey || a.historyKey === b.historyKey);
+  }
+
+  function observePaid(position) {
+    if (!position?.conversation || !position.paid?.length) return;
+    let known = paidByConversation.get(position.conversation);
+    if (!known) paidByConversation.set(position.conversation, known = new Map());
+    for (const cursor of position.paid) {
+      const identity = canonical([cursor.key, cursor.seq, cursor.callId]);
+      const before = known.get(identity);
+      if (!before || (cursor.settled && !before.settled)) known.set(identity, cursor);
+    }
+  }
+
+  function latestPaid(cursors) {
+    const latest = new Map();
+    for (const cursor of cursors) {
+      const previous = latest.get(cursor.key);
+      if (!previous || cursor.seq > previous.seq) latest.set(cursor.key, cursor);
+    }
+    return [...latest.values()];
+  }
+
+  function paidCursors(contexts) {
+    const cursors = [];
+    const prefix = `hg:${def.id}:`;
+    for (const scope of contexts) {
+      if ((scope.source ?? 'card') !== 'card') continue;
+      const key = contextKey(scope);
+      const terminals = new Map(scope.entries.filter(entry => entry.role === 'assistant' && entry.settled === true)
+        .map(entry => [entry.callId, entry.seq]));
+      for (const request of scope.entries) {
+        const operation = request.vars?.hg?.operation;
+        if (request.role !== 'user' || !request.callId || typeof operation !== 'string' || !operation.startsWith(prefix)) continue;
+        const terminalSeq = terminals.get(request.callId);
+        cursors.push({ key, seq: request.seq, callId: request.callId, operation,
+          settled: terminalSeq > request.seq,
+          ...(terminalSeq > request.seq ? { terminalSeq } : {}) });
+      }
+    }
+    return cursors;
+  }
+
+  function includesPaid(position, cursor) {
+    const represented = position?.paid?.find(row => row.key === cursor.key);
+    if (represented) {
+      return represented.seq > cursor.seq || (represented.seq === cursor.seq &&
+        represented.callId === cursor.callId && (!cursor.settled || represented.settled));
+    }
+    if (position?.paid) return false;
+    // Older checkpoints recorded the history tail but no explicit paid cursor.
+    const tail = position?.contexts?.find(row => row.key === cursor.key);
+    return Boolean(tail && tail.seq >= (cursor.terminalSeq ?? cursor.seq) &&
+      (tail.seq > (cursor.terminalSeq ?? cursor.seq) || tail.callId === cursor.callId));
+  }
+
+  function paidConflict(position, operation, allowSettledReceipt = false) {
+    if (!position) return null;
+    if (runtime.capabilities().saves) {
+      observePaid(currentJournal(position)?.position);
+      for (const entry of index().entries) {
+        if (entry.position && sameRoute(entry.position, position)) observePaid(entry.position);
+      }
+    }
+    let ownSettled = false;
+    for (const cursor of paidByConversation.get(position.conversation)?.values() ?? []) {
+      if (includesPaid(position, cursor)) continue;
+      if (operation?.channel === 'context' && operation.key === cursor.operation &&
+          cursor.key === contextKey({ context: operation.context, instance: operation.instance })) {
+        ownSettled ||= cursor.settled && !allowSettledReceipt;
+      } else {
+        return 'newer_progress';
+      }
+    }
+    return ownSettled ? 'settled_pending' : null;
+  }
+
+  function hasVerifiedAnchors(position) {
+    return !position || !lastChecked || !sameRoute(position, lastChecked.position) ||
+      contextAnchorsMatch(position, lastChecked);
+  }
+
+  function guardPaid(position, operation, source = position) {
+    const conflict = paidConflict(position, operation) ?? (!hasVerifiedAnchors(source) ? 'progress_unverified' : null);
+    if (conflict) throw Object.assign(new Error('Paid progress could not be preserved by the write'), { code: conflict });
+  }
+
+  function guardStateWrite(position, operation) {
+    guardPaid(position, operation, statePosition ?? position);
+  }
+
+  function representedPosition(position, source = statePosition) {
+    const paid = [...(paidByConversation.get(position?.conversation)?.values() ?? [])];
+    return { ...position, paid: latestPaid(paid.filter(cursor => sameRoute(source, position) && includesPaid(source, cursor))) };
+  }
+
+  function adoptPosition(position) {
+    statePosition = position;
+    observePaid(position);
+  }
+
+  function stateBehind() {
+    return currentPosition && (!hasVerifiedAnchors(statePosition) ||
+      Boolean(paidConflict(representedPosition(currentPosition))));
+  }
+
+  function settlePosition(position, operation) {
+    const paid = (position.paid ?? []).map(cursor => cursor.operation === operation.key
+      ? { ...cursor, settled: true } : cursor);
+    const settled = { ...position, paid };
+    adoptPosition(settled);
+    return settled;
+  }
+
+  function set(key, value, position, operation, { remove = false, source = position } = {}) {
     const epoch = runtime.epoch;
     const next = writeQueue.then(async () => {
       while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
@@ -96,8 +218,13 @@ export function saveSystem(runtime) {
         while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
       }
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
-      writes.push(Date.now());
-      await sdk.save.set(key, value);
+      guardPaid(position, operation, source);
+      if (remove) {
+        await sdk.save.remove(key);
+      } else {
+        writes.push(Date.now());
+        await sdk.save.set(key, value);
+      }
     });
     writeQueue = next.catch(() => {});
     return next;
@@ -126,12 +253,12 @@ export function saveSystem(runtime) {
     return value == null ? { version: 1, game: def.id, entries: [] } : validIndex(clone(value), def.id);
   }
 
-  async function capture() {
+  async function capture({ context = true } = {}) {
     const epoch = runtime.epoch;
     const [history, archive, contexts] = await Promise.all([
       readHistory(sdk).catch(() => null),
       sdk.archive?.list().catch(() => null),
-      readContexts(sdk).catch(() => null),
+      context ? readContexts(sdk).catch(() => null) : Promise.resolve([]),
     ]);
     const current = archive?.items?.find((item) => item.isCurrent);
     const conversation = current?.id ?? positionConversation;
@@ -145,17 +272,30 @@ export function saveSystem(runtime) {
         return { key: contextKey(scope), seq: last?.seq ?? 0, callId: last?.callId ?? null };
       }),
     };
-    if (epoch === runtime.epoch) currentPosition = position;
-    return { position, history, contexts };
+    const observed = { position, history, contexts, contextRead: context };
+    if (epoch === runtime.epoch) {
+      if (context) {
+        const paid = paidCursors(contexts);
+        position.paid = latestPaid(paid);
+        observePaid({ ...position, paid });
+        lastChecked = observed;
+      }
+      currentPosition = position;
+    }
+    return observed;
+  }
+
+  function contextAnchorsMatch(old, now) {
+    return !now.contextRead || old.contexts.every(({ key, seq, callId }) => seq === 0 || now.contexts.some((scope) => (
+      contextKey(scope) === key && scope.entries.some((entry) => entry.seq === seq && (!callId || entry.callId === callId))
+    )));
   }
 
   function positionMatches(old, now) {
     if (!old || !now || old.conversation !== now.position.conversation) return false;
     if (old.historyKey && old.historyKey !== now.history?.conversationKey) return false;
     if (old.message && !now.history?.items.some((item) => item.id === old.message)) return false;
-    return old.contexts.every(({ key, seq, callId }) => seq === 0 || now.contexts.some((scope) => (
-      contextKey(scope) === key && scope.entries.some((entry) => entry.seq === seq && (!callId || entry.callId === callId))
-    )));
+    return contextAnchorsMatch(old, now);
   }
 
   function snapshot() {
@@ -204,12 +344,14 @@ export function saveSystem(runtime) {
     }
   }
 
-  async function writeCheckpoint(label, frame, epoch, completion) {
+  async function writeCheckpoint(label, frame, framePosition, epoch, completion) {
     if (!runtime.routeReady || !runtime.capabilities().saves) return { ok: false, reason: 'denied' };
     const now = await capture();
     if (!now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
+    const position = representedPosition(now.position, framePosition);
+    if (paidConflict(position) || !hasVerifiedAnchors(framePosition)) return { ok: false, reason: 'denied' };
     const stateHash = await hashState(frame.machine.state);
-    const record = { ...frame, stateHash, position: now.position, ...(completion ? { completion } : {}) };
+    const record = { ...frame, stateHash, position, ...(completion ? { completion } : {}) };
     const text = canonical(record);
     const chunks = splitSnapshot(text);
     if (!chunks) {
@@ -241,16 +383,17 @@ export function saveSystem(runtime) {
         }
       }
       const entry = {
-        slot: executionId(), keys, bytes: byteLength(text), conversation: now.position.conversation,
+        slot: executionId(), keys, bytes: byteLength(text), conversation: position.conversation,
+        position: { conversation: position.conversation, historyKey: position.historyKey, paid: position.paid },
         turn: frame.machine.turn, integrity: await hashState(record),
         ...(label === undefined ? {} : { label: String(label).slice(0, 100) }),
       };
       for (let i = 0; i < keys.length; i++) {
         if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-        await set(keys[i], chunks[i]);
+        await set(keys[i], chunks[i], position, undefined, { source: framePosition });
       }
       if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-      await set(META, { ...old, entries: [...entries, entry] });
+      await set(META, { ...old, entries: [...entries, entry] }, position, undefined, { source: framePosition });
       emit('save:written', { slot: entry.slot, bytes: entry.bytes });
       return { ok: true, bytes: entry.bytes, entry, record };
     } catch {
@@ -260,8 +403,9 @@ export function saveSystem(runtime) {
 
   function checkpoint(label, completion) {
     const frame = snapshot();
+    const framePosition = statePosition ?? null;
     const epoch = runtime.epoch;
-    const started = writer.then(() => writeCheckpoint(label, frame, epoch, completion));
+    const started = writer.then(() => writeCheckpoint(label, frame, framePosition, epoch, completion));
     writer = started.catch(() => {});
     return started;
   }
@@ -290,12 +434,14 @@ export function saveSystem(runtime) {
     const base = latest.base;
     if (!base || !Number.isSafeInteger(base.g) || !Number.isSafeInteger(latest.through) || base.g > latest.through) return null;
     let machine;
+    let position = { ...now.position, paid: [] };
     if (base.kind === 'initial' && base.g === 0 && typeof base.seed === 'string') {
       machine = initialMachine(def, base.seed);
     } else if (base.kind === 'snapshot') {
       const match = available.find((item) => item.record.stateHash === base.hash && item.record.machine.g === base.g);
       if (!match) return null;
       machine = match.machine;
+      position = match.record.position;
     } else {
       return null;
     }
@@ -318,17 +464,17 @@ export function saveSystem(runtime) {
     const rows = [...bySequence.values()].sort((a, b) => a.g - b.g);
     if (rows.length !== latest.through - machine.g) return null;
     try {
-      return { machine: runtime.engine.replay(machine, rows), replayBase: machine, rows, base };
+      return { machine: runtime.engine.replay(machine, rows), replayBase: machine, rows, base, position };
     } catch {
       return null;
     }
   }
 
-  async function restore(slot) {
+  async function restore(slot, { manual = false } = {}) {
     if (runtime.busy || runtime.progressLock) return false;
     const epoch = ++runtime.epoch;
     try {
-      const now = await capture();
+      const now = await capture({ context: manual === true });
       const entries = runtime.capabilities().saves ? index().entries.toReversed() : [];
       const available = [];
       const journal = !slot && runtime.capabilities().saves ? currentJournal(now?.position) : null;
@@ -341,12 +487,15 @@ export function saveSystem(runtime) {
         available.push(found);
         if (slot && entry.slot !== slot) continue;
         if (runtime.epoch !== epoch) return false;
+        if (paidConflict(found.record.position)) continue;
+        adoptPosition(found.record.position);
         runtime.adopt(found.machine, baseline(found.record));
         return true;
       }
-      if (!slot) {
+      if (!slot && manual === true) {
         const result = await coldReplay(now, available);
         if (result && runtime.epoch === epoch) {
+          adoptPosition(result.position);
           runtime.adopt(result.machine, result.base, result.rows, result.replayBase);
           return true;
         }
@@ -360,7 +509,8 @@ export function saveSystem(runtime) {
     for (const entry of index().entries.toReversed()) {
       const found = await readSnapshot(entry);
       if (found?.record.completion?.execution === task.execution && found.record.completion.turn === task.turn &&
-          positionMatches(found.record.position, now) && epoch === runtime.epoch) {
+          positionMatches(found.record.position, now) && epoch === runtime.epoch && !paidConflict(found.record.position)) {
+        adoptPosition(found.record.position);
         runtime.adopt(found.machine, baseline(found.record));
         return true;
       }
@@ -368,10 +518,12 @@ export function saveSystem(runtime) {
     return false;
   }
 
-  async function pendingBase(task, now, epoch) {
+  async function pendingBase(task, now, epoch, { recovery = false } = {}) {
     const entry = task.frame ? null : index().entries.find((row) => row.slot === task.slot);
     const found = task.frame ? await readTurnFrame(task.frame, now) : entry ? await readSnapshot(entry) : null;
-    if (epoch !== runtime.epoch || !found || !positionMatches(task.position, now) || !positionMatches(found.record.position, now)) return false;
+    if (epoch !== runtime.epoch || !found || !positionMatches(task.position, now) ||
+        !positionMatches(found.record.position, now) || paidConflict(task.position, task.inFlight, recovery)) return false;
+    adoptPosition(task.position);
     const machine = runtime.engine.replay(found.machine, task.commands);
     machine.turn = Math.max(machine.turn, task.turn);
     runtime.adopt(machine, task.replayBaseline, task.commands.slice(), found.machine,
@@ -389,7 +541,7 @@ export function saveSystem(runtime) {
       emit('save:over-budget', { bytes });
       throw new Error('Pending turn exceeds the storage budget');
     }
-    await set(PENDING, packed);
+    await set(PENDING, packed, task.position, task.inFlight);
   }
 
   const packJournals = (records) => records.length === 1 ? records[0] : { journals: records };
@@ -398,8 +550,9 @@ export function saveSystem(runtime) {
     const records = journals();
     const remaining = records.filter((task) => !sameConversation(task, position) || task.completed && !includeCompleted);
     if (remaining.length === records.length) return;
-    if (remaining.length) await set(PENDING, packJournals(remaining));
-    else await sdk.save.remove(PENDING);
+    const represented = representedPosition(position);
+    if (remaining.length) await set(PENDING, packJournals(remaining), represented);
+    else await set(PENDING, undefined, represented, undefined, { remove: true });
   }
 
   async function packet(allowCheckpoint = true, operation) {
@@ -443,6 +596,9 @@ export function saveSystem(runtime) {
       const machine = parseSnapshot(data);
       const hash = await hashState(machine.state);
       if (runtime.busy || runtime.progressLock) return false;
+      const position = currentPosition && { ...currentPosition, paid: [] };
+      if (paidConflict(position)) return false;
+      adoptPosition(position);
       runtime.adopt(machine, { kind: 'snapshot', g: machine.g, hash });
       return true;
     } catch {
@@ -451,15 +607,18 @@ export function saveSystem(runtime) {
   }
 
   function startNew(seed = executionId()) {
-    if (runtime.busy || runtime.progressLock || typeof seed !== 'string') return false;
+    if (runtime.busy || runtime.progressLock || stateBehind() || typeof seed !== 'string') return false;
     runtime.epoch++;
     runtime.adopt(initialMachine(def, seed), { kind: 'initial', seed, g: 0 });
     return true;
   }
 
   return {
-    api: { checkpoint: guardedCheckpoint, restore, slots, startNew, export: () => canonical(snapshot()), import: importSnapshot },
+    api: { checkpoint: guardedCheckpoint, restore, slots, startNew,
+      export: () => canonical(snapshot()),
+      import: importSnapshot },
     capture, positionMatches, pendingBase, completed, writePending, clearPending, packet, checkpoint, turnFrame, baseline,
+    adoptPosition, settlePosition, representedPosition, paidConflict, guardStateWrite, stateBehind,
     pending: (position) => {
       const task = currentJournal(position);
       return task?.completed ? null : task;
