@@ -17,6 +17,7 @@ export function createGame(def, sdk, options = {}) {
   const listeners = new Map();
   const unavailable = new Set();
   let archives = false;
+  let archiveCheck;
   let shared = false;
   let queuedRestore = false;
 
@@ -44,8 +45,9 @@ export function createGame(def, sdk, options = {}) {
 
   async function probe() {
     const jobs = [];
-    if (sdk.archive?.list && def.requires?.includes('archive') && !archives) {
-      jobs.push(sdk.archive.list().then(() => { archives = true; }, () => {}));
+    if (sdk.archive?.list && !archives) {
+      archiveCheck ??= sdk.archive.list().then(() => { archives = true; }, () => { archiveCheck = undefined; });
+      jobs.push(archiveCheck);
     }
     if (sdk.shared?.read && options.sharedProbeKey && !shared) {
       jobs.push(sdk.shared.read(options.sharedProbeKey).then(() => { shared = true; }, () => {}));
@@ -65,9 +67,10 @@ export function createGame(def, sdk, options = {}) {
     def, sdk, engine, machine, emit, capabilities, probe,
     componentSaveVersions: clone({ 'official/game-core': 1, ...options.componentSaveVersions }),
     replayBase: machine, base: { kind: 'initial', seed, g: 0 }, rows: [], carry: [], sentThrough: 0,
-    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false,
+    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, routeReady: true,
     adopt(next, base, rows = [], original = next, execution = executionId(), sentThrough = next.g, notify = true) {
       runtime.machine = next;
+      runtime.routeReady = true;
       runtime.replayBase = original;
       runtime.base = base;
       runtime.rows = rows;
@@ -99,6 +102,7 @@ export function createGame(def, sdk, options = {}) {
   const assets = assetApi(options.assetManifest, emit);
 
   function restoreAfterNavigation() {
+    runtime.routeReady = false;
     runtime.epoch++;
     runtime.revision++;
     if (runtime.busy) {
@@ -128,6 +132,7 @@ export function createGame(def, sdk, options = {}) {
     get capabilities() { return capabilities(); },
     dispatch(name, args, { source = 'player' } = {}) {
       if (runtime.busy) return { ok: false, error: 'A turn is in progress' };
+      if (!runtime.routeReady) return { ok: false, error: 'Restore or start a new game first' };
       return runtime.commit(name, args, source);
     },
     on(type, listener) {

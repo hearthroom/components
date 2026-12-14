@@ -104,6 +104,7 @@ export interface AiApi {
 export interface SaveApi {
   checkpoint(label?: string): Promise<{ ok: true; bytes: number } | { ok: false; reason: 'over-budget' | 'denied' }>;
   restore(slot?: string): Promise<boolean>;
+  startNew(seed?: string): boolean;
   slots(): Array<{ slot: string; turn: number; label?: string; bytes: number; conversation?: string }>;
   export(): string;
   import(text: string): Promise<boolean>;

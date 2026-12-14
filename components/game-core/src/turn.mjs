@@ -50,6 +50,7 @@ export function turnSystem(runtime, saves) {
 
   async function plan(steps) {
     if (runtime.busy) throw new Error('A turn is already running');
+    if (!runtime.routeReady) throw new Error('Restore or start a new game first');
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS) throw new Error('Plan requires 1–16 steps');
     await runtime.probe();
     const revision = runtime.revision;
@@ -167,18 +168,23 @@ export function turnSystem(runtime, saves) {
   }
 
   async function invokeContext(operation, signal) {
-    const invoke = (currentSignal) => metered(() => sdk.context.run(operation.context, clone(operation.vars), {
-      batch: operation.batch,
-      ...(operation.tool ? { tool: operation.tool } : {}),
-      ...(operation.instance === undefined ? {} : { instance: operation.instance }),
-      idempotencyKey: operation.key,
-      ...(currentSignal ? { signal: currentSignal } : {}),
-    }), currentSignal);
+    let submitted = Boolean(operation.recovery);
+    const invoke = (currentSignal) => metered(() => {
+      submitted = true;
+      return sdk.context.run(operation.context, clone(operation.vars), {
+        batch: operation.batch,
+        ...(operation.tool ? { tool: operation.tool } : {}),
+        ...(operation.instance === undefined ? {} : { instance: operation.instance }),
+        idempotencyKey: operation.key,
+        ...(currentSignal ? { signal: currentSignal } : {}),
+      });
+    }, currentSignal);
     for (let attempt = 0; attempt < RECONCILE_ATTEMPTS; attempt++) {
       try {
         const response = await invoke(attempt === 0 ? signal : undefined);
         if (response.settled && Number.isSafeInteger(response.charged) && response.charged >= 0) return response;
       } catch (error) {
+        if (!submitted && signal?.aborted) return { status: 'admission_denied', error: 'cancelled', settled: true, charged: 0 };
         if (['PAUSED', 'RATE_LIMITED', 'CONTEXT_UNAVAILABLE', 'MODEL_UNSUPPORTED', 'INVALID_ARGS',
           'INSUFFICIENT', 'CHARGE_LIMIT', 'BATCH_CLOSED', 'NOT_SUPPORTED'].includes(code(error)) && attempt === 0 && !operation.recovery) {
           return { status: 'admission_denied', error: code(error), settled: true, charged: 0 };
@@ -301,7 +307,7 @@ export function turnSystem(runtime, saves) {
     }
     if (runtime.epoch === epoch) {
       // Retain a durable snapshot after a turn before removing its journal.
-      const saved = await saves.checkpoint();
+      const saved = await saves.checkpoint(undefined, { execution: task.execution, turn: task.turn });
       if (saved.ok && runtime.epoch === epoch) await saves.clearPending();
     }
     const result = resultOf(task);
@@ -417,7 +423,12 @@ export function turnSystem(runtime, saves) {
         await saves.clearPending();
         return { rows, charged: null };
       }
-      if (epoch !== runtime.epoch || !await saves.pendingBase(task, now)) return null;
+      if (epoch !== runtime.epoch) return null;
+      if (task.offset === task.steps.length && await saves.completed(task, now, epoch)) {
+        await saves.clearPending();
+        return resultOf(task);
+      }
+      if (!await saves.pendingBase(task, now, epoch)) return null;
       return advance(task, epoch);
     });
   }
@@ -433,7 +444,7 @@ export function turnSystem(runtime, saves) {
     await exclusive(async (epoch) => {
       const task = clone(saved);
       const now = await saves.capture();
-      if (!saves.positionMatches(task.position, now) || !await saves.pendingBase(task, now)) return;
+      if (!saves.positionMatches(task.position, now) || !await saves.pendingBase(task, now, epoch)) return;
       if (task.inFlight) {
         note(task, row(task, task.offset, 'unknown', null, null, 'confirmation_unavailable'));
         task.offset++;
@@ -441,13 +452,15 @@ export function turnSystem(runtime, saves) {
       for (; task.offset < task.steps.length; task.offset++) {
         note(task, row(task, task.offset, 'stopped', 0, true, 'cancelled'));
       }
+      task.inFlight = null;
+      await persist(task, epoch);
       await finish(task, epoch);
     });
   }
 
   async function call(stepName, input, options = {}) {
     const step = getStep(stepName);
-    if (!step || step.channel !== 'context' || !options.batch || runtime.busy) {
+    if (!step || step.channel !== 'context' || !options.batch || runtime.busy || !runtime.routeReady) {
       throw new Error('A direct context step requires a confirmed batch');
     }
     return exclusive(async (epoch) => {
@@ -468,6 +481,7 @@ export function turnSystem(runtime, saves) {
 
   async function narrate(id, variables, options = {}) {
     return exclusive(async (epoch) => {
+      if (!runtime.routeReady) throw new Error('Restore or start a new game first');
       if (!runtime.capabilities().contexts) throw new Error('Missing contexts capability');
       const packet = await saves.packet(true);
       const idempotencyKey = ['hg', def.id, runtime.execution, executionId()].join(':');

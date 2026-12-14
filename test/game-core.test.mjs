@@ -289,3 +289,56 @@ test('portable browser bundle exposes the same deterministic API and does not ne
   source.dispatch('roll', {});
   assert.equal(await built.hashState(game.state), await hashState(source.state));
 });
+
+test('cancelling after journaling and before SDK start cannot begin a paid context', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const set = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    await set(key, value);
+    if (key === 'hg-pending' && value.inFlight?.channel === 'context' && f.calls.every(([kind]) => kind !== 'run')) {
+      await game.turn.cancel();
+    }
+  };
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
+  assert.equal(result.charged, 0);
+  assert.equal(game.state.value, 0);
+});
+
+test('failed replacement never invalidates a snapshot still referenced by hg-meta', async () => {
+  const f = fixture();
+  const def = definition({ initial: (seed) => ({ seed, value: 0, pad: 'x'.repeat(145000) }) });
+  const game = createGame(def, f.sdk, { seed: 'large' });
+  assert.equal((await game.save.checkpoint('first')).ok, true);
+  game.dispatch(tool, { by: 1 });
+  assert.equal((await game.save.checkpoint('second')).ok, true);
+  const indexed = game.save.slots();
+  const set = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-meta') throw new Error('metadata unavailable');
+    await set(key, value);
+  };
+  game.dispatch(tool, { by: 2 });
+  assert.equal((await game.save.checkpoint('third')).ok, false);
+  assert.deepEqual(game.save.slots(), indexed);
+  for (const row of indexed) assert.equal(await game.save.restore(row.slot), true);
+});
+
+test('switching to an empty conversation prevents the previous route from being saved or played', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'route-a' });
+  game.dispatch(tool, { by: 7 });
+  await game.save.checkpoint();
+  const missing = new Promise((resolve) => game.on('save:missing', resolve));
+  f.transcript.id = 'empty';
+  f.emit('conversation:switch', {});
+  assert.equal(game.dispatch(tool, { by: 3 }).ok, false);
+  await missing;
+  assert.equal(game.dispatch(tool, { by: 3 }).ok, false);
+  assert.deepEqual(await game.save.checkpoint(), { ok: false, reason: 'denied' });
+  await assert.rejects(game.turn.plan(planSteps), /restore|new game/i);
+  assert.equal(game.save.startNew('route-b'), true);
+  assert.deepEqual(game.state, { seed: 'route-b', value: 0 });
+  assert.equal((await game.save.checkpoint()).ok, true);
+});
