@@ -396,15 +396,9 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     return true;
   }
   function enter() {
-    if (!initialized || showProgressLock()) return;
+    if (!initialized || showProgressLock() || missing) return;
     active = true;
     last = performance.now();
-    if (missing) {
-      modal('missing');
-      add(sheet, 'div', 'line', t('missing'));
-      button(sheet, t('fresh'), () => game.save.startNew(), 'primary');
-      return;
-    }
     if (gate.running) {
       modal('pending');
       add(sheet, 'div', 'line', t('running'));
@@ -423,8 +417,12 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     route++;
     draft = failure = receipt = '';
     leave();
+    // The shared barrier owns the restore prompt. Hide the previous room
+    // until restore or the player's explicit startNew emits state:change.
     missing = true;
-    modal('pending');
+    modal('');
+    world.inert = true;
+    world.style.visibility = 'hidden';
   }
   // Only the core can distinguish a newer paid position from an unverifiable one.
   game.on('turn:needs-attention', showProgressLock);
@@ -434,12 +432,6 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   });
   sdk.on('back', navigation);
   sdk.on('conversation:switch', navigation);
-  game.on('save:missing', () => {
-    if (initialized) {
-      missing = true;
-      if (sdk.stage.visible()) enter();
-    }
-  });
   game.on('state:change', (e) => {
     if (e.reason === 'restore') {
       missing = false;

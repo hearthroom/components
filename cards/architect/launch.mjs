@@ -39,6 +39,9 @@ async function launch(sdk) {
       root,
       mount,
       unmount: () => {ui?.leave();adapter?.unmount()},
+      onNewGame: () => {
+        if (!game.save.startNew() && !game.locked) barrier.offerRestore();
+      },
       needs: ['contexts'],
     });
     await barrier.whenPlayable();
