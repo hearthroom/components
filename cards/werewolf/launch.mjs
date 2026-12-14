@@ -70,7 +70,7 @@ async function start(root) {
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
   });
-  if (barrier.blocked) return;
+  await barrier.whenPlayable();
   let busy = '',
     notice = '',
     quote = null,
@@ -292,7 +292,8 @@ async function start(root) {
   }
   function testimony(s) {
     log.replaceChildren();
-    const records = s.minutes.filter((m) => m.round === s.round);
+    const left = s.end === 'left';
+    const records = s.minutes.filter((m) => left || m.round === s.round);
     for (const m of records) {
       for (const { who, line, pick } of m.lines) {
         const tag = label(tr(m.lines.length > 1 ? 'tagTable' : 'tagCall', { name: names[who] }));
@@ -304,16 +305,23 @@ async function start(root) {
         .map(([k, n]) => names[k] + (n > 0 ? ' +' : ' ') + n);
       log.append(hint(changes.join('　') || ui.noChange));
     }
-    if (!records.length) {
-      log.append(label(tr('notesHeader', { round: s.round })));
-      for (const who of alive(s)) {
-        const notes = s.book[who].flatMap((e, i) =>
-          e.round === s.round ? [hint(evidence(s, who, i, locale))] : [],
-        );
-        log.append(group('entry stack', ...notes));
+    if (left) log.prepend(label(ui.finishHeader));
+    if (left || !records.length) {
+      for (let round = left ? 1 : s.round; round <= s.round; round++) {
+        log.append(label(tr('notesHeader', { round })));
+        if (left) {
+          for (const d of s.drops.filter((d) => d.round === round))
+            log.append(hint(tr(d.seen.length ? 'plantedSeen' : 'plantedHidden', dropVars(d))));
+        }
+        for (const who of actors) {
+          const notes = s.book[who].flatMap((e, i) =>
+            e.round === round ? [hint(evidence(s, who, i, locale))] : [],
+          );
+          if (notes.length) log.append(group('entry stack', ...notes));
+        }
       }
     }
-    log.scrollTop = records.length > 1 ? log.scrollHeight : 0;
+    log.scrollTop = !left && records.length > 1 ? log.scrollHeight : 0;
   }
   function scores(s) {
     const meter = group('scores');
@@ -332,6 +340,12 @@ async function start(root) {
       meter.append(cell);
     }
     return group('panel stack scoreboard', label(ui.scoreHeader), meter);
+  }
+  function leave() {
+    if (busy || uncertain || quote || missing) return;
+    notice = '';
+    lie = '';
+    if (game.dispatch('leave', {}).ok) void game.save.checkpoint();
   }
   function talk(s, body) {
     const table = s.phase === 'table';
@@ -445,6 +459,10 @@ async function start(root) {
         hint(tr('exileHint', { sec: rules.secondSeconds })),
         strong(ui.nextNight, () => game.dispatch('next', {})),
       );
+    } else if (s.end === 'left') {
+      body.append(label(ui.finishHeader), title(ui.finishTitle), hint(tr('finishReport', s)));
+      if (s.out.length) body.append(hint(tr('endExiled', { names: s.out.map((id) => names[id]).join(ui.listSep) })));
+      body.append(strong(ui.again, restart));
     } else if (s.phase === 'end') {
       body.append(
         label(ui.endLabel),
@@ -468,6 +486,7 @@ async function start(root) {
       const drop = s.drops.find((d) => d.round === s.round);
       if (drop) body.append(hint(tr('lostItem', dropVars(drop))));
       talk(s, body);
+      if (!quote) body.append(button(ui.finishEarly, leave));
     }
     if (notice) body.append(node('div', 'notice', notice));
     if (s.phase !== 'intro' && s.end !== 'locked') side.append(scores(s));

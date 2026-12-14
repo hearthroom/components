@@ -164,7 +164,11 @@
       "watchHunt": "紅斗篷是你，先看清巡邏路線。",
       "watchLit": "{names}照到你了！",
       "watchHidden": "藏在暗處，點地面移動。",
-      "loadFail": "公會暫時無法開啟。請重新整理頁面再試。"
+      "loadFail": "公會暫時無法開啟。請重新整理頁面再試。",
+      "finishEarly": "結束本局 · 不扣積分",
+      "finishTitle": "你帶著秘密離席了。",
+      "finishReport": "第 {round} 夜離席，完成 {calls} 次發言。會議中止，不再放逐或判勝負。",
+      "finishHeader": "本局戰報"
     }
   },
   "zh-Hans": {
@@ -332,7 +336,11 @@
       "watchHunt": "红斗篷是你，先看清巡逻路线。",
       "watchLit": "{names}照到你了！",
       "watchHidden": "藏在暗处，点地面移动。",
-      "loadFail": "公会暂时无法打开。请刷新页面再试。"
+      "loadFail": "公会暂时无法打开。请刷新页面再试。",
+      "finishEarly": "结束本局 · 不扣积分",
+      "finishTitle": "你带着秘密离席了。",
+      "finishReport": "第 {round} 夜离席，完成 {calls} 次发言。会议中止，不再放逐或判胜负。",
+      "finishHeader": "本局战报"
     }
   },
   "en": {
@@ -500,7 +508,11 @@
       "watchHunt": "You're Red Cloak. Learn the patrol routes first.",
       "watchLit": "{names} caught you in the light!",
       "watchHidden": "You're in the dark. Tap the floor to move.",
-      "loadFail": "The guild can't open right now. Refresh the page and try again."
+      "loadFail": "The guild can't open right now. Refresh the page and try again.",
+      "finishEarly": "End this run · Free",
+      "finishTitle": "You left the table with your secret.",
+      "finishReport": "You left on night {round} after {calls} statements. The meeting ended early, so there's no banishment and no win or loss.",
+      "finishHeader": "Run report"
     }
   },
   "ja": {
@@ -668,7 +680,11 @@
       "watchHunt": "あなたは赤いマント。まず巡回ルートを見極めよう。",
       "watchLit": "{names}に照らされた！",
       "watchHidden": "暗がりに隠れています。床をタップして移動しよう。",
-      "loadFail": "ギルドを開けませんでした。ページを再読み込みしてください。"
+      "loadFail": "ギルドを開けませんでした。ページを再読み込みしてください。",
+      "finishEarly": "このゲームを終了 · ポイントは減りません",
+      "finishTitle": "あなたは秘密を抱えたまま席を立った。",
+      "finishReport": "第{round}夜に離席し、発言は{calls}回でした。会議は中止され、追放も勝敗の判定もありません。",
+      "finishHeader": "今回の戦報"
     }
   },
   "ko": {
@@ -836,7 +852,11 @@
       "watchHunt": "당신은 빨간 망토예요. 먼저 순찰 경로를 파악하세요.",
       "watchLit": "{names}의 불빛에 들켰어요!",
       "watchHidden": "어둠 속에 숨어 있어요. 바닥을 눌러 이동하세요.",
-      "loadFail": "길드를 열지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요."
+      "loadFail": "길드를 열지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
+      "finishEarly": "이번 판 종료 · 포인트 차감 없음",
+      "finishTitle": "당신은 비밀을 품은 채 자리를 떠났어요.",
+      "finishReport": "{round}번째 밤에 자리를 떠났고, 발언은 {calls}번 했어요. 회의가 중단돼서 추방도 승패 판정도 없어요.",
+      "finishHeader": "이번 판 결과"
     }
   }
 }

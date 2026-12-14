@@ -248,6 +248,14 @@ export const guild = {
         }
       },
     ),
+    leave: action(
+      {},
+      (s) => s.phase === 'table' || s.phase === 'question',
+      (s) => {
+        s.phase = 'end';
+        s.end = 'left';
+      },
+    ),
     next: action(
       {},
       (s) => s.phase === 'interval',

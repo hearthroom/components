@@ -295,3 +295,29 @@ test('one ledger renders across five locales and sends the selected witness voic
   }
   assert.equal(lines.size, 5);
 });
+
+test('leaving a hearing ends locally with the existing record, without a vote or another call', async () => {
+  for (const heard of [false, true]) {
+    const { g, sdk, requests, runs } = fixture();
+    assert.equal(g.dispatch('leave', {}).ok, false);
+    enter(g);
+    doIt(g, 'plant', { who: 'knight' });
+    ticks(g, 120);
+    if (heard) doIt(g, 'testify', table, 'model');
+    const before = g.state;
+    doIt(g, 'leave');
+    assert.deepEqual(g.state, { ...before, phase: 'end', end: 'left' });
+    assert.equal(g.dispatch('next', {}).ok, false);
+    assert.equal(g.dispatch('testify', table, { source: 'model' }).ok, false);
+    await assert.rejects(planHearing(g, 'table', ''));
+    await assert.rejects(planHearing(g, 'seer', '沒見過'));
+    assert.deepEqual(g.replay(g.log()), g.state);
+    assert.ok((await g.save.checkpoint()).ok);
+    const reopened = hearingSession(createGame, guild, sdk);
+    await reopened.game.save.restore();
+    await reopened.execute();
+    assert.deepEqual(reopened.game.state, g.state);
+    assert.equal(requests.length, 0);
+    assert.equal(runs.length, 0);
+  }
+});
