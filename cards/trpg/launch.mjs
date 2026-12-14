@@ -459,7 +459,7 @@ async function open(root) {
     if (stale() || restoring || busy) return;
     restoring = true;
     draw();
-    await game.save.restore();
+    await game.save.restore(undefined, { manual: true });
   };
   input.oninput = quote;
   stickers.forEach(

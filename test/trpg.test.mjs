@@ -220,8 +220,24 @@ for (const scenario of [
     await a.run('A').catch(() => null);
     assert.equal(opens, 1);
     funds = true;
+    const contextCalls = [];
+    for (const method of Object.keys(sdk.context)) {
+      const call = sdk.context[method];
+      sdk.context[method] = (...args) => {
+        contextCalls.push(method);
+        return call(...args);
+      };
+    }
     const reboot = createGame(trpg, sdk);
     await reboot.save.restore();
+    const onOpen = await recover(reboot);
+    assert.deepEqual(contextCalls, []);
+    if (admitted) {
+      assert.equal(onOpen.charged, null);
+      assert.equal(onOpen.rows.at(-1).status, 'unknown');
+      assert.ok(reboot.turn.pending());
+      assert.deepEqual([opens, runs], [1, 1]);
+    }
     if (scenario === 'newer progress' || scenario === 'cancel offline') {
       const { observeTurn } = await import('../cards/trpg/quote.mjs');
       const later = structuredClone(entries[0]);
@@ -249,9 +265,13 @@ for (const scenario of [
         return;
       }
       entries.push(later);
-      for (const op of [game => recover(game), game => recover(game, { manual: true }), game => game.turn.cancel()]) {
+      for (const op of [game => recover(game, { manual: true }), game => game.turn.cancel()]) {
+        contextCalls.length = 0;
         const stale = createGame(trpg, sdk);
         await stale.save.restore();
+        assert.equal((await recover(stale)).charged, null);
+        assert.deepEqual(contextCalls, []);
+        assert.equal(stale.locked, null);
         const outcome = await observeTurn(stale, () => op(stale));
         assert.equal(outcome.newerProgress, true);
         assert.equal(await stale.save.restore(), false);
@@ -264,13 +284,15 @@ for (const scenario of [
       }
       return;
     }
-    const result = await recover(reboot);
+    const result = admitted ? await recover(reboot, { manual: true }) : onOpen;
     if (scenario === 'refused recovery') {
       assert.equal(result.rows.at(-1).status, 'unknown');
       assert.equal(result.rows.at(-1).retryAfter, 7);
+      contextCalls.length = 0;
       const reopened = createGame(trpg, sdk);
       await reopened.save.restore();
       assert.equal((await recover(reopened)).rows.at(-1).status, 'unknown');
+      assert.deepEqual(contextCalls, []);
       assert.equal(runs, 2);
       const [admission] = entries.splice(0);
       assert.equal((await recover(reopened, { manual: true })).rows.at(-1).status, 'unknown');
