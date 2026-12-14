@@ -48,12 +48,19 @@ barrier.mounted();
   a card-level lock the core does not know about).
 - The barrier reads `save:missing` itself; cards do not inspect it:
   - `localSlotMismatch: true` (a save is here but no longer matches this place, as
-    after a rewind or a reopen after one): R, also on the first load. Do not start a
-    new game on the first load in this case.
+    after a rewind or a reopen after one): R, also on the first load.
   - no save here: the barrier asks `game.save.historyAvailable()` (read-only). After
     the first mount: earlier progress → `onNewGame()` plus a quiet strip above the
     composer ("Restore from chat history"); none → `onNewGame()` only; unknown → R. On
-    the first load the card starts its own game and the barrier only adds the strip.
+    the first load the card starts its own game and the barrier adds the strip at
+    `mounted()` (a start reads as a restore, so the strip waits for it).
+  - First load, in order: `await game.save.restore()`; if it returned false and
+    `barrier.restoreOffered` is false, start your game (`startNew()` and your start
+    command with `{ source: 'system' }`; a player-sourced start would close the strip);
+    mount the engine; `barrier.mounted()`. While `restoreOffered` is true, R is up and
+    the player chooses.
+  - `canRestore()` returning false also stops the automatic `onNewGame()`. Under the
+    site panel (A) nothing starts by itself; the player gets R once playable.
   - The strip yields to the return entry, follows the same locks as R, and goes away
     on a landed restore, a chat switch or the player's first command. A failed restore
     shows a muted one-line notice for about four seconds.
