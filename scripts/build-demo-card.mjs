@@ -5,7 +5,7 @@
 //          [--repo owner/repo --ref main --root assets] --out <dir>
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import Ajv from 'ajv';
@@ -33,7 +33,11 @@ if (dirty) throw new Error('Commit the component and card files first:\n' + dirt
 const commit = git('rev-parse', 'HEAD').trim();
 
 const out = path.resolve(opts.out);
-await rm(out, { recursive: true, force: true });
+// Rebuild in place but keep the CLI sync state, so the next push updates the same card.
+await mkdir(out, { recursive: true });
+for (const entry of await readdir(out)) {
+  if (entry !== '.hearthroom') await rm(path.join(out, entry), { recursive: true, force: true });
+}
 await mkdir(path.join(out, 'assets'), { recursive: true });
 
 // Asset keys the launch rule and the template scenes read.
