@@ -26,6 +26,30 @@
   "entry": "dist/index.mjs",
   "files": [
     {
+      "path": "conformance/canvas.mjs",
+      "bytes": 2618,
+      "sha256": "057c7a99a173bb359c9fe6c71a6f1cabd753f150f8575c01cd1614e8708f9220",
+      "license": "MIT"
+    },
+    {
+      "path": "conformance/fixture.mjs",
+      "bytes": 4648,
+      "sha256": "2c0a7e99f92c1a11f0eb114e793fa65518740090cf968bc65b15a59119056a49",
+      "license": "MIT"
+    },
+    {
+      "path": "conformance/run.mjs",
+      "bytes": 1086,
+      "sha256": "eda4ff9b079bc714c29e9838ac557cdc397914954ebaececcb1461758fd889a9",
+      "license": "MIT"
+    },
+    {
+      "path": "conformance/runtime.mjs",
+      "bytes": 18861,
+      "sha256": "b06078b3550b75c346c8e9c30a0085e1e7a7dcfbc5088f743742e13036d60eb5",
+      "license": "MIT"
+    },
+    {
       "path": "dist/index.mjs",
       "bytes": 172971,
       "sha256": "f1b7cc534f71f5b02cbe957603643fb50f594e66363c6109aa44b0dbd3c33ba6",
