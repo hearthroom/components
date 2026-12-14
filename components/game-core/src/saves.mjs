@@ -41,7 +41,7 @@ async function readContexts(sdk) {
   }));
 }
 
-function contextKey(scope) {
+export function contextKey(scope) {
   return canonical([scope.context, scope.instance ?? '', scope.source ?? 'card']);
 }
 
