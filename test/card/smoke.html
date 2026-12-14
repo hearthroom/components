@@ -60,7 +60,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // budget is generous; the runner's own process timeout is the real limit.
 async function until(label, test, tries = 4000) {
   for (let i = 0; i < tries; i++) { if (test()) return; await wait(50); }
-  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText());
+  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText() + ' | buttons=' + buttons().map((b) => b.textContent + (b.disabled ? ':off' : ':on')).join(',') + ' | calls=' + calls.join(','));
 }
 // The launch rule builds root > [canvas host, top bar > [status, actions], note].
 const status = () => stage.firstElementChild?.children[1]?.firstElementChild?.textContent || '';
@@ -83,6 +83,10 @@ async function launch() {
 }
 
 const out = { card, steps: [], errors: [] };
+// The launch rule reports load and mount problems through console.warn; keep them for CI.
+out.warnings = [];
+const warn = console.warn.bind(console);
+console.warn = (...args) => { out.warnings.push(args.map((x) => String(x && x.stack || x)).join(' ').slice(0, 600)); warn(...args); };
 addEventListener('error', (e) => out.errors.push(String(e.message)));
 addEventListener('unhandledrejection', (e) => out.errors.push(String(e.reason && e.reason.message || e.reason)));
 try {
