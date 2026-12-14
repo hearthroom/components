@@ -9,7 +9,9 @@ the card's asset manifest and mount on the stage:
     await adapter.mount(sdk.stage.el(), game);
 
 - Use WebGLRenderer, geometry and image textures. Load textures with
-  TextureLoader and audio with AudioLoader; take every URL from game.assets.url.
+  TextureLoader and use ctx.audio(key) to decode the core's preloaded
+  audioBytes. Only older cores without audioBytes use AudioLoader. Get all
+  URLs from game.assets.url.
 - Build meshes from game.state. Turn pointer picks into ctx.dispatch(name, args).
 - onEvents receives the events of one command; rebuild runs after a restore
   (load, rewind, conversation switch). Redraw everything there.

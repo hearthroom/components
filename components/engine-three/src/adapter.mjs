@@ -142,7 +142,16 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         },
         audio(key) {
           return once(sounds, key, async () => {
-            const buf = await new THREE.AudioLoader().loadAsync(g.assets.url(key, 'fetch'));
+            // Older game cores only provide URL loading. Never issue a second
+            // request on an audioBytes failure: the core owns relay retries.
+            let buf;
+            if (typeof g.assets.audioBytes === 'function') {
+              const bytes = await g.assets.audioBytes(key);
+              if (gen !== mounted) throw new Error('Scene closed');
+              buf = await listener.context.decodeAudioData(bytes);
+            } else {
+              buf = await new THREE.AudioLoader().loadAsync(g.assets.url(key));
+            }
             if (gen !== mounted) throw new Error('Scene closed');
             return buf;
           });

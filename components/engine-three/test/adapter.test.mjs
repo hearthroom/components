@@ -250,3 +250,63 @@ test('touch release retries a suspended audio context without a second move and 
   fire('pointerup');
   assert.equal(resumes, 1);
 });
+
+test('core preload and Three playback share a single request, including across stage remounts', async t => {
+  const { assetApi } = await import('../../game-core/src/assets.mjs');
+  const url = 'https://assets.example/pick.mp3';
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async address => {
+    requests.push(String(address));
+    return new Response(new Uint8Array([1, 2, 3]));
+  });
+  let decodes = 0;
+  async function decodeAudioData(bytes) {
+    decodes++;
+    // Web Audio takes ownership. The next mount must get a fresh copy.
+    const data = structuredClone(bytes, { transfer: [bytes] });
+    assert.deepEqual([...new Uint8Array(data)], [1, 2, 3]);
+    return { duration: 1 };
+  }
+  const env = setup({ async create(ctx) {
+    ctx.listener.context.decodeAudioData = decodeAudioData;
+    await ctx.game.assets.preload('audio');
+    const [first, second] = await Promise.all([ctx.audio('pick'), ctx.audio('pick')]);
+    assert.equal(first, second);
+    assert.equal(await ctx.audio('pick'), first);
+  } });
+  env.game.assets = assetApi({ version: 1, assets: { pick: { url, kind: 'audio', group: 'audio' } } }, () => {});
+  // Count a legacy loader request against the same fetch as the real core.
+  env.f.THREE.AudioLoader.prototype.loadAsync = async address =>
+    decodeAudioData(await (await fetch(address)).arrayBuffer());
+  await env.adapter.mount(env.el, env.game);
+  env.sdk.emit('stage:close');
+  await env.adapter.mount(env.el, env.game);
+  env.adapter.unmount();
+  assert.equal(decodes, 2);
+  assert.deepEqual(requests, [url]);
+});
+
+test('a late audio download cannot start a decode after unmount', async () => {
+  let complete, load, decodes = 0;
+  const env = setup({ create(ctx) {
+    ctx.listener.context.decodeAudioData = async () => { decodes++; };
+    load = ctx.audio('pick');
+  } });
+  env.game.assets.audioBytes = () => new Promise(resolve => { complete = resolve; });
+  await env.adapter.mount(env.el, env.game);
+  env.adapter.unmount();
+  complete?.(new ArrayBuffer(4));
+  await assert.rejects(load, /Scene closed/);
+  assert.equal(decodes, 0);
+});
+
+test('older cores without audioBytes still load one sound per mount', async () => {
+  const urls = [];
+  const env = setup({ async create(ctx) {
+    assert.equal(await ctx.audio('pick'), await ctx.audio('pick'));
+  } });
+  env.f.THREE.AudioLoader.prototype.loadAsync = async url => { urls.push(url); return { duration: 1 }; };
+  await env.adapter.mount(env.el, env.game);
+  env.adapter.unmount();
+  assert.deepEqual(urls, ['https://assets.example/pick']);
+});
