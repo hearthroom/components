@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { createGame, hashState } from '../components/game-core/src/index.mjs';
 
 const tool = 'move';
@@ -129,7 +130,14 @@ test('planning charges nothing, stale confirmation cannot run, and each final qu
 test('unsettled context stops unknown, recovers with the same key, then a new route uses a new key', async () => {
   const f = fixture();
   const run = f.sdk.context.run;
-  f.sdk.context.run = async (...args) => { await run(...args); return { ...model(), settled: false }; };
+  const debits = new Map();
+  let canReadSettlement = false;
+  f.sdk.context.run = async (...args) => {
+    const result = await run(...args);
+    const key = args[2].idempotencyKey;
+    if (!debits.has(key)) debits.set(key, result.charged);
+    return { ...result, settled: canReadSettlement };
+  };
   const game = createGame(definition(), f.sdk, { seed: 'seed' });
   const attention = [];
   game.on('turn:needs-attention', (event) => attention.push(event));
@@ -139,25 +147,29 @@ test('unsettled context stops unknown, recovers with the same key, then a new ro
   assert.equal(attention.length, 1);
   const keys = () => f.calls.filter(([kind]) => kind === 'run').map((call) => call[3].idempotencyKey);
   assert.equal(new Set(keys()).size, 1);
-  f.sdk.context.run = run;
+  canReadSettlement = true;
   const reopened = createGame(definition(), f.sdk, { seed: 'different' });
   const resumed = await reopened.turn.resume();
   assert.equal(resumed.rows.at(-1).status, 'applied');
+  assert.equal(resumed.charged, 2);
   assert.equal(reopened.state.value, 2);
   assert.equal(new Set(keys()).size, 1);
+  assert.deepEqual([...debits.values()], [2]);
   await reopened.save.checkpoint();
   assert.equal(await reopened.save.restore(), true);
   await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 3 });
   assert.equal(new Set(keys()).size, 2);
+  assert.deepEqual([...debits.values()], [2, 2]);
 });
 
 test('main chat with unknown identity never adopts another tab reply, falls back, or resends', async () => {
   const f = fixture();
   f.transcript.messages.push({ id: 'from-another-tab', role: 'user', complete: true, replyTo: null });
-  const game = createGame(definition(), f.sdk, { seed: 'seed' });
+  const game = createGame(definition(), f.sdk, { seed: 'seed', mainReplyTimeoutMs: 15 });
   const result = await game.turn.run(await game.turn.plan([{ step: 'main' }, ...planSteps]), { maxCharge: 10 });
   assert.equal(result.rows[0].status, 'unknown');
   assert.equal(result.rows[0].charged, null);
+  assert.equal(result.rows[0].error, 'confirmation_timeout');
   f.transcript.messages.push({ id: 'unrelated-answer', role: 'ai', complete: true,
     replyTo: 'from-another-tab', toolCall: model().toolCall });
   const reopened = createGame(definition(), f.sdk, { seed: 'seed' });
@@ -165,6 +177,129 @@ test('main chat with unknown identity never adopts another tab reply, falls back
   assert.equal(f.calls.filter(([kind]) => kind === 'send').length, 1);
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
   assert.equal(reopened.state.value, 0);
+});
+
+function completeMainReply(f, id, toolCall = model().toolCall, content = 'Recorded move') {
+  f.transcript.revision = '2';
+  f.transcript.messages.push(
+    { id: `user-${id}`, role: 'user', complete: true, replyTo: null, content },
+    { id, role: 'ai', complete: true, replyTo: `user-${id}`, toolCall },
+  );
+  f.emit('message:done', { id: `shell-${id}`, serverId: id, role: 'ai', toolCall });
+}
+
+test('live main chat adopts a new terminal tool reply without B2 or spending the remaining budget', async () => {
+  const f = fixture();
+  f.sdk.message.send = async () => {
+    f.calls.push(['send']);
+    completeMainReply(f, 'answer');
+  };
+  const game = createGame(definition(), f.sdk, { mainReplyTimeoutMs: 15 });
+  const blockers = [];
+  game.on('turn:needs-attention', event => blockers.push(event));
+  const result = await game.turn.run(await game.turn.plan([{ step: 'main' }, ...planSteps]), { maxCharge: 10 });
+  assert.deepEqual(result.rows.map(row => row.status), ['applied', 'stopped']);
+  assert.equal(result.rows[0].charged, null);
+  assert.equal(result.rows[1].error, 'main_charge_unknown');
+  assert.equal(game.state.value, 2);
+  assert.deepEqual(blockers, []);
+  assert.equal(f.calls.filter(([kind]) => kind === 'send').length, 1);
+  assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
+});
+
+test('live main chat keeps unrelated or competing same-text replies unresolved', async () => {
+  for (const scenario of ['foreign text', 'same text', 'multiple replies', 'wrong conversation']) {
+    const f = fixture();
+    f.sdk.message.send = async () => {
+      if (scenario === 'foreign text') completeMainReply(f, 'elsewhere', model().toolCall, 'Other tab text');
+      if (scenario === 'same text') { completeMainReply(f, 'elsewhere'); completeMainReply(f, 'own'); }
+      if (scenario === 'multiple replies') {
+        completeMainReply(f, 'own');
+        f.transcript.messages.push({ id: 'another-answer', role: 'ai', complete: true, replyTo: 'user-own', toolCall: model().toolCall });
+      }
+      if (scenario === 'wrong conversation') { f.transcript.id = 'changed'; completeMainReply(f, 'moved'); }
+    };
+    const game = createGame(definition(), f.sdk, { mainReplyTimeoutMs: 12 });
+    const result = await game.turn.run(await game.turn.plan([{ step: 'main' }, ...planSteps]), { maxCharge: 10 });
+    assert.equal(result.rows[0].error, 'confirmation_timeout', scenario);
+    assert.equal(game.state.value, 0, scenario);
+    assert.equal(f.calls.some(([kind]) => kind === 'run'), false, scenario);
+  }
+});
+
+test('reopening a proven main send uses its durable player identity and never sends again', async () => {
+  const f = fixture();
+  const write = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    await write(key, value);
+    if (key === 'hg-pending' && value.inFlight?.userId) throw new Error('Closed after persisting player identity');
+  };
+  f.sdk.message.send = async () => {
+    f.calls.push(['send']);
+    completeMainReply(f, 'own');
+  };
+  const first = createGame(definition(), f.sdk, { mainReplyTimeoutMs: 50 });
+  const prepared = await first.turn.plan([{ step: 'main' }, ...planSteps]);
+  await assert.rejects(first.turn.run(prepared, { maxCharge: 10 }), /Closed after persisting player identity/);
+  assert.equal(first.state.value, 0);
+  f.sdk.save.set = write;
+  const reopened = createGame(definition(), f.sdk);
+  const result = await reopened.turn.resume();
+  assert.deepEqual(result.rows.map(row => row.status), ['applied', 'stopped']);
+  assert.equal(reopened.state.value, 2);
+  assert.equal(f.calls.filter(([kind]) => kind === 'send').length, 1);
+  assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
+  assert.equal(await reopened.turn.resume(), null);
+});
+
+test('a same-text conflict arriving while the main player identity is journaled stays unresolved', async () => {
+  const f = fixture();
+  const write = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    await write(key, value);
+    if (key === 'hg-pending' && value.inFlight?.userId && !f.transcript.messages.some(({ id }) => id === 'other')) {
+      completeMainReply(f, 'other');
+      f.transcript.revision = '3';
+    }
+  };
+  f.sdk.message.send = async () => completeMainReply(f, 'own');
+  const game = createGame(definition(), f.sdk, { mainReplyTimeoutMs: 18 });
+  const result = await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
+  assert.equal(result.rows[0].error, 'confirmation_timeout');
+  assert.equal(game.state.value, 0);
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal((await reopened.turn.resume()).rows[0].status, 'unknown');
+  assert.equal(reopened.state.value, 0);
+});
+
+test('live main chat ignores a replay and waits through generation before using its fallback', async () => {
+  const f = fixture();
+  f.transcript.messages.push({ id: 'old-answer', role: 'ai', complete: true, replyTo: null, toolCall: model().toolCall });
+  let phase = 'idle';
+  f.sdk.generation.get = () => ({ phase });
+  let sendStarted;
+  const sent = new Promise(resolve => { sendStarted = resolve; });
+  f.sdk.message.send = async () => {
+    f.emit('message:done', { serverId: 'old-answer', role: 'ai' });
+    phase = 'writing';
+    f.emit('generation:phase', { phase });
+    sendStarted();
+  };
+  const game = createGame(definition(), f.sdk, { mainReplyTimeoutMs: 10 });
+  const blockers = [];
+  game.on('turn:needs-attention', event => blockers.push(event));
+  const running = game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
+  await sent;
+  await pause(30);
+  assert.equal(game.state.value, 0);
+  assert.deepEqual(blockers, []);
+  completeMainReply(f, 'new-answer', null);
+  phase = 'idle';
+  f.emit('generation:phase', { phase });
+  const result = await running;
+  assert.equal(result.rows[0].status, 'fallback');
+  assert.equal(game.state.value, 100);
+  assert.deepEqual(blockers, []);
 });
 
 test('fork recovery uses the custom initial seed and fails closed on a gap or missing baseline', async () => {
@@ -257,12 +392,13 @@ test('confirmed pre-send denial is zero charge, while an ambiguous transport nev
     assert.equal(result.rows[0].charged, expectedCharge);
     assert.equal(result.rows[0].channel, 'main');
     assert.equal(result.rows[0].delivery, expectedCharge === 0 ? 'not_sent' : 'unknown');
+    assert.equal(result.rows[0].error, expectedCharge === 0 ? 'main_not_sent' : 'send_failed');
   }
 });
 
 test('explicit cancellation retires an unknown main operation without a second send', async () => {
   const f = fixture();
-  const game = createGame(definition(), f.sdk);
+  const game = createGame(definition(), f.sdk, { mainReplyTimeoutMs: 15 });
   const result = await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
   assert.equal(result.rows[0].status, 'unknown');
   await game.turn.cancel();
@@ -427,6 +563,145 @@ test('a crash after persisting budget denial cannot send the next step on resume
   const result = await reopened.turn.resume();
   assert.deepEqual(result.rows.map((row) => row.status), ['stopped', 'stopped']);
   assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
+});
+
+test('confirmed batch denial clears the paid intent and requires fresh player confirmation', async () => {
+  const f = fixture();
+  const open = f.sdk.batch.open;
+  f.sdk.batch.open = async () => { throw Object.assign(new Error('Insufficient credits'), { code: 'INSUFFICIENT' }); };
+  const game = createGame(definition(), f.sdk);
+  const steps = [];
+  game.on('turn:step', row => steps.push(row));
+  const denied = await game.turn.plan(planSteps);
+  await assert.rejects(game.turn.run(denied, { maxCharge: 3 }), { code: 'INSUFFICIENT' });
+  assert.deepEqual(steps.map(({ status, charged, error }) => ({ status, charged, error })),
+    [{ status: 'stopped', charged: 0, error: 'INSUFFICIENT' }]);
+  assert.equal(f.stored.has('hg-pending'), false);
+  f.sdk.batch.open = open;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal(await reopened.turn.resume(), null);
+  assert.equal(f.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+  await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+});
+
+test('an ambiguous batch open resumes with the original idempotency key', async () => {
+  const f = fixture();
+  const open = f.sdk.batch.open;
+  let key;
+  f.sdk.batch.open = async (options) => {
+    key = options.idempotencyKey;
+    throw Object.assign(new Error('Connection lost after opening'), { code: 'NETWORK' });
+  };
+  const game = createGame(definition(), f.sdk);
+  await assert.rejects(game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 }), { code: 'NETWORK' });
+  f.sdk.batch.open = open;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal((await reopened.turn.resume()).rows[0].status, 'applied');
+  assert.equal(f.calls.find(([kind]) => kind === 'open')[1].idempotencyKey, key);
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+});
+
+test('a context admission denial is never sent again after step progress fails to save', async () => {
+  const f = fixture();
+  const write = f.sdk.save.set;
+  const run = f.sdk.context.run;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-pending' && value.offset === 1) throw new Error('Progress write interrupted');
+    await write(key, value);
+  };
+  let rejectedCalls = 0;
+  f.sdk.context.run = async () => {
+    rejectedCalls++;
+    throw Object.assign(new Error('Insufficient credits'), { code: 'INSUFFICIENT' });
+  };
+  const game = createGame(definition(), f.sdk);
+  await assert.rejects(game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 }), /Progress write interrupted/);
+  assert.equal(rejectedCalls, 1);
+  f.sdk.save.set = write;
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal((await reopened.turn.resume()).rows[0].error, 'INSUFFICIENT');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
+  await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+});
+
+test('a context denial whose receipt cannot be saved closes the batch and retires the old intent', async () => {
+  const f = fixture();
+  const write = f.sdk.save.set;
+  const run = f.sdk.context.run;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-pending' && value.inFlight?.admissionError) throw new Error('Receipt could not be saved');
+    await write(key, value);
+  };
+  let deniedCalls = 0;
+  f.sdk.context.run = async () => {
+    deniedCalls++;
+    throw Object.assign(new Error('Insufficient credits'), { code: 'INSUFFICIENT' });
+  };
+  const first = createGame(definition(), f.sdk);
+  await assert.rejects(first.turn.run(await first.turn.plan(planSteps), { maxCharge: 3 }), /Receipt could not be saved/);
+  assert.equal(deniedCalls, 1);
+  assert.deepEqual(f.calls.filter(([kind]) => kind === 'close'), [['close', 'batch']]);
+  assert.equal(f.stored.has('hg-pending'), false);
+  f.sdk.save.set = write;
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal(await reopened.turn.resume(), null);
+  assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
+  await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+});
+
+test('pending exposes all three journal states without writing, quoting or sending', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const states = [];
+  const check = () => {
+    const count = f.calls.length + f.writes.length;
+    states.push(game.turn.pending());
+    assert.equal(f.calls.length + f.writes.length, count);
+  };
+  const open = f.sdk.batch.open;
+  const run = f.sdk.context.run;
+  const close = f.sdk.batch.close;
+  f.sdk.batch.open = async (...args) => { check(); return open(...args); };
+  f.sdk.context.run = async (...args) => { check(); return run(...args); };
+  f.sdk.batch.close = async (...args) => { check(); return close(...args); };
+  check();
+  await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  check();
+  assert.deepEqual(states, [null, ...['not-sent', 'in-flight', 'finished'].map(state => ({ step: 'resolve', channel: 'context', state })), null]);
+});
+
+test('switching conversations during the first journal write prevents opening a batch', async () => {
+  const f = fixture();
+  const write = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-pending') {
+      f.transcript.id = 'second';
+      f.emit('conversation:switch', { conversationId: 'second' });
+    }
+    await write(key, value);
+  };
+  const game = createGame(definition(), f.sdk);
+  await assert.rejects(game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 }), /Conversation changed/);
+  assert.equal(f.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+});
+
+test('resuming a terminal journal without a batch never opens one', async () => {
+  const f = fixture();
+  f.sdk.batch.open = async () => { throw Object.assign(new Error('Connection lost'), { code: 'NETWORK' }); };
+  const game = createGame(definition(), f.sdk);
+  await assert.rejects(game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 }), { code: 'NETWORK' });
+  const pending = f.stored.get('hg-pending');
+  pending.offset = pending.steps.length;
+  pending.stopReason = 'cancelled';
+  f.stored.set('hg-pending', pending);
+  const reopened = createGame(definition(), f.sdk);
+  assert.deepEqual(await reopened.turn.resume(), { rows: [], charged: 0 });
+  assert.equal(f.stored.has('hg-pending'), false);
 });
 
 test('truncating a previously adopted context anchor invalidates the pending turn', async () => {
