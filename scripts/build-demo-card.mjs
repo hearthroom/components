@@ -40,6 +40,10 @@ if (!/^(test\/fixtures\/)?cards\/[^/]+$/.test(CARD) || !existsSync(at(CARD, 'car
 // The harbor is the platform's own test card: its template, tools and contexts come
 // from template-harbor, and its name and engine tag follow the engine.
 const HARBOR = CARD === 'cards/harbor';
+// Cards pushed from one account share its media library; each card keeps its own folder
+// so one card's component files never overwrite another's.
+const folder = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.folder;
+if (!HARBOR && (!folder || folder === 'harbor-demo')) throw new Error('card.json media.folder must name this card\'s own library folder');
 
 const SOURCE = 'github:hearthroom/components';
 const ENGINE_DIR = `components/engine-${opts.engine}`;
