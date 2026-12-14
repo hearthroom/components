@@ -108,6 +108,7 @@ async function start(root) {
     mount,
     unmount: () => adapter?.unmount(),
     onNewGame: restart,
+    onStripChange: () => adapter?.resize(),
     canRestore: () => !reloadRequired(),
     needs: ['contexts'],
   });
