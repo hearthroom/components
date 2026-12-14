@@ -14,11 +14,15 @@ function fakePhaser() {
       this.loop = { sleeping: false, sleep: () => { this.loop.sleeping = true; }, wake: () => { this.loop.sleeping = false; } };
       this.sound = { mute: false, paused: 0, resumed: 0, pauseAll: () => this.sound.paused++, resumeAll: () => this.sound.resumed++ };
       this.scale = { resized: [], resize: (w, h) => this.scale.resized.push([w, h]) };
+      this.canvas = { parentNode: config.parent };
+      config.parent.appendChild(this.canvas);
+      config.parent.removeChild = (c) => { config.parent.children = config.parent.children.filter((x) => x !== c); c.parentNode = null; };
       games.push(this);
       const scene = { load: { on() {}, image() {}, audio() {}, json() {} }, children: { removeAll() {} }, scale: { width: 360, height: 640 } };
       queueMicrotask(() => { config.scene.preload.call(scene); config.scene.create.call(scene); });
     }
-    destroy(removeCanvas) { this.destroyed = removeCanvas; }
+    // Like Phaser, the real teardown only happens on the next step of a running loop.
+    destroy(removeCanvas) { this.destroyed = removeCanvas; this.wokenForDestroy = !this.loop.sleeping; }
   }
   return { Phaser: { Game, AUTO: 0, WEBGL: 2, Scale: { RESIZE: 5 } }, games };
 }
@@ -117,4 +121,14 @@ test('scene input goes through game.dispatch as a player command', async () => {
   await t.adapter.mount(t.el, t.game);
   ctx.dispatch('move', { dir: 'e' });
   assert.deepEqual(t.game.dispatched, [['move', { dir: 'e' }, 'player']]);
+});
+
+test('unmount while the page is hidden still releases the game and clears the stage', async () => {
+  const t = setup();
+  await t.adapter.mount(t.el, t.game);
+  const g = t.games[0];
+  t.dom.hide();
+  t.sdk.emit('stage:close');
+  assert.equal(g.wokenForDestroy, true, 'loop must be awake for destroy to finish');
+  assert.deepEqual(t.el.children, []);
 });

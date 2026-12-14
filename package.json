@@ -6,10 +6,11 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "tsc --noEmit && node scripts/build-game-core.mjs --check && node --test test/*.test.mjs components/*/test/*.test.mjs",
+    "test": "tsc --noEmit && node scripts/build-game-core.mjs --check && node --test test/*.test.mjs test/replay/*.test.mjs components/*/test/*.test.mjs",
     "build:game-core": "node scripts/build-game-core.mjs",
     "build": "node scripts/build-game-core.mjs && node scripts/build-engines.mjs",
-    "check:dist": "node scripts/build-engines.mjs && git diff --exit-code -- components/engine-phaser components/engine-three components/template-harbor"
+    "check:dist": "node scripts/build-engines.mjs && git diff --exit-code -- components/engine-phaser/dist components/engine-three/dist components/template-harbor/dist",
+    "replay:browser": "node scripts/replay-browser.mjs"
   },
   "devDependencies": {
     "ajv": "8.17.1",

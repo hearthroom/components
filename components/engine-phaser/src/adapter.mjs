@@ -162,7 +162,14 @@ export function createPhaserAdapter({ Phaser, sdk, scene, config = {} }) {
     unmount() {
       mounted++;
       while (cleanups.length) try { cleanups.pop()(); } catch (e) { /* keep tearing down */ }
-      if (phaser) try { phaser.destroy(true); } catch (e) { /* already gone */ }
+      if (phaser) {
+        // Phaser finishes destroy() on its next step, which never comes while the loop
+        // sleeps (hidden page). Wake it so the rest is released, and take the canvas
+        // off the stage now so nothing is left on screen either way.
+        const canvas = phaser.canvas;
+        try { if (phaser.loop && phaser.loop.sleeping) phaser.loop.wake(); phaser.destroy(true); } catch (e) { /* already gone */ }
+        if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+      }
       phaser = null;
       ctx = null;
       paused = false;

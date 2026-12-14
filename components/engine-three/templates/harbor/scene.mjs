@@ -5,7 +5,7 @@ import { SIZE, DOCK, crateCells } from '../../../template-harbor/src/harbor.mjs'
 const DIRS = [['n', 0, -1], ['s', 0, 1], ['e', 1, 0], ['w', -1, 0]];
 const WATER = { calm: 0x1d4e6b, fog: 0x56616b, storm: 0x2b2440 };
 
-export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = 'sfx-pick' } = {}) {
+export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = 'sfx-pick', autoStart = true } = {}) {
   let board = null;
   let pieces = null;
   let crateTex = null;
@@ -42,7 +42,7 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
   return {
     async create(ctx) {
       const { THREE, scene, camera } = ctx;
-      if (!ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
+      if (autoStart && !ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
       const assets = ctx.game.assets.manifest().assets || {};
       crateTex = assets[crateKey] ? await ctx.texture(crateKey).catch(() => null) : null;
       if (assets[sfxKey]) ctx.audio(sfxKey).then((buf) => { sfx = new THREE.Audio(ctx.listener).setBuffer(buf); }, () => {});

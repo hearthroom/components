@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>harbor replay</title>
+<style>html,body{margin:0;background:#000}#stage{width:360px;height:480px}</style>
+<div id="stage"></div>
+<pre id="result">pending</pre>
+<script type="module">
+// Browser half of the §3.4 replay: the same seed and log, with player commands sent
+// through each engine adapter's ctx.dispatch, using the published dist files.
+import { createGame, hashState } from '/components/game-core/dist/index.mjs';
+import { harbor } from '/components/template-harbor/dist/harbor.mjs';
+import Phaser from '/components/engine-phaser/dist/phaser.esm.min.js';
+import { createPhaserAdapter } from '/components/engine-phaser/dist/index.mjs';
+import { THREE, createThreeAdapter } from '/components/engine-three/dist/index.mjs';
+import { harborScene as phaserScene } from '/components/engine-phaser/templates/harbor/scene.mjs';
+import { harborScene as threeScene } from '/components/engine-three/templates/harbor/scene.mjs';
+import { SEED, drive } from '/test/replay/harbor-log.mjs';
+
+const sdk = { on() {} };
+// Timers, not requestAnimationFrame: headless virtual time does not always advance frames.
+const frame = () => new Promise((r) => setTimeout(r, 20));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const note = (t) => { document.getElementById('result').textContent = 'pending: ' + t; };
+
+// Wraps a template scene to capture the adapter ctx and count delivered events.
+function capture(scene) {
+  const seen = { ctx: null, events: 0, created: 0 };
+  return {
+    seen,
+    scene: {
+      ...scene,
+      async create(ctx) { seen.ctx = ctx; seen.created++; await scene.create?.(ctx); },
+      onEvents(ctx, events) { seen.events += events.length; scene.onEvents?.(ctx, events); },
+    },
+  };
+}
+
+async function run(engine, makeAdapter, scene) {
+  const el = document.getElementById('stage');
+  const game = createGame(harbor, sdk, { seed: SEED });
+  const { seen, scene: wrapped } = capture(scene);
+  const adapter = makeAdapter(wrapped);
+  note(engine + ' mount');
+  await adapter.mount(el, game);
+  note(engine + ' mounted');
+  for (let i = 0; i < 60 && !seen.ctx; i++) await frame();
+  if (!seen.ctx) throw new Error(engine + ': scene never created');
+  const outcomes = drive((name, args, source) =>
+    source === 'player' ? seen.ctx.dispatch(name, args) : game.dispatch(name, args, { source }));
+  for (let i = 0; i < 3; i++) await frame();
+  const canvas = el.querySelector('canvas');
+  const result = { engine, hash: await hashState(game.state), outcomes, events: seen.events, canvas: !!canvas, created: seen.created };
+  note(engine + ' unmount');
+  adapter.unmount();
+  // Phaser removes its canvas on the next game step after destroy().
+  await wait(100);
+  result.canvasAfterUnmount = !!el.querySelector('canvas');
+  return result;
+}
+
+const out = { results: [], errors: [] };
+addEventListener('error', (e) => out.errors.push(String(e.message)));
+try {
+  out.results.push(await run('phaser', (scene) => createPhaserAdapter({ Phaser, sdk, scene }), phaserScene({ autoStart: false })));
+  out.results.push(await run('three', (scene) => createThreeAdapter({ THREE, sdk, scene }), threeScene({ autoStart: false })));
+} catch (e) { out.errors.push(String(e && e.stack || e)); }
+document.getElementById('result').textContent = JSON.stringify(out);
+</script>

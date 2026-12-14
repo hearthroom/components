@@ -9,7 +9,7 @@ const WEATHER_TINT = { calm: 0x1d4e6b, fog: 0x4a5560, storm: 0x2b2440 };
 // labels(state) returns the status line in the player's language; the card supplies it.
 const defaultLabels = (s) => `${s.coins}/10 · ${s.cargo} · ${s.fuel} · ${s.weather}${s.over ? ' · ' + s.over : ''}`;
 
-export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sfx-pick', labels = defaultLabels } = {}) {
+export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sfx-pick', labels = defaultLabels, autoStart = true } = {}) {
   let layer = null;
   let hud = null;
   let cell = 48;
@@ -63,7 +63,7 @@ export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sf
       for (const key of [boatKey, crateKey, sfxKey]) if (assets[key]) ctx.load(key);
     },
     create(ctx) {
-      if (!ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
+      if (autoStart && !ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
       draw(ctx);
       ctx.scene.input.on('pointerdown', (p) => {
         const s = ctx.game.state;
