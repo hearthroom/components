@@ -997,6 +997,7 @@ test('late evidence of a later paid step prevents a stale recovery from overwrit
   try {
     const result = await recovering.turn.resume();
     assert.equal(result.rows.at(-1).status, 'unknown');
+    assert.equal(result.rows.at(-1).error, 'newer_progress');
     const reopened = createGame(def, live.sdk);
     assert.equal(await reopened.save.restore(), true);
     assert.equal(reopened.state.value, 4);
@@ -1005,6 +1006,152 @@ test('late evidence of a later paid step prevents a stale recovery from overwrit
     finishFirst();
     await running;
   }
+});
+
+test('preloaded resume and cancel preserve a newer paid checkpoint across turns and executions', async t => {
+  for (const mode of ['same-turn', 'next-turn', 'different-execution', 'next-main']) {
+    for (const repair of [0, 1]) await t.test(`${mode}, ${repair} repairs`, async () => {
+      const live = fixture();
+      const def = definition();
+      def.steps.resolve.repair = repair;
+      const current = createGame(def, live.sdk);
+      let old;
+      let firstCall;
+      let firstKey;
+      live.sdk.context.run = async (_, vars, options) => {
+        const callId = live.admit(vars);
+        if (!old) {
+          old = fixture({ stored: structuredClone(live.stored), transcript: live.transcript });
+          firstCall = callId;
+          firstKey = options.idempotencyKey;
+        }
+        return { ...model(), callId };
+      };
+      const play = async (game, steps) => game.turn.run(await game.turn.plan(steps), { maxCharge: 12 });
+      await play(current, mode === 'same-turn' ? [...planSteps, ...planSteps] : planSteps);
+      if (mode === 'next-turn') await play(current, planSteps);
+      if (mode === 'next-main') {
+        live.sdk.message.send = async text => completeMainReply(live, 'new-main', model().toolCall, text);
+        await play(current, [{ step: 'main' }]);
+      }
+      if (mode === 'different-execution') {
+        const reopened = createGame(def, live.sdk);
+        assert.equal(await reopened.save.restore(), true);
+        await play(reopened, planSteps);
+        const [first, second] = live.transcript.contexts.map(entry => entry.vars.hg.execution);
+        assert.notEqual(first, second);
+      }
+      const readProgress = async () => {
+        const fresh = createGame(def, live.sdk);
+        assert.equal(await fresh.save.restore(), true);
+        return fresh.state.value;
+      };
+      assert.equal(await readProgress(), 4);
+      const write = old.sdk.save.set;
+      old.sdk.save.set = async (key, value) => { await write(key, value); live.stored.set(key, structuredClone(value)); };
+      let replays = 0;
+      old.sdk.context.run = async (_, __, { idempotencyKey }) => {
+        assert.equal(idempotencyKey, firstKey);
+        replays++;
+        return { ...model(), callId: firstCall };
+      };
+      const stale = createGame(def, old.sdk);
+      if (repair === 0) await stale.save.restore();
+      const result = await stale.turn.resume();
+      assert.equal(await readProgress(), 4, 'resume must preserve 4');
+      const manual = await stale.turn.resume({ manual: true });
+      const attention = nextGameEvent(stale, 'turn:needs-attention');
+      await stale.turn.cancel();
+      assert.equal(await readProgress(), 4, 'cancel must preserve 4');
+      assert.equal(result.rows.at(-1).error, 'newer_progress');
+      assert.equal(manual.rows.at(-1).error, 'newer_progress');
+      assert.equal((await attention).error, 'newer_progress');
+      assert.deepEqual(old.writes, []);
+      assert.equal(replays, 0);
+    });
+  }
+});
+
+test('cancel closes and rechecks an old batch before a terminal write can replace a later paid result', async () => {
+  const live = fixture();
+  const def = definition();
+  const original = createGame(def, live.sdk);
+  let announceFirst;
+  let releaseFirst;
+  const started = new Promise(resolve => { announceFirst = resolve; });
+  const firstReady = new Promise(resolve => { releaseFirst = resolve; });
+  let firstCall;
+  live.sdk.context.run = async (_, vars) => {
+    const callId = live.admit(vars);
+    if (!firstCall) {
+      firstCall = callId;
+      announceFirst();
+      await firstReady;
+    }
+    return { ...model(), callId };
+  };
+  const running = original.turn.run(await original.turn.plan([...planSteps, ...planSteps]), { maxCharge: 6 });
+  await started;
+  const stale = fixture({ stored: structuredClone(live.stored), transcript: live.transcript });
+  const letOriginalFinish = async () => { releaseFirst(); await running; };
+  stale.sdk.batch.close = letOriginalFinish;
+  const write = stale.sdk.save.set;
+  stale.sdk.save.set = async (key, value) => {
+    await letOriginalFinish();
+    await write(key, value);
+    live.stored.set(key, structuredClone(value));
+  };
+  const recovering = createGame(def, stale.sdk);
+  const attention = nextGameEvent(recovering, 'turn:needs-attention');
+  try {
+    await recovering.turn.cancel();
+    const reopened = createGame(def, live.sdk);
+    assert.equal(await reopened.save.restore(), true);
+    assert.equal(reopened.state.value, 4);
+    assert.equal((await attention).error, 'newer_progress');
+    assert.deepEqual(stale.writes, []);
+  } finally {
+    await letOriginalFinish();
+  }
+});
+
+test('main recovery recognizes its recorded player message and its one reply as its own activity', async () => {
+  const f = fixture();
+  const def = definition();
+  const live = createGame(def, f.sdk);
+  f.sdk.message.send = async text => completeMainReply(f, 'recorded-main', model().toolCall, text);
+  const originalWrite = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    if (value.completed) throw Error('Final write interrupted');
+    await originalWrite(key, value);
+  };
+  await assert.rejects(live.turn.run(await live.turn.plan([{ step: 'main' }]), { maxCharge: 3 }), /Final write interrupted/);
+  const journal = f.stored.get('hg-pending');
+  journal.inFlight.userId = 'user-recorded-main';
+  f.stored.set('hg-pending', journal);
+  f.sdk.save.set = originalWrite;
+  f.sdk.message.send = async () => assert.fail('A recovery must not send a main message');
+  const reopened = createGame(def, f.sdk);
+  const result = await reopened.turn.resume();
+  assert.equal(result.rows.at(-1).status, 'applied');
+  assert.equal(reopened.state.value, 2);
+});
+
+test('cancelling a single pending context ignores its own admission and unrelated projection history', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  let callId;
+  f.sdk.context.run = async (_, vars) => {
+    callId ??= f.admit(vars);
+    return { ...model(), callId, settled: false };
+  };
+  await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 6 });
+  // A direct narration does not generate an operation marker or change the game state.
+  f.admit({ hg: { execution: 'direct-narration' } });
+  const reopened = createGame(definition(), f.sdk);
+  await reopened.turn.cancel();
+  assert.equal(await reopened.turn.resume(), null);
+  assert.equal(f.stored.get('hg-pending').completed, true);
 });
 
 test('a refusal during reconciliation blocks automatic reopen and allows an explicit same-key check', async () => {
