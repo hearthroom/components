@@ -55,3 +55,5 @@ Worker errors use an { "error": { "code": "...", "retryAfter": 30 } } body and t
 ## Verification
 
 Run npm ci and npm test. CI compiles the TypeScript interfaces, checks manifest cases and verifies the shared relay fixture.
+
+See [Contributing](CONTRIBUTING.md) for the review and submission process.
