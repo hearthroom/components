@@ -57,7 +57,7 @@ test('source v1 bounds the component list and rejects ambiguous paths', () => {
 });
 
 test('component capabilities use the negotiated sandbox protocol and current ratings', () => {
-  checks('component', [component, { ...component, kind: 'asset-pack', entry: undefined }], [
+  checks('component', [component, { ...component, kind: 'asset-pack', entry: undefined }, { ...component, rating: 'R' }], [
     { ...component, version: '01.0.0' }, { ...component, version: '1.0.0-01' },
     { ...component, summary: { en: 'Only English' } }, { ...component, rating: '18+' },
     { ...component, requires: { ...component.requires, capabilities: ['network'] } },
@@ -76,9 +76,10 @@ test('lock pins sources and hashes, and card fields keep old files valid', () =>
     { ...lock, hosting: { assets: 'github', github: null } },
   ]);
   checks('card', [{ formatVersion: 1, name: 'Existing' }, {
-    game: { engine: 'dom', howToPlay: '一步\n二步\n三步' }, hosting: { assets: 'github', github },
+    game: { engine: 'dom', howToPlay: '一步\n二步\n三步', tags: [19] }, hosting: { assets: 'github', github },
   }], [
-    { game: { engine: 'unity', howToPlay: 'Play' } }, { game: { engine: 'none', howToPlay: '1\n2\n3\n4' } },
+    { game: { engine: 'unity', howToPlay: 'Play', tags: [19] } },
+    { game: { engine: 'none', howToPlay: '1\n2\n3\n4', tags: [19] } },
     { hosting: { assets: 'library', github } }, { hosting: { assets: 'github' } },
   ]);
 });
@@ -119,7 +120,7 @@ test('the official source manifest and relay status table are readable by consum
 
 test('promo images are optional ordered local PNG, JPEG or WebP paths', () => {
   const withImages = (promoImages) => ({
-    game: { engine: 'three', howToPlay: 'Move the boat', promoImages },
+    game: { engine: 'three', howToPlay: 'Move the boat', tags: [599], promoImages },
     hosting: { assets: 'github', github },
   });
   checks('card', [
@@ -129,6 +130,34 @@ test('promo images are optional ordered local PNG, JPEG or WebP paths', () => {
   ], [[], null, ['https://assets.example.test/cover.webp'], ['/gh/cover.webp'], ['C:/promo/cover.png'], ['promo/../cover.webp'],
     ['promo/video.mp4'], ['promo/cover.svg'], ['promo/cover.png?x=y'],
     Array.from({ length: 9 }, (_, n) => 'promo/' + n + '.jpg')].map(withImages));
+});
+
+test('game cards require 1–20 distinct Steam tag IDs in author order', () => {
+  const ids = [492, 19, 21, 597, 4182, 599, 9, 122, 3871, 4191, 493, 113, 4166, 4305, 1742, 3834, 3859, 1684, 4726, 3964, 3993];
+  const withTags = (tags) => ({ game: { engine: 'none', howToPlay: 'Play', tags } });
+  const ordered = withTags([19, 492]);
+  checks('card', [{ tags: ['existing-topic'] }, ordered, withTags(ids.slice(0, 1)), withTags(ids.slice(0, 20))], [
+    withTags(undefined), withTags(null), withTags([]), withTags(['492']), withTags([492, 492]),
+    withTags([0]), withTags([1.5]), withTags([4294967296]), withTags(ids),
+  ]);
+  assert.deepEqual(ordered.game.tags, [19, 492]);
+});
+
+test('the game tag snapshot has unique IDs and all five locale names', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../contracts/game-tags.json', import.meta.url)));
+  assert.equal(new Date(catalog.retrievedAt).toISOString().slice(0, 10), catalog.retrievedAt);
+  assert.equal(catalog.defaultPopularLimit, 40);
+  assert.ok(catalog.tags.length > catalog.defaultPopularLimit);
+  const ids = new Set(catalog.tags.map(({ id }) => id));
+  assert.equal(ids.size, catalog.tags.length);
+  for (const { id, names, adult } of catalog.tags) {
+    assert.ok(Number.isInteger(id) && id > 0 && id <= 0xffffffff);
+    assert.deepEqual(Object.keys(names).sort(), ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant']);
+    assert.ok(Object.values(names).every((label) => typeof label === 'string' && label.trim()));
+    assert.equal(typeof adult, 'boolean');
+  }
+  const adultIds = catalog.tags.filter(({ adult }) => adult).map(({ id }) => id);
+  assert.deepEqual(adultIds.sort((a, b) => a - b), [6650, 9130, 12095]);
 });
 
 test('only trusted catalog sources may use platform names and gh is never a source', () => {
@@ -149,7 +178,7 @@ test('source indexes are bounded text projections with normalized component path
     summary: labels, rating: 'R', license: 'MIT', dir: 'components/demo',
   };
   const index = (components) => ({ protocol: 1, components });
-  checks('hearthroom-index', [index([row]), index([])], [
+  checks('hearthroom-index', [index([row]), index([{ ...row, id: 'official/demo' }, { ...row, id: 'community/demo' }]), index([])], [
     { ...index([row]), protocol: 2 },
     index([{ ...row, cover: 'media/banner.webp' }]),
     index([{ ...row, dir: 'components/../demo' }]),

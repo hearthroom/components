@@ -32,3 +32,6 @@ Used but not distributed (callers or build machines supply them):
 - tools/map-build: mapshaper (MPL-2.0), d3-geo (ISC) and topojson-client
   (ISC). Map data built with these tools carries its own source licence,
   which the card author must state in the card's asset manifest.
+
+The tag IDs and localized names in contracts/game-tags.json come from the
+Steam Store public tag catalog maintained by Valve.
