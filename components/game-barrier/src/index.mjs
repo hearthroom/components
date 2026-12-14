@@ -259,6 +259,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       let ok = false;
       try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { if (mine === chat) restoring = false; }
       if (disposed || mine !== chat || !panel || !box.isConnected) return;
+      if (game.locked) { dropRestore(); return; }
       if (ok) { wantRestore = false; clearPanel(); root.focus?.({ preventScroll: true }); return; }
       body.textContent = t.restoreFailed;
       again.remove();
@@ -292,6 +293,12 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   // The strip shares the return entry's place above the composer; the return entry wins.
   let hint = null;
   let hintTimer = null;
+  // A progress lock means only a fresh page can continue: no restore, no new game.
+  function dropRestore() {
+    wantRestore = false;
+    hideHint();
+    if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
+  }
   function hideHint() {
     clearTimeout(hintTimer);
     if (hint) { hint.remove(); hint = null; }
@@ -316,7 +323,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       let ok = false;
       try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { if (mine === chat) restoring = false; }
       if (hint !== strip || mine !== chat) return;
-      if (ok) { hideHint(); return; }
+      if (ok || game.locked) { hideHint(); return; }
       const fail = node('p', 'hr-game-resume__note', t.restoreFailed);
       fail.setAttribute('aria-live', 'polite');
       strip.replaceChildren(fail);
@@ -391,11 +398,32 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   listen('turn:done', () => { if (notSent) { notSent = false; showStep(true); } });
   // newer_progress means another page went further; each card tells the player to reload.
   listen('turn:needs-attention', (row) => {
-    if (row.error === 'newer_progress') { notSent = false; return; }
+    if (row.error === 'newer_progress' || row.error === 'progress_unverified') { notSent = false; dropRestore(); return; }
     if (row.channel === 'main') { notSent = false; showStep(false); }
   });
-  // A new chat's first load has no save on purpose, so R waits for the first mount.
-  listen('save:missing', () => { if (ready && !restoring) showRestore(); });
+  // save:missing, as the core reports it:
+  //   localSlotMismatch - a save is here but no longer matches this place in the chat
+  //                       (a rewind, or a reopen after one): R, also on the first load.
+  //   no save here      - ask the core, read-only, whether the chat history has earlier
+  //                       progress (a fork). Yes: start new and offer the strip. No:
+  //                       just start new. Unknown: R lets the player choose. On the
+  //                       first load the card starts its own game; only the strip is added.
+  listen('save:missing', (e) => {
+    if (restoring) return;
+    if (e?.localSlotMismatch) { showRestore(); return; }
+    const probe = game.save?.historyAvailable;
+    if (typeof probe !== 'function' || typeof onNewGame !== 'function') { if (ready) showRestore(); return; }
+    const mine = chat;
+    const first = !ready;
+    let asked;
+    try { asked = probe.call(game.save); } catch { asked = null; }
+    Promise.resolve(asked).catch(() => null).then((found) => {
+      if (disposed || mine !== chat || restoring || game.locked) return;
+      if (found === true) { if (!first) onNewGame(); showHint(); }
+      else if (found === false) { if (!first) onNewGame(); }
+      else if (!first) showRestore();
+    });
+  });
   // Any restore that lands (the player went back to a chat that has a save) makes R
   // stale; its "new game" would overwrite that progress.
   listen('state:change', (e) => {
