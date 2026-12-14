@@ -166,7 +166,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     if (game.dispatch('tilt', { action, dt }).ok) last = now;
   }
   function save() {
-    if (!active || missing || gate.running || !initialized) return;
+    if (!active || missing || gate.running || !initialized || game.turn.pending()) return;
     const id = route;
     game.save.checkpoint().then((r) => {
       if (id === route && !r.ok) {
@@ -193,6 +193,13 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     hint.textContent = t(s.board.open ? 'exit' : s.index === 0 && !s.stats.turns ? 'tutorial' : 'goal');
     status.textContent = receipt;
     status.hidden = !receipt;
+    // A legacy unfinished turn can precede its local room snapshot. Keep
+    // the door locked until the player checks it, even on the initial board.
+    if (game.turn.pending() && !gate.running) {
+      failure ||= t('unknown');
+      if (mode !== 'door') door(s);
+      return;
+    }
     if (s.phase === 'play') {
       // The new subtitle and receipt can change the room's height on this same turn.
       adapter.resize();

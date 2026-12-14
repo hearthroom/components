@@ -74,16 +74,11 @@ export async function runDoor(game, sdk, quote) {
   }
 }
 export async function resumeDoor(game, { manual = false } = {}) {
-  const entry = game.turn.pending();
-  if (entry?.state === 'not-sent') {
-    // A player must confirm again if no context operation was submitted.
-    await game.turn.cancel();
-    return game.turn.pending() ? unknown() : { refused: true };
-  }
   const recovery = { started: true };
   attempts.set(game, recovery);
   try {
-    // Only the check button may retry a refused lookup. A restore must never opt in.
+    // Even cancelling a legacy unsent turn reads Context history. On boot,
+    // inspect only the local journal and leave resolution to the check button.
     const result = manual === true ? await game.turn.resume({ manual: true }) : await game.turn.resume();
     if (attempts.get(game) !== recovery) return { abandoned: true };
     if (!result && game.turn.pending()) return unknown();

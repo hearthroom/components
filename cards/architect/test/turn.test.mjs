@@ -97,6 +97,19 @@ test('insufficient credits cannot silently open another batch after reload', asy
   assert.equal(restored.state.phase, 'door');
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 });
+// A restore reads the conversation and local save only. Count history and
+// quote methods too: a silent lookup would not appear in the model call log.
+function trackContext(sdk) {
+  const seen = [];
+  for (const method of Object.keys(sdk.context)) {
+    const original = sdk.context[method];
+    sdk.context[method] = (...args) => {
+      seen.push(method);
+      return original(...args);
+    };
+  }
+  return seen;
+}
 // Recreate the pre-compact open boundary from an actual in-flight journal.
 // Older clients saved this intermediate state before opening a batch.
 async function interruptedDoor(cancelled) {
@@ -124,15 +137,21 @@ async function interruptedDoor(cancelled) {
     });
   }
   await sdk.save.set('hg-pending', snapshot);
+  const seen = trackContext(sdk);
   const restored = make(sdk);
   await restored.save.restore();
   await resumeDoor(restored);
+  assert.deepEqual(seen, []);
+  assert.deepEqual(sdk.save.get('hg-pending'), snapshot);
+  assert.equal(restored.turn.pending().state, cancelled ? 'finished' : 'not-sent');
+  await resumeDoor(restored, { manual: true });
+  assert.ok(!seen.includes('run'));
   assert.equal(restored.state.phase, 'door');
   assert.equal(sdk.save.get('hg-pending'), undefined);
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 }
 test('an interruption before refusal cleanup also returns to confirmation', () => interruptedDoor(false));
-test('cancelled journal surviving a failed completion checkpoint is cleared on reload', () =>
+test('a cancelled legacy journal is cleared only when checked by the player', () =>
   interruptedDoor(true));
 import { createArchitect, runDoor, resumeDoor } from '../src/paid.mjs';
 test('an already opened unresolved batch is never cleared as a refusal', async () => {
@@ -255,11 +274,16 @@ test('recovery uses only the public pending API and preserves the request key', 
     return original(...a);
   };
   await cross(make(sdk));
+  const seen = trackContext(sdk);
   const resumed = make(sdk);
   await resumed.save.restore();
   assert.equal(resumed.turn.pending().state, 'in-flight');
   const before = keys.length;
-  await resumeDoor(resumed);
+  assert.equal((await resumeDoor(resumed)).rows.at(-1).status, 'unknown');
+  assert.deepEqual(seen, []);
+  assert.equal(keys.length, before);
+  await resumeDoor(resumed, { manual: true });
+  assert.ok(seen.includes('list'));
   assert.equal(keys.length, before + 1);
   assert.equal(new Set(keys).size, 1);
 });
@@ -331,7 +355,7 @@ test('checking an invalid original response never initiates a new repair request
   };
   const game = make(sdk);
   await cross(game);
-  await resumeDoor(game);
+  await resumeDoor(game, { manual: true });
   assert.equal(new Set(keys).size, 1);
   assert.equal(game.state.index, 1);
   assert.equal(game.state.offline, true);
@@ -405,7 +429,7 @@ test('no admission after closing the batch requires fresh confirmation without a
   const g = make(sdk);
   await cross(g);
   const initial = calls;
-  const last = (await resumeDoor(g)).rows.at(-1);
+  const last = (await resumeDoor(g, { manual: true })).rows.at(-1);
   assert.equal(last.status, 'stopped');
   assert.equal(last.error, 'confirmation_required');
   assert.equal(last.charged, null);
@@ -436,7 +460,10 @@ test('a new conversation can play independently, then the old one reconciles the
   sdk.context = previous;
   const restored = make(sdk);
   assert.ok(await restored.save.restore());
-  assert.equal((await resumeDoor(restored)).rows.at(-1).status, 'applied');
+  const before = keys.length;
+  assert.equal((await resumeDoor(restored)).rows.at(-1).status, 'unknown');
+  assert.equal(keys.length, before);
+  assert.equal((await resumeDoor(restored, { manual: true })).rows.at(-1).status, 'applied');
   assert.equal(restored.state.index, 1);
   assert.equal(keys[0], keys.at(-1));
   assert.equal(new Set(keys).size, 2);
@@ -481,7 +508,7 @@ test('only the player can recheck a paused receipt after reload, once per click 
   };
   const game = make(sdk);
   await cross(game);
-  assert.equal((await resumeDoor(game)).rows.at(-1).retryAfter, 1);
+  assert.equal((await resumeDoor(game, { manual: true })).rows.at(-1).retryAfter, 1);
   const restored = make(sdk);
   assert.ok(await restored.save.restore());
   const results = [];
