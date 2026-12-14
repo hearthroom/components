@@ -1,10 +1,37 @@
-# Contribute to the official source
+# Contributing to the official source
 
-Use MIT for the component and each bundled file. Review covers design, compatibility, tests and documentation. Engine adapters also need the engine smoke checks.
+The official source holds the components the Hearthroom team maintains: the game core, the engine adapters and the components built on them. A component merged here is listed in the catalog on the Games page under the official source.
 
-1. Fork this repository and add the component directory under `components/`. List the directory in `hearthroom-source.json`.
-2. Add `component.json`, `README.md`, the agent guide and the catalog images. Keep the component ID stable, use a new semantic version for changed files, and list any dependencies that are already available in the platform catalog.
-3. Run `hearthroom component submit --to official components/<name>`. Commit the updated `component.json` and root `hearthroom-index.json` with the package files.
-4. Open a pull request from your fork. Include the build steps, license and attribution for bundled files, evidence for your declared rating and any renderer tests. Tag the released Git commit as `<name>@<version>`.
+## Requirements
 
-The catalog reads `README.md` from the source root and each component directory at the same commit as the index. Add `README.zh-Hant.md`, `README.zh-Hans.md`, `README.en.md`, `README.ja.md` or `README.ko.md` for localized text. Keep each file within 64 KiB.
+- **License.** The component is MIT. Every bundled file that is not your own work (an engine build, a font, an image, a sound) names its license in the `license` of its `files` entry and is credited in `NOTICE`.
+- **Package.** A folder under `components/` with `component.json`, `README.md`, the agent guide named in `agentGuide`, and the catalog cover and up to four screenshots (PNG, JPEG or WebP, 512 KiB each). The entry file stays within the 2 MiB startup budget; a component's files stay within 20 MiB.
+- **Dependencies.** Every dependency, at every level, is a version already listed in the official or community catalog.
+- **Self-contained.** The component connects to no host and loads no remote code. Engine telemetry, update checks and CDN addresses are turned off or pointed at the card's own assets.
+- **Rating.** `rating` matches what the component shows and ships.
+
+## Review
+
+CI builds the Hearthroom CLI and runs `hearthroom component pack --check --catalog --target official`: manifest format, license, file sizes and SHA-256 digests, the source index, catalog dependencies, image formats, the agent guide, and that released versions keep their content. The repository's own tests run as well.
+
+The team then reviews the code: design, compatibility with the game core and existing cards, tests and documentation. An engine adapter also passes the cross-renderer check, where one game definition, one command log and one set of recorded model replies give the same final state hash in Node, Phaser and Three.js.
+
+## Submitting
+
+1. Fork this repository, add your folder under `components/` and list it in `hearthroom-source.json`.
+2. From the repository root, run `hearthroom component submit --to official components/<name>`. It runs the CI checks and updates `component.json` and `hearthroom-index.json`; commit both with your files.
+3. Open a pull request and fill in the template: build steps, licenses and credits for bundled files, the reason for the rating, and the tests you ran.
+
+After the merge, a maintainer tags the release commit `<name>@<version>`, and the component appears in the catalog.
+
+## New versions
+
+Each new version is its own pull request and goes through the same checks. Use a new semantic version whenever released files change; a version number already published cannot be reused for different content. Components that write to saves bump `saveVersion` and ship a migration.
+
+## Withdrawn versions
+
+A version with a problem is withdrawn from the catalog. Cards that already include its files keep them; the team contacts the authors of affected cards.
+
+## READMEs
+
+The catalog shows `README.md` from the repository root and from each component folder, read at the same commit as the index. `README.zh-Hant.md`, `README.zh-Hans.md`, `README.en.md`, `README.ja.md` and `README.ko.md` are shown in that language. Each file can be up to 64 KiB. Markdown only: embedded HTML is shown as text, and relative links and images point to this repository at that commit.
