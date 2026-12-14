@@ -211,7 +211,9 @@ async function start() {
 
   // Back with the stage open, or a chat switch, closes the stage and the adapter
   // unmounts. The game itself stays, so a bar above the composer brings it back.
+  // Back can land at any await below, so every mount checks the stage is still open.
   let resume = null;
+  let ready = false;
   function hideResume() { if (resume) { resume.remove(); resume = null; } }
   function showResume(failed) {
     if (!document.getElementById('hr-game-resume-css')) {
@@ -253,6 +255,7 @@ async function start() {
       if (!box) throw new Error('stage unavailable');
       if (root.parentNode !== box) { box.textContent = ''; box.append(root); }
       await adapter.mount(host, game);
+      if (!sdk.stage.visible()) { adapter.unmount(); showResume(false); return; }
     } catch (error) {
       console.warn('[harbor] resume failed', error);
       try { adapter.unmount(); } catch (e) { /* nothing mounted */ }
@@ -264,20 +267,20 @@ async function start() {
     draw();
     root.focus({ preventScroll: true });
   }
-  sdk.on('stage:close', () => { if (mountedOnce) showResume(false); });
+  sdk.on('stage:close', () => { if (ready) showResume(false); });
 
   await game.save.restore().catch(() => false);
   booting = false;
   draw();
-  let mountedOnce = false;
   try {
     await adapter.mount(host, game);
-    mountedOnce = true;
   } catch (error) {
     console.warn('[harbor] mount failed', error);
     say(t.loadFailed);
     return;
   }
+  ready = true;
+  if (!sdk.stage.visible()) { adapter.unmount(); showResume(false); }
   report(await game.turn.resume().catch(() => null));
   draw();
 }

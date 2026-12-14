@@ -132,6 +132,38 @@ try {
   await until('restored after reload', () => /storm|暴風/.test(status()));
   await until('canvas after reload', () => !!stage.querySelector('canvas'));
   out.steps.push({ step: 'reload', status: status() });
+
+  // Back again while the entry is reopening the stage: the stage stays closed, so the
+  // entry must come back instead of the game drawing into a closed stage.
+  const back = () => { sdk.stage.close(); emit('stage:close'); };
+  back();
+  await until('entry after reload', () => resumeButton() && !stage.querySelector('canvas'));
+  resumeButton().click();
+  back();
+  await until('entry after back during reopen', () => resumeButton() && !resumeButton().disabled && !stage.querySelector('canvas'));
+  await wait(500);
+  if (sdk.stage.visible() || stage.querySelector('canvas')) throw new Error('game drawn while the stage is closed');
+  resumeButton().click();
+  await until('resumed after race', () => !resumeBar() && !!stage.querySelector('canvas') && sdk.stage.visible());
+  out.steps.push({ step: 'race-reopen', status: status() });
+
+  // Back while the page is still booting: the game finishes loading off screen and the
+  // entry appears once it can be shown.
+  emit('dispose');
+  await wait(200);
+  resumeBar()?.remove();
+  stage.textContent = '';
+  listeners = new Map();
+  const opens = calls.filter((c) => c === 'stage.open').length;
+  await launch();
+  await until('boot opened the stage', () => calls.filter((c) => c === 'stage.open').length > opens);
+  back();
+  await until('entry after back during boot', () => resumeButton() && !resumeButton().disabled);
+  await wait(500);
+  if (sdk.stage.visible() || stage.querySelector('canvas')) throw new Error('boot drew into a closed stage');
+  resumeButton().click();
+  await until('resumed after boot race', () => !resumeBar() && !!stage.querySelector('canvas') && /storm|暴風/.test(status()));
+  out.steps.push({ step: 'race-boot', status: status() });
 } catch (e) { out.errors.push(String(e && e.stack || e)); }
 out.calls = calls;
 document.getElementById('result').textContent = JSON.stringify(out);
