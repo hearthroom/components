@@ -1115,6 +1115,38 @@ test('cancel closes and rechecks an old batch before a terminal write can replac
   }
 });
 
+test('a disconnected cancel exposes the pending turn until its newer progress can be verified', async () => {
+  const f = fixture();
+  const def = definition();
+  const original = createGame(def, f.sdk);
+  let originalCall;
+  f.sdk.context.run = async (_, vars) => {
+    originalCall ??= f.admit(vars);
+    return { ...model(), callId: originalCall, settled: false };
+  };
+  await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+  const next = fixture();
+  const other = createGame(def, next.sdk);
+  next.sdk.context.run = async (_, vars) => ({ ...model(), callId: next.admit(vars) });
+  await other.turn.run(await other.turn.plan(planSteps), { maxCharge: 6 });
+  const reopened = createGame(def, f.sdk);
+  const before = f.writes.length;
+  f.sdk.batch.close = async () => { throw Error('Disconnected'); };
+  const uncertain = nextGameEvent(reopened, 'turn:needs-attention');
+  await reopened.turn.cancel();
+  assert.equal((await uncertain).status, 'unknown');
+  assert.equal(reopened.turn.pending()?.state, 'in-flight');
+  assert.equal(reopened.locked, null);
+  assert.equal(f.writes.length, before);
+  f.sdk.batch.close = async () => {
+    f.admit(next.transcript.contexts[0].vars);
+    throw Error('Disconnected');
+  };
+  await reopened.turn.cancel();
+  assert.equal(reopened.locked, 'newer_progress');
+  assert.equal(f.writes.length, before);
+});
+
 test('main recovery recognizes its recorded player message and its one reply as its own activity', async () => {
   const f = fixture();
   const def = definition();
@@ -1152,6 +1184,59 @@ test('cancelling a single pending context ignores its own admission and unrelate
   await reopened.turn.cancel();
   assert.equal(await reopened.turn.resume(), null);
   assert.equal(f.stored.get('hg-pending').completed, true);
+});
+
+test('a page locked by newer paid progress stays locked across conversation switches and restores', async () => {
+  const old = fixture();
+  const def = definition();
+  const original = createGame(def, old.sdk);
+  old.sdk.context.run = async (_, vars) => ({ ...model(), settled: false, callId: old.admit(vars) });
+  await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+  const pending = old.stored.get('hg-pending');
+  const next = fixture();
+  const progressed = createGame(def, next.sdk);
+  next.sdk.context.run = async (_, vars) => ({ ...model(), callId: next.admit(vars) });
+  await progressed.turn.run(await progressed.turn.plan(planSteps), { maxCharge: 6 });
+  const nextVars = next.transcript.contexts[0].vars;
+  assert.notEqual(nextVars.hg.operation, pending.inFlight.key);
+  old.admit(nextVars);
+  const page = createGame(def, old.sdk);
+  assert.equal(page.locked, null);
+  assert.equal((await page.turn.resume()).rows.at(-1).error, 'newer_progress');
+  assert.equal(page.locked, 'newer_progress');
+  const missing = [];
+  page.on('save:missing', event => missing.push(event));
+  const callsBefore = old.calls.length;
+
+  const other = fixture({ transcript: { id: 'other', messages: [], contexts: [], revision: '1' } });
+  const author = createGame(def, other.sdk);
+  assert.equal(author.dispatch(tool, { by: 10 }).ok, true);
+  assert.equal((await author.save.checkpoint()).ok, true);
+  old.stored.clear();
+  for (const [key, value] of other.stored) old.stored.set(key, structuredClone(value));
+  old.transcript.id = 'other';
+  old.transcript.contexts = [];
+  old.emit('conversation:switch', { conversationId: 'other' });
+  assert.equal(await page.save.restore(), false);
+  old.emit('back');
+  assert.equal(page.locked, 'newer_progress');
+  assert.equal(page.save.startNew(), false);
+  assert.equal(await page.save.import(author.save.export()), false);
+  assert.equal(page.dispatch(tool, { by: 1 }).ok, false);
+  assert.deepEqual(await page.save.checkpoint(), { ok: false, reason: 'denied' });
+  const cached = await page.turn.resume();
+  assert.equal(cached.rows.at(-1).error, 'newer_progress');
+  assert.deepEqual(await page.turn.resume({ manual: true }), cached);
+  await page.turn.cancel();
+  assert.deepEqual(missing, []);
+  assert.equal(old.calls.length, callsBefore);
+  assert.equal(old.writes.length, 1);
+
+  const reloaded = createGame(def, old.sdk);
+  assert.equal(reloaded.locked, null);
+  assert.equal(await reloaded.save.restore(), true);
+  assert.equal(reloaded.state.value, 10);
+  assert.equal(reloaded.dispatch(tool, { by: 1 }).ok, true);
 });
 
 test('a refusal during reconciliation blocks automatic reopen and allows an explicit same-key check', async () => {
