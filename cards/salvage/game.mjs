@@ -84,6 +84,10 @@ export function choices(s) {
     return a;
   });
 }
+// Dialogue is always a text node. Drop markup from new lines and older saves.
+export function plainLine(line) {
+  return line.replace(/<!--[\s\S]*?-->|<\/?[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi, '').trim();
+}
 export function inquiry(s, input, lang = 'zh-Hant') {
   const q = input?.question?.trim();
   if (s.phase !== 'ask' || !s.bag.includes(input.evidence) || !q || [...q].length > 50)
@@ -93,7 +97,7 @@ export function inquiry(s, input, lang = 'zh-Hant') {
     round: s.rounds.length + 1,
     evidence: translate(lang, s.id, input.evidence),
     question: q,
-    previous: s.rounds.map((r) => r.line),
+    previous: s.rounds.map((r) => plainLine(r.line)),
     unlocked: s.unlocked,
   };
 }
@@ -150,11 +154,11 @@ export const salvage = {
         item: { type: 'integer', minimum: 0, maximum: 1 },
         line: { type: 'string', minLength: 1, maxLength: 80 },
       }),
-      (s, a) => (s.phase !== 'ask' || !a.line.trim() ? 'not questioning' : null),
+      (s, a) => (s.phase !== 'ask' || !plainLine(a.line) ? 'not questioning' : null),
       (s, a) => {
         const c = cases[s.id],
           names = { miss: c.surface, graze: c.clue, direct: c.gold }[a.hitLevel];
-        s.rounds.push({ ...a, name: names[a.item], bag: s.bag });
+        s.rounds.push({ ...a, line: plainLine(a.line), name: names[a.item], bag: s.bag });
         s.phase = 'reply';
         return [{ type: 'judged' }];
       },
@@ -209,6 +213,7 @@ export const salvage = {
       context: 'hero',
       tool: 'retort',
       purpose: 'question',
+      replay: 'none',
       vars: inquiry,
       repair: REPAIRS,
       fallback: () => ({ name: 'noAnswer', args: {} }),

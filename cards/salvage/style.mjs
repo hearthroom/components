@@ -26,12 +26,14 @@ export default `.salvage {
 .salvage .bubble:before{content:'';position:absolute;bottom:0;left:-10px;border:6px solid transparent;border-right-color:var(--paper);border-bottom-color:var(--paper)}
 .salvage .who{display:block;font-size:12px;color:#914527;margin-bottom:3px;font-weight:850;letter-spacing:.09em}
 .salvage .sea{position:relative;overflow:hidden;aspect-ratio:400/340;border-radius:20px;border:2px solid #51b5b6;box-shadow:0 5px 0 #052033;touch-action:none}
-.salvage .sea canvas{display:block}
+.salvage .sea canvas{display:block;width:100%;height:100%}
+.salvage .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mint);background:#103348}
 .salvage .floor{position:absolute;inset:0}
 .salvage .clock,.salvage .turn{position:absolute;top:10px;left:10px;padding:4px 11px;border-radius:14px;background:#052841e6;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;pointer-events:none}
 .salvage .clock{left:auto;right:10px;color:var(--gold)}
 .salvage .stack{display:grid;gap:12px;align-content:center}
 .salvage .row>*{flex:1}
+.salvage .row>.evidence{flex:none;max-width:100%;border:1px solid var(--mint);border-radius:1em;color:var(--mint);padding:2px 12px;font-weight:700}
 .salvage .note{font-size:14px;color:var(--mist)}
 .salvage .saving{color:var(--gold);font-weight:700}
 .salvage .bag,.salvage .kicker{color:var(--mint);font-weight:750;font-size:14px}

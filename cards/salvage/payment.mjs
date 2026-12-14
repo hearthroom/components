@@ -1,8 +1,10 @@
-import { REPAIRS } from './game.mjs';
+import { forLocale, format } from './cases.mjs';
+
+const throttled = (code) => code === 'RATE_LIMITED' || code === 'PAUSED';
 
 // The core retains only its last plan. Serialize refreshes so an older HTTP
 // response cannot replace an already displayed quote inside the core.
-export function cashier(turn) {
+export function cashier(turn, checkpoint) {
   let revision = 0,
     active = null,
     planning = null;
@@ -21,12 +23,11 @@ export function cashier(turn) {
       const q = await planning;
       if (ticket !== revision) return null;
       if (q.steps.length !== 1 || !q.steps[0].ok || !Number.isSafeInteger(q.maxCharge) || q.maxCharge < 1)
-        throw Object.assign(Error('No usable quote'), { code: q.steps[0]?.code });
-      // plan quotes a single call. The displayed ceiling is the only budget
-      // the core may use for both attempts, each re-quoted before execution.
-      const maxCharge = q.maxCharge * (1 + REPAIRS);
-      if (!Number.isSafeInteger(maxCharge)) throw Error('Invalid charge limit');
-      const display = Object.freeze({ ...q, maxCharge });
+        throw Object.assign(Error('No usable quote'), {
+          code: q.steps[0]?.code,
+          retryAfter: q.steps[0]?.retryAfter,
+        });
+      const display = Object.freeze({ ...q });
       active = { display, plan: q };
       return display;
     },
@@ -34,15 +35,23 @@ export function cashier(turn) {
       if (!active || quote !== active.display) throw Error('Quote no longer valid');
       const { plan } = active;
       invalidate();
-      return turn.run(plan, { maxCharge: quote.maxCharge });
+      const ticket = revision;
+      return Promise.resolve(turn.run(plan, { maxCharge: quote.maxCharge })).catch(async (error) => {
+        // A refused hold never creates a core journal. Keep the earned evidence,
+        // without retaining a runnable intent or saving onto another route.
+        if (ticket === revision && (error.code === 'INSUFFICIENT' || throttled(error.code)) && !turn.pending()) {
+          await checkpoint().catch(() => {});
+        }
+        throw error;
+      });
     },
   };
 }
 
 // The core clears refused holds and reconciles interrupted calls with their original key.
-export async function recoverQuestion(game) {
+export async function recoverQuestion(game, { manual = false } = {}) {
   if (!game.turn.pending()) return null;
-  const result = await game.turn.resume();
+  const result = manual ? await game.turn.resume({ manual: true }) : await game.turn.resume();
   if (!result && game.turn.pending()) throw Error('Unresolved question');
   return result;
 }
@@ -62,13 +71,6 @@ const issues = {
     'ツールに対応したモデルに変更してください。',
     '도구를 지원하는 모델로 바꿔 주세요.',
   ],
-  RATE_LIMITED: [
-    '操作太頻繁，請稍等一下再試。',
-    '操作过于频繁，请稍后再试。',
-    'Too many requests. Wait a moment and try again.',
-    '操作が多すぎます。少し待ってからお試しください。',
-    '요청이 너무 많아요. 잠시 후 다시 시도하세요.',
-  ],
   CONTEXT_UNAVAILABLE: [
     '目前無法連上勇者，請稍後重新開啟遊戲。',
     '请稍后重新打开游戏。',
@@ -84,7 +86,17 @@ const issues = {
     '한도를 초과했어요. 다른 모델을 선택해 주세요.',
   ],
 };
-export function reason(code, lang = 'zh-Hant') {
+export function reason(code, lang = 'zh-Hant', retryAfter, status) {
+  if (throttled(code)) {
+    const { ui } = forLocale(lang);
+    const reconciling = status === 'unknown';
+    const timed = reconciling ? ui.reconcileWaitSeconds : ui.waitSeconds;
+    const untimed = reconciling ? ui.reconcileWaitNone : ui.waitNone;
+    return Number.isFinite(retryAfter) && retryAfter > 0
+      ? format(timed, { seconds: Math.ceil(retryAfter) })
+      : untimed;
+  }
+  if (status === 'unknown') return undefined;
   return Object.hasOwn(issues, code)
     ? issues[code][['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'].indexOf(lang)]
     : undefined;

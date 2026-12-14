@@ -1,6 +1,6 @@
 import { portrait } from './art.mjs';
-import { ROUNDS, begin, daily, randomCase, choices, grade, gameFor } from './game.mjs';
-import { sceneFor } from './scene.mjs';
+import { ROUNDS, begin, daily, randomCase, choices, grade, gameFor, plainLine } from './game.mjs';
+import { sceneFor, POOL_SIZE } from './scene.mjs';
 import { cashier, recoverQuestion, reason as issue } from './payment.mjs';
 import css from './style.mjs';
 
@@ -36,7 +36,8 @@ export async function play(sdk, manifest) {
         ? t.titleWin[Math.min(2, s.rounds.filter((r) => r.hitLevel === 'direct').length)]
         : t.titleLose[s.unlocked];
   const local = (s, name) => translate(lang, s.id, name);
-  const reason = (code) => issue(code, lang);
+  const reason = (failure) =>
+    issue(failure.code ?? failure.error, lang, failure.retryAfter ?? failure.data?.retryAfter, failure.status);
   sdk.stage.open('full');
   const root = div('salvage'),
     sheet = div('sheet'),
@@ -57,7 +58,9 @@ export async function play(sdk, manifest) {
     note.hidden = !text;
     note.textContent = text;
   };
-  sea.append(host, clock, turn);
+  const loading = div('loading', t.diving);
+  sea.hidden = true;
+  sea.append(host, clock, turn, loading);
   const saving = div('note saving', t.notSaved);
   saving.setAttribute('role', 'status');
   saving.hidden = true;
@@ -69,10 +72,11 @@ export async function play(sdk, manifest) {
   const [core, { createBarrier }] = await Promise.all(['core', 'barrier'].map(load));
   const seed = () => 'daily:' + daily(Date.now());
   const game = core.createGame(gameFor(lang), sdk, { assetManifest: manifest, seed: seed() });
-  const cash = cashier(game.turn);
+  const cash = cashier(game.turn, () => game.save.checkpoint());
   let busy = true,
     missing = false,
     boot = true,
+    navigating = false,
     obsolete = 0,
     timer,
     formVersion = 0;
@@ -103,6 +107,7 @@ export async function play(sdk, manifest) {
       String(s.id + 1).padStart(2, '0');
     mast.replaceChildren(div('brand', t.brand), div('', caseLabel));
     const fishing = s.phase === 'pool' && !missing && available() && !blocked;
+    if (fishing && sea.hidden) loading.hidden = false;
     sea.hidden = !fishing;
     sheet.className = 'sheet' + (fishing ? ' fishing' : '');
     talk.hidden = missing || !available() || blocked;
@@ -118,7 +123,16 @@ export async function play(sdk, manifest) {
       return;
     }
     if (blocked) {
-      panel.append(div('title', t.checkingTitle), button(t.checkingBtn, recover, 'main'));
+      const check = button(
+        t.checkingBtn,
+        () => {
+          if (busy) return;
+          check.disabled = true;
+          return recover({ manual: true });
+        },
+        'main',
+      );
+      panel.append(div('title', t.checkingTitle), check);
       return;
     }
     const face = div('face');
@@ -130,7 +144,7 @@ export async function play(sdk, manifest) {
         'who',
         level === 'direct' ? t.speakerDirect : level === 'graze' ? t.speakerGraze : t.speakerMiss,
       ),
-      document.createTextNode(last?.line ?? c.boast),
+      document.createTextNode(last ? plainLine(last.line) || c.boast : c.boast),
     );
     talk.append(face, bubble);
     if (fishing) {
@@ -146,6 +160,7 @@ export async function play(sdk, manifest) {
       );
       action = button(t.fire, () => ui.fire?.(), 'main');
       finish = button(t.finish, () => game.dispatch('finish', { ms: s.ready }));
+      action.disabled = finish.disabled = !loading.hidden;
       finish.hidden = !s.bag.length;
       panel.append(bag, row(action, finish), div('note', s.bag.length ? t.noteMore : t.noteFirst));
     } else if (s.phase === 'ask') question(s, c);
@@ -257,7 +272,7 @@ export async function play(sdk, manifest) {
         if (current !== formVersion) return;
         buy.textContent = t.noQuote;
         refresh.hidden = false;
-        price.textContent = reason(error.code) ?? t.quoteFail;
+        price.textContent = reason(error) ?? t.quoteFail;
       }
     }
     async function confirm() {
@@ -269,6 +284,10 @@ export async function play(sdk, manifest) {
       await settle(() => cash.buy(quote));
     }
     for (const name of s.bag) {
+      if (s.bag.length === 1) {
+        evidence.append(el('span', 'evidence', local(s, name)));
+        continue;
+      }
       const b = button(local(s, name), () => {
         selected = name;
         for (const other of evidence.children) other.setAttribute('aria-pressed', String(b === other));
@@ -373,6 +392,11 @@ export async function play(sdk, manifest) {
   }
   async function settle(run) {
     const token = obsolete;
+    // A refused batch open emits a stopped row, then throws the original SDK error.
+    let stopped;
+    const off = game.on('turn:step', (row) => {
+      if (row.status === 'stopped' && row.step === 'question') stopped = row;
+    });
     try {
       const result = await run();
       if (token !== obsolete) return;
@@ -389,40 +413,47 @@ export async function play(sdk, manifest) {
           r.status === 'applied'
             ? ''
             : blocked
-              ? t.unclear
+              ? (reason(r) ?? t.unclear)
               : noAnswer
-                ? t.noValid
-                : (reason(r.error) ?? t.notDone);
+                ? [t.noValid, r.status === 'stopped' && reason(r)].filter(Boolean).join(' ')
+                : (reason(r) ?? t.notDone);
         receipt = [message, charge].filter(Boolean).join(' ');
       }
     } catch (error) {
       if (token !== obsolete) return;
       blocked = true;
       receipt = t.checkThen;
-      if (reason(error.code) && !game.turn.pending()) {
+      const refusal = reason(stopped && stopped.error === error.code ? stopped : error);
+      if (refusal && !game.turn.pending()) {
         blocked = false;
-        receipt = reason(error.code);
+        receipt = refusal;
       }
     } finally {
+      off();
       if (token === obsolete) {
         busy = false;
         draw(game.state);
       }
     }
   }
-  async function recover() {
+  async function recover(options) {
     busy = true;
     blocked = false;
-    await settle(() => recoverQuestion(game));
+    await settle(() => recoverQuestion(game, options));
   }
   const ui = {
     draw,
     label: (id, o) => items[o.kind] ?? translate(lang, id, o.name),
-    enabled: () => !busy && !missing && !blocked && available(),
+    waiting: () => !sea.hidden && !loading.hidden,
+    painted(canvas) {
+      if (sea.hidden || !host.contains(canvas) || !canvas.clientWidth || !canvas.clientHeight) return;
+      loading.hidden = true;
+    },
+    enabled: () => loading.hidden && !sea.hidden && !busy && !missing && !blocked && available(),
     tick(seconds, shot) {
       if (!action) return;
       clock.textContent = format(t.seconds, { n: seconds });
-      action.disabled = busy || !!shot;
+      action.disabled = !ui.enabled() || !!shot;
       finish.disabled = action.disabled;
       action.textContent = !shot
         ? t.fire
@@ -436,6 +467,8 @@ export async function play(sdk, manifest) {
   const scene = sceneFor(ui);
   let adapter;
   const mount = async () => {
+    loading.hidden = false;
+    if (action) action.disabled = finish.disabled = true;
     await adapter.mount(host, game);
   };
   const barrier = createBarrier({
@@ -447,7 +480,7 @@ export async function play(sdk, manifest) {
     needs: ['contexts'],
   });
   sdk.on('dispose', () => barrier.dispose());
-  if (barrier.blocked) return;
+  await barrier.whenPlayable();
   const [{ default: Phaser }, { createPhaserAdapter }] = await Promise.all(
     ['engine/phaser', 'engine/adapter'].map(load),
   );
@@ -455,7 +488,13 @@ export async function play(sdk, manifest) {
     Phaser,
     sdk,
     scene,
-    config: { audio: { noAudio: true }, backgroundColor: '#103348' },
+    // RESIZE caches the zero bounds of a hidden pool. Keep the drawing buffer
+    // at texture resolution across questions and let CSS fit the visible frame.
+    config: {
+      audio: { noAudio: true },
+      backgroundColor: '#103348',
+      scale: { min: POOL_SIZE, max: POOL_SIZE },
+    },
   });
   game.on('state:change', (e) => {
     if (!adapter.phaser) scene.invalidate();
@@ -463,11 +502,19 @@ export async function play(sdk, manifest) {
       scene.invalidate();
       missing = false;
       resetForm();
+      if (navigating) {
+        navigating = false;
+        const token = obsolete;
+        queueMicrotask(() => {
+          if (token === obsolete && !barrier.blocked) void recover();
+        });
+      }
     }
     if (e.events?.some((x) => x.type === 'report')) void game.save.checkpoint().catch(() => {});
   });
   game.on('save:missing', () => {
     if (!boot) {
+      navigating = false;
       missing = true;
       draw(game.state);
     }
@@ -475,11 +522,13 @@ export async function play(sdk, manifest) {
   function switched() {
     scene.invalidate();
     obsolete++;
+    navigating = true;
     saving.hidden = true;
     missing = true;
     busy = false;
     blocked = false;
     draft = selected = receipt = '';
+    resetForm();
     draw(game.state);
   }
   sdk.on('conversation:switch', switched);
@@ -491,7 +540,7 @@ export async function play(sdk, manifest) {
   });
   await game.save.restore();
   boot = false;
-  if (barrier.blocked) return;
+  await barrier.whenPlayable();
   await mount();
   barrier.mounted();
   await recover();

@@ -1,6 +1,8 @@
 import { pool, angle, LIMIT } from './game.mjs';
 import { paint } from './art.mjs';
 
+export const POOL_SIZE = { width: 800, height: 680 };
+
 export function sceneFor(ui) {
   let offset = 0,
     clock = 0,
@@ -55,12 +57,16 @@ export function sceneFor(ui) {
     for (const obj of objects) obj.name = ui.label(state.id, obj);
     paint(surface.context, objects, clock, hook, carried, reduced);
     surface.refresh();
+    if (ui.waiting()) {
+      const game = ctx.scene.game;
+      game.events.once('postrender', () => ui.painted(game.canvas));
+    }
     ui.tick(started ? Math.max(0, Math.ceil((LIMIT - clock) / 1000)) : 20, shot, started);
   }
   return {
     create(ctx) {
       const scene = ctx.scene;
-      surface = scene.textures.createCanvas('pool', 800, 680);
+      surface = scene.textures.createCanvas('pool', POOL_SIZE.width, POOL_SIZE.height);
       surface.context.scale(2, 2);
       image = scene.add.image(0, 0, 'pool').setOrigin(0);
       const size = () => image.setDisplaySize(scene.scale.width, scene.scale.height);
