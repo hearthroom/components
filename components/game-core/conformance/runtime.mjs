@@ -608,13 +608,281 @@ function registerCases(check, { createGame, hashState }) {
     assert.equal(await reopened.save.restore(), true);
     assert.equal(reopened.state.value, 2);
     const written = f.writes.length;
-    assert.deepEqual(await reopened.save.checkpoint(), { ok: false, reason: 'denied' });
-    assert.equal(reopened.dispatch(tool, { by: 1 }).ok, false);
     const result = await reopened.turn.run(await reopened.turn.plan(planSteps), { maxCharge: 6 });
-    assert.equal(result.rows.at(-1).status, 'unknown');
+    assert.equal(result.rows.at(-1).error, 'progress_unverified');
+    assert.equal(reopened.locked, 'progress_unverified');
+    assert.equal(reopened.turn.pending(), null);
+    assert.equal(reopened.dispatch(tool, { by: 1 }).ok, false);
+    const checkpointPage = createGame(def, f.sdk);
+    assert.equal(await checkpointPage.save.restore(), true);
+    const attention = nextGameEvent(checkpointPage, 'turn:needs-attention');
+    assert.deepEqual(await checkpointPage.save.checkpoint(), { ok: false, reason: 'denied' });
+    assert.equal((await attention).error, 'progress_unverified');
+    assert.equal(checkpointPage.locked, 'progress_unverified');
     assert.equal(f.writes.length, written);
     assert.equal(f.calls.filter(([kind]) => kind === 'open').length, 1);
     assert.equal(runs, 1);
+  });
+
+  check('cross-conversation-writes', 'a new turn preserves every known paid conversation in the shared journal', async t => {
+    for (const settled of [true, false]) {
+      for (const firstWrite of ['turn', 'checkpoint']) await t.test(`settled=${settled}, ${firstWrite}`, async () => {
+        const def = definition();
+        const live = fixture();
+        const original = createGame(def, live.sdk);
+        const started = Promise.withResolvers();
+        const finish = Promise.withResolvers();
+        let key;
+        live.sdk.context.run = async (_, vars, options) => {
+          key = options.idempotencyKey;
+          const callId = live.admit(vars);
+          const terminal = { seq: 2, role: 'assistant', callId, status: 'streaming', settled: false };
+          live.transcript.contexts.push(terminal);
+          started.resolve();
+          await finish.promise;
+          Object.assign(terminal, { status: 'complete', settled: true });
+          return { ...model(), callId };
+        };
+        const running = original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+        await started.promise;
+        const cached = fixture({ stored: structuredClone(live.stored), transcript: { ...live.transcript } });
+        const page = createGame(def, cached.sdk);
+        const read = async transcript => {
+          const reader = createGame(def, fixture({ stored: structuredClone(live.stored), transcript }).sdk);
+          const restored = await reader.save.restore();
+          return { restored, state: reader.state.value, pending: reader.turn.pending()?.state ?? null };
+        };
+        const expected = { restored: true, state: settled ? 2 : 0, pending: settled ? null : 'in-flight' };
+        cached.sdk.context.run = async (_, __, options) => {
+          assert.equal(options.idempotencyKey, key);
+          if (settled) {
+            finish.resolve();
+            await running;
+          }
+          throw Object.assign(new Error('Rate limited'), { code: 'RATE_LIMITED' });
+        };
+        try {
+          assert.equal(await page.save.restore(), true);
+          assert.equal((await page.turn.resume({ manual: true })).rows.at(-1).error, 'RATE_LIMITED');
+          const checked = nextGameEvent(page, 'save:missing');
+          cached.transcript.id = 'other';
+          cached.transcript.contexts = [];
+          cached.emit('conversation:switch', { conversationId: 'other' });
+          await checked;
+          assert.equal(page.save.startNew('other-seed'), true);
+          const writes = cached.writes.length;
+          const write = cached.sdk.save.set;
+          const remove = cached.sdk.save.remove;
+          const observed = [];
+          let submits = 0;
+          for (const [method, fn] of [['set', write], ['remove', remove]]) {
+            cached.sdk.save[method] = async (storageKey, value) => {
+              await fn(storageKey, value);
+              if (method === 'set') live.stored.set(storageKey, structuredClone(value));
+              else live.stored.delete(storageKey);
+              observed.push({ original: await read(live.transcript), other: await read(cached.transcript), submits });
+            };
+          }
+          cached.sdk.context.run = async (_, vars) => {
+            submits++;
+            const callId = cached.admit(vars);
+            return { ...model(5), callId };
+          };
+          if (firstWrite === 'checkpoint') {
+            assert.equal((await page.save.checkpoint()).ok, !settled);
+          } else {
+            const result = await page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
+            assert.equal(result.rows.at(-1).status, settled ? 'unknown' : 'applied');
+            assert.equal(submits, settled ? 0 : 1);
+            assert.equal(cached.calls.filter(([method]) => method === 'open').length, settled ? 0 : 1);
+          }
+          if (!settled && firstWrite === 'turn') assert.equal((await page.save.checkpoint()).ok, true);
+          for (const item of observed) {
+            assert.deepEqual(item.original, expected);
+            if (item.submits === 0) assert.equal(item.other.state, 0);
+          }
+          assert.deepEqual(await read(live.transcript), expected);
+          if (settled) {
+            assert.equal(page.locked, 'newer_progress');
+            assert.equal(cached.writes.length, writes);
+          } else {
+            assert.equal((await read(cached.transcript)).state, firstWrite === 'turn' ? 5 : 0);
+          }
+        } finally {
+          finish.resolve();
+          await running;
+        }
+      });
+    }
+  });
+
+  check('cross-conversation-main-progress', 'an observed main reply protects its conversation during another write', async () => {
+    const live = fixture();
+    const def = definition();
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    live.sdk.message.send = async text => {
+      started.resolve();
+      await finish.promise;
+      completeMainReply(live, 'main-answer', model().toolCall, text);
+    };
+    const original = createGame(def, live.sdk);
+    const main = await original.turn.plan([{ step: 'main' }]);
+    const running = original.turn.run(main, { maxCharge: 6 });
+    await started.promise;
+    const cached = fixture({ stored: structuredClone(live.stored), transcript: { ...live.transcript } });
+    const write = cached.sdk.save.set;
+    cached.sdk.save.set = async (key, value) => { await write(key, value); live.stored.set(key, structuredClone(value)); };
+    finish.resolve();
+    assert.equal((await running).rows.at(-1).status, 'applied');
+    const page = createGame(def, cached.sdk);
+    assert.equal(await page.save.restore(), true);
+    assert.equal(page.state.value, 0);
+    const missing = nextGameEvent(page, 'save:missing');
+    cached.transcript.id = 'other';
+    cached.transcript.messages = [];
+    cached.transcript.contexts = [];
+    cached.emit('conversation:switch', { conversationId: 'other' });
+    await missing;
+    assert.equal(page.save.startNew(), true);
+    const result = await page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
+    assert.equal(result.rows.at(-1).error, 'newer_progress');
+    assert.deepEqual(cached.writes, []);
+    assert.equal(cached.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+    const reader = createGame(def, live.sdk);
+    assert.equal(await reader.save.restore(), true);
+    assert.equal(reader.state.value, 2);
+    assert.equal(reader.turn.pending(), null);
+  });
+
+  check('paid-snapshot-capacity', 'snapshot capacity preserves paid saves without a stale-progress lock', async () => {
+    const f = fixture();
+    const def = definition();
+    const game = createGame(def, f.sdk);
+    f.sdk.context.run = async (_, vars) => ({ ...model(), callId: f.admit(vars) });
+    f.sdk.message.send = async text => completeMainReply(f, 'capacity-main', model().toolCall, text);
+    for (const number of [1, 2, 3, 4]) {
+      if (number > 1) {
+        const missing = nextGameEvent(game, 'save:missing');
+        f.transcript.id = 'conversation-' + number;
+        f.transcript.contexts = [];
+        f.transcript.messages = [];
+        f.transcript.revision = '1';
+        f.emit('conversation:switch', { conversationId: f.transcript.id });
+        await missing;
+        assert.equal(game.save.startNew(), true);
+      }
+      const steps = number === 1 ? [{ step: 'main' }] : planSteps;
+      const result = await game.turn.run(await game.turn.plan(steps), { maxCharge: 6 });
+      assert.equal(result.rows.at(-1).status, 'applied');
+      if (number < 4) {
+        assert.equal((await game.save.checkpoint()).ok, true);
+      } else {
+        const previous = structuredClone(f.stored);
+        const writes = f.writes.length;
+        const notice = nextGameEvent(game, 'save:over-budget');
+        assert.deepEqual(await game.save.checkpoint(), { ok: false, reason: 'over-budget' });
+        assert.ok((await notice).bytes > 0);
+        assert.deepEqual(f.stored, previous);
+        assert.equal(f.writes.length, writes);
+        assert.equal(game.locked, null);
+      }
+    }
+  });
+
+  check('known-conversation-missing-from-bundle', 'a missing cached conversation cannot erase a known paid journal', async () => {
+    const live = fixture();
+    const def = definition();
+    const original = createGame(def, live.sdk);
+    live.sdk.context.run = async (_, vars) => ({ ...model(), callId: live.admit(vars) });
+    await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+    const cached = fixture({ transcript: { ...live.transcript } });
+    const page = createGame(def, cached.sdk);
+    // The authoritative receipt can be observed even without a local journal.
+    assert.equal(await page.turn.resume({ manual: true }), null);
+    const missing = nextGameEvent(page, 'save:missing');
+    cached.transcript.id = 'other';
+    cached.transcript.contexts = [];
+    cached.emit('conversation:switch', { conversationId: 'other' });
+    await missing;
+    assert.equal(page.save.startNew(), true);
+    const result = await page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
+    assert.equal(result.rows.at(-1).error, 'newer_progress');
+    assert.equal(page.locked, 'newer_progress');
+    assert.deepEqual(cached.writes, []);
+    assert.equal(cached.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+  });
+
+  check('stale-checkpoint-lock', 'a rejected stale checkpoint reports newer paid progress and locks the page', async () => {
+    const live = fixture();
+    const def = definition();
+    const original = createGame(def, live.sdk);
+    live.sdk.context.run = async (_, vars) => ({ ...model(), callId: live.admit(vars) });
+    const submit = async () => original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+    await submit();
+    const cached = fixture({ stored: structuredClone(live.stored), transcript: { ...live.transcript } });
+    const page = createGame(def, cached.sdk);
+    assert.equal(await page.save.restore(), true);
+    await submit();
+    assert.equal(page.dispatch(tool, { by: 7 }).ok, true);
+    const attention = nextGameEvent(page, 'turn:needs-attention');
+    assert.deepEqual(await page.save.checkpoint(), { ok: false, reason: 'denied' });
+    assert.equal((await attention).error, 'newer_progress');
+    assert.equal(page.locked, 'newer_progress');
+    assert.deepEqual(cached.writes, []);
+    cached.emit('back');
+    assert.equal(await page.save.restore(), false);
+    assert.equal(page.save.startNew(), false);
+    const fresh = createGame(def, live.sdk);
+    assert.equal(await fresh.save.restore(), true);
+    assert.equal(fresh.state.value, 4);
+  });
+
+  check('known-duplicate-receipt', 'a conflicting call identity stays unresolved without querying the original key', async () => {
+    const f = fixture();
+    const def = definition();
+    const page = createGame(def, f.sdk);
+    let callId;
+    f.sdk.context.run = async (_, vars) => {
+      callId ??= f.admit(vars);
+      return { ...model(), settled: false, callId };
+    };
+    await page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
+    const original = f.transcript.contexts[0];
+    f.transcript.contexts.push({ ...original, seq: 2, callId: 'conflicting-receipt' });
+    const old = createGame(def, f.sdk);
+    let calls = 0;
+    f.sdk.context.run = async () => { calls++; return { ...model(), callId: original.callId }; };
+    assert.equal((await old.turn.resume({ manual: true })).rows.at(-1).status, 'unknown');
+    f.transcript.contexts.pop();
+    assert.equal((await old.turn.resume({ manual: true })).rows.at(-1).status, 'unknown');
+    assert.equal(calls, 0);
+    const reopened = createGame(def, f.sdk);
+    assert.equal((await reopened.turn.resume({ manual: true })).rows.at(-1).status, 'applied');
+    assert.equal(calls, 1);
+  });
+
+  check('separate-context-receipts', 'a settled SDK response stays settled when another context is saved', async () => {
+    const f = fixture();
+    const def = definition();
+    def.steps.followup = { ...def.steps.resolve, context: 'other' };
+    const scopes = new Map();
+    f.sdk.context.instances = async () => [...scopes.keys()].map(context => ({ context, instance: '', source: 'card' }));
+    f.sdk.context.list = async context => ({ entries: structuredClone(scopes.get(context) ?? []), nextAfterSeq: 0 });
+    f.sdk.context.run = async (context, vars) => {
+      const callId = context + '-receipt';
+      scopes.set(context, [{ role: 'user', seq: 1, callId, vars: structuredClone(vars) }]);
+      return { ...model(), callId };
+    };
+    const page = createGame(def, f.sdk);
+    for (const step of ['resolve', 'followup']) {
+      const result = await page.turn.run(await page.turn.plan([{ step }]), { maxCharge: 6 });
+      assert.deepEqual(result.rows.map(row => row.status), ['applied']);
+    }
+    assert.equal(page.locked, null);
+    const reader = createGame(def, f.sdk);
+    assert.equal(await reader.save.restore(), true);
+    assert.equal(reader.state.value, 4);
   });
 
   check('paid-progress-sequences', 'shuffled recovery, rejection and navigation cannot decrease known paid progress', async t => {
@@ -717,6 +985,88 @@ function registerCases(check, { createGame, hashState }) {
         await running;
       }
     });
+  });
+
+  check('local-missing-hint', 'a late subscriber learns that the local save no longer matches this conversation', async () => {
+    const f = fixture();
+    const def = definition();
+    f.transcript.messages = [{ id: 'before', role: 'user', complete: true, replyTo: null }];
+    const original = createGame(def, f.sdk);
+    assert.equal((await original.save.checkpoint()).ok, true);
+    f.transcript.messages = [];
+    let contextReads = 0;
+    f.sdk.context.instances = async () => { contextReads++; return []; };
+    const reopened = createGame(def, f.sdk);
+    assert.equal(await reopened.save.restore(), false);
+    const events = [];
+    reopened.on('save:missing', event => events.push(event));
+    await Promise.resolve();
+    assert.deepEqual(events, [{ type: 'save:missing', localSlotMismatch: true }]);
+    assert.equal(await reopened.save.historyAvailable(), null);
+    assert.equal(contextReads, 0);
+  });
+
+  check('nonempty-or-invalid-local-slot', 'an old conversation key or invalid local data is not an empty history-probe slot', async () => {
+    const f = fixture();
+    const def = definition();
+    const original = createGame(def, f.sdk);
+    await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+    const journal = f.stored.get('hg-pending');
+    journal.position.historyKey = 'before-rewind';
+    f.stored.set('hg-pending', journal);
+    let reads = 0;
+    f.sdk.context.instances = async () => { reads++; return []; };
+    const reopened = createGame(def, f.sdk);
+    const missing = nextGameEvent(reopened, 'save:missing');
+    assert.equal(await reopened.save.restore(), false);
+    assert.equal((await missing).localSlotMismatch, true);
+    assert.equal(await reopened.save.historyAvailable(), null);
+    f.stored.set('hg-pending', 'invalid-local-journal');
+    assert.equal(await reopened.save.restore(), false);
+    assert.equal(await reopened.save.historyAvailable(), null);
+    assert.equal(reads, 0);
+  });
+
+  check('read-only-history-trace', 'history discovery for an empty slot is read-only and discards late results', async () => {
+    const f = fixture();
+    const def = definition();
+    const game = createGame(def, f.sdk);
+    const paidMarker = { hg: { operation: 'hg:' + def.id + ':trace' } };
+    f.transcript.contexts = [{ seq: 1, callId: 'assistant-only', role: 'assistant', vars: paidMarker }];
+    const requests = [];
+    for (const method of ['instances', 'list', 'run']) {
+      const call = f.sdk.context[method];
+      f.sdk.context[method] = (...args) => { requests.push(method); return call(...args); };
+    }
+    const before = game.state;
+    assert.equal(await game.save.restore(), false);
+    assert.equal(await game.turn.resume(), null);
+    assert.deepEqual(requests, []);
+    assert.equal(await game.save.historyAvailable(), false);
+    f.admit(paidMarker);
+    assert.equal(await game.save.historyAvailable(), true);
+    const list = f.sdk.context.list;
+    f.sdk.context.list = async () => { throw new Error('History unavailable'); };
+    assert.equal(await game.save.historyAvailable(), null);
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    f.sdk.context.list = async (...args) => {
+      started.resolve();
+      await release.promise;
+      return list(...args);
+    };
+    const queried = game.save.historyAvailable();
+    await started.promise;
+    const missing = nextGameEvent(game, 'save:missing');
+    f.transcript.id = 'other';
+    f.emit('conversation:switch', { conversationId: 'other' });
+    await missing;
+    release.resolve();
+    assert.equal(await queried, null);
+    assert.deepEqual(game.state, before);
+    assert.equal(game.turn.pending(), null);
+    assert.deepEqual(f.writes, []);
+    assert.ok(requests.every(method => method !== 'run'));
   });
 
   check('open-is-local', 'opening and restoring a page makes zero Context requests', async () => {

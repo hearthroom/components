@@ -71,10 +71,11 @@ export function createGame(def, sdk, options = {}) {
     def, sdk, engine, machine, emit, capabilities, probe,
     componentSaveVersions: clone({ 'official/game-core': 1, ...options.componentSaveVersions }),
     replayBase: machine, base: { kind: 'initial', seed, g: 0 }, rows: [], carry: [], sentThrough: 0,
-    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, routeReady: true, progressLock: null,
+    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, routeReady: true, progressLock: null, missingSave: null,
     adopt(next, base, rows = [], original = next, execution = executionId(), sentThrough = next.g, notify = true) {
       runtime.machine = next;
       runtime.routeReady = true;
+      runtime.missingSave = null;
       runtime.replayBase = original;
       runtime.base = base;
       runtime.rows = rows;
@@ -93,7 +94,7 @@ export function createGame(def, sdk, options = {}) {
         runtime.rows.push(row);
         runtime.revision++;
         for (const event of result.events) emit(event.type, event);
-        emit('state:change', { reason: 'command', events: result.events });
+        emit('state:change', { reason: 'command', source, events: result.events });
         return { ok: true, events: result.events };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : 'Command failed' };
@@ -107,6 +108,7 @@ export function createGame(def, sdk, options = {}) {
 
   function restoreAfterNavigation() {
     runtime.routeReady = false;
+    runtime.missingSave = null;
     runtime.epoch++;
     runtime.revision++;
     if (runtime.busy) {
@@ -134,7 +136,7 @@ export function createGame(def, sdk, options = {}) {
     get derived() { return def.derive?.(clone(runtime.machine.state)); },
     get turnNo() { return runtime.machine.turn; },
     get capabilities() { return capabilities(); },
-    get locked() { return runtime.progressLock ? 'newer_progress' : null; },
+    get locked() { return runtime.progressLock?.rows.at(-1).error ?? null; },
     dispatch(name, args, { source = 'player' } = {}) {
       if (runtime.busy) return { ok: false, error: 'A turn is in progress' };
       if (!runtime.routeReady || saves.stateBehind()) return { ok: false, error: 'Restore or start a new game first' };
@@ -144,6 +146,14 @@ export function createGame(def, sdk, options = {}) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       const group = listeners.get(type);
       group.add(listener);
+      if (type === 'save:missing' && runtime.missingSave) {
+        const missing = runtime.missingSave;
+        queueMicrotask(() => {
+          if (group.has(listener) && runtime.missingSave === missing) {
+            try { listener(clone(missing)); } catch { /* Match live event delivery. */ }
+          }
+        });
+      }
       if (type === 'capability:missing') {
         queueMicrotask(() => {
           if (!group.has(listener)) return;
