@@ -150,3 +150,103 @@ test('mute sets the listener master volume', async () => {
   t.adapter.setMuted(true);
   assert.equal(listener.volume, 0);
 });
+
+test('stage close during startup disposes late textures and never restarts the loop', async () => {
+  let finish;
+  const t = setup({ async create(ctx) { await ctx.texture('pier').catch(() => {}); } });
+  t.f.THREE.TextureLoader.prototype.loadAsync = () => new Promise(resolve => {
+    finish = () => resolve(Object.assign(new t.f.Disposable('late'), { userData: {} }));
+  });
+  const loading = t.adapter.mount(t.el, t.game);
+  t.sdk.emit('stage:close');
+  finish();
+  await loading;
+  assert.equal(t.adapter.renderer, null);
+  assert.ok(t.f.log.disposed.includes('late'));
+});
+
+test('failed startup removes its canvas and listeners', async () => {
+  const t = setup({ create() { throw new Error('broken scene'); } });
+  await assert.rejects(t.adapter.mount(t.el, t.game), /broken scene/);
+  assert.equal(t.adapter.renderer, null);
+  assert.ok(t.f.log.renderers[0].removed);
+  assert.equal(t.game.listeners('state:change'), 0);
+});
+
+test('ignore lost-context and secondary pointers, route keyboard only while active', async () => {
+  const keys = [];
+  const t = setup({ key(_ctx, e) { keys.push(e.key); } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  const fire = (name, props = {}) => canvas.dispatchEvent(Object.assign(new Event(name), props));
+  fire('pointerdown', { button: 2 });
+  fire('pointerdown', { isPrimary: false });
+  fire('webglcontextlost');
+  fire('pointerdown');
+  fire('keydown', { key: 'ArrowRight' });
+  fire('webglcontextrestored');
+  fire('keydown', { key: 'ArrowLeft' });
+  t.dom.hide();
+  fire('keydown', { key: 'Enter' });
+  assert.deepEqual(t.calls.picks, []);
+  assert.deepEqual(keys, ['ArrowLeft']);
+});
+
+test('caps framebuffer pixels on high density large screens', async () => {
+  const t = setup();
+  t.el.clientWidth = 1920; t.el.clientHeight = 1080;
+  await t.adapter.mount(t.el, t.game);
+  assert.ok(t.adapter.renderer.pixelRatio ** 2 * 1920 * 1080 <= 2400001);
+});
+
+test('concurrent requests for the same texture share one allocation and one disposal', async () => {
+  let pair;
+  const t = setup({ async create(ctx) { pair = await Promise.all([ctx.texture('water'), ctx.texture('water')]); } });
+  await t.adapter.mount(t.el, t.game);
+  assert.equal(pair[0], pair[1]);
+  t.adapter.unmount();
+  assert.equal(t.f.log.disposed.filter(x => x.endsWith('/water')).length, 1);
+});
+
+test('an error in the optional scene disposer cannot strand the renderer', async () => {
+  const t = setup({ dispose() { throw new Error('scene cleanup failed'); } });
+  await t.adapter.mount(t.el, t.game);
+  t.sdk.emit('stage:close');
+  const r = t.f.log.renderers[0];
+  assert.ok(r.disposedRenderer && r.removed);
+  assert.ok(t.f.log.disposed.includes('geo'));
+  assert.equal(t.adapter.renderer, null);
+});
+
+test('a navigation key during context loss cannot scroll the board under later touches', async () => {
+  const t = setup({ key() { assert.fail('inactive'); } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  canvas.dispatchEvent(new Event('webglcontextlost'));
+  const arrow = Object.assign(new Event('keydown', { cancelable: true }), { key: 'ArrowDown' });
+  canvas.dispatchEvent(arrow);
+  assert.ok(arrow.defaultPrevented);
+});
+
+test('touch release retries a suspended audio context without a second move and detaches on close', async () => {
+  let ac;
+  const t = setup({ create(ctx) { ac = ctx.listener.context; } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  const fire = (type, primary = true) => canvas.dispatchEvent(Object.assign(new Event(type), {
+    pointerType: 'touch', button: 0, isPrimary: primary, clientX: 180, clientY: 320,
+  }));
+  fire('pointerdown');
+  let resumes = 0;
+  ac.state = 'suspended';
+  ac.resume = async () => { resumes++; };
+  fire('pointerup', false);
+  t.dom.hide(); fire('pointerup'); t.dom.show();
+  assert.equal(resumes, 0);
+  fire('pointerup');
+  assert.equal(resumes, 1);
+  assert.equal(t.game.dispatched.length, 1);
+  t.sdk.emit('stage:close');
+  fire('pointerup');
+  assert.equal(resumes, 1);
+});

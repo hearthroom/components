@@ -18,3 +18,21 @@ the card's asset manifest and mount on the stage:
   on stage:close and dispose.
 - dist/templates/harbor.mjs is a playable template: it exports harborScene and
   the harbor game definition in one module.
+
+## Harbor controls and budget
+
+Use the shared cards/harbor launcher. It owns the HUD and opens the full stage.
+Tap an adjacent cell to sail one step. Follow the gold ring home and tap the
+boat again to sell. With the canvas focused, use arrow keys and Enter or Space.
+The camera keeps north up and leaves room for the shared status and prompt.
+The scene reads the restored board on every rebuild. It keeps cosmetic motion
+out of saves and honours reduced motion.
+
+The renderer caps the drawing buffer at 2.4 million pixels and DPR 2. Keep
+the scene below 24 draw calls and 20,000 triangles with six crates. Static
+details share a vertex-colour mesh. Check renderer.info.render after a frame.
+The adapter has optional resize(ctx, width, height), key(ctx, event) and
+dispose(ctx) hooks. Check ctx.active() after asynchronous loads. The template
+starts in solid colours. Give water, crate and pickup sound separate manifest
+groups so each can load independently. A failed preload leaves its entire group
+on the fallback. The first touch release can unlock audio without another move.
