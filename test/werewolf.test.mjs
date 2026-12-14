@@ -375,3 +375,31 @@ test('a repair above the remaining limit is not submitted and never costs a stat
   assert.equal(result.charged, 17);
   assert.deepEqual(g.state, before);
 });
+
+test('reopening a hearing lost after delivery uses one context key and counts the reply once', async () => {
+  const { g, sdk, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const attemptKeys = [];
+  let online = false;
+  const run = sdk.context.run;
+  sdk.context.run = async (id, vars, opts) => {
+    attemptKeys.push(opts.idempotencyKey);
+    if (!online) throw new Error('connection lost after send');
+    return run(id, vars, opts);
+  };
+  const result = await execute(await planHearing(g, 'table', ''));
+  assert.equal(result.rows.at(-1).status, 'unknown');
+  assert.equal(g.state.calls, 0);
+  assert.equal(g.turn.pending()?.state, 'in-flight');
+  const reopened = hearingSession(createGame, guild, sdk);
+  await reopened.game.save.restore();
+  online = true;
+  assert.equal((await reopened.execute()).charged, 17);
+  assert.equal(await reopened.execute(), null);
+  assert.ok(attemptKeys[0] && attemptKeys.length >= 2);
+  assert.equal(new Set(attemptKeys).size, 1);
+  assert.equal(reopened.game.state.calls, 1);
+  assert.equal(reopened.game.state.minutes.length, 1);
+  assert.equal(reopened.game.turn.pending(), null);
+});
