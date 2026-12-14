@@ -41,7 +41,7 @@ export interface Game<S> {
   readonly capabilities: Record<Capability, boolean>;
   dispatch(name: string, args: unknown, opts?: { source?: CommandSource }):
     { ok: true; events: GameEvent[] } | { ok: false; error: string };
-  on(type: string, cb: (event: GameEvent) => void): () => void;
+  on<T extends string>(type: T, cb: (event: GameEventFor<T>) => void): () => void;
   log(): Array<{ g: number; turn: number; name: string; args: unknown; source: CommandSource }>;
   replay(log: ReturnType<Game<S>['log']>): S;
   turn: TurnApi;
@@ -66,6 +66,7 @@ export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
   run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
   resume(): Promise<TurnResult | null>;
+  retryQuote(): Promise<TurnQuote>;
   cancel(): Promise<void>;
 }
 
@@ -83,16 +84,29 @@ export interface TurnQuote {
   }>;
 }
 
+export interface TurnRow {
+  step: string;
+  channel?: 'context' | 'main';
+  status: 'applied' | 'fallback' | 'failed' | 'stopped' | 'unknown';
+  charged: number | null;
+  settled: boolean | null;
+  error?: string;
+  /** Present for main-chat failures with a known or ambiguous send decision. */
+  delivery?: 'not_sent' | 'unknown';
+}
+
 export interface TurnResult {
-  rows: Array<{
-    step: string;
-    status: 'applied' | 'fallback' | 'failed' | 'stopped' | 'unknown';
-    charged: number | null;
-    settled: boolean | null;
-    error?: string;
-  }>;
+  rows: TurnRow[];
   charged: number | null;
 }
+
+export type CoreFeedbackEvent =
+  | ({ type: 'turn:step' | 'turn:needs-attention' } & TurnRow)
+  | { type: 'capability:missing'; capability: Capability; step?: string }
+  | { type: 'save:missing' };
+
+export type GameEventFor<T extends string> =
+  T extends CoreFeedbackEvent['type'] ? CoreFeedbackEvent & { type: T } : GameEvent;
 
 export interface AiApi {
   call(step: string, input?: unknown, opts?: { batch?: string; instance?: string; signal?: AbortSignal }):
@@ -104,6 +118,7 @@ export interface AiApi {
 export interface SaveApi {
   checkpoint(label?: string): Promise<{ ok: true; bytes: number } | { ok: false; reason: 'over-budget' | 'denied' }>;
   restore(slot?: string): Promise<boolean>;
+  startNew(seed?: string): boolean;
   slots(): Array<{ slot: string; turn: number; label?: string; bytes: number; conversation?: string }>;
   export(): string;
   import(text: string): Promise<boolean>;
@@ -151,10 +166,10 @@ export interface Sdk {
       idempotencyKey?: string;
       signal?: AbortSignal;
       onDelta?(delta: string, text: string): void;
-    }): Promise<{ status: string; text: string; charged: number; settled: boolean; toolCall?: ToolCall | null }>;
+    }): Promise<{ status: string; text: string; charged: number; settled: boolean; callId?: string; toolCall?: ToolCall | null }>;
     instances?(): Promise<Array<{ context: string; instance: string; source: string }>>;
     list?(id: string, options?: { instance?: string; source?: string; afterSeq?: number; limit?: number }): Promise<{
-      entries: Array<{ seq: number; role?: string; vars?: unknown }>;
+      entries: Array<{ seq: number; callId?: string; role?: string; vars?: unknown }>;
       nextAfterSeq: number;
     }>;
   };

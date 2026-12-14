@@ -19,8 +19,9 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   If its outcome cannot be confirmed, tell the player to check chat history
   and leave the current attempt untouched.
 - Use game.save.restore to load a checkpoint or reconstruct from context
-  history. If save:missing fires, let the player decide whether to start over.
-  Bind archive and shared capabilities to a real SDK read. For shared, pass
+  history. If save:missing fires after navigation, ask the player before calling
+  game.save.startNew. The previous route stays locked while the new route is
+  unverified. Bind archive and shared capabilities to a real SDK read. For shared, pass
   sharedProbeKey with an already declared key.
 - The replay envelope in context vars is model-visible and counts toward input
   cost. Keep secrets, author-only information and private data out of command
@@ -29,3 +30,12 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
 - Use game.assets.url for all URLs and game.assets.preload for required groups.
   The browser bundle is self-contained. It does not load code from external
   package CDNs.
+
+## Feedback events
+
+The adapter can subscribe to capability:missing and read capability. For main
+chat, turn:step with delivery=not_sent has charged=0. Call turn.retryQuote to prepare a fresh quote with that unsent step's
+original input and instance. Ask for confirmation before calling turn.run
+again. The turn:needs-attention event with channel=main and delivery=unknown has charged=null. This is the
+signal to show the history-based charge explanation. Context uncertainty
+uses channel=context and does not imply anything about Agent mode.

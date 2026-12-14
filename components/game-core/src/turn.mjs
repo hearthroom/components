@@ -2,6 +2,7 @@ import { canonical, clone, executionId } from './state.mjs';
 import { readHistory } from './saves.mjs';
 
 const MAX_STEPS = 16;
+const USER_CANCEL = Symbol('player cancelled');
 const RECONCILE_ATTEMPTS = 2;
 const modelFailures = new Set(['interrupted', 'stopped', 'failed', 'moderated', 'discarded']);
 const deniedBeforeSend = new Set(['UNAUTHORIZED', 'INVALID_ARGS', 'NOT_SUPPORTED', 'BUSY', 'tool_mode_unsupported']);
@@ -21,6 +22,7 @@ function wait(ms, signal) {
 export function turnSystem(runtime, saves) {
   const { def, sdk, emit } = runtime;
   let proposed;
+  let unsent;
   let controller;
   const calls = [];
 
@@ -50,6 +52,7 @@ export function turnSystem(runtime, saves) {
 
   async function plan(steps) {
     if (runtime.busy) throw new Error('A turn is already running');
+    if (!runtime.routeReady) throw new Error('Restore or start a new game first');
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS) throw new Error('Plan requires 1–16 steps');
     await runtime.probe();
     const revision = runtime.revision;
@@ -147,7 +150,11 @@ export function turnSystem(runtime, saves) {
   }
 
   function row(task, offset, status, charged, settled, error) {
-    return { step: task.steps[offset].step, status, charged, settled, ...(error ? { error } : {}) };
+    const step = task.steps[offset].step;
+    const channel = getStep(step).channel;
+    const delivery = channel === 'main' && error === 'main_not_sent' ? 'not_sent' :
+      channel === 'main' && status === 'unknown' ? 'unknown' : undefined;
+    return { step, channel, status, charged, settled, ...(error ? { error } : {}), ...(delivery ? { delivery } : {}) };
   }
 
   function note(task, record) {
@@ -167,18 +174,26 @@ export function turnSystem(runtime, saves) {
   }
 
   async function invokeContext(operation, signal) {
-    const invoke = (currentSignal) => metered(() => sdk.context.run(operation.context, clone(operation.vars), {
-      batch: operation.batch,
-      ...(operation.tool ? { tool: operation.tool } : {}),
-      ...(operation.instance === undefined ? {} : { instance: operation.instance }),
-      idempotencyKey: operation.key,
-      ...(currentSignal ? { signal: currentSignal } : {}),
-    }), currentSignal);
+    let submitted = Boolean(operation.recovery);
+    const invoke = (currentSignal) => metered(() => {
+      submitted = true;
+      return sdk.context.run(operation.context, clone(operation.vars), {
+        batch: operation.batch,
+        ...(operation.tool ? { tool: operation.tool } : {}),
+        ...(operation.instance === undefined ? {} : { instance: operation.instance }),
+        idempotencyKey: operation.key,
+        ...(currentSignal ? { signal: currentSignal } : {}),
+      });
+    }, currentSignal);
     for (let attempt = 0; attempt < RECONCILE_ATTEMPTS; attempt++) {
+      if (signal?.aborted) {
+        return submitted ? null : { status: 'admission_denied', error: 'cancelled', settled: true, charged: 0 };
+      }
       try {
-        const response = await invoke(attempt === 0 ? signal : undefined);
+        const response = await invoke(signal);
         if (response.settled && Number.isSafeInteger(response.charged) && response.charged >= 0) return response;
       } catch (error) {
+        if (!submitted && signal?.aborted) return { status: 'admission_denied', error: 'cancelled', settled: true, charged: 0 };
         if (['PAUSED', 'RATE_LIMITED', 'CONTEXT_UNAVAILABLE', 'MODEL_UNSUPPORTED', 'INVALID_ARGS',
           'INSUFFICIENT', 'CHARGE_LIMIT', 'BATCH_CLOSED', 'NOT_SUPPORTED'].includes(code(error)) && attempt === 0 && !operation.recovery) {
           return { status: 'admission_denied', error: code(error), settled: true, charged: 0 };
@@ -232,6 +247,15 @@ export function turnSystem(runtime, saves) {
       const response = await invokeContext(operation, signal);
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (!response) return 'unknown';
+      if (response.status !== 'admission_denied') {
+        const confirmed = await saves.capture();
+        if (epoch !== runtime.epoch) throw new Error('Conversation changed');
+        if (!saves.positionMatches(task.position, confirmed)) return 'unknown';
+        if (response.callId && !confirmed.contexts.some((scope) => (scope.source ?? 'card') === 'card' &&
+          scope.context === operation.context && (scope.instance ?? '') === (operation.instance ?? '') &&
+          scope.entries.some((entry) => entry.callId === response.callId))) return 'unknown';
+        task.position = confirmed.position;
+      }
       task.inFlight = null;
       task.spent += response.charged;
       if (response.status === 'admission_denied') {
@@ -286,6 +310,7 @@ export function turnSystem(runtime, saves) {
       if (before && after?.conversationKey === before.conversationKey && after.revision === before.revision &&
           sdk.generation?.get().phase === 'idle' && deniedBeforeSend.has(code(error))) {
         task.inFlight = null;
+        unsent = { item: clone(item), epoch };
         note(task, row(task, offset, 'failed', 0, true, 'main_not_sent'));
         return 'blocked';
       }
@@ -301,7 +326,7 @@ export function turnSystem(runtime, saves) {
     }
     if (runtime.epoch === epoch) {
       // Retain a durable snapshot after a turn before removing its journal.
-      const saved = await saves.checkpoint();
+      const saved = await saves.checkpoint(undefined, { execution: task.execution, turn: task.turn });
       if (saved.ok && runtime.epoch === epoch) await saves.clearPending();
     }
     const result = resultOf(task);
@@ -309,7 +334,17 @@ export function turnSystem(runtime, saves) {
     return result;
   }
 
+  function unresolvedResult(task) {
+    const provisional = row(task, task.offset, 'unknown', null, null, 'confirmation_unavailable');
+    emit('turn:needs-attention', { ...provisional });
+    return resultOf({ ...task, rows: [...task.rows, provisional] });
+  }
+
   async function advance(task, epoch) {
+    if (task.cancelledPending) {
+      runtime.machine.turn = task.turn;
+      return unresolvedResult(task);
+    }
     if (!task.batch) {
       if (task.offset === 0 && !task.inFlight) {
         const opened = await sdk.batch.open({ maxCharge: task.maxCharge, idempotencyKey: key(task, 'batch', 0) });
@@ -320,7 +355,7 @@ export function turnSystem(runtime, saves) {
       }
     }
     runtime.machine.turn = task.turn;
-    while (task.offset < task.steps.length && !controller.signal.aborted) {
+    while (!task.stopReason && task.offset < task.steps.length && !controller.signal.aborted) {
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       const offset = task.offset;
       const item = task.steps[offset];
@@ -329,9 +364,11 @@ export function turnSystem(runtime, saves) {
         await contextStep(task, step, item, offset, epoch);
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (status === 'unknown') {
-        const provisional = row(task, offset, 'unknown', null, null, 'confirmation_unavailable');
-        emit('turn:needs-attention', { ...provisional });
-        return resultOf({ ...task, rows: [...task.rows, provisional] });
+        if (controller.signal.reason === USER_CANCEL) {
+          task.cancelledPending = true;
+          await persist(task, epoch);
+        }
+        return unresolvedResult(task);
       }
       if (status === 'stopped') {
         note(task, row(task, offset, 'stopped', 0, true, 'cancelled'));
@@ -339,11 +376,12 @@ export function turnSystem(runtime, saves) {
       task.offset++;
       task.repairError = null;
       task.attempt = 0;
+      if (status !== 'done') task.stopReason = controller.signal.aborted ? 'cancelled' : 'previous_step_stopped';
       await persist(task, epoch);
-      if (status !== 'done') break;
     }
+    task.stopReason ??= controller.signal.aborted ? 'cancelled' : null;
     for (let offset = task.offset; offset < task.steps.length; offset++) {
-      note(task, row(task, offset, 'stopped', 0, true, controller.signal.aborted ? 'cancelled' : 'previous_step_stopped'));
+      note(task, row(task, offset, 'stopped', 0, true, task.stopReason ?? 'previous_step_stopped'));
     }
     task.offset = task.steps.length;
     await persist(task, epoch);
@@ -373,6 +411,7 @@ export function turnSystem(runtime, saves) {
       throw new Error('Turn requires an accepted quote and positive charge limit');
     }
     proposed = undefined;
+    unsent = undefined;
     return exclusive(async (epoch) => {
       if (!runtime.capabilities().saves) {
         emit('capability:missing', { capability: 'saves' });
@@ -391,7 +430,7 @@ export function turnSystem(runtime, saves) {
         version: 1, game: def.id, execution: runtime.execution, turn: runtime.machine.turn + 1,
         position: start.record.position, slot: start.entry.slot, startG: runtime.machine.g,
         steps: agreed.steps, maxCharge, spent: 0, batch: null, offset: 0, attempt: 0,
-        inFlight: null, rows: [], repairError: null,
+        inFlight: null, rows: [], repairError: null, stopReason: null,
       };
       await persist(task, epoch);
       return advance(task, epoch);
@@ -412,19 +451,29 @@ export function turnSystem(runtime, saves) {
       }
       if (task.version !== 1 || task.game !== def.id ||
           task.steps.some((item) => getStep(item.step)?.version !== item.version)) {
-        const rows = [{ step: task.steps[task.offset]?.step ?? 'turn', status: 'failed', charged: null,
-          settled: null, error: 'step_version_changed' }];
+        const failed = { step: task.steps[task.offset]?.step ?? 'turn', status: 'failed', charged: null,
+          settled: null, error: 'step_version_changed' };
+        if (task.batch) {
+          try { await sdk.batch.close(task.batch); } catch { /* no new invocation is needed */ }
+        }
+        if (epoch !== runtime.epoch) return null;
         await saves.clearPending();
-        return { rows, charged: null };
+        emit('turn:step', failed);
+        return { rows: [failed], charged: null };
       }
-      if (epoch !== runtime.epoch || !await saves.pendingBase(task, now)) return null;
+      if (epoch !== runtime.epoch) return null;
+      if (task.offset === task.steps.length && await saves.completed(task, now, epoch)) {
+        await saves.clearPending();
+        return resultOf(task);
+      }
+      if (!await saves.pendingBase(task, now, epoch)) return null;
       return advance(task, epoch);
     });
   }
 
   async function cancel({ discardPending = true } = {}) {
     if (controller) {
-      controller.abort();
+      controller.abort(discardPending ? USER_CANCEL : undefined);
       return;
     }
     if (!discardPending || !runtime.capabilities().saves) return;
@@ -433,7 +482,7 @@ export function turnSystem(runtime, saves) {
     await exclusive(async (epoch) => {
       const task = clone(saved);
       const now = await saves.capture();
-      if (!saves.positionMatches(task.position, now) || !await saves.pendingBase(task, now)) return;
+      if (!saves.positionMatches(task.position, now) || !await saves.pendingBase(task, now, epoch)) return;
       if (task.inFlight) {
         note(task, row(task, task.offset, 'unknown', null, null, 'confirmation_unavailable'));
         task.offset++;
@@ -441,13 +490,15 @@ export function turnSystem(runtime, saves) {
       for (; task.offset < task.steps.length; task.offset++) {
         note(task, row(task, task.offset, 'stopped', 0, true, 'cancelled'));
       }
+      task.inFlight = null;
+      await persist(task, epoch);
       await finish(task, epoch);
     });
   }
 
   async function call(stepName, input, options = {}) {
     const step = getStep(stepName);
-    if (!step || step.channel !== 'context' || !options.batch || runtime.busy) {
+    if (!step || step.channel !== 'context' || !options.batch || runtime.busy || !runtime.routeReady) {
       throw new Error('A direct context step requires a confirmed batch');
     }
     return exclusive(async (epoch) => {
@@ -468,6 +519,7 @@ export function turnSystem(runtime, saves) {
 
   async function narrate(id, variables, options = {}) {
     return exclusive(async (epoch) => {
+      if (!runtime.routeReady) throw new Error('Restore or start a new game first');
       if (!runtime.capabilities().contexts) throw new Error('Missing contexts capability');
       const packet = await saves.packet(true);
       const idempotencyKey = ['hg', def.id, runtime.execution, executionId()].join(':');
@@ -481,5 +533,10 @@ export function turnSystem(runtime, saves) {
     });
   }
 
-  return { turn: { plan, run, resume, cancel }, ai: { call, narrate } };
+  async function retryQuote() {
+    if (!unsent || unsent.epoch !== runtime.epoch) throw new Error('No step was confirmed as unsent');
+    return plan([unsent.item]);
+  }
+
+  return { turn: { plan, run, resume, cancel, retryQuote }, ai: { call, narrate } };
 }

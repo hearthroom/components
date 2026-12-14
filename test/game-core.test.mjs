@@ -193,6 +193,10 @@ test('fork recovery uses the custom initial seed and fails closed on a gap or mi
   fork.on('save:missing', (event) => missing.push(event));
   assert.equal(await fork.save.restore(), false);
   assert.equal(missing.length, 1);
+  hg.commands[0].g = 1;
+  hg.base = { kind: 'snapshot', g: 0, hash: 'a'.repeat(64) };
+  assert.equal(await fork.save.restore(), false);
+  assert.equal(missing.length, 2);
 });
 
 test('snapshot index is written last, rejects oversized saves and checks rollback positions', async () => {
@@ -251,6 +255,8 @@ test('confirmed pre-send denial is zero charge, while an ambiguous transport nev
     const result = await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
     assert.equal(result.rows[0].status, expectedStatus);
     assert.equal(result.rows[0].charged, expectedCharge);
+    assert.equal(result.rows[0].channel, 'main');
+    assert.equal(result.rows[0].delivery, expectedCharge === 0 ? 'not_sent' : 'unknown');
   }
 });
 
@@ -288,4 +294,203 @@ test('portable browser bundle exposes the same deterministic API and does not ne
   const source = createGame(def, {}, { seed: 'bundle-match' });
   source.dispatch('roll', {});
   assert.equal(await built.hashState(game.state), await hashState(source.state));
+});
+
+test('cancelling after journaling and before SDK start cannot begin a paid context', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const set = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    await set(key, value);
+    if (key === 'hg-pending' && value.inFlight?.channel === 'context' && f.calls.every(([kind]) => kind !== 'run')) {
+      await game.turn.cancel();
+    }
+  };
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
+  assert.equal(result.charged, 0);
+  assert.equal(game.state.value, 0);
+});
+
+test('failed replacement never invalidates a snapshot still referenced by hg-meta', async () => {
+  const f = fixture();
+  const def = definition({ initial: (seed) => ({ seed, value: 0, pad: 'x'.repeat(145000) }) });
+  const game = createGame(def, f.sdk, { seed: 'large' });
+  assert.equal((await game.save.checkpoint('first')).ok, true);
+  game.dispatch(tool, { by: 1 });
+  assert.equal((await game.save.checkpoint('second')).ok, true);
+  const indexed = game.save.slots();
+  const set = f.sdk.save.set;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-meta') throw new Error('metadata unavailable');
+    await set(key, value);
+  };
+  game.dispatch(tool, { by: 2 });
+  assert.equal((await game.save.checkpoint('third')).ok, false);
+  assert.deepEqual(game.save.slots(), indexed);
+  for (const row of indexed) assert.equal(await game.save.restore(row.slot), true);
+});
+
+test('switching to an empty conversation prevents the previous route from being saved or played', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'route-a' });
+  game.dispatch(tool, { by: 7 });
+  await game.save.checkpoint();
+  const missing = new Promise((resolve) => game.on('save:missing', resolve));
+  f.transcript.id = 'empty';
+  f.emit('conversation:switch', {});
+  assert.equal(game.dispatch(tool, { by: 3 }).ok, false);
+  await missing;
+  assert.equal(game.dispatch(tool, { by: 3 }).ok, false);
+  assert.deepEqual(await game.save.checkpoint(), { ok: false, reason: 'denied' });
+  await assert.rejects(game.turn.plan(planSteps), /restore|new game/i);
+  assert.equal(game.save.startNew('route-b'), true);
+  assert.deepEqual(game.state, { seed: 'route-b', value: 0 });
+  assert.equal((await game.save.checkpoint()).ok, true);
+});
+
+test('relay media retries once and exposes a deterministic relay error when it remains missing', async () => {
+  const original = { Image: globalThis.Image, location: globalThis.location, fetch: globalThis.fetch };
+  const addresses = [];
+  class SyntheticImage extends EventTarget {
+    set src(address) {
+      addresses.push(address);
+      queueMicrotask(() => this.dispatchEvent(new Event('error')));
+    }
+    removeAttribute() {}
+  }
+  globalThis.Image = SyntheticImage;
+  globalThis.location = { origin: 'https://c123.example.test' };
+  globalThis.fetch = async (address) => {
+    addresses.push(address);
+    return new Response('{"error":{"code":"source_missing"}}', {
+      status: 404, headers: { 'X-HR-Relay-Error': 'source_missing' },
+    });
+  };
+  try {
+    const hash = 'b'.repeat(64);
+    const base = '/gh/fixture/assets/' + 'a'.repeat(40);
+    const path = base + '/map.webp?h=' + hash + '&n=42&s=' + 'a'.repeat(43);
+    const game = createGame(definition(), {}, {
+      assetManifest: { version: 1, assets: { map: { path: 'map.webp', group: 'start', kind: 'image', url: path,
+        bytes: 42, sha256: hash, aiGenerated: false } } },
+    });
+    const events = [];
+    game.on('asset:fallback', (event) => events.push(event.type));
+    game.on('asset:missing', (event) => events.push(event.code));
+    await assert.rejects(game.assets.preload('start'), /source_missing/);
+    assert.equal(addresses.length, 3);
+    assert.equal(new URL(addresses[0]).searchParams.has('relay'), false);
+    assert.equal(new URL(addresses[1]).searchParams.get('relay'), '1');
+    assert.equal(addresses[2], addresses[1]);
+    assert.equal(game.assets.url('map'), addresses[1]);
+    assert.deepEqual(events, ['asset:fallback', 'source_missing']);
+  } finally {
+    for (const [key, prior] of Object.entries(original)) {
+      if (prior === undefined) delete globalThis[key];
+      else globalThis[key] = prior;
+    }
+  }
+});
+
+test('cancelling a submitted unsettled call prevents in-page reconciliation', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const run = f.sdk.context.run;
+  f.sdk.context.run = async (...args) => {
+    await run(...args);
+    if (f.calls.filter(([kind]) => kind === 'run').length === 1) await game.turn.cancel();
+    return { ...model(), settled: false };
+  };
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(result.rows[0].status, 'unknown');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+  assert.equal(game.state.value, 0);
+});
+
+test('a crash after persisting budget denial cannot send the next step on resume', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const goodQuote = f.sdk.context.quote;
+  f.sdk.context.quote = async () => ({ ...quote, maxCharge: 6 });
+  const set = f.sdk.save.set;
+  let stopped = false;
+  f.sdk.save.set = async (key, value) => {
+    if (key === 'hg-pending' && stopped) throw new Error('simulated browser loss');
+    await set(key, value);
+    if (key === 'hg-pending' && value.offset === 1 && value.rows[0]?.error === 'budget_exceeded') stopped = true;
+  };
+  await assert.rejects(game.turn.run(await game.turn.plan([...planSteps, ...planSteps]), { maxCharge: 3 }), /browser loss/);
+  f.sdk.save.set = set;
+  f.sdk.context.quote = goodQuote;
+  const reopened = createGame(definition(), f.sdk);
+  const result = await reopened.turn.resume();
+  assert.deepEqual(result.rows.map((row) => row.status), ['stopped', 'stopped']);
+  assert.equal(f.calls.some(([kind]) => kind === 'run'), false);
+});
+
+test('truncating a previously adopted context anchor invalidates the pending turn', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const run = f.sdk.context.run;
+  let first = true;
+  f.sdk.context.run = async (...args) => {
+    await run(...args);
+    if (first) {
+      first = false;
+      f.transcript.contexts.push({ seq: 1, callId: 'context-1', role: 'assistant' });
+      return { ...model(), callId: 'context-1' };
+    }
+    return { ...model(), settled: false };
+  };
+  const result = await game.turn.run(await game.turn.plan([...planSteps, ...planSteps]), { maxCharge: 9 });
+  assert.deepEqual(result.rows.map((row) => row.status), ['applied', 'unknown']);
+  const before = f.calls.filter(([kind]) => kind === 'run').length;
+  f.transcript.contexts.length = 0;
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal(await reopened.turn.resume(), null);
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, before);
+  assert.equal(reopened.state.value, 0);
+});
+
+test('retry quote restores the confirmed-not-sent step input and never sends by itself', async () => {
+  const f = fixture();
+  let status = 'UNAUTHORIZED';
+  f.sdk.message.send = async (text) => {
+    f.calls.push(['main.attempt', text]);
+    throw Object.assign(new Error('Denied'), { code: status });
+  };
+  const def = definition();
+  def.steps.main.text = (_, input) => input.text;
+  const game = createGame(def, f.sdk);
+  const original = await game.turn.plan([{ step: 'main', input: { text: 'original step input' }, instance: 'same-instance' }]);
+  await game.turn.run(original, { maxCharge: 5 });
+  const retry = await game.turn.retryQuote();
+  assert.notEqual(retry.id, original.id);
+  assert.deepEqual(f.calls.filter(([kind]) => kind === 'main.attempt').map(([, text]) => text), ['original step input']);
+  status = 'NETWORK';
+  await game.turn.run(retry, { maxCharge: 5 });
+  assert.deepEqual(f.calls.filter(([kind]) => kind === 'main.attempt').map(([, text]) => text),
+    ['original step input', 'original step input']);
+  await assert.rejects(game.turn.retryQuote(), /confirmed as unsent/);
+});
+
+test('an acknowledged cancelled attempt stays unknown after reload without another SDK invocation', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk);
+  const run = f.sdk.context.run;
+  f.sdk.context.run = async (...args) => {
+    await run(...args);
+    await game.turn.cancel();
+    throw Object.assign(new Error('Connection dropped before admission could be confirmed'), { code: 'NETWORK' });
+  };
+  const result = await game.turn.run(await game.turn.plan(planSteps), { maxCharge: 3 });
+  assert.equal(result.rows.at(-1).status, 'unknown');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+  f.sdk.context.run = run;
+  const reopened = createGame(definition(), f.sdk);
+  assert.equal((await reopened.turn.resume()).rows.at(-1).status, 'unknown');
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
+  assert.equal(reopened.state.value, 0);
 });
