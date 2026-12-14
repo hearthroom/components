@@ -10,3 +10,6 @@ The game core incorporates authorized generic turn-engine logic from
 Starcandy Soft under MIT, including deterministic replay and checkpoint
 retention. The distributable includes Ajv and the JavaScript dependencies
 bundled with its validator. Their MIT notices appear in the bundle.
+
+The tag IDs and localized names in contracts/game-tags.json come from the
+Steam Store public tag catalog maintained by Valve.

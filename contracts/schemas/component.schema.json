@@ -11,14 +11,7 @@
       "$ref": "shared.schema.json#/definitions/version"
     },
     "kind": {
-      "type": "string",
-      "enum": [
-        "core",
-        "engine-adapter",
-        "ui",
-        "template",
-        "asset-pack"
-      ]
+      "$ref": "shared.schema.json#/definitions/componentKind"
     },
     "engine": {
       "$ref": "shared.schema.json#/definitions/engine"
@@ -83,10 +76,7 @@
         "components": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^([a-z0-9-]{2,32}/[a-z0-9-]{2,48})$",
-            "not": {
-              "pattern": "[\\r\\n]"
-            }
+            "$ref": "shared.schema.json#/definitions/componentId"
           },
           "additionalProperties": {
             "type": "string",
