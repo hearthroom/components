@@ -1,0 +1,191 @@
+import type { AssetManifest } from './manifests.js';
+
+export type Capability = 'contexts' | 'cardTools' | 'saves' | 'archive' | 'shared';
+export type CommandSource = 'player' | 'model' | 'system';
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type JSONSchema = boolean | Record<string, unknown>;
+export type GameEvent = { type: string; [key: string]: unknown };
+
+export interface Rng {
+  /** Seeded uniform sample in the interval [0, 1). */
+  next(): number;
+  /** Seeded integer in the interval [0, maxExclusive). */
+  int(maxExclusive: number): number;
+}
+
+export interface GameDefinition<S> {
+  id: string;
+  saveVersion: number;
+  requires?: Capability[];
+  initial(seed: string): S;
+  // Each command declares its own argument type and validates it before writing state.
+  commands: Record<string, CommandDef<S, any>>;
+  steps?: Record<string, StepDef<S>>;
+  migrate?(fromVersion: number, snapshot: unknown): S;
+  derive?(state: S): unknown;
+  project?(state: S, purpose: string): Record<string, unknown>;
+}
+
+export interface CommandDef<S, A> {
+  description: string;
+  schema: JSONSchema;
+  sources?: CommandSource[];
+  validate?(state: S, args: A): string | null;
+  apply(state: S, args: A, ctx: { rng: Rng; turn: number }): GameEvent[];
+}
+
+export interface Game<S> {
+  readonly state: S;
+  readonly turnNo: number;
+  readonly capabilities: Record<Capability, boolean>;
+  dispatch(name: string, args: unknown, opts?: { source?: CommandSource }):
+    { ok: true; events: GameEvent[] } | { ok: false; error: string };
+  on(type: string, cb: (event: GameEvent) => void): () => void;
+  log(): Array<{ g: number; turn: number; name: string; args: unknown; source: CommandSource }>;
+  replay(log: ReturnType<Game<S>['log']>): S;
+  turn: TurnApi;
+  ai: AiApi;
+  save: SaveApi;
+  assets: AssetApi;
+}
+
+export interface StepDef<S> {
+  version: number;
+  channel: 'context' | 'main';
+  context?: string;
+  tool?: string;
+  purpose: string;
+  vars?(state: S, input: unknown): Record<string, unknown>;
+  text?(state: S, input: unknown): string;
+  fallback(state: S, input: unknown): { name: string; args: unknown } | null;
+  repair?: number;
+}
+
+export interface TurnApi {
+  plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
+  run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
+  resume(): Promise<TurnResult | null>;
+  cancel(): Promise<void>;
+}
+
+export interface TurnQuote {
+  id: string;
+  maxCharge: number;
+  expectedCharge: number | null;
+  expiresAt: string | null;
+  steps: Array<{
+    step: string;
+    channel: 'context' | 'main';
+    ok: boolean;
+    code?: string;
+    expectedCharge: number | null;
+  }>;
+}
+
+export interface TurnResult {
+  rows: Array<{
+    step: string;
+    status: 'applied' | 'fallback' | 'failed' | 'stopped' | 'unknown';
+    charged: number | null;
+    settled: boolean | null;
+    error?: string;
+  }>;
+  charged: number | null;
+}
+
+export interface AiApi {
+  call(step: string, input?: unknown, opts?: { batch?: string; instance?: string; signal?: AbortSignal }):
+    Promise<TurnResult['rows'][number]>;
+  narrate(context: string, vars: Record<string, unknown>, opts?: { onDelta?(delta: string, text: string): void }):
+    Promise<{ text: string; charged: number; settled: boolean }>;
+}
+
+export interface SaveApi {
+  checkpoint(label?: string): Promise<{ ok: true; bytes: number } | { ok: false; reason: 'over-budget' | 'denied' }>;
+  restore(slot?: string): Promise<boolean>;
+  slots(): Array<{ slot: string; turn: number; label?: string; bytes: number; conversation?: string }>;
+  export(): string;
+  import(text: string): Promise<boolean>;
+}
+
+export interface AssetApi {
+  url(key: string): string;
+  preload(group: string): Promise<void>;
+  manifest(): AssetManifest;
+}
+
+export interface EngineAdapter<S> {
+  mount(el: HTMLElement, game: Game<S>, opts?: object): Promise<void>;
+  onEvents(events: GameEvent[]): void;
+  rebuild(state: S): void;
+  snapshotTransient?(): unknown;
+  restoreTransient?(data: unknown): void;
+  pause(): void;
+  resume(): void;
+  unmount(): void;
+}
+
+export interface ContextQuote {
+  expectedCharge: number;
+  maxCharge: number;
+  expiresAt: string;
+}
+
+export type ToolCall = { name: string; valid: true; args: Record<string, unknown> } |
+  { name: string; valid: false; error?: string };
+
+export interface Sdk {
+  capabilities?(): { contexts: boolean };
+  archive?: { list(): Promise<unknown> };
+  shared?: { read(...args: any[]): Promise<unknown> };
+  context?: {
+    quoteMany(items: Array<{ id: string; vars: Record<string, unknown>; instance?: string }>):
+      Promise<Array<{ ok: true; quote: ContextQuote } | { ok: false; code: string }>>;
+    quote(id: string, vars: Record<string, unknown>, options?: { instance?: string }): Promise<ContextQuote>;
+    run(id: string, vars: Record<string, unknown>, options?: {
+      batch?: string;
+      tool?: string;
+      instance?: string;
+      idempotencyKey?: string;
+      signal?: AbortSignal;
+      onDelta?(delta: string, text: string): void;
+    }): Promise<{ status: string; text: string; charged: number; settled: boolean; toolCall?: ToolCall | null }>;
+    instances?(): Promise<Array<{ context: string; instance: string; source: string }>>;
+    list?(id: string, options?: { instance?: string; source?: string; afterSeq?: number; limit?: number }): Promise<{
+      entries: Array<{ seq: number; vars?: unknown }>;
+      nextAfterSeq: number;
+    }>;
+  };
+  batch?: {
+    open(options: { maxCharge: number; idempotencyKey?: string }):
+      Promise<{ batchId: string; maxCharge: number; expiresAt: string }>;
+    close(id: string): Promise<{ charged: number; settled: boolean }>;
+  };
+  message?: { capabilities(): { tools: boolean }; send(text: string, options?: { tool?: string; batch?: string }): Promise<void> };
+  history?: {
+    capabilities(): { available: boolean };
+    list(options?: { cursor?: string; revision?: string; limit?: number; content?: boolean }): Promise<{
+      conversationKey: string;
+      revision: string;
+      complete: boolean;
+      cursor: string | null;
+      items: Array<{
+        id: string;
+        role: 'user' | 'ai';
+        complete: boolean;
+        replyTo: string | null;
+        toolCall?: ToolCall | null;
+      }>;
+    }>;
+  };
+  save?: { get(key: string): unknown; set(key: string, value: unknown): Promise<void>; keys(): string[]; remove(key: string): Promise<void> };
+  on?(event: string, cb: (payload?: unknown) => void): void;
+}
+
+export interface CreateGameOptions {
+  seed?: string;
+  /** The asset manifest injected by the card bootstrap. */
+  assetManifest?: AssetManifest;
+}
+
+export declare function createGame<S>(def: GameDefinition<S>, sdk: Sdk, opts?: CreateGameOptions): Game<S>;

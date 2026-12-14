@@ -1,0 +1,15 @@
+{
+  "name": "@hearthroom/components",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Official Hearthroom game components and shared contracts",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "tsc --noEmit && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.17.1",
+    "typescript": "5.9.3"
+  }
+}
