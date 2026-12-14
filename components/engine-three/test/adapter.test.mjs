@@ -227,3 +227,26 @@ test('a navigation key during context loss cannot scroll the board under later t
   canvas.dispatchEvent(arrow);
   assert.ok(arrow.defaultPrevented);
 });
+
+test('touch release retries a suspended audio context without a second move and detaches on close', async () => {
+  let ac;
+  const t = setup({ create(ctx) { ac = ctx.listener.context; } });
+  await t.adapter.mount(t.el, t.game);
+  const canvas = t.adapter.renderer.domElement;
+  const fire = (type, primary = true) => canvas.dispatchEvent(Object.assign(new Event(type), {
+    pointerType: 'touch', button: 0, isPrimary: primary, clientX: 180, clientY: 320,
+  }));
+  fire('pointerdown');
+  let resumes = 0;
+  ac.state = 'suspended';
+  ac.resume = async () => { resumes++; };
+  fire('pointerup', false);
+  t.dom.hide(); fire('pointerup'); t.dom.show();
+  assert.equal(resumes, 0);
+  fire('pointerup');
+  assert.equal(resumes, 1);
+  assert.equal(t.game.dispatched.length, 1);
+  t.sdk.emit('stage:close');
+  fire('pointerup');
+  assert.equal(resumes, 1);
+});

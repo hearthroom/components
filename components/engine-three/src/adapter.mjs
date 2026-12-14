@@ -217,6 +217,14 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
         raycaster.setFromCamera(pointer, camera);
         scene.pick(ctx, raycaster.intersectObjects(ctx.scene.children, true), e);
       };
+      // Touch activation can begin on release. Only unlock here: the press
+      // already performed the raycast and dispatched the player's command.
+      const onRelease = (e) => {
+        if (paused || lost || e.isPrimary === false || e.button > 0) return;
+        unlock();
+      };
+      canvas.addEventListener('pointerup', onRelease);
+      cleanups.push(() => canvas.removeEventListener('pointerup', onRelease));
       canvas.addEventListener('pointerdown', onTap);
       cleanups.push(() => canvas.removeEventListener('pointerdown', onTap));
 

@@ -92,3 +92,28 @@ test('a failed art preload leaves geometry playable without another round of ass
   fallback.key(ctx, { key: 'ArrowDown', preventDefault() {} });
   assert.equal(game.state.fuel, 29);
 });
+
+test('water and crate maps render while optional sound is pending and survive its failure', async () => {
+  const { ctx, game } = await start();
+  const stage = harborScene();
+  const textures = { water: new THREE.Texture(), crate: new THREE.Texture() };
+  let failSound;
+  const sound = new Promise(resolve => { failSound = resolve; });
+  const attempts = [];
+  ctx.scene = new THREE.Scene();
+  ctx.active = () => true;
+  ctx.game = { state: game.state, assets: {
+    manifest: () => ({ assets: { water: { group: 'sea' }, crate: { group: 'cargo' }, 'sfx-pick': { group: 'audio' } } }),
+    async preload(group) { attempts.push(group); if (group === 'audio') { await sound; throw new Error('audio unavailable'); } },
+  } };
+  ctx.texture = async key => textures[key];
+  ctx.audio = async () => { attempts.push('extra audio request'); throw new Error('unexpected retry'); };
+  stage.create(ctx);
+  const maps = () => new Set(ctx.scene.children.filter(m => m.visible).map(m => m.material?.map).filter(Boolean));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(maps(), new Set(Object.values(textures)));
+  failSound();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(attempts.sort(), ['audio', 'cargo', 'sea']);
+  assert.deepEqual(maps(), new Set(Object.values(textures)));
+});

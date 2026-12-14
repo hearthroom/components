@@ -68,20 +68,22 @@ export function harborScene({ waterKey = 'water', crateKey = 'crate', sfxKey = '
     berth.visible = !s.over && !!s.cargo;
   }
 
-  // Warm the art group through the core (including its relay retry). Optional
-  // media never delays first play. The geometry remains usable after a failure.
+  // The demo assigns each optional asset a separate group. Warm them in
+  // parallel so audio readiness never holds up a texture. Share the core's
+  // single retry even when an author deliberately groups assets together.
   async function load(ctx) {
     const { THREE: T, game } = ctx;
     const assets = game.assets.manifest().assets;
-    const group = assets[waterKey]?.group;
-    if (group) {
-      try { await game.assets.preload(group); }
-      catch { return; } // The core already attempted relay and reported the failure.
-    }
-    if (!ctx.active?.()) return;
+    const groups = new Map();
     async function apply(key, use) {
-      if (!assets[key]) return;
+      if (!assets[key] || !ctx.active?.()) return;
       try {
+        const group = assets[key].group;
+        if (group) {
+          if (!groups.has(group)) groups.set(group, game.assets.preload(group));
+          await groups.get(group);
+          if (!ctx.active()) return;
+        }
         const data = await (key === sfxKey ? ctx.audio(key) : ctx.texture(key));
         if (ctx.active()) use(data);
       } catch { /* optional art or closed stage */ }

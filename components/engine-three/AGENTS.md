@@ -33,5 +33,6 @@ the scene below 24 draw calls and 20,000 triangles with six crates. Static
 details share a vertex-colour mesh. Check renderer.info.render after a frame.
 The adapter has optional resize(ctx, width, height), key(ctx, event) and
 dispose(ctx) hooks. Check ctx.active() after asynchronous loads. The template
-starts in solid colours while the core preloads the art group, then applies
-water and crate textures and a pickup sound. Missing art does not block play.
+starts in solid colours. Give water, crate and pickup sound separate manifest
+groups so each can load independently. A failed preload leaves its entire group
+on the fallback. The first touch release can unlock audio without another move.
