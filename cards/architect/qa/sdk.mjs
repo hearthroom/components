@@ -52,6 +52,7 @@ export function fixture(stage, mode = 'normal', storage = new Map()) {
     batch: {
       async open(o) {
         calls.push(['open', o.maxCharge]);
+        if (mode === 'insufficient') throw Object.assign(Error('Insufficient credits'), { code: 'INSUFFICIENT' });
         return { batchId: 'test', ...quote, maxCharge: o.maxCharge };
       },
       async close() {

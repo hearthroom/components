@@ -28,6 +28,8 @@ export function createArchitect(createGame, sdk, options) {
   const context =
     sdk.context &&
     extend(sdk.context, 'run', async (id, vars, opts) => {
+      const attempt = attempts.get(game);
+      if (attempt) attempt.next = vars.next;
       const result = await sdk.context.run(id, vars, opts);
       const tool = result?.toolCall;
       // Join the player's confirmed text to the command locally. The model may
@@ -40,16 +42,6 @@ export function createArchitect(createGame, sdk, options) {
   return game;
 }
 
-function pending(sdk) {
-  const entry = sdk?.save?.get('hg-pending');
-  return entry?.game === architect.id && entry.version === 1 ? entry : null;
-}
-const unopened = (entry) => entry && entry.batch === null && !entry.inFlight;
-async function discard(game, sdk) {
-  await game.turn.cancel();
-  if (unopened(pending(sdk))) throw Error('Could not clear the unopened batch');
-  return { refused: true };
-}
 async function finish(game, result, next) {
   // When a settled invalid answer consumes too much for a repair, the original
   // v1 core stops before calling fallback. Complete that room locally only.
@@ -67,6 +59,10 @@ async function finish(game, result, next) {
 }
 export async function runDoor(game, sdk, quote, next = '') {
   const attempt = { started: false };
+  let stopped;
+  const unsubscribe = game.on?.('turn:step', (row) => {
+    if (row.status === 'stopped' && row.settled && row.charged === 0) stopped = row;
+  });
   attempts.set(game, attempt);
   try {
     const result = await game.turn.run(quote, { maxCharge: quote.maxCharge });
@@ -74,25 +70,38 @@ export async function runDoor(game, sdk, quote, next = '') {
     return await finish(game, result, next);
   } catch (error) {
     if (attempt !== attempts.get(game)) return { abandoned: true };
-    const entry = pending(sdk);
-    if (unopened(entry)) {
+    const entry = game.turn.pending();
+    if (!entry && stopped) return { refused: true, rows: [stopped] };
+    if (entry?.state === 'not-sent') {
+      // An open succeeded but saving its id may have failed. No context
+      // request was accepted, so release any live batch before retrying.
       if (attempt.batch) await sdk.batch.close(attempt.batch);
-      await discard(game, sdk);
-      if (!attempt.batch && error.code === 'INSUFFICIENT') return { refused: true };
+      await game.turn.cancel();
       return unknown();
     }
-    // Newer cores remove the journal before rethrowing the refusal.
-    if (!entry && attempt.started && !attempt.batch && error.code === 'INSUFFICIENT')
-      return { refused: true };
     if (!attempt.started && !entry) return { saveFailed: true };
     return unknown();
   } finally {
+    unsubscribe?.();
     if (attempt === attempts.get(game)) attempts.delete(game);
   }
 }
-export async function resumeDoor(game, sdk) {
-  const entry = pending(sdk);
-  if (unopened(entry)) return discard(game, sdk);
-  if (!entry) return null;
-  return finish(game, await game.turn.resume(), entry.steps[0]?.input?.next || '');
+export async function resumeDoor(game) {
+  const entry = game.turn.pending();
+  if (entry?.state === 'not-sent') {
+    // A player must confirm again if no context operation was submitted.
+    await game.turn.cancel();
+    return game.turn.pending() ? unknown() : { refused: true };
+  }
+  const recovery = { started: true };
+  attempts.set(game, recovery);
+  try {
+    // Even when pending() is null the core can have a denial to clean up.
+    const result = await game.turn.resume();
+    if (attempts.get(game) !== recovery) return { abandoned: true };
+    if (!result && game.turn.pending()) return unknown();
+    return finish(game, result, recovery.next);
+  } finally {
+    if (attempts.get(game) === recovery) attempts.delete(game);
+  }
 }

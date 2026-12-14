@@ -6,7 +6,7 @@
 
 - `npm test` 測試房間、報價、存讀檔與付費失敗。使用合成 SDK，不開啟真實付費批次。
 - `npm run build` 使用支援 `--card` 與擋板的共用建卡腳本，輸出至 `build/card`。
-- `node qa/server.mjs` 只在本機提供合成環境。先執行建卡，伺服器直接載入建卡產物和共用擋板。查詢參數 lang 可選 zh-Hant、zh-Hans、en、ja 或 ko。mode 支援 invalid、malformed、text、unknown、missing、denied。按 Escape 模擬離開舞台。
+- `node qa/server.mjs` 只在本機提供合成環境。先執行建卡，伺服器直接載入建卡產物和共用擋板。查詢參數 lang 可選 zh-Hant、zh-Hans、en、ja 或 ko。mode 支援 invalid、malformed、text、unknown、missing、insufficient、denied。按 Escape 模擬離開舞台。
 
 上下左右滑動分別為倒置、前翻、左轉、右轉，另有後翻按鈕。鍵盤聚焦棋盤後使用方向鍵或空白鍵。第一間上滑再右轉可過關。停下十五秒可按求救，仍須確認過門費用。
 

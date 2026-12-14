@@ -231,3 +231,27 @@ test('failed persistence of an opened batch is not a refusal and closes the batc
   assert.equal(result.refused, undefined);
   assert.equal(result.rows[0].status, 'unknown');
 });
+test('recovery uses only the public pending API and preserves the request key', async () => {
+  const { sdk } = fixture(null, 'unknown');
+  const keys = [];
+  const original = sdk.context.run;
+  sdk.context.run = (...a) => {
+    keys.push(a[2].idempotencyKey);
+    return original(...a);
+  };
+  await cross(make(sdk));
+  const resumed = make(sdk);
+  await resumed.save.restore();
+  assert.equal(resumed.turn.pending().state, 'in-flight');
+  const publicOnly = {
+    ...sdk,
+    save: {
+      get() {
+        throw Error('card must not inspect core keys');
+      },
+    },
+  };
+  await resumeDoor(resumed, publicOnly);
+  assert.equal(keys.length, 4);
+  assert.equal(new Set(keys).size, 1);
+});

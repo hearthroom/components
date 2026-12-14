@@ -53,7 +53,7 @@ async function launch(sdk) {
     if (barrier.blocked) return;
     await mount();
     barrier.mounted();
-    const pending = await resumeDoor(game, sdk).catch(() => ({ rows: [] }));
+    const pending = await resumeDoor(game).catch(() => ({ rows: [] }));
     boot = false;
     if (!barrier.blocked) ui.ready(pending);
     sdk.on('dispose', () => {
