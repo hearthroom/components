@@ -203,3 +203,58 @@ test('a refused batch cannot spend on reopening after a top-up', async () => {
   assert.equal(reopened.state.phase, 'table');
   assert.equal(sdk.save.get('hg-pending'), undefined);
 });
+
+test('every patrol moves one adjacent square and lights a contiguous path', () => {
+  for (let clock = 0; clock < 180; clock += 3) {
+    const positions = actors.map((id) => patrol({ clock, offset: 0 }, id));
+    for (const p of positions) assert.ok([1, 11].includes(Math.abs(p.dir)));
+    assert.equal(new Set(positions.map((p) => p.at)).size, 4);
+  }
+});
+test('skipping the first drop never grants two in the second blackout', () => {
+  const g = game();
+  enter(g);
+  ticks(g, 120);
+  doIt(g, 'testify', table, 'model');
+  for (const id of ['seer', 'cook']) doIt(g, id + 'Reply', { ...reply, votes }, 'model');
+  doIt(g, 'next');
+  doIt(g, 'plant', { who: 'clerk' });
+  assert.equal(g.dispatch('plant', { who: 'clerk' }).ok, false);
+});
+
+test('a lost batch acknowledgement stays unresolved without fresh authority', async () => {
+  const { g, sdk, runs, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const q = await planHearing(g, 'table', '');
+  let opens = 0;
+  sdk.batch.open = async () => {
+    opens++;
+    throw new Error('lost acknowledgement');
+  };
+  await assert.rejects(execute(q));
+  const session = hearingSession(createGame, guild, sdk);
+  await session.game.save.restore();
+  const result = await session.execute();
+  assert.equal(result.unconfirmedOpen, true);
+  assert.ok(sdk.save.get('hg-pending'));
+  assert.equal(opens, 1);
+  assert.equal(runs.length, 0);
+  await session.dismissOpen();
+  assert.equal(sdk.save.get('hg-pending'), undefined);
+});
+test('a null resume with unresolved storage never unlocks paid actions', async () => {
+  const { g, sdk, execute } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const q = await planHearing(g, 'table', '');
+  sdk.batch.open = async () => {
+    throw new Error('lost');
+  };
+  await assert.rejects(execute(q));
+  sdk.context.instances = async () => {
+    throw new Error('offline');
+  };
+  await assert.rejects(execute(), /unresolved/i);
+  assert.ok(sdk.save.get('hg-pending'));
+});

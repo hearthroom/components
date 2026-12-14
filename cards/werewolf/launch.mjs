@@ -4,7 +4,7 @@ import { planHearing, hearingSession } from './hearing.mjs';
 import { style } from './style.mjs';
 
 // prettier-ignore
-const MANIFEST = /*hr:manifest*/{version:1,assets:{}}/*/hr:manifest*/;
+const MANIFEST = /*hr:manifest*/{version:1,assets:{}}; /*/hr:manifest*/
 const sdk = window.sdk;
 function node(tag, cls = '', value) {
   const el = document.createElement(tag);
@@ -46,7 +46,7 @@ async function start(root) {
 
   const { createGame } = await import(asset('core'));
   const { createBarrier } = await import(asset('barrier'));
-  const { game, execute } = hearingSession(createGame, guild, sdk, { assetManifest: MANIFEST });
+  const { game, execute, dismissOpen } = hearingSession(createGame, guild, sdk, { assetManifest: MANIFEST });
   let adapter;
   const mount = async () => adapter.mount(host, game);
   const barrier = createBarrier({
@@ -66,15 +66,16 @@ async function start(root) {
     generation = 0,
     missing = false,
     uncertain = false;
+  let navigating = false,
+    unconfirmedOpen = false;
   let receipts = [],
     ready = false,
-    booting = true,
     lastPhase = '',
     lastDrop = -1;
   const Phaser = (await import(asset('engine/phaser'))).default;
   const { createPhaserAdapter } = await import(asset('engine/adapter'));
   const active = () =>
-    ready && !busy && !missing && !barrier.blocked && sdk.stage.visible() && !document.hidden;
+    ready && !busy && !uncertain && !missing && !barrier.blocked && sdk.stage.visible() && !document.hidden;
   adapter = createPhaserAdapter({
     Phaser,
     sdk,
@@ -84,6 +85,8 @@ async function start(root) {
 
   function clearPage() {
     generation++;
+    navigating = false;
+    unconfirmedOpen = false;
     busy = '';
     notice = '';
     quote = null;
@@ -104,6 +107,7 @@ async function start(root) {
   }
   function changeChat() {
     clearPage();
+    navigating = true;
     busy = '正在查找這段對話的存檔…';
     side.replaceChildren(hint(busy));
     log.replaceChildren();
@@ -116,13 +120,15 @@ async function start(root) {
     barrier.dispose();
   });
   game.on('save:missing', () => {
-    if (booting) return;
+    if (!navigating) return;
+    navigating = false;
     missing = true;
     busy = '';
     draw();
   });
   game.on('state:change', (event) => {
-    if (event.reason === 'restore' && !booting && busy === '正在查找這段對話的存檔…') {
+    if (event.reason === 'restore' && navigating) {
+      navigating = false;
       busy = '';
       missing = false;
       void reconcile();
@@ -131,11 +137,14 @@ async function start(root) {
     if (!busy) draw();
   });
   function report(result) {
+    if (result?.unconfirmedOpen) {
+      uncertain = true;
+      unconfirmedOpen = true;
+      notice = '上一次未取得額度保留結果。請核對餘額與分頁紀錄，放棄這次發言後才能重新估價。';
+      return;
+    }
     if (result?.refused) {
-      notice =
-        result.refused === 'INSUFFICIENT'
-          ? '點數不足，這次沒有送出。補足餘額後請重新估價。'
-          : '上一次沒有開啟扣點批次。請重新估價並確認。';
+      notice = '點數不足，這次沒有送出。補足餘額後請重新估價。';
       return;
     }
     const row = result?.rows?.at(-1);
@@ -165,6 +174,25 @@ async function start(root) {
       notice = row.status === 'fallback' ? '這次沒有有效發言，改讀目擊原文。' : '';
     }
   }
+  async function dismiss() {
+    const token = generation;
+    busy = '正在放棄未確認的發言…';
+    draw();
+    try {
+      await dismissOpen();
+      if (token !== generation) return;
+      uncertain = false;
+      unconfirmedOpen = false;
+      notice = '已放棄這次發言。額度以帳戶紀錄為準。';
+    } catch {
+      if (token === generation) notice = '未能核對進度，請稍後再試。';
+    } finally {
+      if (token === generation) {
+        busy = '';
+        draw();
+      }
+    }
+  }
   async function reconcile() {
     const token = generation;
     busy = '正在核對上次發言…';
@@ -173,6 +201,7 @@ async function start(root) {
       const result = await execute();
       if (token !== generation) return;
       uncertain = false;
+      unconfirmedOpen = false;
       notice = '';
       report(result);
     } catch {
@@ -290,14 +319,6 @@ async function start(root) {
     return group('panel stack scoreboard', label('懷疑值  ／  最高者出局，同分先抓你'), meter);
   }
   function talk(s, body) {
-    if (busy) {
-      body.append(hint(busy));
-      return;
-    }
-    if (uncertain) {
-      body.append(strong('核對上次發言', reconcile));
-      return;
-    }
     const table = s.phase === 'table';
     if (!table && !alive(s).includes(target)) target = alive(s)[0];
     if (quote) {
@@ -334,6 +355,17 @@ async function start(root) {
   }
   function draw() {
     if (barrier.blocked) return;
+    if (busy || uncertain) {
+      lastPhase = '';
+      const box = group('panel stack', label('公會議事廳'), hint(busy || notice));
+      box.setAttribute('role', 'status');
+      if (!busy)
+        box.append(
+          unconfirmedOpen ? strong('已核對，放棄這次發言', dismiss) : strong('核對上次發言', reconcile),
+        );
+      side.replaceChildren(box);
+      return;
+    }
     if (missing) {
       spread.classList.add('meeting');
       log.replaceChildren();
@@ -383,7 +415,7 @@ async function start(root) {
         );
       else {
         body.append(label('第 ' + s.round + ' 夜　／　停電中'), node('div', 'watch'));
-        if (s.drops.length < s.round)
+        if (!s.drops.some((d) => d.round === s.round))
           body.append(hint('點一下，把信物留在腳下。書房最可疑，被看見反而會露餡。'), choices(s, true));
         else {
           const d = s.drops.at(-1);
@@ -450,7 +482,7 @@ async function start(root) {
     if (s.phase === 'dark') side.querySelector('.scoreboard')?.replaceWith(scores(s));
   }
   await game.save.restore();
-  booting = false;
+
   await reconcile();
   await mount();
   ready = true;

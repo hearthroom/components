@@ -57,7 +57,7 @@ const loops = [
   [90, 24, 27, 93],
   [96, 63, 57, 90],
 ];
-const paths = loops.map((points) => points.flatMap((p, k) => route(p, points[(k + 1) % 4])));
+const paths = loops.map((points) => points.flatMap((p, k) => route(p, points[(k + 1) % points.length])));
 export function patrol(s, id) {
   const n = actors.indexOf(id),
     path = paths[n];
@@ -227,7 +227,7 @@ export const guild = {
     },
     plant: action(
       { who: { type: 'string', enum: actors } },
-      (s, a) => s.phase === 'dark' && !s.out.includes(a.who) && s.drops.length < s.round,
+      (s, a) => s.phase === 'dark' && !s.out.includes(a.who) && !s.drops.some((d) => d.round === s.round),
       (s, a) => {
         const seen = watchers(s);
         s.drops.push({ at: s.at, who: a.who, seen, round: s.round });
