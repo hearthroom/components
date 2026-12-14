@@ -82,7 +82,10 @@ for (const [key, [dir, file]] of Object.entries(KEYS)) await add(key, `${dirs[di
 await mkdir(path.join(out, 'assets/art'), { recursive: true });
 for (const [key, file] of Object.entries(ART)) {
   await cp(at('cards/harbor/art', file), path.join(out, 'assets/art', file));
-  await add(key, `assets/art/${file}`, 'art', file.endsWith('.mp3') ? 'audio' : 'image');
+  // Three preloads each art asset on its own, so a sound that cannot load before
+  // the first tap (iOS) does not fail the textures with it.
+  const group = opts.engine === 'three' ? key : 'art';
+  await add(key, `assets/art/${file}`, group, file.endsWith('.mp3') ? 'audio' : 'image');
 }
 const assetManifest = { version: 1, assets };
 
