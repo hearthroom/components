@@ -102,7 +102,7 @@ async function open(root) {
     },
     unmount: () => adapter?.unmount(),
   });
-  if (barrier.blocked) return;
+  await barrier.whenPlayable();
   const { THREE, createThreeAdapter } = await load('engine/' + engine);
   adapter = createThreeAdapter({ THREE, sdk, scene });
   const blocked = () => !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
