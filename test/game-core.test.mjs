@@ -1151,3 +1151,35 @@ test('main-chat outcomes reach the barrier as the events it listens to', async (
   await unsure.turn.run(await unsure.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
   assert.deepEqual(events, [['main', 'unknown', null]]);
 });
+
+// The shared restore entry tells players "restoring doesn't cost credits". A manual
+// restore and its cold replay only read saves and chat/Context history: no quote, run,
+// budget, close or main-chat send, whether the replay succeeds or fails.
+test('a manual restore from chat history makes no call that can charge', async () => {
+  const f = fixture();
+  const first = createGame(definition(), f.sdk, { seed: 'restore seed' });
+  const run = f.sdk.context.run;
+  first.dispatch('roll', {});
+  f.sdk.context.run = async (...args) => {
+    f.transcript.contexts.push({ seq: 1, vars: structuredClone(args[1]) });
+    await run(...args);
+    return { ...model(), toolCall: null, status: 'failed' };
+  };
+  const def = definition();
+  def.steps.resolve.fallback = () => null;
+  await createGame(def, f.sdk).save.restore();
+  await first.turn.run(await first.turn.plan(planSteps), { maxCharge: 3 });
+  f.transcript.id = 'fork';
+  f.stored.clear();
+  const charging = () => f.calls.filter(([name]) => ['plan', 'quote', 'run', 'open', 'close', 'send'].includes(name)).length;
+
+  const before = charging();
+  const fork = createGame(def, f.sdk, { seed: 'irrelevant' });
+  assert.equal(await fork.save.restore(undefined, { manual: true }), true, 'restored from history');
+  assert.equal(charging(), before, 'success: no charging call');
+
+  f.transcript.contexts[0].vars.hg.commands[0].g = 2;
+  const broken = createGame(def, f.sdk, { seed: 'irrelevant' });
+  assert.equal(await broken.save.restore(undefined, { manual: true }), false, 'nothing to restore');
+  assert.equal(charging(), before, 'failure: no charging call');
+});
