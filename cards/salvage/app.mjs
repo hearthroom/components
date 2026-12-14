@@ -1,5 +1,5 @@
 import { portrait } from './art.mjs';
-import { begin, daily, randomCase, choices, grade, gameFor } from './game.mjs';
+import { ROUNDS, begin, daily, randomCase, choices, grade, gameFor } from './game.mjs';
 import { sceneFor } from './scene.mjs';
 import { cashier, recoverQuestion, reason as issue } from './payment.mjs';
 import css from './style.mjs';
@@ -82,7 +82,6 @@ export async function play(sdk, manifest) {
     draft = '',
     selected = '',
     receipt = '',
-    shortfall = false,
     blocked = false;
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
@@ -155,11 +154,11 @@ export async function play(sdk, manifest) {
         div('kicker', format(t.askKicker, { n: s.rounds.length, label: labels[level] })),
         div(
           'title',
-          s.rounds.length === 3 ? t.doneTitle : format(t.mentioned, { name: local(s, last.name) }),
+          s.rounds.length === ROUNDS ? t.doneTitle : format(t.mentioned, { name: local(s, last.name) }),
         ),
-        div('note', s.rounds.length === 3 ? t.doneNote : hints[level]),
+        div('note', s.rounds.length === ROUNDS ? t.doneNote : hints[level]),
         button(
-          s.rounds.length === 3 ? t.fillForm : t.diveAgain,
+          s.rounds.length === ROUNDS ? t.fillForm : t.diveAgain,
           () => {
             draft = '';
             selected = '';
@@ -192,24 +191,25 @@ export async function play(sdk, manifest) {
       form.append(submit);
       panel.append(form);
     } else if (s.phase === 'report') report(s, c);
+    if (fishing || (s.phase === 'reply' && s.rounds.length < ROUNDS)) panel.append(freeExit());
     root.scrollTop = 0;
     for (const b of panel.querySelectorAll('button')) if (busy) b.disabled = true;
+  }
+  function freeExit() {
+    return button(t.finishButton, () => {
+      if (busy || blocked || game.turn.pending()) return;
+      resetForm();
+      draft = selected = receipt = '';
+      game.dispatch('closeCase', {});
+    });
   }
   function question(s, c) {
     const form = div('panel'),
       evidence = div('row'),
       input = el('textarea', ''),
       price = div('note');
-    const close = button(t.finishButton, () => {
-      if (busy || blocked || !shortfall || game.turn.pending()) return;
-      resetForm();
-      shortfall = false;
-      draft = selected = receipt = '';
-      game.dispatch('closeCase', {});
-    });
     const free = div('stack');
-    free.append(div('note', t.finishNote), close);
-    free.hidden = !shortfall;
+    free.append(div('note', t.finishNote), freeExit());
     const buy = button(t.buyIdle, confirm, 'main'),
       refresh = button(t.refresh, request);
     price.setAttribute('role', 'status');
@@ -231,7 +231,7 @@ export async function play(sdk, manifest) {
       price.textContent = t.priceWait;
       buy.textContent = !size ? t.buyEmpty : size > 50 ? t.buyLong : t.pricing;
       if (size && size <= 50 && !busy) {
-        if (initial === true && shortfall) {
+        if (initial === true && receipt) {
           refresh.hidden = false;
           buy.textContent = t.noQuote;
           price.textContent = '';
@@ -258,10 +258,6 @@ export async function play(sdk, manifest) {
         buy.textContent = t.noQuote;
         refresh.hidden = false;
         price.textContent = reason(error.code) ?? t.quoteFail;
-        if (error.code === 'INSUFFICIENT') {
-          shortfall = true;
-          free.hidden = false;
-        }
       }
     }
     async function confirm() {
@@ -289,12 +285,18 @@ export async function play(sdk, manifest) {
       ...(s.rounds.length ? [div('note', format(t.original, { boast: c.boast }))] : []),
       input,
       count,
-      buy,
+      ...(s.rounds.length === ROUNDS - 1 ? [div('kicker', t.lastNote)] : []),
+      div('note', t.retryHint),
       price,
+      buy,
       refresh,
       free,
     );
     panel.append(form);
+    if (receipt) {
+      form.prepend(div('kicker', receipt));
+      say('');
+    }
     edit(true);
   }
   function report(s, c) {
@@ -309,10 +311,11 @@ export async function play(sdk, manifest) {
       const found = [...new Set([...s.rounds.flatMap((r) => r.bag), ...s.bag])];
       card.append(
         div('title', title(s)),
-        div('', s.rounds.length ? format(t.finishAsked, { n: s.rounds.length, max: 3 }) : t.finishNone),
+        div('', s.rounds.length ? format(t.finishAsked, { n: s.rounds.length, max: ROUNDS }) : t.finishNone),
       );
       if (s.rounds.length) card.append(marks);
-      card.append(div('', format(t.bagItems, { items: found.map((x) => local(s, x)).join(t.itemJoiner) })));
+      if (found.length)
+        card.append(div('', format(t.bagItems, { items: found.map((x) => local(s, x)).join(t.itemJoiner) })));
     } else {
       card.append(
         row(div('title', title(s)), div('stamp', s.won ? t.won : t.lost)),
@@ -360,7 +363,6 @@ export async function play(sdk, manifest) {
   async function fresh(key) {
     if (busy) return;
     missing = false;
-    shortfall = false;
     receipt = draft = selected = '';
     const token = obsolete;
     // startNew redraws immediately. The core may still be waiting for its
@@ -377,14 +379,21 @@ export async function play(sdk, manifest) {
       const r = result?.rows?.at(-1);
       if (r) {
         blocked = r.status === 'unknown';
-        shortfall = !blocked && r.error === 'INSUFFICIENT';
         if (r.status === 'applied') saving.hidden = true;
         const charge =
-          r.settled === true && Number.isFinite(r.charged)
-            ? format(t.charged, { n: r.charged })
+          result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged)
+            ? format(t.charged, { n: result.charged })
             : t.checkCharge;
-        receipt =
-          (r.status === 'applied' ? '' : blocked ? t.unclear : (reason(r.error) ?? t.notDone)) + charge;
+        const noAnswer = r.status === 'fallback' || result.rows.some((row) => row.status === 'failed');
+        const message =
+          r.status === 'applied'
+            ? ''
+            : blocked
+              ? t.unclear
+              : noAnswer
+                ? t.noValid
+                : (reason(r.error) ?? t.notDone);
+        receipt = [message, charge].filter(Boolean).join(' ');
       }
     } catch (error) {
       if (token !== obsolete) return;
@@ -392,7 +401,6 @@ export async function play(sdk, manifest) {
       receipt = t.checkThen;
       if (reason(error.code) && !game.turn.pending()) {
         blocked = false;
-        shortfall = error.code === 'INSUFFICIENT';
         receipt = reason(error.code);
       }
     } finally {
@@ -467,7 +475,6 @@ export async function play(sdk, manifest) {
   function switched() {
     scene.invalidate();
     obsolete++;
-    shortfall = false;
     saving.hidden = true;
     missing = true;
     busy = false;

@@ -113,9 +113,10 @@ test('stale or duplicate confirmation cannot spend, quote failure never runs', a
   assert.equal(await a, null);
   await Promise.resolve();
   pending[1](quote);
-  assert.deepEqual(await b, quote);
+  const oldDisplay = await b;
+  assert.deepEqual(oldDisplay, { ...quote, maxCharge: 84 });
   c.invalidate();
-  assert.throws(() => c.buy(quote));
+  assert.throws(() => c.buy(oldDisplay));
   const bad = c.price({});
   await Promise.resolve();
   await Promise.resolve();
@@ -125,9 +126,11 @@ test('stale or duplicate confirmation cannot spend, quote failure never runs', a
   await Promise.resolve();
   await Promise.resolve();
   pending[3](quote);
-  c.buy(await fresh);
-  assert.throws(() => c.buy(quote));
-  assert.deepEqual(runs, [[quote, { maxCharge: 42 }]]);
+  const current = await fresh;
+  assert.throws(() => c.buy(oldDisplay));
+  c.buy(current);
+  assert.throws(() => c.buy(current));
+  assert.deepEqual(runs, [[quote, { maxCharge: 84 }]]);
 });
 
 function trial() {
@@ -348,7 +351,6 @@ test('free closure keeps only earned evidence and actual testimony, even before 
   for (const n of [0, 1, 2]) {
     const { game, calls } = trial();
     const g = game();
-    assert.equal(g.dispatch('closeCase', {}).ok, false);
     for (let i = 0; i < n; i++) ask(g, 'graze');
     land(g, n ? 'clue' : 'surface');
     assert.ok(g.dispatch('finish', { ms: 20000 }).ok);
@@ -367,6 +369,72 @@ test('free closure keeps only earned evidence and actual testimony, even before 
     const restored = game();
     assert.ok(await restored.save.restore());
     assert.deepEqual(restored.state, g.state);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('one confirmed limit covers at most one format repair and reports the sum, even on fallback', async () => {
+  const { cashier } = await import('../cards/salvage/payment.mjs');
+  const { default: Ajv } = await import('ajv');
+  const { readFileSync } = await import('node:fs');
+  const schema = JSON.parse(readFileSync(new URL('../cards/salvage/contexts/hero.json', import.meta.url)))
+    .input.schema;
+  const validate = new Ajv().compile(schema);
+  for (const outcome of ['repaired', 'malformed', 'too expensive']) {
+    const { game, sdk } = trial(),
+      g = game(),
+      cash = cashier(g.turn);
+    g.dispatch('finish', { ms: 20000 });
+    const before = g.state,
+      keys = [],
+      opened = [];
+    const original = sdk.context.run;
+    sdk.batch.open = async ({ maxCharge }) => {
+      opened.push(maxCharge);
+      return { batchId: 'one' };
+    };
+    sdk.context.quote = async (_, vars) => ({
+      maxCharge: vars.hgRepair && outcome === 'too expensive' ? 80 : 42,
+    });
+    sdk.context.run = async (id, vars, opts) => {
+      assert.equal(validate(vars), true, JSON.stringify(validate.errors));
+      keys.push(opts.idempotencyKey);
+      if (keys.length === 2 && outcome === 'repaired') return original(id, vars, opts);
+      return { status: 'complete', settled: true, charged: 10, toolCall: { valid: false } };
+    };
+    const quote = await cash.price({ question: '真的嗎？', evidence: before.bag[0] });
+    assert.equal(quote.expectedCharge, 17);
+    assert.equal(quote.maxCharge, 84);
+    const result = await cash.buy(quote);
+    assert.deepEqual(opened, [84]);
+    assert.equal(keys.length, outcome === 'too expensive' ? 1 : 2);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(result.charged, outcome === 'repaired' ? 24 : outcome === 'malformed' ? 20 : 10);
+    if (outcome === 'repaired') {
+      assert.equal(g.state.rounds.length, 1);
+      assert.equal(g.state.phase, 'reply');
+    } else {
+      if (outcome === 'malformed') assert.equal(result.rows.at(-1).status, 'fallback');
+      assert.equal(g.state.phase, 'ask');
+      assert.deepEqual(g.state.rounds, []);
+      assert.deepEqual(g.state.bag, before.bag);
+      assert.ok(g.dispatch('closeCase', {}).ok);
+    }
+  }
+});
+
+test('the free exit is available before fishing and between questions, without a quote', () => {
+  for (const phase of ['pool', 'reply']) {
+    const { game, calls } = trial();
+    const g = game();
+    if (phase === 'reply') {
+      g.dispatch('finish', { ms: 20000 });
+      assert.ok(reply(g, 'direct').ok);
+    }
+    assert.equal(g.state.phase, phase);
+    assert.ok(g.dispatch('closeCase', {}).ok);
+    assert.equal(g.state.phase, 'report');
+    assert.equal(g.state.rounds.length, phase === 'reply' ? 1 : 0);
     assert.equal(calls.length, 0);
   }
 });

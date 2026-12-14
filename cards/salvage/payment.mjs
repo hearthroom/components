@@ -1,3 +1,5 @@
+import { REPAIRS } from './game.mjs';
+
 // The core retains only its last plan. Serialize refreshes so an older HTTP
 // response cannot replace an already displayed quote inside the core.
 export function cashier(turn) {
@@ -20,13 +22,19 @@ export function cashier(turn) {
       if (ticket !== revision) return null;
       if (q.steps.length !== 1 || !q.steps[0].ok || !Number.isSafeInteger(q.maxCharge) || q.maxCharge < 1)
         throw Object.assign(Error('No usable quote'), { code: q.steps[0]?.code });
-      active = q;
-      return q;
+      // plan quotes a single call. The displayed ceiling is the only budget
+      // the core may use for both attempts, each re-quoted before execution.
+      const maxCharge = q.maxCharge * (1 + REPAIRS);
+      if (!Number.isSafeInteger(maxCharge)) throw Error('Invalid charge limit');
+      const display = Object.freeze({ ...q, maxCharge });
+      active = { display, plan: q };
+      return display;
     },
     buy(quote) {
-      if (!active || quote !== active) throw Error('Quote no longer valid');
+      if (!active || quote !== active.display) throw Error('Quote no longer valid');
+      const { plan } = active;
       invalidate();
-      return turn.run(quote, { maxCharge: quote.maxCharge });
+      return turn.run(plan, { maxCharge: quote.maxCharge });
     },
   };
 }

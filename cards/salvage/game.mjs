@@ -5,6 +5,8 @@ export const randomCase = (id, f) => (id + 1 + Math.floor(f * (cases.length - 1)
 export const angle = (ms) => 1.04 * Math.sin(ms / 630);
 export const grade = (s) => s.rounds.at(-1)?.hitLevel;
 export const LIMIT = 20000;
+export const ROUNDS = 3;
+export const REPAIRS = 1;
 
 // Stable simulation space (400 x 340). Sample the line at 4 px intervals,
 // including drift during descent. No sprite coordinates or wall clock in saves.
@@ -165,13 +167,20 @@ export const salvage = {
         s.bag = [];
         s.ready = 0;
         s.offset = 0;
-        s.phase = s.rounds.length === 3 ? 'solve' : 'pool';
+        s.phase = s.rounds.length === ROUNDS ? 'solve' : 'pool';
         return [{ type: 'next' }];
       },
     ),
-    closeCase: command(
+    // A failed model response is not a player's miss. No evidence or turn is consumed.
+    noAnswer: command(
       schema({}),
       (s) => (s.phase === 'ask' ? null : 'no open question'),
+      () => [],
+      ['system'],
+    ),
+    closeCase: command(
+      schema({}),
+      (s) => (['pool', 'ask', 'reply'].includes(s.phase) ? null : 'case already closed'),
       (s) => {
         s.early = true;
         s.phase = 'report';
@@ -201,8 +210,8 @@ export const salvage = {
       tool: 'retort',
       purpose: 'question',
       vars: inquiry,
-      repair: 0,
-      fallback: () => null,
+      repair: REPAIRS,
+      fallback: () => ({ name: 'noAnswer', args: {} }),
     },
   },
 };

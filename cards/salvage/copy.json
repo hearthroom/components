@@ -102,7 +102,10 @@
       "finishTitle": "提早結案",
       "finishAsked": "已逼問 {n} / {max} 次",
       "finishNote": "依已撈到的證物與供詞結案，不再呼叫勇者。",
-      "finishNone": "還沒取得供詞"
+      "finishNone": "還沒取得供詞",
+      "noValid": "這次沒有得到有效回應，不計這一問。",
+      "lastNote": "最後一問只影響戰報，不會再解鎖答案。",
+      "retryHint": "格式不合時，會在上限內自動重問一次。"
     },
     "items": {
       "cup": "吹牛獎盃",
@@ -506,7 +509,10 @@
       "finishTitle": "提前结案",
       "finishAsked": "已逼问 {n} / {max} 次",
       "finishNote": "依已捞到的证物与供词结案，不再呼叫勇者。",
-      "finishNone": "还没取得供词"
+      "finishNone": "还没取得供词",
+      "noValid": "这次没有得到有效回应，不计这一问。",
+      "lastNote": "最后一问只影响战报，不会再解锁答案。",
+      "retryHint": "格式不合时，会在上限内自动重问一次。"
     },
     "items": {
       "cup": "吹牛奖杯",
@@ -910,7 +916,10 @@
       "finishTitle": "Close early",
       "finishAsked": "Questioned {n} / {max} times",
       "finishNote": "The case closes on the evidence and statements so far, and the hero isn't called again.",
-      "finishNone": "No statements yet"
+      "finishNone": "No statements yet",
+      "noValid": "No valid response came back this time, so this question doesn't count.",
+      "lastNote": "The last question only affects the report. It won't unlock any more of the answer.",
+      "retryHint": "If the reply format is off, it's asked once more automatically within the cap."
     },
     "items": {
       "cup": "Trophy",
@@ -1314,7 +1323,10 @@
       "finishTitle": "早めに終了",
       "finishAsked": "{n} / {max}回問い詰めました",
       "finishNote": "ここまでの証拠と供述で終了し、勇者は呼び出しません。",
-      "finishNone": "供述はまだありません"
+      "finishNone": "供述はまだありません",
+      "noValid": "今回は有効な応答が得られなかったため、この質問は数えません。",
+      "lastNote": "最後の質問は戦報にだけ影響し、答えがこれ以上解放されることはありません。",
+      "retryHint": "返答の形式が合わないときは、上限の範囲内で自動的に1回だけ聞き直します。"
     },
     "items": {
       "cup": "トロフィー",
@@ -1718,7 +1730,10 @@
       "finishTitle": "일찍 마무리",
       "finishAsked": "{n} / {max}번 추궁했어요",
       "finishNote": "지금까지 건져 올린 증거와 진술로 마무리하고, 용사는 더 부르지 않아요.",
-      "finishNone": "아직 진술이 없어요"
+      "finishNone": "아직 진술이 없어요",
+      "noValid": "이번에는 유효한 응답을 받지 못해서 이 질문은 세지 않아요.",
+      "lastNote": "마지막 질문은 결과에만 영향을 주고, 답을 더 열어 주지는 않아요.",
+      "retryHint": "답변 형식이 맞지 않으면 상한 안에서 자동으로 한 번 더 물어봐요."
     },
     "items": {
       "cup": "허풍 트로피",
