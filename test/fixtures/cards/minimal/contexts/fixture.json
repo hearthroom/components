@@ -1,7 +1,7 @@
 {
-  "id": "harbormaster",
+  "id": "fixture",
   "name": "港務長",
-  "preset": "contexts/harbormaster.preset.json",
+  "preset": "contexts/fixture.preset.json",
   "history": "none",
   "assembly": "platform",
   "playerLore": "deny",
