@@ -640,6 +640,12 @@ test('a later admitted question requires reload instead of another receipt check
   assert.equal(keys.length, 2);
   assert.deepEqual(sdk.save.get('hg-pending'), before);
   assert.equal(recoveryAction(row), 'reload');
+  // Navigation clears the card's transient row. No save:missing event is emitted
+  // when restore is denied, so the screen has only the core's lock to go on.
+  assert.equal(await stale.save.restore(), false);
+  assert.equal(recoveryAction(undefined, stale.locked), 'reload');
+  assert.equal(recoveryAction({ status: 'unknown' }, stale.locked), 'reload');
+  assert.equal(recoveryAction(undefined, null), null);
   assert.equal(recoveryAction({ status: 'unknown', error: 'RATE_LIMITED' }), 'check');
   assert.equal(recoveryAction({ status: 'applied' }), null);
 });

@@ -57,9 +57,9 @@ export async function recoverQuestion(game, { manual = false } = {}) {
 }
 
 // The old page can no longer reconcile a turn once the core has seen later progress.
-export function recoveryAction(row) {
-  if (row.error === 'newer_progress') return 'reload';
-  return row.status === 'unknown' ? 'check' : null;
+export function recoveryAction(row, locked) {
+  if (locked === 'newer_progress' || row?.error === 'newer_progress') return 'reload';
+  return row?.status === 'unknown' ? 'check' : null;
 }
 
 const issues = {

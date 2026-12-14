@@ -86,7 +86,8 @@ export async function play(sdk, manifest) {
     draft = '',
     selected = '',
     receipt = '',
-    blocked = null;
+    unresolved = null;
+  const recovery = () => recoveryAction(unresolved, game.locked);
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
     clearTimeout(timer);
@@ -97,6 +98,14 @@ export async function play(sdk, manifest) {
     resetForm();
     panel.replaceChildren();
     talk.replaceChildren();
+    const blocked = recovery();
+    if (blocked === 'reload') {
+      mast.replaceChildren();
+      saving.hidden = sea.hidden = talk.hidden = true;
+      sheet.className = 'sheet';
+      say(t.newerProgress);
+      return;
+    }
     say(receipt);
     const c = cases[s.id],
       last = s.rounds.at(-1),
@@ -111,10 +120,6 @@ export async function play(sdk, manifest) {
     sea.hidden = !fishing;
     sheet.className = 'sheet' + (fishing ? ' fishing' : '');
     talk.hidden = missing || !available() || !!blocked;
-    if (blocked === 'reload') {
-      mast.replaceChildren(div('brand', t.brand));
-      return;
-    }
     if (missing) {
       panel.append(
         div('title', t.noSaveTitle),
@@ -216,7 +221,7 @@ export async function play(sdk, manifest) {
   }
   function freeExit() {
     return button(t.finishButton, () => {
-      if (busy || blocked || game.turn.pending()) return;
+      if (busy || recovery() || game.turn.pending()) return;
       resetForm();
       draft = selected = receipt = '';
       game.dispatch('closeCase', {});
@@ -406,12 +411,9 @@ export async function play(sdk, manifest) {
       if (token !== obsolete) return;
       const r = result?.rows?.at(-1);
       if (r) {
-        blocked = recoveryAction(r);
-        if (blocked === 'reload') {
-          saving.hidden = true;
-          receipt = t.newerProgress;
-          return;
-        }
+        unresolved = r.status === 'unknown' ? r : null;
+        const blocked = recovery();
+        if (blocked === 'reload') return;
         if (r.status === 'applied') saving.hidden = true;
         const charge =
           result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged)
@@ -430,11 +432,11 @@ export async function play(sdk, manifest) {
       }
     } catch (error) {
       if (token !== obsolete) return;
-      blocked = 'check';
+      unresolved = { status: 'unknown' };
       receipt = t.checkThen;
       const refusal = reason(stopped && stopped.error === error.code ? stopped : error);
       if (refusal && !game.turn.pending()) {
-        blocked = null;
+        unresolved = null;
         receipt = refusal;
       }
     } finally {
@@ -447,7 +449,7 @@ export async function play(sdk, manifest) {
   }
   async function recover(options) {
     busy = true;
-    blocked = null;
+    unresolved = null;
     await settle(() => recoverQuestion(game, options));
   }
   const ui = {
@@ -458,7 +460,7 @@ export async function play(sdk, manifest) {
       if (sea.hidden || !host.contains(canvas) || !canvas.clientWidth || !canvas.clientHeight) return;
       loading.hidden = true;
     },
-    enabled: () => loading.hidden && !sea.hidden && !busy && !missing && !blocked && available(),
+    enabled: () => loading.hidden && !sea.hidden && !busy && !missing && !recovery() && available(),
     tick(seconds, shot) {
       if (!action) return;
       clock.textContent = format(t.seconds, { n: seconds });
@@ -535,7 +537,7 @@ export async function play(sdk, manifest) {
     saving.hidden = true;
     missing = true;
     busy = false;
-    blocked = null;
+    unresolved = null;
     draft = selected = receipt = '';
     resetForm();
     draw(game.state);
