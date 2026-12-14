@@ -98,10 +98,15 @@ export function toyMap() {
 }
 
 export const tick = () => new Promise((resolve) => setImmediate(resolve));
-export async function until(condition, rounds = 200) {
-  for (let i = 0; i < rounds; i++) {
+// Waits by elapsed time, not by a count of turns: artwork hashing runs on the libuv
+// thread pool, and on a slow two-core CI runner 200 setImmediate turns can pass
+// before one digest returns.
+export async function until(condition, ms = 2000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
     if (condition()) return;
     await tick();
   }
+  if (condition()) return;
   throw Error('condition not reached');
 }
