@@ -104,7 +104,8 @@
     "endRun": "收尾",
     "endRunAria": "結束這局",
     "tryLater": "請稍後再試。",
-    "waitSeconds": "請在 {n} 秒後再試。"
+    "waitSeconds": "請在 {n} 秒後再試。",
+    "newerProgress": "已有較新的遊戲進度，請重新載入這個頁面。"
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -211,7 +212,8 @@
     "endRun": "收尾",
     "endRunAria": "结束这局",
     "tryLater": "请稍后再试。",
-    "waitSeconds": "请在 {n} 秒后再试。"
+    "waitSeconds": "请在 {n} 秒后再试。",
+    "newerProgress": "已有较新的游戏进度，请重新载入这个页面。"
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -318,7 +320,8 @@
     "endRun": "End",
     "endRunAria": "End this run",
     "tryLater": "Try again a little later.",
-    "waitSeconds": "Try again in {n} sec."
+    "waitSeconds": "Try again in {n} sec.",
+    "newerProgress": "There's newer game progress. Reload this page."
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -425,7 +428,8 @@
     "endRun": "終了",
     "endRunAria": "このゲームを終了",
     "tryLater": "しばらくしてからもう一度お試しください。",
-    "waitSeconds": "{n}秒後にもう一度お試しください。"
+    "waitSeconds": "{n}秒後にもう一度お試しください。",
+    "newerProgress": "より新しいゲームの進行状況があります。このページを再読み込みしてください。"
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -532,6 +536,7 @@
     "endRun": "종료",
     "endRunAria": "이번 판 종료",
     "tryLater": "잠시 뒤에 다시 시도하세요.",
-    "waitSeconds": "{n}초 뒤에 다시 시도하세요."
+    "waitSeconds": "{n}초 뒤에 다시 시도하세요.",
+    "newerProgress": "더 최근의 게임 진행 상황이 있어요. 이 페이지를 새로고침하세요."
   }
 }

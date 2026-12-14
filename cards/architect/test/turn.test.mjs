@@ -101,6 +101,11 @@ test('insufficient credits cannot silently open another batch after reload', asy
 // Older clients saved this intermediate state before opening a batch.
 async function interruptedDoor(cancelled) {
   const { sdk, calls } = fixture(null, 'unknown');
+  // This legacy journal predates any admission. A later accepted operation
+  // would require a page reload, not cleanup of an unsent batch.
+  sdk.context.run = async () => {
+    throw Error('offline before admission');
+  };
   await cross(make(sdk));
   const snapshot = sdk.save.get('hg-pending');
   calls.length = 0;
@@ -410,18 +415,25 @@ test('no admission after closing the batch requires fresh confirmation without a
 });
 test('a new conversation can play independently, then the old one reconciles the same key', async () => {
   const { sdk, calls } = fixture(null, 'recover');
-  let id = 'previous';
-  const keys = [],
-    run = sdk.context.run;
-  sdk.context.run = async (...args) => {
-    keys.push(args[2].idempotencyKey);
-    return run(...args);
-  };
-  sdk.archive.list = async () => ({ items: [{ id, isCurrent: true }] });
+  // Saves are shared. Each conversation exposes only its own transcript.
+  const previous = sdk.context;
+  const second = fixture().sdk.context;
+  const keys = [];
+  for (const context of [previous, second]) {
+    const run = context.run;
+    context.run = async (...args) => {
+      keys.push(args[2].idempotencyKey);
+      return run(...args);
+    };
+  }
+  const currentId = () => sdk.context === previous ? 'previous' : 'second';
+  sdk.archive.list = async () => ({ items: [{ id: currentId(), isCurrent: true }] });
+  const history = sdk.history.list;
+  sdk.history.list = async () => ({ ...(await history()), conversationKey: currentId() });
   assert.equal((await cross(make(sdk))).rows.at(-1).status, 'unknown');
-  id = 'second';
+  sdk.context = second;
   assert.equal((await cross(make(sdk))).rows.at(-1).status, 'applied');
-  id = 'previous';
+  sdk.context = previous;
   const restored = make(sdk);
   assert.ok(await restored.save.restore());
   assert.equal((await resumeDoor(restored)).rows.at(-1).status, 'applied');
@@ -495,4 +507,40 @@ test('only the player can recheck a paused receipt after reload, once per click 
   assert.equal(calls.filter(([name]) => name === 'open').length, 1);
   assert.equal(restored.turn.pending(), null);
   assert.equal(restored.state.index, 1);
+});
+
+test('a stale door receives the reload signal without overwriting a later room or replaying the call', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const live = fixture();
+  const run = live.sdk.context.run;
+  let stale;
+  live.sdk.context.run = async (...args) => {
+    const reply = await run(...args);
+    if (!stale) {
+      stale = fixture(null, 'normal', structuredClone(live.storage));
+      // The old page has a cached save but sees the latest accepted operations.
+      stale.sdk.context.list = live.sdk.context.list;
+    }
+    return reply;
+  };
+  const current = make(live.sdk);
+  await cross(current);
+  ctx.mock.timers.tick(61000);
+  await cross(current);
+  assert.equal(current.state.index, 2);
+  const cached = structuredClone(stale.storage);
+  const page = make(stale.sdk);
+  const notices = [];
+  page.on('turn:needs-attention', (row) => notices.push(row.error));
+  await page.save.restore();
+  const result = await resumeDoor(page, { manual: true });
+  assert.equal(result.rows.at(-1).error, 'newer_progress');
+  assert.deepEqual(notices, ['newer_progress']);
+  assert.equal(page.turn.pending(), null);
+  assert.equal((await page.save.checkpoint()).ok, false);
+  assert.deepEqual(stale.storage, cached);
+  assert.deepEqual(stale.calls, []);
+  const fresh = make(live.sdk);
+  assert.ok(await fresh.save.restore());
+  assert.deepEqual(fresh.state, current.state);
 });

@@ -12,6 +12,7 @@ import messages from '../src/messages.json' with { type: 'json' };
 test('reconciliation, credit denial and the free final report are available in five locales', () => {
   for (const dict of Object.values(messages)) {
     for (const key of [
+      'newerProgress',
       'earlyNote',
       'tryLater',
       'waitSeconds',
