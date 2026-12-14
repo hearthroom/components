@@ -467,8 +467,9 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     move,
     enter,
     draw,
-    ready(pending) {
+    ready(pending, restoreOffered) {
       initialized = true;
+      if (restoreOffered) return navigation();
       if (pending) finish(pending);
       if (sdk.stage.visible()) enter();
     },

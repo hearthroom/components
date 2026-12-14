@@ -242,7 +242,7 @@ test('malformed output after a settled charge still has a local fallback', async
   assert.equal(g.state.index, 1);
   assert.ok(g.state.offline);
 });
-test('preflight save failure is retryable without opening a batch', async () => {
+test('unavailable paid history locks the door before opening a batch', async () => {
   const { sdk, calls } = fixture();
   sdk.context.instances = async () => {
     throw Error('storage unavailable');
@@ -250,8 +250,35 @@ test('preflight save failure is retryable without opening a batch', async () => 
   const g = make(sdk);
   play(g);
   const q = await g.turn.plan([{ step: 'design', input: { locale: 'en', next: 'vow' } }]);
-  assert.ok((await runDoor(g, sdk, q)).saveFailed);
-  assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
+  const outcome = await runDoor(g, sdk, q);
+  assert.equal(outcome.rows.at(-1).error, 'progress_unverified');
+  assert.equal(g.locked, 'progress_unverified');
+  assert.equal(g.turn.pending(), null);
+  assert.deepEqual(calls, [['estimate']]);
+});
+test('a missing paid receipt after local restore blocks further play without replacing the save', async () => {
+  const { sdk, calls, storage, emit } = fixture();
+  await cross(make(sdk));
+  storage.get('fixture-admitted').length = 0;
+  const saved = structuredClone(storage);
+  const page = make(sdk);
+  assert.ok(await page.save.restore());
+  const notices = [];
+  page.on('turn:needs-attention', (row) => notices.push(row.error));
+  calls.length = 0;
+  const result = await cross(page);
+  assert.equal(result.rows.at(-1).error, 'progress_unverified');
+  assert.deepEqual(notices, ['progress_unverified']);
+  assert.equal(page.turn.pending(), null);
+  for (const event of ['conversation:switch', 'back']) {
+    emit(event);
+    assert.equal(page.locked, 'progress_unverified');
+    assert.equal(await page.save.restore(), false);
+    assert.equal(page.save.startNew(), false);
+    assert.equal(page.dispatch('finishLocal', {}).ok, false);
+  }
+  assert.deepEqual(calls, [['estimate']]);
+  assert.deepEqual(storage, saved);
 });
 test('failed persistence of an opened batch is not a refusal and closes the batch', async () => {
   const { sdk } = fixture();

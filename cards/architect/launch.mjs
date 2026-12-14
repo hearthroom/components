@@ -53,13 +53,16 @@ async function launch(sdk) {
     );
     adapter = createThreeAdapter({ THREE, sdk, scene, options: { renderer: { alpha: true } } });
     ui = interfaceFor({ root, sdk, game, adapter, scene });
+    // initial() already creates the tutorial. A second startNew() here would
+    // invalidate the barrier's in-flight check for a forked conversation.
     await game.save.restore();
     await barrier.whenPlayable();
     await mount();
     barrier.mounted();
-    const pending = await resumeDoor(game).catch(() => ({ rows: [] }));
+    const pending = barrier.restoreOffered ? null : await resumeDoor(game).catch(() => ({ rows: [] }));
     boot = false;
-    await barrier.whenPlayable();ui.ready(pending);
+    await barrier.whenPlayable();
+    ui.ready(pending, barrier.restoreOffered);
     sdk.on('dispose', () => {
       ui.dispose();
       barrier.dispose();
