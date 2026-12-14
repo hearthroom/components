@@ -23,6 +23,7 @@ const TEXT = {
     noContexts: '這個站台目前不能請港務長預報，開船與賣貨照常可玩。',
     missing: '找不到這段對話的存檔。要開新的一局嗎？',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
+    resume: '回到遊戲', resumeFailed: '遊戲沒有打開，再按一次試試。',
   },
   en: {
     weather: { calm: 'calm', fog: 'fog', storm: 'storm' },
@@ -39,6 +40,7 @@ const TEXT = {
     noContexts: 'This site cannot ask the harbormaster yet. Sailing and selling still work.',
     missing: 'No save was found for this chat. Start a new game?',
     loadFailed: 'The game did not load. Reload the page and try again.',
+    resume: 'Back to game', resumeFailed: 'The game did not open. Try again.',
   },
 };
 
@@ -61,12 +63,30 @@ function el(tag, style, text) {
 
 const BUTTON = 'font:inherit;min-height:44px;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(10,24,40,.72);color:#fff;cursor:pointer';
 
+// The resume entry lives in the chat page, right above the composer, so it is drawn
+// with the shell's --chat-* colours rather than the stage's own palette.
+const RESUME_CSS = `
+.hr-game-resume{flex:none;padding:8px 12px;border-top:1px solid var(--chat-border);background:var(--chat-bg);color:var(--chat-text)}
+.hr-game-resume__fail{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px;color:var(--chat-text)}
+.hr-game-resume__fail::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#e5484d}
+.hr-game-resume__btn{display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;width:100%;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--chat-accent) 55%,transparent);background:color-mix(in srgb,var(--chat-accent) 14%,var(--chat-bg));color:var(--chat-text);font:inherit;cursor:pointer}
+.hr-game-resume__btn:disabled{cursor:default}
+.hr-game-resume__btn:focus-visible{outline:2px solid var(--chat-accent);outline-offset:2px}
+.hr-game-resume__btn svg{flex:none;width:20px;height:20px}
+.hr-game-resume__btn[aria-busy="true"] svg{animation:hr-game-resume-spin .9s linear infinite}
+@media (min-width:700px){.hr-game-resume__btn{width:auto}}
+@media (prefers-reduced-motion:reduce){.hr-game-resume__btn[aria-busy="true"] svg{animation:none}}
+@keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}`;
+const PAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3.2a2.4 2.4 0 0 1-4.2 1.1L14.6 15H9.4l-1.6 1.8a2.4 2.4 0 0 1-4.2-1.1L3 12.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.5h.01M17.5 13h.01"/></svg>';
+const SPIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>';
+
 async function start() {
   if (!sdk || !sdk.stage) return;
   sdk.stage.open('full');
   const stage = sdk.stage.el();
   stage.textContent = '';
-  const root = el('div', 'position:relative;width:100%;height:100%;overflow:hidden;background:#16263d;color:#fff;font:14px/1.4 system-ui,sans-serif');
+  const root = el('div', 'position:relative;width:100%;height:100%;overflow:hidden;background:#16263d;color:#fff;font:14px/1.4 system-ui,sans-serif;outline:none');
+  root.tabIndex = -1;
   const host = el('div', 'position:absolute;inset:0');
   const bar = el('div', 'position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none');
   const status = el('div', 'flex:1 1 auto;min-width:0;padding:6px 10px;border-radius:8px;background:rgba(10,24,40,.72)');
@@ -189,11 +209,70 @@ async function start() {
     mute.textContent = muted ? t.unmute : t.mute;
   });
 
+  // Back with the stage open, or a chat switch, closes the stage and the adapter
+  // unmounts. The game itself stays, so a bar above the composer brings it back.
+  let resume = null;
+  function hideResume() { if (resume) { resume.remove(); resume = null; } }
+  function showResume(failed) {
+    if (!document.getElementById('hr-game-resume-css')) {
+      const css = document.createElement('style');
+      css.id = 'hr-game-resume-css';
+      css.textContent = RESUME_CSS;
+      document.head.append(css);
+    }
+    hideResume();
+    resume = document.createElement('div');
+    resume.className = 'hr-game-resume';
+    if (failed) {
+      const fail = el('p', '', t.resumeFailed);
+      fail.className = 'hr-game-resume__fail';
+      fail.setAttribute('role', 'alert');
+      resume.append(fail);
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hr-game-resume__btn';
+    button.innerHTML = PAD_ICON;
+    button.append(t.resume);
+    button.addEventListener('click', reopen);
+    resume.append(button);
+    const composer = document.querySelector('[data-chat="composer"]');
+    if (composer && composer.parentNode) composer.before(resume);
+    else (document.querySelector('[data-chat="root"]') || document.body).append(resume);
+    button.focus({ preventScroll: true });
+  }
+  async function reopen() {
+    const button = resume && resume.querySelector('button');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.firstElementChild.outerHTML = SPIN_ICON;
+    try {
+      sdk.stage.open('full');
+      const box = sdk.stage.el();
+      if (!box) throw new Error('stage unavailable');
+      if (root.parentNode !== box) { box.textContent = ''; box.append(root); }
+      await adapter.mount(host, game);
+    } catch (error) {
+      console.warn('[harbor] resume failed', error);
+      try { adapter.unmount(); } catch (e) { /* nothing mounted */ }
+      sdk.stage.close();
+      showResume(true);
+      return;
+    }
+    hideResume();
+    draw();
+    root.focus({ preventScroll: true });
+  }
+  sdk.on('stage:close', () => { if (mountedOnce) showResume(false); });
+
   await game.save.restore().catch(() => false);
   booting = false;
   draw();
+  let mountedOnce = false;
   try {
     await adapter.mount(host, game);
+    mountedOnce = true;
   } catch (error) {
     console.warn('[harbor] mount failed', error);
     say(t.loadFailed);
