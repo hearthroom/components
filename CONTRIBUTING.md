@@ -19,14 +19,14 @@ The team then reviews the code: design, compatibility with the game core and exi
 ## Submitting
 
 1. Fork this repository, add your folder under `components/` and list it in `hearthroom-source.json`.
-2. From the repository root, run `hearthroom component submit --to official components/<name>`. It runs the CI checks and updates `component.json` and `hearthroom-index.json`; commit both with your files.
+2. From the repository root, run `hearthroom component submit --to official components/<name>`. It checks the package and its catalog dependencies, then updates `component.json` and `hearthroom-index.json`; commit both with your files.
 3. Open a pull request and fill in the template: build steps, licenses and credits for bundled files, the reason for the rating, and the tests you ran.
 
-After the merge, a maintainer tags the release commit `<name>@<version>`, and the component appears in the catalog.
+After the pull request is merged and the version is approved for release, an upstream maintainer tags the release commit `<name>@<version>`.
 
 ## New versions
 
-Each new version is its own pull request and goes through the same checks. Use a new semantic version whenever released files change; a version number already published cannot be reused for different content. Components that write to saves bump `saveVersion` and ship a migration.
+Each new version is its own pull request and goes through the same checks. Use a new semantic version whenever released files change; a version number already published cannot be reused for different content. When the saved data format changes, bump `saveVersion` and include a migration.
 
 ## Withdrawn versions
 
