@@ -13,7 +13,7 @@
     "sealed": "預言封存中",
     "opened": "猜中了！",
     "lost": "猜錯了！",
-    "vow": "你的狂言",
+    "vow": "你的狠話",
     "architect": "地下城建築師",
     "crushed": "擴音器被砸扁了",
     "help": "向建築師求救",
@@ -28,7 +28,7 @@
     "door": "第 {n} 間過關",
     "rescued": "建築師拉了你一把",
     "next": "下一間，敢不敢放句狠話？",
-    "hint": "寫下你的狂言，或選一句",
+    "hint": "寫下你的狠話，或選一句",
     "enter": "確認並進下一間",
     "inspect": "確認並領取報告",
     "cost": "預估 {n} 積分，最多 {max} 積分（含修復）",
@@ -95,14 +95,16 @@
     "closing": "四扇門都被你翻過去了。我只好把地基釘上天花板。",
     "reconcile": "核對結果",
     "reconciling": "正在核對結果…",
-    "reconcileHint": "核對只取回上一次的結果，不會再送出新的請求。",
+    "reconcileHint": "核對只讀取上一次的結果，不會重新送出。",
     "insufficient": "積分不足，這扇門還沒開始。可以補充積分後重新估算，或直接看報告。",
     "finishLocal": "免費結束並看報告",
     "localNote": "這局在第 {n} 間收尾。最後一句狠話只依遊戲能判斷的部分驗收。",
     "noAnswer": "這次沒有得到有效回應，這句狠話不計入。",
     "earlyNote": "這局在第 {n} 間收尾。未完成的房間不計分。",
     "endRun": "收尾",
-    "endRunAria": "結束這局"
+    "endRunAria": "結束這局",
+    "tryLater": "請稍後再試。",
+    "waitSeconds": "請在 {n} 秒後再試。"
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -118,7 +120,7 @@
     "sealed": "预言封存中",
     "opened": "猜中了！",
     "lost": "猜错了！",
-    "vow": "你的狂言",
+    "vow": "你的狠话",
     "architect": "地下城建筑师",
     "crushed": "扩音器被砸扁了",
     "help": "向建筑师求救",
@@ -133,7 +135,7 @@
     "door": "第 {n} 间过关",
     "rescued": "建筑师拉了你一把",
     "next": "下一间，敢不敢放句狠话？",
-    "hint": "写下你的狂言，或选一句",
+    "hint": "写下你的狠话，或选一句",
     "enter": "确认并进下一间",
     "inspect": "确认并领取报告",
     "cost": "预估 {n} 积分，最多 {max} 积分（含修复）",
@@ -200,14 +202,16 @@
     "closing": "四扇门都被你翻过去了。我只好把地基钉上天花板。",
     "reconcile": "核对结果",
     "reconciling": "正在核对结果…",
-    "reconcileHint": "核对只取回上一次的结果，不会再发出新的请求。",
+    "reconcileHint": "核对只读取上一次的结果，不会重新送出。",
     "insufficient": "积分不足，这扇门还没开始。可以补充积分后重新估算，或直接看报告。",
     "finishLocal": "免费结束并看报告",
     "localNote": "这局在第 {n} 间收尾。最后一句狠话只依游戏能判断的部分验收。",
     "noAnswer": "这次没有得到有效回应，这句狠话不计入。",
     "earlyNote": "这局在第 {n} 间收尾。未完成的房间不计分。",
     "endRun": "收尾",
-    "endRunAria": "结束这局"
+    "endRunAria": "结束这局",
+    "tryLater": "请稍后再试。",
+    "waitSeconds": "请在 {n} 秒后再试。"
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -312,7 +316,9 @@
     "noAnswer": "No valid response came back this time, so this boast doesn't count.",
     "earlyNote": "This run ended at room {n}. The unfinished room doesn't count.",
     "endRun": "End",
-    "endRunAria": "End this run"
+    "endRunAria": "End this run",
+    "tryLater": "Try again a little later.",
+    "waitSeconds": "Try again in {n} sec."
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -417,7 +423,9 @@
     "noAnswer": "今回は有効な応答が得られなかったため、この大口は数えられません。",
     "earlyNote": "この挑戦は第{n}部屋で終了しました。終わっていない部屋は得点に含まれません。",
     "endRun": "終了",
-    "endRunAria": "このゲームを終了"
+    "endRunAria": "このゲームを終了",
+    "tryLater": "しばらくしてからもう一度お試しください。",
+    "waitSeconds": "{n}秒後にもう一度お試しください。"
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -522,6 +530,8 @@
     "noAnswer": "이번에는 유효한 응답을 받지 못해서 이 큰소리는 집계하지 않아요.",
     "earlyNote": "이번 판은 {n}번째 방에서 끝났어요. 끝내지 못한 방은 점수에 포함되지 않아요.",
     "endRun": "종료",
-    "endRunAria": "이번 판 종료"
+    "endRunAria": "이번 판 종료",
+    "tryLater": "잠시 뒤에 다시 시도하세요.",
+    "waitSeconds": "{n}초 뒤에 다시 시도하세요."
   }
 }

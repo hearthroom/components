@@ -16,7 +16,7 @@ export const css = `
 #inversion header{justify-content:space-between}
 #inversion header .row{flex:none}
 #inversion .end{font-size:14px;min-width:44px;padding:5px 7px;color:var(--gold)}
-#inversion header b{font:900 clamp(17px,4.5cqw,25px)/1.35 Georgia,serif;letter-spacing:.04em}
+#inversion header b{text-wrap:balance;font:900 clamp(17px,4.5cqw,25px)/1.35 Georgia,serif;letter-spacing:.04em}
 #inversion .label{font-size:13px;color:var(--gold);font-weight:700;letter-spacing:.05em}
 #inversion .ico{width:44px;padding:4px;border-radius:50%;color:#ffe2aa;background:#211b36b0}
 #inversion svg{vertical-align:middle;max-width:100%}
@@ -51,7 +51,7 @@ export const css = `
 #inversion .sheet .choices button{font-size:13px}
 #inversion .receipt{color:var(--mint);font-size:14px;text-align:center;overflow-wrap:anywhere}
 #inversion .sheet .record{padding-top:9px;border-top:1px dashed #a48cad96;display:grid;gap:4px;font-size:14px}
-#inversion .alert{color:var(--gold);font-size:14px;text-align:center}
+#inversion .alert{text-wrap:pretty;color:var(--gold);font-size:14px;text-align:center}
 @container (height < 700px){
  #inversion .world{gap:5px;padding-block:7px}
  #inversion .voice{min-height:70px;padding:6px 10px}
@@ -60,6 +60,7 @@ export const css = `
 }
 @container (min-aspect-ratio: 6/5) and (max-height: 690px){
  #inversion .sky{right:51%}
+ #inversion:lang(en) header b{font-size:17px}
  #inversion .world{max-width:none;padding:8px 12px;display:grid;grid-template-columns:1fr min(390px,49%);grid-template-rows:auto auto auto 1fr auto auto auto;overflow:auto}
  #inversion .view{grid-row:1/-1;grid-column:1;min-height:300px}
  #inversion .world>:not(.view){grid-column:2}

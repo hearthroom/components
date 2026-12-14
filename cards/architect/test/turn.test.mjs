@@ -25,7 +25,7 @@ async function cross(g) {
     { step: g.state.index === 3 ? 'report' : 'design', input: { locale: 'zh-Hant', next: '翻到底' } },
   ]);
   assert.equal(quote.expectedCharge, 20);
-  return runDoor(g, sources.get(g), quote, '翻到底');
+  return runDoor(g, sources.get(g), quote);
 }
 test('card tools match the game commands and pinned, non-adult tags', () => {
   const card = JSON.parse(readFileSync(new URL('../card.json', import.meta.url)));
@@ -49,7 +49,7 @@ test('four confirmed quotes, durable restart, three layouts then one inspection'
   assert.deepEqual(
     calls.filter((x) => x[0] !== 'estimate'),
     ['judge', 'judge', 'judge', 'inspect'].flatMap((name, i) => [
-      ['open', 28],
+      ['open', 56],
       [name, i + 1],
     ]),
   );
@@ -93,22 +93,19 @@ test('insufficient credits cannot silently open another batch after reload', asy
   sdk.batch.open = open;
   const restored = make(sdk);
   assert.ok(await restored.save.restore());
-  assert.equal(await resumeDoor(restored, sdk), null);
+  assert.equal(await resumeDoor(restored), null);
   assert.equal(restored.state.phase, 'door');
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
 });
-// A reload may see either v1 write, regardless of which version is now running.
-// Capture an actual core snapshot at the open boundary, before its cleanup.
+// Recreate the pre-compact open boundary from an actual in-flight journal.
+// Older clients saved this intermediate state before opening a batch.
 async function interruptedDoor(cancelled) {
-  const { sdk, calls } = fixture();
-  const open = sdk.batch.open;
-  let snapshot;
-  sdk.batch.open = async () => {
-    snapshot = sdk.save.get('hg-pending');
-    throw Object.assign(Error('denied'), { code: 'INSUFFICIENT' });
-  };
+  const { sdk, calls } = fixture(null, 'unknown');
   await cross(make(sdk));
-  sdk.batch.open = open;
+  const snapshot = sdk.save.get('hg-pending');
+  calls.length = 0;
+  delete snapshot.compact;
+  snapshot.batch = snapshot.inFlight = null;
   assert.equal(snapshot.offset, 0);
   if (cancelled) {
     snapshot.offset = 1;
@@ -124,7 +121,7 @@ async function interruptedDoor(cancelled) {
   await sdk.save.set('hg-pending', snapshot);
   const restored = make(sdk);
   await restored.save.restore();
-  await resumeDoor(restored, sdk);
+  await resumeDoor(restored);
   assert.equal(restored.state.phase, 'door');
   assert.equal(sdk.save.get('hg-pending'), undefined);
   assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
@@ -140,13 +137,17 @@ test('an already opened unresolved batch is never cleared as a refusal', async (
   assert.ok(pending.batch);
   const restored = make(sdk);
   await restored.save.restore();
-  const result = await resumeDoor(restored, sdk);
+  const result = await resumeDoor(restored);
   assert.equal(result.rows.at(-1).status, 'unknown');
   assert.equal(sdk.save.get('hg-pending').batch, pending.batch);
   assert.equal(calls.filter((c) => c[0] === 'open').length, 1);
 });
-test('switch during initial pending write never opens a batch', async () => {
+test('switch before the first submission closes the reservation without invoking the model', async () => {
   const { sdk, emit, calls } = fixture();
+  let closed = 0;
+  sdk.batch.close = async () => {
+    closed++;
+  };
   const original = sdk.save.set;
   let switched = false;
   sdk.save.set = async (k, v) => {
@@ -159,7 +160,8 @@ test('switch during initial pending write never opens a batch', async () => {
   const g = make(sdk);
   await cross(g).catch(() => {});
   assert.equal(switched, true);
-  assert.equal(calls.filter((c) => c[0] === 'open').length, 0);
+  assert.equal(closed, 1);
+  assert.equal(calls.filter((c) => c[0] === 'judge').length, 0);
 });
 test('the model sees only the confirmed vow, never a discarded draft', async () => {
   const { sdk } = fixture();
@@ -190,20 +192,28 @@ test('the model sees only the confirmed vow, never a discarded draft', async () 
   await gate.accept();
   assert.doesNotMatch(JSON.stringify(vars), /discard me/);
   assert.equal(g.state.promise, 'my actual promise');
+  assert.equal(vars[0].hg.commands, undefined);
 });
 test('malformed output after a settled charge still has a local fallback', async () => {
   const { sdk } = fixture(null, 'malformed'),
     g = make(sdk);
   const original = sdk.context.run;
   sdk.context.run = async (...args) => ({ ...(await original(...args)), charged: 20 });
+  const quote = sdk.context.quote;
+  sdk.context.quote = async (id, vars, opts) => ({
+    ...(await quote(id, vars, opts)),
+    maxCharge: vars.hgRepair ? 48 : 28,
+  });
   const result = await cross(g);
+  assert.equal(result.rows.at(-1).error, 'budget_exceeded');
+  assert.equal(result.rows.at(-1).charged, 0);
   assert.equal(result.charged, 20);
   assert.equal(g.state.index, 1);
   assert.ok(g.state.offline);
 });
 test('preflight save failure is retryable without opening a batch', async () => {
   const { sdk, calls } = fixture();
-  sdk.save.set = async () => {
+  sdk.context.instances = async () => {
     throw Error('storage unavailable');
   };
   const g = make(sdk);
@@ -243,16 +253,9 @@ test('recovery uses only the public pending API and preserves the request key', 
   const resumed = make(sdk);
   await resumed.save.restore();
   assert.equal(resumed.turn.pending().state, 'in-flight');
-  const publicOnly = {
-    ...sdk,
-    save: {
-      get() {
-        throw Error('card must not inspect core keys');
-      },
-    },
-  };
-  await resumeDoor(resumed, publicOnly);
-  assert.equal(keys.length, 4);
+  const before = keys.length;
+  await resumeDoor(resumed);
+  assert.equal(keys.length, before + 1);
   assert.equal(new Set(keys).size, 1);
 });
 test('insufficient credits permit a durable local report without another model request', async () => {
@@ -285,7 +288,10 @@ test('one reconciliation after a lost response uses the same request and no fres
     keys = [];
   sdk.context.run = async (...args) => {
     keys.push(args[2].idempotencyKey);
-    if (keys.length <= 2) throw Error('lost');
+    if (keys.length <= 2) {
+      await run(...args);
+      throw Error('lost');
+    }
     return run(...args);
   };
   const g = make(sdk);
@@ -312,7 +318,10 @@ test('checking an invalid original response never initiates a new repair request
   const run = sdk.context.run;
   sdk.context.run = async (...args) => {
     keys.push(args[2].idempotencyKey);
-    if (keys.length <= 2) throw Error('lost');
+    if (keys.length <= 2) {
+      await run(...args);
+      throw Error('lost');
+    }
     return run(...args);
   };
   const game = make(sdk);
@@ -347,12 +356,15 @@ test('the accepted door budget covers one paid repair and no invalid verdict', a
   const game = make(sdk);
   assert.ok(game.dispatch('idle', {}).ok);
   assert.ok(game.dispatch('rescue', {}).ok);
-  let view, result;
+  let result, ready;
+  const planned = new Promise((resolve) => {
+    ready = resolve;
+  });
   const gate = doorQuotes(
     game,
     'en',
     (v) => {
-      view = v;
+      if (v.status !== 'waiting') ready(v);
     },
     (r) => {
       result = r;
@@ -361,7 +373,7 @@ test('the accepted door budget covers one paid repair and no invalid verdict', a
   );
   ctx.after(() => gate.close());
   gate.edit('promise', true);
-  await new Promise((resolve) => setImmediate(resolve));
+  const view = await planned;
   assert.equal(view.quote.maxCharge, 56);
   await gate.accept();
   assert.deepEqual(
@@ -377,4 +389,110 @@ test('the accepted door budget covers one paid repair and no invalid verdict', a
   assert.equal(game.state.history[0].noAnswer, true);
   assert.equal(game.state.index, 1);
   assert.equal(game.state.stats.turns, 0);
+});
+test('no admission after closing the batch requires fresh confirmation without another model call', async () => {
+  const { sdk } = fixture();
+  let calls = 0;
+  sdk.context.run = async () => {
+    calls++;
+    throw Error('lost');
+  };
+  const g = make(sdk);
+  await cross(g);
+  const initial = calls;
+  const last = (await resumeDoor(g)).rows.at(-1);
+  assert.equal(last.status, 'stopped');
+  assert.equal(last.error, 'confirmation_required');
+  assert.equal(last.charged, null);
+  assert.equal(calls, initial);
+  assert.equal(g.turn.pending(), null);
+  assert.equal(g.state.phase, 'door');
+});
+test('a new conversation can play independently, then the old one reconciles the same key', async () => {
+  const { sdk, calls } = fixture(null, 'recover');
+  let id = 'previous';
+  const keys = [],
+    run = sdk.context.run;
+  sdk.context.run = async (...args) => {
+    keys.push(args[2].idempotencyKey);
+    return run(...args);
+  };
+  sdk.archive.list = async () => ({ items: [{ id, isCurrent: true }] });
+  assert.equal((await cross(make(sdk))).rows.at(-1).status, 'unknown');
+  id = 'second';
+  assert.equal((await cross(make(sdk))).rows.at(-1).status, 'applied');
+  id = 'previous';
+  const restored = make(sdk);
+  assert.ok(await restored.save.restore());
+  assert.equal((await resumeDoor(restored)).rows.at(-1).status, 'applied');
+  assert.equal(restored.state.index, 1);
+  assert.equal(keys[0], keys.at(-1));
+  assert.equal(new Set(keys).size, 2);
+  assert.equal(calls.filter(([name]) => name === 'open').length, 2);
+});
+test('a rejected budget, execution quote or context retains the wait hint and cannot auto-run on restore', async () => {
+  for (const target of ['open', 'quote', 'run']) {
+    const { sdk, calls } = fixture();
+    const code = target === 'run' ? 'RATE_LIMITED' : 'PAUSED';
+    let count = 0;
+    const api = target === 'open' ? sdk.batch : sdk.context;
+    api[target] = async () => {
+      count++;
+      throw Object.assign(Error('throttled'), { code, data: { retryAfter: 2.3 } });
+    };
+    const game = make(sdk);
+    const result = await cross(game);
+    const row = result.rows.at(-1);
+    assert.equal(row.error, code);
+    assert.equal(row.retryAfter, 3);
+    assert.equal(row.charged, 0);
+    assert.equal(game.turn.pending(), null);
+    const restored = make(sdk);
+    assert.ok(await restored.save.restore());
+    assert.equal(await resumeDoor(restored), null);
+    assert.equal(restored.state.phase, 'door');
+    assert.equal(count, 1);
+    assert.equal(calls.filter(([name]) => name === 'open').length, target === 'open' ? 0 : 1);
+  }
+});
+test('only the player can recheck a paused receipt after reload, once per click with the admitted key', async () => {
+  const { sdk, calls } = fixture();
+  const run = sdk.context.run,
+    keys = [];
+  sdk.context.run = async (...args) => {
+    keys.push(args[2].idempotencyKey);
+    if (keys.length === 3) throw Object.assign(Error('paused'), { code: 'PAUSED', retryAfter: 1 });
+    if (keys.length === 4) throw Object.assign(Error('limited'), { code: 'RATE_LIMITED' });
+    const reply = await run(...args);
+    if (keys.length <= 2) throw Error('lost');
+    return reply;
+  };
+  const game = make(sdk);
+  await cross(game);
+  assert.equal((await resumeDoor(game)).rows.at(-1).retryAfter, 1);
+  const restored = make(sdk);
+  assert.ok(await restored.save.restore());
+  const results = [];
+  const gate = doorQuotes(
+    restored,
+    'en',
+    () => {},
+    (result) => results.push(result),
+    sdk,
+  );
+  await resumeDoor(restored);
+  assert.equal(keys.length, 3);
+  await Promise.all([gate.reconcile(), gate.reconcile()]);
+  assert.equal(keys.length, 4);
+  assert.equal(results.at(-1).rows.at(-1).error, 'RATE_LIMITED');
+  assert.equal(results.at(-1).rows.at(-1).retryAfter, undefined);
+  assert.equal(restored.state.index, 0);
+  await gate.restore();
+  assert.equal(keys.length, 4);
+  await gate.reconcile();
+  assert.equal(keys.length, 5);
+  assert.equal(new Set(keys).size, 1);
+  assert.equal(calls.filter(([name]) => name === 'open').length, 1);
+  assert.equal(restored.turn.pending(), null);
+  assert.equal(restored.state.index, 1);
 });

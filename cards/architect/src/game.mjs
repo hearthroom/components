@@ -185,6 +185,7 @@ function step(final) {
   return {
     version: 1,
     channel: 'context',
+    replay: 'none',
     context: 'architect',
     purpose: 'inspection',
     repair: 1,

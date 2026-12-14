@@ -25,11 +25,9 @@ export function createArchitect(createGame, sdk, options) {
       }
       return opened;
     });
-  const calls =
+  const context =
     sdk.context &&
     extend(sdk.context, 'run', async (id, vars, opts) => {
-      const attempt = attempts.get(game);
-      if (attempt) attempt.next = vars.next;
       const result = await sdk.context.run(id, vars, opts);
       const tool = result?.toolCall;
       // Join the player's confirmed text to the command locally. The model may
@@ -37,36 +35,12 @@ export function createArchitect(createGame, sdk, options) {
       if (tool?.name !== 'judge' || !tool.valid || !tool.args || typeof tool.args !== 'object') return result;
       return { ...result, toolCall: { ...tool, args: { ...tool.args, confirmed: vars.next } } };
     });
-  // During reconciliation the original context operation already has an
-  // idempotency key. A fresh quote would start a separate repair attempt.
-  const context =
-    calls &&
-    extend(calls, 'quote', async (...args) => {
-      if (attempts.get(game)?.recovery)
-        throw Object.assign(Error('Reconciliation only'), { code: 'repair_requires_confirmation' });
-      return sdk.context.quote(...args);
-    });
   const bridge = Object.create(sdk, { batch: { value: batch }, context: { value: context } });
   game = createGame(architect, bridge, options);
   return game;
 }
 
-async function finish(game, result, next) {
-  // When a settled invalid answer consumes too much for a repair, the original
-  // v1 core stops before calling fallback. Complete that room locally only.
-  const rows = result?.rows;
-  if (
-    ['budget_exceeded', 'repair_requires_confirmation'].includes(rows?.at(-1)?.error) &&
-    rows.some((r) => r.status === 'failed') &&
-    rows.every((r) => r.settled === true) &&
-    game.state.phase === 'door'
-  ) {
-    if (game.dispatch('substitute', { confirmed: next }, { source: 'system' }).ok)
-      await game.save.checkpoint();
-  }
-  return result;
-}
-export async function runDoor(game, sdk, quote, next = '', maxCharge = quote.maxCharge) {
+export async function runDoor(game, sdk, quote) {
   const attempt = { started: false };
   let stopped;
   const unsubscribe = game.on?.('turn:step', (row) => {
@@ -74,13 +48,17 @@ export async function runDoor(game, sdk, quote, next = '', maxCharge = quote.max
   });
   attempts.set(game, attempt);
   try {
-    const result = await game.turn.run(quote, { maxCharge });
+    const result = await game.turn.run(quote, { maxCharge: quote.maxCharge });
     if (attempt !== attempts.get(game)) return { abandoned: true };
-    return await finish(game, result, next);
+    return result;
   } catch (error) {
     if (attempt !== attempts.get(game)) return { abandoned: true };
     const entry = game.turn.pending();
-    if (!entry && stopped) return { refused: true, rows: [stopped] };
+    if (!entry && stopped) {
+      // Denied opens have no core journal. Save the solved room for a reload.
+      await game.save.checkpoint();
+      return { refused: true, rows: [stopped] };
+    }
     if (entry?.state === 'not-sent') {
       // An open succeeded but saving its id may have failed. No context
       // request was accepted, so release any live batch before retrying.
@@ -95,21 +73,21 @@ export async function runDoor(game, sdk, quote, next = '', maxCharge = quote.max
     if (attempt === attempts.get(game)) attempts.delete(game);
   }
 }
-export async function resumeDoor(game) {
+export async function resumeDoor(game, { manual = false } = {}) {
   const entry = game.turn.pending();
   if (entry?.state === 'not-sent') {
     // A player must confirm again if no context operation was submitted.
     await game.turn.cancel();
     return game.turn.pending() ? unknown() : { refused: true };
   }
-  const recovery = { started: true, recovery: true };
+  const recovery = { started: true };
   attempts.set(game, recovery);
   try {
-    // Even when pending() is null the core can have a denial to clean up.
-    const result = await game.turn.resume();
+    // Only the check button may retry a refused lookup. A restore must never opt in.
+    const result = manual === true ? await game.turn.resume({ manual: true }) : await game.turn.resume();
     if (attempts.get(game) !== recovery) return { abandoned: true };
     if (!result && game.turn.pending()) return unknown();
-    return finish(game, result, recovery.next);
+    return result;
   } finally {
     if (attempts.get(game) === recovery) attempts.delete(game);
   }

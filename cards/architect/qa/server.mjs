@@ -35,6 +35,8 @@ const fake = await bundle(`
  for(const action of ['set','remove']){
    const run=f.sdk.save[action];f.sdk.save[action]=async(...args)=>{await run(...args);sessionStorage.setItem('storage',JSON.stringify([...data]))};
  }
+ const run=f.sdk.context.run;
+ f.sdk.context.run=async(...args)=>{try{return await run(...args)}finally{sessionStorage.setItem('storage',JSON.stringify([...data]))}};
  window.sdk=f.sdk;window.fixture=f;
  document.onkeydown=e=>{if(e.key==='Escape') {f.sdk.stage.close()}};
 `);

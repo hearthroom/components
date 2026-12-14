@@ -1,9 +1,12 @@
-import { doorQuotes } from './door.mjs';
+import { doorQuotes, isLimited } from './door.mjs';
 import { tally } from './game.mjs';
 import { boast, t, strings, translated, locale } from './copy.mjs';
 const { guesses, verdicts, presets } = strings;
 import { icon, arrows, portrait, envelope, sound, muted } from './art.mjs';
 
+function waitMessage(seconds) {
+  return Number.isSafeInteger(seconds) && seconds > 0 ? t('waitSeconds', { n: seconds }) : t('tryLater');
+}
 function add(parent, tag, cls = '', text = '') {
   const el = document.createElement(tag);
   el.className = cls;
@@ -241,7 +244,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     if (failure) {
       estimate({ status: 'error' });
       form.cost.hidden = true;
-      if (failure === t('unknown') && game.turn.pending()) {
+      if (game.turn.pending()) {
         form.retry.hidden = true;
         form.confirm.hidden = true;
         add(sheet, 'div', 'line', t('reconcileHint'));
@@ -252,7 +255,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       }
     } else gate.edit(draft, true);
   }
-  function estimate({ status, quote }) {
+  function estimate({ status, quote, retryAfter }) {
     if (mode !== 'door') return;
     if (status === 'reconciling') {
       if (form.reconcile) {
@@ -265,9 +268,19 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     form.local.hidden = busy || !!game.turn.pending();
     form.local.disabled = form.local.hidden;
     form.cost.hidden = false;
-    if (status === 'waiting') form.alert.hidden = true;
-    form.cost.textContent = quote ? t('cost', { n: quote.expectedCharge, max: quote.maxCharge }) : t(status);
-    form.retry.hidden = !['error', 'insufficient'].includes(status);
+    if (status === 'waiting' || status === 'empty') {
+      failure = '';
+      form.alert.hidden = true;
+    }
+    if (status === 'limited') {
+      failure = t('error') + ' ' + waitMessage(retryAfter);
+      form.cost.textContent = failure;
+    } else {
+      form.cost.textContent = quote
+        ? t('cost', { n: quote.expectedCharge, max: quote.maxCharge })
+        : t(status);
+    }
+    form.retry.hidden = !['error', 'insufficient', 'limited'].includes(status);
     form.confirm.disabled = !quote;
     for (const el of form.fields) el.disabled = busy;
     if (busy) {
@@ -295,8 +308,18 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
               ? t('failed') + note
               : t('unknown')
         : '';
-    if (s.phase === 'door' && known && rows.at(-1).error === 'INSUFFICIENT') failure = t('insufficient');
-    receipt = (s.offline ? t('noAnswer') + ' ' + t('fallback') : s.replaced ? t('replaced') : '') + note;
+    const lastRow = rows.at(-1);
+    if (s.phase === 'door' && known && lastRow.error === 'INSUFFICIENT') failure = t('insufficient');
+    if (s.phase === 'door' && isLimited(lastRow?.error)) {
+      failure = [known ? t('failed') : t('unknown'), known ? note : '', waitMessage(lastRow.retryAfter)]
+        .filter(Boolean)
+        .join(' ');
+    }
+    receipt = (
+      (s.offline ? t('noAnswer') + ' ' + t('fallback') : s.replaced ? t('replaced') : '') +
+      ' ' +
+      note
+    ).trim();
     if (active) {
       modal('');
       draw();
@@ -313,7 +336,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       t(r.player === r.architect ? 'tie' : r.player > r.architect ? 'won' : 'defeat') +
         ' · ' +
         r.player +
-        ' ∶ ' +
+        ':' +
         r.architect,
     );
     add(
@@ -328,10 +351,10 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
         entry,
         'strong',
         '',
-        row.room + ' · ' + (row.room === 1 ? strings.promise : row.promise) + '　' + verdicts[row.verdict],
+        row.room + ' · ' + (row.room === 1 ? strings.promise : row.promise) + ' · ' + verdicts[row.verdict],
       );
       if (row.noAnswer) add(entry, 'div', 'line', t('noAnswer'));
-      add(entry, 'div', 'label', guesses[row.bet] + '　' + t(row.correct ? 'opened' : 'lost'));
+      add(entry, 'div', 'label', guesses[row.bet] + ' · ' + t(row.correct ? 'opened' : 'lost'));
     }
     add(sheet, 'div', '', t('stats', { d: r.degrees, h: r.hits, p: r.penalty }));
     if (receipt) add(sheet, 'div', 'receipt', receipt);
@@ -396,7 +419,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
         active = sdk.stage.visible();
         modal('pending');
         add(sheet, 'div', 'line', t('reconciling'));
-        void gate.reconcile();
+        void gate.restore();
         return;
       }
       if (initialized && sdk.stage.visible()) enter();

@@ -48,10 +48,10 @@ test('new input invalidates instantly, stale response cannot win, one accepted c
   const q = makeQuote();
   pending.shift()(q);
   await tick();
-  assert.equal(views.at(-1).quote.maxCharge, 60);
+  assert.equal(views.at(-1).quote.maxCharge, 30);
   assert.equal(views.at(-1).quote.expectedCharge, 18);
   await Promise.all([gate.accept(), gate.accept()]);
-  assert.deepEqual(executions, [[q, { maxCharge: 60 }]]);
+  assert.deepEqual(executions, [[q, { maxCharge: 30 }]]);
   gate.close();
 });
 test('expiry, edits, close and missing estimates prevent a charge', async () => {
@@ -79,4 +79,27 @@ test('expiry, edits, close and missing estimates prevent a charge', async () => 
   await gate.accept();
   assert.equal(executions.length, 0);
   assert.ok(count >= 3);
+});
+test('a throttled estimate explains the delay without refreshing or opening a budget on its own', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const step of [{ code: 'PAUSED', retryAfter: 12 }, { code: 'RATE_LIMITED' }]) {
+    let count = 0;
+    const { gate, views, executions } = setup(async () => {
+      count++;
+      return { steps: [{ ...step, ok: false }] };
+    });
+    gate.edit('next', true);
+    await tick();
+    assert.equal(views.at(-1).status, 'limited');
+    assert.equal(views.at(-1).retryAfter, step.retryAfter);
+    ctx.mock.timers.tick(60000);
+    await tick();
+    await gate.accept();
+    assert.equal(count, 1);
+    assert.equal(executions.length, 0);
+    gate.edit('next', true);
+    await tick();
+    assert.equal(count, 2);
+    gate.close();
+  }
 });

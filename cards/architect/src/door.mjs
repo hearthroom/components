@@ -1,4 +1,5 @@
 import { runDoor, resumeDoor } from './paid.mjs';
+export const isLimited = (code) => code === 'PAUSED' || code === 'RATE_LIMITED';
 // Core stores one proposed quote. Serialize plans, even if the card has been
 // closed and reopened while the platform was computing an older estimate.
 export function doorQuotes(game, locale, render, finish, sdk) {
@@ -32,28 +33,29 @@ export function doorQuotes(game, locale, render, finish, sdk) {
             { step: final ? 'report' : 'design', input: { locale, next: text } },
           ]);
           if (id !== revision) return;
-          if (quote.steps[0]?.code === 'INSUFFICIENT') {
+          const step = quote.steps[0];
+          if (isLimited(step?.code)) {
+            render({ status: 'limited', retryAfter: step.retryAfter });
+            return;
+          }
+          if (step?.code === 'INSUFFICIENT') {
             render({ status: 'insufficient' });
             return;
           }
-          // plan() prices the first attempt. The core requotes one repair against
-          // the same player-confirmed cap, keeping the original quote intact.
-          const maxCharge = quote.maxCharge * 2;
           const remaining = Date.parse(quote.expiresAt) - Date.now();
           if (
-            !quote.steps[0]?.ok ||
+            !step?.ok ||
             !Number.isSafeInteger(quote.maxCharge) ||
             quote.maxCharge < 1 ||
-            !Number.isSafeInteger(maxCharge) ||
             !Number.isSafeInteger(quote.expectedCharge) ||
             quote.expectedCharge < 0 ||
             quote.expectedCharge > quote.maxCharge ||
             !(remaining > 0)
           )
             throw Error('Estimate unavailable');
-          current = { quote, maxCharge };
+          current = quote;
           timer = setTimeout(() => edit(text), Math.min(remaining, 2147483647));
-          render({ status: 'ready', quote: { ...quote, maxCharge } });
+          render({ status: 'ready', quote });
         } catch {
           if (id === revision) render({ status: 'error' });
         }
@@ -64,17 +66,17 @@ export function doorQuotes(game, locale, render, finish, sdk) {
   }
   async function accept() {
     if (!current || running || game.state.phase !== 'door') return;
-    if (Date.parse(current.quote.expiresAt) <= Date.now()) {
+    if (Date.parse(current.expiresAt) <= Date.now()) {
       edit(text);
       return;
     }
-    const { quote, maxCharge } = current;
+    const quote = current;
     close();
     running = true;
     render({ status: 'running' });
     let result;
     try {
-      result = await runDoor(game, sdk, quote, text, maxCharge);
+      result = await runDoor(game, sdk, quote);
     } catch {
       result = null;
     } finally {
@@ -82,14 +84,14 @@ export function doorQuotes(game, locale, render, finish, sdk) {
     }
     finish(result);
   }
-  async function reconcile() {
+  async function checkReceipt(manual) {
     if (running) return;
     close();
     running = true;
     render({ status: 'reconciling' });
     let result;
     try {
-      result = await resumeDoor(game);
+      result = await resumeDoor(game, { manual });
     } catch {
       result = null;
     } finally {
@@ -98,7 +100,8 @@ export function doorQuotes(game, locale, render, finish, sdk) {
     finish(result);
   }
   return {
-    reconcile,
+    reconcile: () => checkReceipt(true),
+    restore: () => checkReceipt(false),
     edit,
     close,
     accept,
