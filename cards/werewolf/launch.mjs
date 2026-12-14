@@ -96,6 +96,8 @@ async function start(root) {
   const { createBarrier } = await import(asset('barrier'));
   const { game, execute } = hearingSession(createGame, guild, sdk, { assetManifest: MANIFEST });
   let adapter;
+  let recovery = null;
+  const reloadRequired = () => recovery === 'reload' || recovery === 'unverified';
   const mount = async () => adapter.mount(host, game);
   const barrier = createBarrier({
     sdk,
@@ -104,6 +106,7 @@ async function start(root) {
     mount,
     unmount: () => adapter?.unmount(),
     onNewGame: restart,
+    canRestore: () => !reloadRequired(),
     needs: ['contexts'],
   });
   await barrier.whenPlayable();
@@ -116,8 +119,7 @@ async function start(root) {
     target = '',
     lie = '',
     generation = 0,
-    missing = false,
-    recovery = null;
+    missing = false;
   let navigating = false;
   let provisionalRows = 0;
   let receipts = [],
@@ -157,7 +159,6 @@ async function start(root) {
     draw();
     root.scrollTop = 0;
   }
-  const reloadRequired = () => recovery === 'reload' || recovery === 'unverified';
   function changeChat() {
     if (reloadRequired()) return draw();
     clearPage();

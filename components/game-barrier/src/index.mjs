@@ -11,13 +11,15 @@
 // overrides reach the barrier too. The copy is the signed five-language wording.
 //   R  - this chat has no game save after a rewind, fork or chat switch: a dialog that
 //        rebuilds progress from the chat history only when pressed, or starts a new game.
+//   Strip - a forked chat with earlier progress in its history but no save here: the game
+//        starts as new, and a quiet strip above the composer offers the same restore.
 
 const TEXT = {
-  "zh-Hant": { title: "這一步沒有完成", notCharged: "沒有扣積分。", unsure: "是否扣積分以對話紀錄為準。", hint: "開著 Agent 模式的話，先關掉再試。", step1: "打開模型選單", step2: "在底部關閉 Agent", retry: "再試一次", resume: "回到遊戲", resumeFailed: "沒能回到遊戲，請再試一次。", siteTitle: "目前無法遊玩", siteBody: "這個站台不能玩這張卡，請按返回鍵回到卡片頁。", missingTitle: "找不到這段對話的遊戲存檔", missingBody: "這段對話的紀錄可以用來重新算出進度，也可以開新的一局。還原不會扣積分。", restore: "從對話紀錄還原", restoring: "正在還原…", restoreFailed: "這段對話的紀錄裡沒有可還原的遊戲進度。", newGame: "開新的一局" },
-  "zh-Hans": { title: "这一步没有完成", notCharged: "没有扣积分。", unsure: "是否扣积分以对话记录为准。", hint: "开着 Agent 模式的话，先关掉再试。", step1: "打开模型菜单", step2: "在底部关闭 Agent", retry: "再试一次", resume: "回到游戏", resumeFailed: "没能回到游戏，请再试一次。", siteTitle: "目前无法游玩", siteBody: "这个站台不能玩这张卡，请按返回键回到卡片页。", missingTitle: "找不到这段对话的游戏存档", missingBody: "这段对话的记录可以用来重新算出进度，也可以开新的一局。还原不会扣积分。", restore: "从对话记录还原", restoring: "正在还原…", restoreFailed: "这段对话的记录里没有可还原的游戏进度。", newGame: "开新的一局" },
-  "en": { title: "This step didn't finish", notCharged: "Nothing was charged.", unsure: "Check the chat history to see whether it was charged.", hint: "If Agent mode is on, turn it off and try again.", step1: "Open the model menu", step2: "Turn off Agent at bottom", retry: "Try again", resume: "Back to game", resumeFailed: "Couldn't get back to the game. Try again.", siteTitle: "Can't play right now", siteBody: "This site can't play this card right now. Use the back button to return.", missingTitle: "No game save found for this chat", missingBody: "The chat history can rebuild your progress, or you can start a new run. Restoring doesn't cost credits.", restore: "Restore from chat history", restoring: "Restoring…", restoreFailed: "This chat's history has no game progress to restore.", newGame: "Start a new run" },
-  "ja": { title: "完了できませんでした", notCharged: "ポイントは減っていません。", unsure: "消費の有無は会話履歴で確認できます。", hint: "Agentモードがオンなら、オフにしてからもう一度。", step1: "モデル選択を開く", step2: "下部のAgentをオフ", retry: "もう一度", resume: "ゲームに戻る", resumeFailed: "ゲームに戻れませんでした。もう一度お試しください。", siteTitle: "今は遊べません", siteBody: "現在このサイトではこのカードを遊べません。戻るボタンで戻ってください。", missingTitle: "この会話のゲームのセーブデータが見つかりません", missingBody: "会話履歴から進行状況を復元することも、新しいゲームをはじめることもできます。復元でポイントは減りません。", restore: "会話履歴から復元", restoring: "復元しています…", restoreFailed: "この会話の履歴に、復元できるゲームの進行状況がありません。", newGame: "新しいゲームをはじめる" },
-  "ko": { title: "끝내지 못했어요", notCharged: "포인트는 차감되지 않았어요.", unsure: "차감 여부는 대화 기록을 확인하세요.", hint: "Agent 모드가 켜져 있으면 끄고 다시 시도하세요.", step1: "모델 메뉴 열기", step2: "아래 Agent 끄기", retry: "다시 시도", resume: "게임으로", resumeFailed: "게임으로 돌아가지 못했어요. 다시 시도해 주세요.", siteTitle: "지금은 못 해요", siteBody: "이 사이트에서는 지금 이 카드를 플레이할 수 없어요. 뒤로 가기로 돌아가세요.", missingTitle: "이 대화의 게임 저장 데이터를 찾지 못했어요", missingBody: "대화 기록으로 진행 상황을 다시 계산하거나 새 판을 시작할 수 있어요. 복원해도 포인트는 차감되지 않아요.", restore: "대화 기록에서 복원", restoring: "복원하는 중…", restoreFailed: "이 대화 기록에는 복원할 수 있는 게임 진행 상황이 없어요.", newGame: "새 판 시작" },
+  "zh-Hant": { title: "這一步沒有完成", notCharged: "沒有扣積分。", unsure: "是否扣積分以對話紀錄為準。", hint: "開著 Agent 模式的話，先關掉再試。", step1: "打開模型選單", step2: "在底部關閉 Agent", retry: "再試一次", resume: "回到遊戲", resumeFailed: "沒能回到遊戲，請再試一次。", siteTitle: "目前無法遊玩", siteBody: "這個站台不能玩這張卡，請按返回鍵回到卡片頁。", missingTitle: "找不到這段對話的遊戲存檔", missingBody: "這段對話的紀錄可以用來重新算出進度，也可以開新的一局。還原不會扣積分。", restore: "從對話紀錄還原", restoring: "正在還原…", restoreFailed: "這段對話的紀錄裡沒有可還原的遊戲進度。", newGame: "開新的一局", restoreHint: "這段對話有先前的進度" },
+  "zh-Hans": { title: "这一步没有完成", notCharged: "没有扣积分。", unsure: "是否扣积分以对话记录为准。", hint: "开着 Agent 模式的话，先关掉再试。", step1: "打开模型菜单", step2: "在底部关闭 Agent", retry: "再试一次", resume: "回到游戏", resumeFailed: "没能回到游戏，请再试一次。", siteTitle: "目前无法游玩", siteBody: "这个站台不能玩这张卡，请按返回键回到卡片页。", missingTitle: "找不到这段对话的游戏存档", missingBody: "这段对话的记录可以用来重新算出进度，也可以开新的一局。还原不会扣积分。", restore: "从对话记录还原", restoring: "正在还原…", restoreFailed: "这段对话的记录里没有可还原的游戏进度。", newGame: "开新的一局", restoreHint: "这段对话有先前的进度" },
+  "en": { title: "This step didn't finish", notCharged: "Nothing was charged.", unsure: "Check the chat history to see whether it was charged.", hint: "If Agent mode is on, turn it off and try again.", step1: "Open the model menu", step2: "Turn off Agent at bottom", retry: "Try again", resume: "Back to game", resumeFailed: "Couldn't get back to the game. Try again.", siteTitle: "Can't play right now", siteBody: "This site can't play this card right now. Use the back button to return.", missingTitle: "No game save found for this chat", missingBody: "The chat history can rebuild your progress, or you can start a new run. Restoring doesn't cost credits.", restore: "Restore from chat history", restoring: "Restoring…", restoreFailed: "This chat's history has no game progress to restore.", newGame: "Start a new run", restoreHint: "Earlier progress found" },
+  "ja": { title: "完了できませんでした", notCharged: "ポイントは減っていません。", unsure: "消費の有無は会話履歴で確認できます。", hint: "Agentモードがオンなら、オフにしてからもう一度。", step1: "モデル選択を開く", step2: "下部のAgentをオフ", retry: "もう一度", resume: "ゲームに戻る", resumeFailed: "ゲームに戻れませんでした。もう一度お試しください。", siteTitle: "今は遊べません", siteBody: "現在このサイトではこのカードを遊べません。戻るボタンで戻ってください。", missingTitle: "この会話のゲームのセーブデータが見つかりません", missingBody: "会話履歴から進行状況を復元することも、新しいゲームをはじめることもできます。復元でポイントは減りません。", restore: "会話履歴から復元", restoring: "復元しています…", restoreFailed: "この会話の履歴に、復元できるゲームの進行状況がありません。", newGame: "新しいゲームをはじめる", restoreHint: "以前の進行状況があります" },
+  "ko": { title: "끝내지 못했어요", notCharged: "포인트는 차감되지 않았어요.", unsure: "차감 여부는 대화 기록을 확인하세요.", hint: "Agent 모드가 켜져 있으면 끄고 다시 시도하세요.", step1: "모델 메뉴 열기", step2: "아래 Agent 끄기", retry: "다시 시도", resume: "게임으로", resumeFailed: "게임으로 돌아가지 못했어요. 다시 시도해 주세요.", siteTitle: "지금은 못 해요", siteBody: "이 사이트에서는 지금 이 카드를 플레이할 수 없어요. 뒤로 가기로 돌아가세요.", missingTitle: "이 대화의 게임 저장 데이터를 찾지 못했어요", missingBody: "대화 기록으로 진행 상황을 다시 계산하거나 새 판을 시작할 수 있어요. 복원해도 포인트는 차감되지 않아요.", restore: "대화 기록에서 복원", restoring: "복원하는 중…", restoreFailed: "이 대화 기록에는 복원할 수 있는 게임 진행 상황이 없어요.", newGame: "새 판 시작", restoreHint: "이전 진행 상황이 있어요" },
 };
 
 // Same mapping as the sandbox shell: zh with hans/cn/sg is Simplified, other zh is
@@ -38,7 +40,7 @@ const CSS = `
 .hr-game-barrier--step{background:color-mix(in srgb,var(--chat-modal-bg) 72%,transparent)}
 .hr-game-barrier__box{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:min(360px,100%);max-height:100%;overflow:auto}
 .hr-game-barrier--site .hr-game-barrier__box{align-items:center;text-align:center}
-.hr-game-barrier--step .hr-game-barrier__box{padding:20px;border:1px solid var(--chat-border);border-radius:16px;background:var(--chat-modal-surface);box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.hr-game-barrier--step .hr-game-barrier__box{padding:20px;border:1px solid var(--chat-border);border-radius:16px;background:var(--chat-modal-bg,var(--chat-modal-surface));box-shadow:0 12px 32px rgba(0,0,0,.28)}
 .hr-game-barrier__icon{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--chat-modal-muted) 18%,transparent);color:var(--chat-modal-muted)}
 .hr-game-barrier__icon svg{width:28px;height:28px}
 .hr-game-barrier__title{margin:0;font-size:18px;font-weight:600;line-height:1.35}
@@ -51,7 +53,8 @@ const CSS = `
 /* The shell has no on-accent variable and white on the light accent is under 3:1, so the
    primary label is the one fixed colour here (6.7-7.0:1 on both default accents). */
 .hr-game-barrier__btn--primary{border:0;background:var(--chat-modal-accent);color:#17171c}
-.hr-game-barrier__btn--secondary{border:1px solid var(--chat-border);background:transparent;color:var(--chat-modal-text)}
+.hr-game-barrier__btn--secondary{border:1px solid var(--chat-modal-btn-border,var(--chat-border));background:var(--chat-modal-btn-bg,transparent);color:var(--chat-modal-text)}
+.hr-game-barrier__btn--secondary:disabled{color:var(--chat-modal-muted);opacity:.6;cursor:default}
 .hr-game-barrier__btn:focus-visible{outline:2px solid var(--chat-modal-accent);outline-offset:2px}
 .hr-game-barrier:lang(ja){line-break:strict;word-break:auto-phrase}
 .hr-game-barrier:lang(ko){word-break:keep-all}
@@ -69,7 +72,11 @@ const CSS = `
 .hr-game-resume:lang(ko){word-break:keep-all}
 @media (min-width:700px){.hr-game-resume__btn{width:auto}}
 @media (prefers-reduced-motion:reduce){.hr-game-resume__btn[aria-busy="true"] svg{animation:none}}
-@keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}`;
+@keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}
+.hr-game-resume--hint{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.hr-game-resume__hint{flex:1 1 10em;margin:0;color:var(--chat-text);text-wrap:balance}
+.hr-game-resume--hint .hr-game-resume__btn{flex:none;width:auto;white-space:nowrap}
+.hr-game-resume__note{flex:1 1 100%;margin:0;font-size:13px;color:var(--chat-modal-muted,var(--chat-text))}`;
 
 const PAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3.2a2.4 2.4 0 0 1-4.2 1.1L14.6 15H9.4l-1.6 1.8a2.4 2.4 0 0 1-4.2-1.1L3 12.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.5h.01M17.5 13h.01"/></svg>';
 const SPIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>';
@@ -104,12 +111,14 @@ function injectCss() {
  *                                             with the player and runs it
  * @param {() => void} [o.onNewGame] starts a new game; with it the barrier answers
  *                                     save:missing after the first mount with case R
+ * @param {() => boolean} [o.canRestore] the card's own guard: false keeps R away (R also
+ *                                       stays away while game.locked is set)
  * @param {string[]} [o.needs] capabilities without which the card cannot be played
  * @param {object} [o.text]    overrides for the barrier copy
  * @param {number} [o.pollMs]  how often the needed capabilities are read again: the host
  *                             can switch contexts on or off while the page is open
  */
-export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewGame, needs = ['contexts'], text, pollMs = 2000 } = {}) {
+export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewGame, canRestore, needs = ['contexts'], text, pollMs = 2000 } = {}) {
   const lang = barrierLocale(sdk?.user?.get?.()?.locale);
   const t = { ...TEXT[lang], ...(text || {}) };
   const offs = [];
@@ -159,7 +168,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     clearPanel();
     release();
     if (ready) {
-      if (sdk.stage.visible()) Promise.resolve().then(mount).catch((error) => { console.warn('[game-barrier] remount failed', error); showResume(true); });
+      if (sdk.stage.visible()) Promise.resolve().then(mount).then(() => { if (wantRestore && !blocked && !disposed) showRestore(); }).catch((error) => { console.warn('[game-barrier] remount failed', error); showResume(true); });
       else showResume(false);
     }
   }
@@ -211,9 +220,16 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
 
   // R: reading the chat history happens only on the press (it is the player's choice,
   // never automatic). A failed restore emits save:missing again; restoring ignores it.
+  // wantRestore keeps R across the site panel (A); chat ties a running restore to the
+  // chat it started in, so its result never lands on the next chat's screen.
   let restoring = false;
+  let wantRestore = false;
+  let chat = 0;
   function showRestore() {
-    if (blocked || disposed || typeof onNewGame !== 'function') return;
+    if (disposed || typeof onNewGame !== 'function' || game.locked) return;
+    if (typeof canRestore === 'function' && !canRestore()) return;
+    wantRestore = true;
+    if (blocked) return;
     clearPanel();
     const id = 'hr-game-barrier-' + (++seq);
     panel = node('div', 'hr-game-barrier hr-game-barrier--step');
@@ -233,16 +249,17 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     again.type = 'button';
     const fresh = node('button', 'hr-game-barrier__btn hr-game-barrier__btn--secondary', t.newGame);
     fresh.type = 'button';
-    fresh.addEventListener('click', () => { clearPanel(); root.focus?.({ preventScroll: true }); onNewGame(); });
+    fresh.addEventListener('click', () => { wantRestore = false; clearPanel(); root.focus?.({ preventScroll: true }); onNewGame(); });
     again.addEventListener('click', async () => {
+      const mine = chat;
       restoring = true;
       again.disabled = fresh.disabled = true;
       again.setAttribute('aria-busy', 'true');
       again.textContent = t.restoring;
       let ok = false;
-      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { restoring = false; }
-      if (disposed || !panel || !box.isConnected) return;
-      if (ok) { clearPanel(); root.focus?.({ preventScroll: true }); return; }
+      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { if (mine === chat) restoring = false; }
+      if (disposed || mine !== chat || !panel || !box.isConnected) return;
+      if (ok) { wantRestore = false; clearPanel(); root.focus?.({ preventScroll: true }); return; }
       body.textContent = t.restoreFailed;
       again.remove();
       fresh.disabled = false;
@@ -272,9 +289,57 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     if (resume) { resume.remove(); resume = null; }
   }
 
+  // The strip shares the return entry's place above the composer; the return entry wins.
+  let hint = null;
+  let hintTimer = null;
+  function hideHint() {
+    clearTimeout(hintTimer);
+    if (hint) { hint.remove(); hint = null; }
+  }
+  function showHint() {
+    if (blocked || disposed || resume || game.locked) return;
+    if (typeof canRestore === 'function' && !canRestore()) return;
+    hideHint();
+    const strip = node('div', 'hr-game-resume hr-game-resume--hint');
+    strip.lang = lang;
+    strip.dataset.barrier = 'restore-hint';
+    const text = node('p', 'hr-game-resume__hint', t.restoreHint);
+    const button = node('button', 'hr-game-resume__btn', t.restore);
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      const mine = chat;
+      restoring = true;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = t.restoring;
+      let ok = false;
+      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { if (mine === chat) restoring = false; }
+      if (hint !== strip || mine !== chat) return;
+      if (ok) { hideHint(); return; }
+      const fail = node('p', 'hr-game-resume__note', t.restoreFailed);
+      fail.setAttribute('aria-live', 'polite');
+      strip.replaceChildren(fail);
+      hintTimer = setTimeout(() => { if (hint === strip) hideHint(); }, 4000);
+    });
+    strip.append(text, button);
+    hint = strip;
+    const composer = document.querySelector('[data-chat="composer"]');
+    if (composer && composer.parentNode) composer.before(strip);
+    else (document.querySelector('[data-chat="root"]') || document.body).append(strip);
+    // The busy label must not change the button's width, or the hint re-wraps and the
+    // strip jumps; take the wider of the two labels up front.
+    const idle = button.getBoundingClientRect().width;
+    button.textContent = t.restoring;
+    const busy = button.getBoundingClientRect().width;
+    button.textContent = t.restore;
+    if (idle && busy) button.style.minWidth = Math.ceil(Math.max(idle, busy)) + 'px';
+  }
+
   function showResume(failed) {
     if (blocked || disposed) return;
     hideResume();
+    hideHint();
     resume = node('div', 'hr-game-resume');
     resume.lang = lang;
     if (failed) {
@@ -331,6 +396,26 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   });
   // A new chat's first load has no save on purpose, so R waits for the first mount.
   listen('save:missing', () => { if (ready && !restoring) showRestore(); });
+  // Any restore that lands (the player went back to a chat that has a save) makes R
+  // stale; its "new game" would overwrite that progress.
+  listen('state:change', (e) => {
+    if (e?.reason === 'restore' && !restoring) {
+      wantRestore = false;
+      if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
+    }
+    // The strip is for the start of a game: the player's first command or any restore ends it.
+    if (hint && !restoring && (e?.reason === 'restore' || (e?.reason === 'command' && e?.source === 'player'))) hideHint();
+  });
+  // R and the strip belong to the chat they were shown in. The core reads the next
+  // chat's save after this and says save:missing again if that chat has none.
+  sdk.on?.('conversation:switch', () => {
+    if (disposed) return;
+    chat++;
+    restoring = false;
+    wantRestore = false;
+    hideHint();
+    if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
+  });
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 
@@ -350,6 +435,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     clearInterval(timer);
     for (const off of offs) off();
     hideResume();
+    hideHint();
     clearPanel();
   }
 
@@ -368,6 +454,8 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     },
     // Shows R now, for a card that knows a save should exist before its first mount.
     offerRestore() { showRestore(); },
+    // Shows the quiet strip, for a forked chat whose history has earlier progress.
+    offerHistoryRestore() { showHint(); },
     dispose,
   };
 }
