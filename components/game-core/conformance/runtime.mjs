@@ -987,6 +987,263 @@ function registerCases(check, { createGame, hashState }) {
     });
   });
 
+  check('stable-conversation-identity', 'archive failure and recovery preserve the original conversation and same-key lookup', async t => {
+    for (const initiallyOffline of [false, true]) {
+      for (const settled of [false, true]) await t.test(`offline first=${initiallyOffline}, settled=${settled}`, async () => {
+        const f = fixture();
+        const def = definition();
+        const original = createGame(def, f.sdk);
+        const archive = f.sdk.archive.list;
+        let callId;
+        const keys = [];
+        f.sdk.context.run = async (_, vars, opts) => {
+          keys.push(opts.idempotencyKey);
+          callId ??= f.admit(vars);
+          return { ...model(), callId, settled };
+        };
+        assert.equal(await original.save.restore(), false);
+        if (initiallyOffline) f.sdk.archive.list = async () => { throw Object.assign(new Error('Timeout'), { code: 'NETWORK' }); };
+        const result = await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+        assert.equal(result.rows.at(-1).status, settled ? 'applied' : 'unknown');
+        const saved = f.stored.get('hg-pending');
+        assert.equal(saved.position.conversation, 'opaque');
+        assert.equal(saved.position.historyKey, 'history-opaque');
+        f.sdk.archive.list = initiallyOffline ? archive : async () => { throw Object.assign(new Error('Timeout'), { code: 'NETWORK' }); };
+        let contextReads = 0;
+        const list = f.sdk.context.list;
+        f.sdk.context.list = (...args) => { contextReads++; return list(...args); };
+        const reopened = createGame(def, f.sdk);
+        assert.equal(await reopened.save.restore(), true);
+        assert.equal(reopened.state.value, settled ? 2 : 0);
+        assert.equal((await reopened.turn.resume())?.rows.at(-1).status ?? null, settled ? null : 'unknown');
+        assert.equal(await reopened.save.historyAvailable(), null);
+        assert.equal(contextReads, 0);
+        if (!settled) {
+          const originalKey = keys.at(-1);
+          const before = keys.length;
+          f.sdk.context.run = async (_, __, opts) => {
+            keys.push(opts.idempotencyKey);
+            return { ...model(), callId };
+          };
+          assert.equal((await reopened.turn.resume({ manual: true })).rows.at(-1).status, 'applied');
+          assert.deepEqual(keys.slice(before), [originalKey]);
+          f.sdk.archive.list = archive;
+          const reader = createGame(def, f.sdk);
+          assert.equal(await reader.save.restore(), true);
+          assert.equal(reader.state.value, 2);
+        }
+      });
+    }
+  });
+
+  check('legacy-conversation-identity', 'a history-key journal keeps its pinned route when archives become available', async () => {
+    const f = fixture();
+    const archive = f.sdk.archive;
+    delete f.sdk.archive;
+    const def = definition();
+    const original = createGame(def, f.sdk);
+    let callId;
+    f.sdk.context.run = async (_, vars) => {
+      callId ??= f.admit(vars);
+      return { ...model(), callId, settled: false };
+    };
+    await original.turn.run(await original.turn.plan(planSteps), { maxCharge: 6 });
+    const saved = f.stored.get('hg-pending');
+    assert.equal(saved.position.conversation, 'history-opaque');
+    const key = saved.inFlight.key;
+
+    f.sdk.archive = archive;
+    const restored = createGame(def, f.sdk);
+    assert.equal(await restored.save.restore(), true);
+    assert.equal(restored.turn.pending()?.state, 'in-flight');
+    f.sdk.context.run = async (_, __, opts) => {
+      assert.equal(opts.idempotencyKey, key);
+      return { ...model(), callId };
+    };
+    assert.equal((await restored.turn.resume({ manual: true })).rows.at(-1).status, 'applied');
+    assert.equal(f.stored.get('hg-pending').position.conversation, 'history-opaque');
+    assert.equal(f.stored.get('hg-pending').position.archiveId, 'opaque');
+    const read = createGame(def, f.sdk);
+    const history = f.sdk.history.list;
+    f.sdk.history.list = async () => { throw new Error('History timeout'); };
+    f.sdk.archive.list = async () => ({ items: [{ id: 'opaque', isCurrent: true, messageCount: 0 }] });
+    const before = structuredClone(f.stored);
+    assert.equal(await read.save.restore(), false);
+    assert.equal(await read.save.historyAvailable(), null);
+    assert.equal(read.save.startNew(), false);
+    assert.deepEqual(f.stored, before);
+    f.sdk.history.list = history;
+    assert.equal(await read.save.restore(), true);
+    assert.equal(read.state.value, 2);
+  });
+
+  check('unknown-or-conflicting-identity', 'without a trustworthy identity no slot probe, paid send or write is allowed', async () => {
+    const f = fixture();
+    const def = definition();
+    const archive = f.sdk.archive.list;
+    f.sdk.archive.list = async () => { throw Object.assign(new Error('Timeout'), { code: 'NETWORK' }); };
+    const unknown = createGame(def, f.sdk);
+    assert.equal(await unknown.save.restore(), false);
+    assert.equal(await unknown.save.historyAvailable(), null);
+    const result = await unknown.turn.run(await unknown.turn.plan(planSteps), { maxCharge: 6 });
+    assert.equal(result.rows.at(-1).error, 'progress_unverified');
+    assert.deepEqual(f.writes, []);
+    assert.equal(f.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+
+    f.sdk.archive.list = archive;
+    const original = createGame(def, f.sdk);
+    assert.equal((await original.save.checkpoint()).ok, true);
+    const snapshot = structuredClone(f.stored);
+    f.sdk.archive.list = async () => ({ items: [{ id: 'unrelated', isCurrent: true }] });
+    const conflict = createGame(def, f.sdk);
+    assert.equal(await conflict.save.restore(), false);
+    assert.equal(await conflict.save.historyAvailable(), null);
+    assert.equal(conflict.save.startNew(), false);
+    assert.deepEqual(await conflict.save.checkpoint(), { ok: false, reason: 'denied' });
+    assert.deepEqual(f.stored, snapshot);
+  });
+
+  check('identity-during-switch', 'a switch without an ID cannot combine new history with the previous archive', async () => {
+    const f = fixture();
+    const def = definition();
+    const page = createGame(def, f.sdk);
+    assert.equal(page.dispatch(tool, { by: 4 }).ok, true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+    const initial = structuredClone(f.stored);
+    const archive = f.sdk.archive.list;
+    f.transcript.id = 'other';
+    f.sdk.archive.list = async () => ({ items: [{ id: 'opaque', isCurrent: true }] });
+    const missing = nextGameEvent(page, 'save:missing');
+    f.emit('conversation:switch', {});
+    f.emit('conversation:switch', {});
+    await missing;
+    assert.equal(await page.save.historyAvailable(), null);
+    assert.equal(page.save.startNew(), false);
+    assert.deepEqual(await page.save.checkpoint(), { ok: false, reason: 'denied' });
+    assert.deepEqual(f.stored, initial);
+
+    f.sdk.archive.list = archive;
+    assert.equal(await page.save.restore(), false);
+    assert.equal(await page.save.historyAvailable(), false);
+    assert.equal(page.save.startNew(), true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+    const otherSnapshot = f.stored.get('hg-meta').entries.at(-1);
+    assert.equal(otherSnapshot.conversation, 'other');
+    assert.equal(otherSnapshot.position.historyKey, 'history-other');
+  });
+
+  check('empty-archive-during-switch', 'an unidentified switch cannot reopen the previous empty archive', async () => {
+    const f = fixture();
+    const def = definition();
+    let archiveId = 'opaque';
+    f.sdk.archive.list = async () => ({ items: [{ id: archiveId, isCurrent: true, messageCount: 0 }] });
+    f.sdk.history.list = async () => { throw new Error('History not yet available'); };
+    const page = createGame(def, f.sdk);
+    await page.save.restore();
+    assert.equal(page.dispatch(tool, { by: 4 }).ok, true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+    const initial = structuredClone(f.stored);
+    const missing = nextGameEvent(page, 'save:missing');
+    f.emit('conversation:switch', {});
+    await missing;
+    assert.equal(page.dispatch(tool, { by: 7 }).ok, false);
+    assert.equal((await page.save.checkpoint()).ok, false);
+    assert.deepEqual(f.stored, initial);
+
+    archiveId = 'other';
+    assert.equal(await page.save.restore(), false);
+    assert.equal(page.save.startNew(), true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+    const other = f.stored.get('hg-meta').entries.at(-1);
+    assert.equal(other.conversation, 'other');
+    archiveId = 'opaque';
+    const original = createGame(def, f.sdk);
+    assert.equal(await original.save.restore(), true);
+    assert.equal(original.state.value, 4);
+  });
+
+  check('previous-history-during-switch', 'a new archive cannot bind to the previous conversation history', async () => {
+    const f = fixture();
+    const archive = f.sdk.archive;
+    delete f.sdk.archive;
+    const def = definition();
+    const page = createGame(def, f.sdk);
+    assert.equal(page.dispatch(tool, { by: 4 }).ok, true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+    const initial = structuredClone(f.stored);
+    f.sdk.archive = archive;
+    f.transcript.id = 'other';
+    const current = f.sdk.history.list;
+    f.sdk.history.list = async () => ({ conversationKey: 'history-opaque', revision: '1', complete: true, items: [] });
+    const missing = nextGameEvent(page, 'save:missing');
+    f.emit('conversation:switch', { conversationId: 'other' });
+    await missing;
+    assert.equal(await page.save.historyAvailable(), null);
+    assert.equal(page.save.startNew(), false);
+    assert.equal(page.dispatch(tool, { by: 1 }).ok, false);
+    assert.deepEqual(f.stored, initial);
+    f.sdk.history.list = current;
+    assert.equal(await page.save.restore(), false);
+    assert.equal(await page.save.historyAvailable(), false);
+    assert.equal(page.save.startNew(), true);
+  });
+
+  check('late-history-after-empty-switch', 'an empty archive does not clear the previous conversation history check', async () => {
+    const f = fixture();
+    const archive = f.sdk.archive;
+    const history = f.sdk.history.list;
+    delete f.sdk.archive;
+    const page = createGame(definition(), f.sdk);
+    assert.equal(page.dispatch(tool, { by: 4 }).ok, true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+    const initial = structuredClone(f.stored);
+
+    f.transcript.id = 'other';
+    f.sdk.archive = { async list() { return { items: [{ id: 'other', isCurrent: true, messageCount: 0 }] }; } };
+    f.sdk.history.list = async () => { throw new Error('History not yet ready'); };
+    const missing = nextGameEvent(page, 'save:missing');
+    f.emit('conversation:switch', { conversationId: 'other' });
+    await missing;
+    assert.equal(page.save.startNew('other-seed'), true);
+    assert.equal(page.state.value, 0);
+
+    f.sdk.history.list = async () => ({ conversationKey: 'history-opaque', revision: '1', complete: true, items: [] });
+    assert.equal(await page.save.restore(), false);
+    assert.equal(page.state.value, 0);
+    assert.equal(page.dispatch(tool, { by: 8 }).ok, false);
+    assert.equal((await page.save.checkpoint()).ok, false);
+    assert.deepEqual(f.stored, initial);
+    assert.equal(f.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+
+    f.sdk.archive = archive;
+    f.sdk.history.list = history;
+    assert.equal(await page.save.restore(), false);
+    assert.equal(page.save.startNew('other-seed'), true);
+    assert.equal((await page.save.checkpoint()).ok, true);
+  });
+
+  check('unidentified-local-save', 'an identity timeout cannot turn a saved conversation into an empty board', async () => {
+    const f = fixture();
+    delete f.sdk.archive;
+    const def = definition();
+    const original = createGame(def, f.sdk);
+    assert.equal(original.dispatch(tool, { by: 3 }).ok, true);
+    assert.equal((await original.save.checkpoint()).ok, true);
+    const before = structuredClone(f.stored);
+    const list = f.sdk.history.list;
+    f.sdk.history.list = async () => { throw new Error('History timeout'); };
+    const reopened = createGame(def, f.sdk);
+    assert.equal(await reopened.save.restore(), false);
+    assert.equal(await reopened.save.historyAvailable(), null);
+    assert.equal(reopened.save.startNew(), false);
+    assert.equal(reopened.dispatch(tool, { by: 10 }).ok, false);
+    assert.equal((await reopened.save.checkpoint()).ok, false);
+    assert.deepEqual(f.stored, before);
+    f.sdk.history.list = list;
+    assert.equal(await reopened.save.restore(), true);
+    assert.equal(reopened.state.value, 3);
+  });
+
   check('local-missing-hint', 'a late subscriber learns that the local save no longer matches this conversation', async () => {
     const f = fixture();
     const def = definition();

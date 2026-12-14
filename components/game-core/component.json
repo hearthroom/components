@@ -45,14 +45,14 @@
     },
     {
       "path": "conformance/runtime.mjs",
-      "bytes": 54645,
-      "sha256": "c42960fd9ec083a350d9baeeae2b29cef259612a7837a03034fa72ccbe28f6b7",
+      "bytes": 67242,
+      "sha256": "ef08614515c66e8d67aa249bd729410264cf309c76319916523b3a1cfaff2815",
       "license": "MIT"
     },
     {
       "path": "dist/index.mjs",
-      "bytes": 182307,
-      "sha256": "02d49a7114d12ec61a0fb2e9dbbad0ffe23130691e79d6fb3654a8b95517444b",
+      "bytes": 184159,
+      "sha256": "3f9791310c3e66a5cc9162cdb8349dd2e3a32a688506f9ff7641fc84089ec221",
       "license": "MIT"
     }
   ],
