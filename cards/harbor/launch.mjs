@@ -106,7 +106,7 @@ async function start() {
     // stage open, or a chat switch, closes the stage; the barrier's return entry
     // above the composer mounts the engine again into the same root.
     barrier = createBarrier({ sdk, game, root, mount: () => adapter.mount(host, game), unmount: () => adapter.unmount() });
-    if (barrier.blocked) return;
+    await barrier.whenPlayable();
     if (ENGINE === 'three') {
       const { THREE, createThreeAdapter } = await import(url('engine/three'));
       adapter = createThreeAdapter({ THREE, sdk, scene: harborScene({ waterKey: 'water', crateKey: 'crate', sfxKey: 'sfx-pick', insets: hudInsets }) });

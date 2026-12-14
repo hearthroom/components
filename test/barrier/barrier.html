@@ -14,7 +14,7 @@ const results = [];
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 
-function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false } = {}) {
+function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = false, pollMs = 60000 } = {}) {
   stageEl.textContent = '';
   document.querySelectorAll('.hr-game-resume').forEach((n) => n.remove());
   const listeners = new Map();
@@ -47,9 +47,10 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
     unmount: () => { log.push('unmount'); },
     ...(noRetry ? {} : { onRetry: retry }),
     ...(needs ? { needs } : {}),
+    pollMs,
   });
   return {
-    barrier, root, log, sdk,
+    barrier, root, log, sdk, game,
     emit: (type, e) => { for (const fn of [...(listeners.get(type) || [])]) fn({ type, ...e }); },
     shell: (type) => { for (const fn of sdkListeners.get(type) || []) fn(); },
     back() { open = false; for (const fn of sdkListeners.get('stage:close') || []) fn(); },
@@ -175,6 +176,27 @@ const cases = {
     check(!s.bar(), 'nothing before the first mount');
     s.barrier.mounted();
     check(s.bar() && s.log.includes('unmount'), 'engine put away, entry shown');
+  },
+  async 'A lifts when the host turns the capability on, and the card continues'() {
+    const s = setup({ contexts: false, pollMs: 20 });
+    let continued = false;
+    s.barrier.whenPlayable().then(() => { continued = true; });
+    await wait(80);
+    check(s.panel() && !continued, 'still blocked');
+    s.game.capabilities.contexts = true;
+    await wait(80);
+    check(!s.panel() && !s.barrier.blocked && continued, 'panel gone and the card continues');
+  },
+  async 'losing the capability mid-game puts the engine away until it returns'() {
+    const s = setup({ pollMs: 20 });
+    await s.barrier.whenPlayable();
+    s.barrier.mounted();
+    s.game.capabilities.contexts = false;
+    await wait(80);
+    check(s.panel() && s.panel().getAttribute('role') === 'alert' && s.log.at(-1) === 'unmount', 'A over an unmounted engine');
+    s.game.capabilities.contexts = true;
+    await wait(80);
+    check(!s.panel() && s.log.at(-1) === 'mount', 'engine mounted again');
   },
   'dispose removes everything and stops listening'() {
     const s = setup();

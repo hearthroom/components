@@ -494,3 +494,28 @@ test('an acknowledged cancelled attempt stays unknown after reload without anoth
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);
   assert.equal(reopened.state.value, 0);
 });
+
+// official/game-barrier reads exactly these events. B1: an unsent main row as
+// turn:step, then turn:done, after which retryQuote works. B2: turn:needs-attention
+// on the main channel. Change them only together with the barrier.
+test('main-chat outcomes reach the barrier as the events it listens to', async () => {
+  const f = fixture();
+  f.sdk.message.send = async () => { throw Object.assign(new Error('Denied'), { code: 'UNAUTHORIZED' }); };
+  const game = createGame(definition(), f.sdk);
+  const seen = [];
+  game.on('turn:step', (e) => seen.push(['step', e.channel, e.delivery, e.charged, e.settled]));
+  game.on('turn:done', () => seen.push(['done']));
+  game.on('turn:needs-attention', (e) => seen.push(['attention', e.channel]));
+  await game.turn.run(await game.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
+  assert.deepEqual(seen, [['step', 'main', 'not_sent', 0, true], ['done']]);
+  const again = await game.turn.retryQuote();
+  assert.equal(again.steps[0].ok, true);
+
+  const g = fixture();
+  g.sdk.message.send = async () => { throw Object.assign(new Error('Lost'), { code: 'NETWORK' }); };
+  const unsure = createGame(definition(), g.sdk);
+  const events = [];
+  unsure.on('turn:needs-attention', (e) => events.push([e.channel, e.delivery, e.charged]));
+  await unsure.turn.run(await unsure.turn.plan([{ step: 'main' }]), { maxCharge: 10 });
+  assert.deepEqual(events, [['main', 'unknown', null]]);
+});
