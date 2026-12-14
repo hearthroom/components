@@ -12,7 +12,10 @@
         },
         "howToPlay": {
           "type": "string",
-          "pattern": "^(?:[^\\r\\n]+(?:(?:\\r\\n|\\r|\\n)[^\\r\\n]+){0,2})(?![\\s\\S])"
+          "pattern": "^([^\\r\\n]+((\\r\\n|\\r|\\n)[^\\r\\n]+){0,2})$",
+          "not": {
+            "pattern": "[\\r\\n]$"
+          }
         }
       },
       "required": [
