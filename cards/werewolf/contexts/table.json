@@ -53,6 +53,9 @@
             "ja",
             "ko"
           ]
+        },
+        "hgRepair": {
+          "type": "string"
         }
       },
       "required": [

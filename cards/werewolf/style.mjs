@@ -57,7 +57,7 @@ export const style = `
 .guild input::placeholder {color:#b6acbd}
 .guild .danger {color:#ff9995}
 .guild .charges {font-size:13px;overflow-wrap:anywhere;color:var(--quiet)}
-.guild .notice {color:#ffdfac}
+.guild .notice {color:#ffdfac;white-space:pre-line}
 .guild summary {cursor:pointer;min-height:44px;line-height:1.5;padding:10px 0}
 .guild .spread.meeting .board {display:none}
 .guild .spread:not(.meeting) .log {display:none}

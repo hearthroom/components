@@ -1,6 +1,6 @@
 import { guild, rules, actors, room, evidence, moving, alive } from './game.mjs';
 import { guildScene, colors } from './scene.mjs';
-import { planHearing, hearingSession } from './hearing.mjs';
+import { planHearing, hearingSession, ceiling } from './hearing.mjs';
 import { style } from './style.mjs';
 
 // prettier-ignore
@@ -80,6 +80,7 @@ async function start(root) {
     missing = false,
     uncertain = false;
   let navigating = false;
+  let provisionalRows = 0;
   let receipts = [],
     ready = false,
     lastPhase = '',
@@ -103,6 +104,7 @@ async function start(root) {
     quote = null;
     target = '';
     lie = '';
+    provisionalRows = 0;
     receipts = [];
     uncertain = false;
     missing = false;
@@ -154,28 +156,40 @@ async function start(root) {
     }
     const row = result?.rows?.at(-1);
     if (!row) return;
-    const confirmed = row.settled === true && Number.isFinite(row.charged);
-    uncertain = !confirmed || row.status === 'unknown';
-    const status =
-      {
-        applied: ui.statusApplied,
-        fallback: ui.statusFallback,
-        stopped: ui.statusStopped,
-        failed: ui.statusFailed,
-      }[row.status] || ui.statusPending;
-    receipts.push(
-      tr(confirmed ? 'receiptCharged' : 'receiptCheck', {
-        who: names[row.step] || names.table,
-        status,
-        n: row.charged,
-      }),
-    );
+    if (provisionalRows) receipts.splice(-provisionalRows);
+    const retried = result.rows.length > 1;
+    uncertain = false;
+    for (const attempt of result.rows) {
+      const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
+      if (!confirmed || attempt.status === 'unknown') uncertain = true;
+      const status =
+        {
+          applied: ui.statusApplied,
+          fallback: retried ? ui.statusFallback : ui.statusFailed,
+          stopped: ui.statusStopped,
+          failed: ui.statusFailed,
+        }[attempt.status] || ui.statusPending;
+      receipts.push(
+        tr(confirmed ? 'receiptCharged' : 'receiptCheck', {
+          who: names[attempt.step] || names.table,
+          status,
+          n: attempt.charged,
+        }),
+      );
+    }
+    provisionalRows = uncertain ? result.rows.length : 0;
     if (uncertain) notice = ui.receiptUncertain;
     else if (['failed', 'stopped'].includes(row.status)) notice = ui.stepFailed;
-    else {
+    else if (row.status === 'fallback') {
+      notice = retried ? ui.fallbackNotice : ui.stepFailed;
+      if (row.step !== 'table' && alive(game.state).includes(row.step)) {
+        target = row.step;
+        notice += '\n' + evidence(game.state, target, game.state.book[target].length - 1, locale);
+      }
+    } else {
       lie = '';
       target = '';
-      notice = row.status === 'fallback' ? ui.fallbackNotice : '';
+      notice = '';
     }
   }
   async function reconcile() {
@@ -209,7 +223,7 @@ async function start(root) {
     try {
       const plan = await planHearing(game, id, lie.trim(), locale);
       if (token !== generation) return;
-      if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(plan.maxCharge) && plan.maxCharge > 0)
+      if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(ceiling(plan)) && plan.maxCharge > 0)
         quote = plan;
       else notice = ui.quoteFail;
     } catch {
@@ -333,8 +347,8 @@ async function start(root) {
           ? 'confirmCallMax'
           : 'confirmCallExpected';
       body.append(
-        hint(tr('maxCharge', { max: quote.maxCharge })),
-        strong(tr(key, { name: names[target], n: quote.expectedCharge ?? quote.maxCharge }), confirm),
+        hint(tr('maxCharge', { max: ceiling(quote) })),
+        strong(tr(key, { name: names[target], n: quote.expectedCharge ?? ceiling(quote) }), confirm),
         button(ui.cancel, () => {
           quote = null;
           draw();

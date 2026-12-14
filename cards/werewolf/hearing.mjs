@@ -1,4 +1,7 @@
-import { alive } from './game.mjs';
+import { alive, rules } from './game.mjs';
+
+// The pinned core quotes one attempt. Keep its quote intact for run().
+export const ceiling = (quote) => quote.maxCharge * (1 + rules.repairs);
 
 // hg is model-visible. Rebase on a verified snapshot to omit movement and other
 // speakers' command arguments, including when the player cancels and asks again.
@@ -28,7 +31,7 @@ export function hearingSession(createGame, guild, sdk, options) {
       return { rows: [], refused: 'EXPIRED' };
     try {
       const result = await (quote
-        ? game.turn.run(quote, { maxCharge: quote.maxCharge })
+        ? game.turn.run(quote, { maxCharge: ceiling(quote) })
         : game.turn.resume());
       if (!result && game.turn.pending()) throw new Error('Unresolved turn');
       return result;

@@ -1,5 +1,5 @@
 import { dictionary, language, format } from './i18n.mjs';
-export const rules = { callsPerNight: 3, nights: 2, estimated: 115, secondSeconds: 20, seenPenalty: 2 };
+export const rules = { repairs: 1, callsPerNight: 3, nights: 2, estimated: 115, secondSeconds: 20, seenPenalty: 2 };
 export const actors = ['seer', 'cook', 'knight', 'clerk'];
 export const tickMs = 250;
 export const cup = 24;
@@ -248,6 +248,13 @@ export const guild = {
         }
       },
     ),
+    // The receipt is retained by the core. No witness, vote or statement is invented.
+    noStatement: action(
+      {},
+      (s) => s.phase === 'table' || s.phase === 'question',
+      () => {},
+      ['system'],
+    ),
     leave: action(
       {},
       (s) => s.phase === 'table' || s.phase === 'question',
@@ -272,7 +279,7 @@ export const guild = {
     context: id,
     tool: tool(id),
     purpose: id,
-    repair: 0,
+    repair: rules.repairs,
     vars: (s, input) => {
       const locale = language(input?.locale);
       const t = dictionary(locale);
@@ -292,15 +299,6 @@ export const guild = {
         })),
       };
     },
-    fallback: (s, input) => {
-      const silent = (who) => ({
-        line: dictionary(input?.locale).fallbackLine,
-        pick: Math.max(0, s.book[who].length - 1),
-      });
-      return {
-        name: tool(id),
-        args: { ...(id === 'table' ? map(actors, silent) : silent(id)), votes: map(seats, () => 0) },
-      };
-    },
+    fallback: () => ({ name: 'noStatement', args: {} }),
   })),
 };

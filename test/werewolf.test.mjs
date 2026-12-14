@@ -132,7 +132,7 @@ function fixture() {
   const session = hearingSession(createGame, guild, sdk, { seed: 'night' });
   return { sdk, g: session.game, execute: session.execute, requests, runs };
 }
-test('real turn API keeps replays and other seats out of quotes; invalid speech incurs no repair', async (t) => {
+test('one repair keeps private testimony isolated and invalid replies never use a question', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const { g, requests, runs, execute } = fixture();
   enter(g);
@@ -145,10 +145,16 @@ test('real turn API keeps replays and other seats out of quotes; invalid speech 
   t.mock.timers.tick(61000);
   const q2 = await planHearing(g, 'cook', '我在找鹽。');
   assert.equal(runs.length, 1);
+  const before = g.state;
   const r = await execute(q2);
-  assert.equal(r.rows[0].status, 'fallback');
-  assert.equal(runs.length, 2);
-  assert.deepEqual(requests, runs);
+  assert.deepEqual(r.rows.map((r) => r.status), ['failed', 'fallback']);
+  assert.equal(r.charged, 34);
+  assert.equal(runs.length, 3);
+  assert.deepEqual(g.state, before);
+  assert.deepEqual(requests, runs.slice(0, 2));
+  const { hgRepair, ...retried } = runs[2].vars;
+  assert.equal(typeof hgRepair, 'string');
+  assert.deepEqual(retried.witnesses, runs[1].vars.witnesses);
   for (const call of runs) assert.deepEqual(call.vars.hg.commands, []);
   assert.deepEqual(Object.keys(runs[1].vars.witnesses), ['cook']);
   assert.deepEqual(runs[1].vars.witnesses.cook.memory, [reply.line]);
@@ -324,4 +330,48 @@ test('leaving a hearing ends locally with the existing record, without a vote or
     assert.equal(requests.length, 0);
     assert.equal(runs.length, 0);
   }
+});
+
+test('one successful repair uses one statement and the player-approved ceiling for both calls', async () => {
+  const { g, sdk, execute, runs } = fixture();
+  enter(g);
+  ticks(g, 120);
+  let ceiling;
+  sdk.batch.open = async ({ maxCharge }) => {
+    ceiling = maxCharge;
+    return { batchId: 'local' };
+  };
+  const original = sdk.context.run;
+  sdk.context.run = async (...params) => {
+    const response = await original(...params);
+    if (runs.length === 1) response.toolCall.valid = false;
+    return response;
+  };
+  const quote = await planHearing(g, 'table', '');
+  const result = await execute(quote);
+  assert.equal(ceiling, 50);
+  assert.equal(runs.length, 2);
+  assert.deepEqual(result.rows.map((r) => r.status), ['failed', 'applied']);
+  assert.equal(result.charged, 34);
+  assert.equal(g.state.calls, 1);
+  assert.equal(g.state.minutes.length, 1);
+});
+
+test('a repair above the remaining limit is not submitted and never costs a statement', async () => {
+  const { g, sdk, execute, runs } = fixture();
+  enter(g);
+  ticks(g, 120);
+  const original = sdk.context.run;
+  sdk.context.run = async (...params) => {
+    const response = await original(...params);
+    response.toolCall.valid = false;
+    sdk.context.quote = async () => ({ maxCharge: 34 });
+    return response;
+  };
+  const before = g.state;
+  const result = await execute(await planHearing(g, 'table', ''));
+  assert.equal(result.rows.at(-1).status, 'stopped');
+  assert.equal(runs.length, 1);
+  assert.equal(result.charged, 17);
+  assert.deepEqual(g.state, before);
 });
