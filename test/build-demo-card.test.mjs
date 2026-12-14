@@ -28,7 +28,7 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     assert.deepEqual(card.tools, seed.tools);
     assert.ok(existsSync(join(out, 'promo/one.webp')), 'promo image copied');
     assert.deepEqual(readdirSync(join(out, 'contexts')).sort(), ['fixture.json', 'fixture.preset.json']);
-    assert.ok(existsSync(join(out, 'welcome.md')) && !existsSync(join(out, 'definition.md')));
+    assert.ok(existsSync(join(out, 'welcome.md')) && existsSync(join(out, 'README.md')) && !existsSync(join(out, 'definition.md')));
 
     const manifest = read(join(out, 'assets/manifest.json'));
     const scripts = engine === 'phaser' ? ['engine/adapter', 'engine/phaser'] : ['engine/three'];
