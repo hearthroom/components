@@ -273,7 +273,11 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   listen('turn:step', (row) => { if (row.channel === 'main' && row.delivery === 'not_sent') notSent = true; });
   // The unsent row arrives while the turn is still closing; retrying is only safe after it.
   listen('turn:done', () => { if (notSent) { notSent = false; showStep(true); } });
-  listen('turn:needs-attention', (row) => { if (row.channel === 'main') { notSent = false; showStep(false); } });
+  // newer_progress means another page went further; each card tells the player to reload.
+  listen('turn:needs-attention', (row) => {
+    if (row.error === 'newer_progress') { notSent = false; return; }
+    if (row.channel === 'main') { notSent = false; showStep(false); }
+  });
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 

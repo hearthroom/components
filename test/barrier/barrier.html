@@ -24,6 +24,7 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
   let failNextOpen = false;
   const game = {
     capabilities: { contexts, saves: true },
+    save: { restore: async () => { log.push('restore'); return true; } },
     on(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); return () => listeners.get(type).delete(fn); },
   };
   const sdk = {
@@ -66,7 +67,22 @@ const MAIN_UNKNOWN = { step: 'say', channel: 'main', status: 'unknown', charged:
 const CONTEXT_FAILED = { step: 'forecast', channel: 'context', status: 'failed', charged: 0, settled: true };
 const CONTEXT_UNKNOWN = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null };
 
+const NEWER_MAIN = { step: 'say', channel: 'main', status: 'unknown', charged: null, settled: null, error: 'newer_progress' };
+const NEWER_CONTEXT = { step: 'forecast', channel: 'context', status: 'unknown', charged: null, settled: null, error: 'newer_progress' };
+const settle = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const cases = {
+  async 'newer progress elsewhere is left to the card: no B2, no reload'() {
+    for (const row of [NEWER_MAIN, NEWER_CONTEXT]) {
+      const s = setup();
+      s.barrier.mounted();
+      s.emit('turn:needs-attention', row);
+      await settle(300);
+      check(!s.panel(), row.channel + ': no barrier panel');
+      check(!s.log.includes('restore') && !s.log.includes('unmount'), row.channel + ': game untouched ' + s.log.join(','));
+      s.barrier.dispose();
+    }
+  },
   'locale follows the shell mapping'() {
     check(barrierLocale('zh-CN') === 'zh-Hans' && barrierLocale('zh-Hans-SG') === 'zh-Hans', 'simplified');
     check(barrierLocale('zh-TW') === 'zh-Hant' && barrierLocale('zh') === 'zh-Hant', 'traditional');
