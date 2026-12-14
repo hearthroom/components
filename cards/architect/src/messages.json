@@ -98,7 +98,11 @@
     "reconcileHint": "核對只取回上一次的結果，不會再送出新的請求。",
     "insufficient": "積分不足，這扇門還沒開始。可以補充積分後重新估算，或直接看報告。",
     "finishLocal": "免費結束並看報告",
-    "localNote": "這局在第 {n} 間收尾。最後一句狠話只依遊戲能判斷的部分驗收。"
+    "localNote": "這局在第 {n} 間收尾。最後一句狠話只依遊戲能判斷的部分驗收。",
+    "noAnswer": "這次沒有得到有效回應，這句狠話不計入。",
+    "earlyNote": "這局在第 {n} 間收尾。未完成的房間不計分。",
+    "endRun": "收尾",
+    "endRunAria": "結束這局"
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -199,7 +203,11 @@
     "reconcileHint": "核对只取回上一次的结果，不会再发出新的请求。",
     "insufficient": "积分不足，这扇门还没开始。可以补充积分后重新估算，或直接看报告。",
     "finishLocal": "免费结束并看报告",
-    "localNote": "这局在第 {n} 间收尾。最后一句狠话只依游戏能判断的部分验收。"
+    "localNote": "这局在第 {n} 间收尾。最后一句狠话只依游戏能判断的部分验收。",
+    "noAnswer": "这次没有得到有效回应，这句狠话不计入。",
+    "earlyNote": "这局在第 {n} 间收尾。未完成的房间不计分。",
+    "endRun": "收尾",
+    "endRunAria": "结束这局"
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -300,7 +308,11 @@
     "reconcileHint": "Checking only retrieves the last result. It doesn't send a new request.",
     "insufficient": "Not enough credits, so this door hasn't started. Top up and estimate again, or go straight to the report.",
     "finishLocal": "End for free and see the report",
-    "localNote": "This run ended at room {n}. The last boast is judged only on what the game can check."
+    "localNote": "This run ended at room {n}. The last boast is judged only on what the game can check.",
+    "noAnswer": "No valid response came back this time, so this boast doesn't count.",
+    "earlyNote": "This run ended at room {n}. The unfinished room doesn't count.",
+    "endRun": "End",
+    "endRunAria": "End this run"
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -401,7 +413,11 @@
     "reconcileHint": "確認では前回の結果を取得するだけで、新しいリクエストは送信しません。",
     "insufficient": "ポイントが足りないため、この扉はまだ始まっていません。ポイントを補充して見積もり直すか、そのまま報告書を見ることもできます。",
     "finishLocal": "無料で終了して報告書を見る",
-    "localNote": "この挑戦は第{n}部屋で終了しました。最後の大口は、ゲームが判定できる部分だけで確認されます。"
+    "localNote": "この挑戦は第{n}部屋で終了しました。最後の大口は、ゲームが判定できる部分だけで確認されます。",
+    "noAnswer": "今回は有効な応答が得られなかったため、この大口は数えられません。",
+    "earlyNote": "この挑戦は第{n}部屋で終了しました。終わっていない部屋は得点に含まれません。",
+    "endRun": "終了",
+    "endRunAria": "このゲームを終了"
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -502,6 +518,10 @@
     "reconcileHint": "확인은 지난번 결과만 가져오며, 새 요청은 보내지 않아요.",
     "insufficient": "포인트가 부족해서 이 문은 아직 시작하지 않았어요. 포인트를 채운 뒤 다시 예상하거나, 바로 보고서를 볼 수 있어요.",
     "finishLocal": "무료로 끝내고 보고서 보기",
-    "localNote": "이번 판은 {n}번째 방에서 끝났어요. 마지막 큰소리는 게임이 판정할 수 있는 부분만 확인해요."
+    "localNote": "이번 판은 {n}번째 방에서 끝났어요. 마지막 큰소리는 게임이 판정할 수 있는 부분만 확인해요.",
+    "noAnswer": "이번에는 유효한 응답을 받지 못해서 이 큰소리는 집계하지 않아요.",
+    "earlyNote": "이번 판은 {n}번째 방에서 끝났어요. 끝내지 못한 방은 점수에 포함되지 않아요.",
+    "endRun": "종료",
+    "endRunAria": "이번 판 종료"
   }
 }

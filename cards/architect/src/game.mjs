@@ -129,8 +129,10 @@ function knownVerdict(s, verdict) {
   return kept === undefined ? verdict : kept ? 'kept' : 'miss';
 }
 function settle(s, a, offline = false, local = false) {
-  const verdict = knownVerdict(s, offline ? 'none' : a.verdict);
+  const noAnswer = offline && !local;
+  const verdict = noAnswer ? 'none' : knownVerdict(s, local ? 'none' : a.verdict);
   const record = { ...summary(s), verdict };
+  if (noAnswer) record.noAnswer = true;
   delete record.trail;
   const history = [...s.history, record];
   if (s.index === 3 || local) {
@@ -251,8 +253,13 @@ export const architect = {
     ),
     finishLocal: player(
       empty,
-      (s) => (ready(s) ? null : 'Not at a door'),
-      (s) => settle(s, { line: '' }, true, true),
+      (s) => (ready(s) || s.phase === 'play' ? null : 'Already finished'),
+      (s) => {
+        if (ready(s)) return settle(s, { line: '' }, true, true);
+        s.local = s.early = true;
+        s.phase = 'report';
+        return [{ type: 'completed' }];
+      },
     ),
     judge: intervention(false),
     inspect: intervention(true),
@@ -273,6 +280,7 @@ export const architect = {
         const previous = tally(s.history);
         Object.assign(s, initial(), {
           local: false,
+          early: false,
           offline: false,
           grudge: { d: previous.degrees, h: previous.hits },
           line: '上次你翻了 ' + previous.degrees + '°，砸了我 ' + previous.hits + ' 次。這回請走正門！',

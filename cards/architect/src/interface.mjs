@@ -37,6 +37,8 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   const header = add(world, 'header');
   add(header, 'b', '', t('title'));
   const tools = add(header, 'div', 'row');
+  const end = button(tools, t('endRun'), confirmEnd, 'end');
+  end.setAttribute('aria-label', t('endRunAria'));
   const guide = button(tools, '?', instructions, 'ico');
   guide.setAttribute('aria-label', t('guide'));
   const volume = button(
@@ -111,6 +113,24 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       clearTimeout(timer);
     }
   }
+  function finishLocal() {
+    if (!active || gate.running || game.turn.pending()) return;
+    gate.close();
+    receipt = failure = draft = '';
+    game.dispatch('finishLocal', {});
+  }
+  function confirmEnd() {
+    if (!active || mode || gate.running || game.state.phase !== 'play') return;
+    modal('end');
+    add(sheet, 'h2', '', t('endRunAria'));
+    add(sheet, 'div', 'line', t('earlyNote', { n: game.state.index + 1 }));
+    button(sheet, t('finishLocal'), finishLocal, 'primary');
+    button(sheet, t('close'), () => {
+      modal('');
+      draw();
+      end.focus();
+    });
+  }
   function instructions() {
     if (!active || mode) return;
     modal('guide');
@@ -170,7 +190,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     status.textContent = receipt;
     status.hidden = !receipt;
     if (s.phase === 'play') {
-      if (mode && mode !== 'guide') modal('');
+      if (mode && mode !== 'guide' && mode !== 'end') modal('');
       if (!s.idle && !mode)
         timer = setTimeout(() => {
           if (active && !mode) game.dispatch('idle', {});
@@ -214,37 +234,19 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     form.cost.setAttribute('role', 'status');
     form.confirm = button(sheet, t(final ? 'inspect' : 'enter'), () => gate.accept(), 'primary');
     form.retry = button(sheet, t('retry'), () => gate.edit(form.field?.value || '', true));
-    form.local = button(
-      sheet,
-      t('finishLocal'),
-      () => {
-        if (gate.running || game.turn.pending()) return;
-        gate.close();
-        receipt = failure = draft = '';
-        game.dispatch('finishLocal', {});
-      },
-      'primary',
-    );
+    form.local = button(sheet, t('finishLocal'), finishLocal);
     form.local.dataset.finish = 'local';
-    form.local.hidden = true;
-    form.local.disabled = true;
     form.alert = add(sheet, 'div', 'alert', failure);
     form.alert.hidden = !failure;
     if (failure) {
       estimate({ status: 'error' });
       form.cost.hidden = true;
-      if (failure === t('insufficient')) {
-        form.local.hidden = false;
-        form.local.disabled = false;
-      }
-      if (failure === t('unknown')) {
+      if (failure === t('unknown') && game.turn.pending()) {
         form.retry.hidden = true;
         form.confirm.hidden = true;
-        if (game.turn.pending()) {
-          add(sheet, 'div', 'line', t('reconcileHint'));
-          form.reconcile = button(sheet, t('reconcile'), () => gate.reconcile(), 'primary');
-          form.reconcile.dataset.reconcile = 'true';
-        }
+        add(sheet, 'div', 'line', t('reconcileHint'));
+        form.reconcile = button(sheet, t('reconcile'), () => gate.reconcile(), 'primary');
+        form.reconcile.dataset.reconcile = 'true';
         form.cost.hidden = true;
         for (const el of form.fields) el.disabled = true;
       }
@@ -260,7 +262,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       return;
     }
     const busy = status === 'running';
-    form.local.hidden = status !== 'insufficient';
+    form.local.hidden = busy || !!game.turn.pending();
     form.local.disabled = form.local.hidden;
     form.cost.hidden = false;
     if (status === 'waiting') form.alert.hidden = true;
@@ -294,7 +296,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
               : t('unknown')
         : '';
     if (s.phase === 'door' && known && rows.at(-1).error === 'INSUFFICIENT') failure = t('insufficient');
-    receipt = (s.offline ? t('fallback') : s.replaced ? t('replaced') : '') + note;
+    receipt = (s.offline ? t('noAnswer') + ' ' + t('fallback') : s.replaced ? t('replaced') : '') + note;
     if (active) {
       modal('');
       draw();
@@ -314,7 +316,12 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
         ' ∶ ' +
         r.architect,
     );
-    add(sheet, 'div', 'line', s.local ? t('localNote', { n: s.index + 1 }) : translated(s, 'line'));
+    add(
+      sheet,
+      'div',
+      'line',
+      s.local ? t(s.early ? 'earlyNote' : 'localNote', { n: s.index + 1 }) : translated(s, 'line'),
+    );
     for (const row of s.history) {
       const entry = add(sheet, 'div', 'record');
       add(
@@ -323,6 +330,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
         '',
         row.room + ' · ' + (row.room === 1 ? strings.promise : row.promise) + '　' + verdicts[row.verdict],
       );
+      if (row.noAnswer) add(entry, 'div', 'line', t('noAnswer'));
       add(entry, 'div', 'label', guesses[row.bet] + '　' + t(row.correct ? 'opened' : 'lost'));
     }
     add(sheet, 'div', '', t('stats', { d: r.degrees, h: r.hits, p: r.penalty }));

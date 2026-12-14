@@ -13,8 +13,10 @@ export const css = `
 #inversion .sky i{position:absolute;background:#ffe0a6;border-radius:50%;box-shadow:0 0 9px #f1c779;opacity:.55}
 #inversion .sky .star{clip-path:polygon(50% 0,62% 39%,100% 50%,62% 60%,50% 100%,38% 60%,0 50%,38% 39%);opacity:.8}
 #inversion header,#inversion .row{display:flex;align-items:center;gap:7px}
-#inversion header{justify-content:space-between;flex-wrap:wrap}
-#inversion header b{font:900 clamp(19px,4cqw,25px)/1.35 Georgia,serif;letter-spacing:.04em}
+#inversion header{justify-content:space-between}
+#inversion header .row{flex:none}
+#inversion .end{font-size:14px;min-width:44px;padding:5px 7px;color:var(--gold)}
+#inversion header b{font:900 clamp(17px,4.5cqw,25px)/1.35 Georgia,serif;letter-spacing:.04em}
 #inversion .label{font-size:13px;color:var(--gold);font-weight:700;letter-spacing:.05em}
 #inversion .ico{width:44px;padding:4px;border-radius:50%;color:#ffe2aa;background:#211b36b0}
 #inversion svg{vertical-align:middle;max-width:100%}
@@ -26,6 +28,9 @@ export const css = `
 #inversion .voice{display:flex;align-items:center;gap:12px;border-radius:18px;background:linear-gradient(118deg,#422d54,#2b2143);border:1px solid #aa7ea478;box-shadow:0 5px 0 #100d2455;padding:10px 13px;min-height:92px;overflow-wrap:anywhere}
 #inversion .face{width:62px;flex:none}
 #inversion .ribbon>span,#inversion .words{text-wrap:balance;word-break:normal}
+#inversion:lang(ko) :is(.words,.ribbon>span,.line,.record){word-break:keep-all;overflow-wrap:anywhere}
+#inversion:lang(ja){line-break:strict}
+#inversion:is(:lang(ja),:lang(ko)) :is(header b,h2,.label,.hint){letter-spacing:0}
 #inversion .voice .words{font-size:clamp(15px,2cqh,18px);line-height:1.45}
 #inversion .voice.hit .words{font-size:14px;color:#edc5de}
 #inversion .ribbon{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere;font-size:14px}

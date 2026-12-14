@@ -1,3 +1,4 @@
+import { doorQuotes } from '../src/door.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../../../components/game-core/dist/index.mjs';
@@ -170,7 +171,6 @@ test('the model sees only the confirmed vow, never a discarded draft', async () 
   };
   const g = make(sdk);
   play(g);
-  const { doorQuotes } = await import('../src/door.mjs');
   let done;
   const gate = doorQuotes(
     g,
@@ -258,7 +258,6 @@ test('recovery uses only the public pending API and preserves the request key', 
 test('insufficient credits permit a durable local report without another model request', async () => {
   const { sdk, calls } = fixture();
   const g = make(sdk);
-  assert.equal(g.dispatch('finishLocal', {}).ok, false);
   await cross(g);
   sdk.batch.open = async () => {
     throw Object.assign(Error('insufficient'), { code: 'INSUFFICIENT' });
@@ -291,7 +290,6 @@ test('one reconciliation after a lost response uses the same request and no fres
   };
   const g = make(sdk);
   await cross(g);
-  const { doorQuotes } = await import('../src/door.mjs');
   const results = [];
   const gate = doorQuotes(
     g,
@@ -323,4 +321,60 @@ test('checking an invalid original response never initiates a new repair request
   assert.equal(new Set(keys).size, 1);
   assert.equal(game.state.index, 1);
   assert.equal(game.state.offline, true);
+});
+test('a player can finish before a door without billing or scoring the unfinished room', async () => {
+  const { sdk, calls } = fixture();
+  const g = make(sdk);
+  assert.ok(g.dispatch('tilt', { action: 'flip', dt: 200 }).ok);
+  assert.ok(g.dispatch('finishLocal', {}).ok);
+  assert.equal(g.state.early, true);
+  assert.equal(g.state.phase, 'report');
+  assert.deepEqual(g.state.history, []);
+  assert.ok(g.dispatch('again', {}).ok);
+  assert.ok(!g.state.early);
+  assert.deepEqual(calls, []);
+  await cross(g);
+  const before = structuredClone(g.state.history);
+  const count = calls.length;
+  assert.ok(g.dispatch('finishLocal', {}).ok);
+  assert.deepEqual(g.state.history, before);
+  assert.equal(calls.length, count);
+});
+test('the accepted door budget covers one paid repair and no invalid verdict', async (ctx) => {
+  const { sdk, calls } = fixture(null, 'malformed');
+  const run = sdk.context.run;
+  sdk.context.run = async (...args) => ({ ...(await run(...args)), charged: 20 });
+  const game = make(sdk);
+  assert.ok(game.dispatch('idle', {}).ok);
+  assert.ok(game.dispatch('rescue', {}).ok);
+  let view, result;
+  const gate = doorQuotes(
+    game,
+    'en',
+    (v) => {
+      view = v;
+    },
+    (r) => {
+      result = r;
+    },
+    sdk,
+  );
+  ctx.after(() => gate.close());
+  gate.edit('promise', true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(view.quote.maxCharge, 56);
+  await gate.accept();
+  assert.deepEqual(
+    calls.filter(([name]) => name !== 'estimate'),
+    [
+      ['open', 56],
+      ['judge', 1],
+      ['judge', 1],
+    ],
+  );
+  assert.equal(result.charged, 40);
+  assert.equal(game.state.history[0].verdict, 'none');
+  assert.equal(game.state.history[0].noAnswer, true);
+  assert.equal(game.state.index, 1);
+  assert.equal(game.state.stats.turns, 0);
 });

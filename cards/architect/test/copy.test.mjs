@@ -11,7 +11,16 @@ test('both vow panels use language-specific spacing and quotation marks', () => 
 import messages from '../src/messages.json' with { type: 'json' };
 test('reconciliation, credit denial and the free final report are available in five locales', () => {
   for (const dict of Object.values(messages)) {
-    for (const key of ['insufficient', 'finishLocal', 'localNote', 'reconciling', 'reconcile'])
+    for (const key of [
+      'earlyNote',
+      'endRun',
+      'noAnswer',
+      'insufficient',
+      'finishLocal',
+      'localNote',
+      'reconciling',
+      'reconcile',
+    ])
       assert.ok(dict[key]?.trim(), key);
     assert.match(dict.localNote, /\{n\}/);
   }

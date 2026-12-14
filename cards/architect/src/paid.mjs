@@ -66,7 +66,7 @@ async function finish(game, result, next) {
   }
   return result;
 }
-export async function runDoor(game, sdk, quote, next = '') {
+export async function runDoor(game, sdk, quote, next = '', maxCharge = quote.maxCharge) {
   const attempt = { started: false };
   let stopped;
   const unsubscribe = game.on?.('turn:step', (row) => {
@@ -74,7 +74,7 @@ export async function runDoor(game, sdk, quote, next = '') {
   });
   attempts.set(game, attempt);
   try {
-    const result = await game.turn.run(quote, { maxCharge: quote.maxCharge });
+    const result = await game.turn.run(quote, { maxCharge });
     if (attempt !== attempts.get(game)) return { abandoned: true };
     return await finish(game, result, next);
   } catch (error) {

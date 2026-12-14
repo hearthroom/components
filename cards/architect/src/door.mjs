@@ -36,20 +36,24 @@ export function doorQuotes(game, locale, render, finish, sdk) {
             render({ status: 'insufficient' });
             return;
           }
+          // plan() prices the first attempt. The core requotes one repair against
+          // the same player-confirmed cap, keeping the original quote intact.
+          const maxCharge = quote.maxCharge * 2;
           const remaining = Date.parse(quote.expiresAt) - Date.now();
           if (
             !quote.steps[0]?.ok ||
             !Number.isSafeInteger(quote.maxCharge) ||
             quote.maxCharge < 1 ||
+            !Number.isSafeInteger(maxCharge) ||
             !Number.isSafeInteger(quote.expectedCharge) ||
             quote.expectedCharge < 0 ||
             quote.expectedCharge > quote.maxCharge ||
             !(remaining > 0)
           )
             throw Error('Estimate unavailable');
-          current = quote;
+          current = { quote, maxCharge };
           timer = setTimeout(() => edit(text), Math.min(remaining, 2147483647));
-          render({ status: 'ready', quote });
+          render({ status: 'ready', quote: { ...quote, maxCharge } });
         } catch {
           if (id === revision) render({ status: 'error' });
         }
@@ -60,17 +64,17 @@ export function doorQuotes(game, locale, render, finish, sdk) {
   }
   async function accept() {
     if (!current || running || game.state.phase !== 'door') return;
-    if (Date.parse(current.expiresAt) <= Date.now()) {
+    if (Date.parse(current.quote.expiresAt) <= Date.now()) {
       edit(text);
       return;
     }
-    const quote = current;
+    const { quote, maxCharge } = current;
     close();
     running = true;
     render({ status: 'running' });
     let result;
     try {
-      result = await runDoor(game, sdk, quote, text);
+      result = await runDoor(game, sdk, quote, text, maxCharge);
     } catch {
       result = null;
     } finally {

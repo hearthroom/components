@@ -1,7 +1,7 @@
 import { resumeDoor, createArchitect } from './src/paid.mjs';
 
 import { dungeonScene } from './src/scene.mjs';
-import { t } from './src/copy.mjs';
+import { locale, t } from './src/copy.mjs';
 import { interfaceFor } from './src/interface.mjs';
 import { css } from './src/style.mjs';
 
@@ -17,6 +17,7 @@ async function launch(sdk) {
   if (!container) return;
   const root = document.createElement('div');
   root.id = 'inversion';
+  root.lang = locale;
   root.tabIndex = -1;
   container.replaceChildren(root);
   const style = document.createElement('style');

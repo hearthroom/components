@@ -48,9 +48,10 @@ test('new input invalidates instantly, stale response cannot win, one accepted c
   const q = makeQuote();
   pending.shift()(q);
   await tick();
-  assert.equal(views.at(-1).quote.maxCharge, 30);
+  assert.equal(views.at(-1).quote.maxCharge, 60);
+  assert.equal(views.at(-1).quote.expectedCharge, 18);
   await Promise.all([gate.accept(), gate.accept()]);
-  assert.deepEqual(executions, [[q, { maxCharge: 30 }]]);
+  assert.deepEqual(executions, [[q, { maxCharge: 60 }]]);
   gate.close();
 });
 test('expiry, edits, close and missing estimates prevent a charge', async () => {
