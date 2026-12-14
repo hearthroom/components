@@ -217,6 +217,8 @@ export async function play(sdk, manifest) {
     } else if (s.phase === 'report') report(s, c);
     if (fishing || (s.phase === 'reply' && s.rounds.length < ROUNDS)) panel.append(freeExit());
     root.scrollTop = 0;
+    // The pool can be visible before ResizeObserver updates the pointer bounds.
+    if (fishing) adapter.resize();
     for (const b of panel.querySelectorAll('button')) if (busy) b.disabled = true;
   }
   function freeExit() {
@@ -481,6 +483,8 @@ export async function play(sdk, manifest) {
     loading.hidden = false;
     if (action) action.disabled = finish.disabled = true;
     await adapter.mount(host, game);
+    // Scene creation can draw the pool before mount finishes wiring resize.
+    if (!sea.hidden) adapter.resize();
   };
   const barrier = createBarrier({
     sdk,

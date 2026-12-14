@@ -356,3 +356,28 @@ test('decode failure releases the bytes and rejects without a second URL downloa
   env.adapter.unmount();
   assert.equal(legacy.mock.callCount(), 0);
 });
+
+test('resize fits a newly playable turn before the observer runs and never clears an unchanged buffer', async () => {
+  const sizes = [];
+  const t = setup({ resize({ camera }, w, h) { sizes.push([w, h, camera.aspect]); } });
+  await t.adapter.mount(t.el, t.game);
+  const r = t.adapter.renderer;
+  const setSize = r.setSize.bind(r);
+  let resets = 0;
+  r.setSize = (...args) => { resets++; setSize(...args); };
+  t.el.clientWidth = 1920;
+  t.el.clientHeight = 1080;
+  t.adapter.resize();
+  assert.deepEqual(r.size, [1920, 1080]);
+  assert.ok(r.pixelRatio ** 2 * 1920 * 1080 <= 2400001);
+  assert.deepEqual(sizes.at(-1), [1920, 1080, 1920 / 1080]);
+  const count = resets;
+  t.adapter.resize();
+  assert.equal(resets, count);
+  window.devicePixelRatio = 1;
+  t.adapter.resize();
+  assert.equal(r.pixelRatio, 1);
+  t.adapter.unmount();
+  t.adapter.resize();
+  assert.equal(sizes.length, 3);
+});
