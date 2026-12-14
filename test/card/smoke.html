@@ -2,11 +2,12 @@
 <meta charset="utf-8">
 <title>harbor card smoke</title>
 <style>html,body{margin:0;background:#000}#stage{width:390px;height:640px}</style>
-<div id="stage"></div>
+<div data-chat="root"><div id="stage"></div><footer data-chat="composer"><textarea></textarea></footer></div>
 <pre id="result">pending</pre>
 <script type="module">
 // Runs a built demo card's launch rule against a fake sandbox sdk: first load, one
-// confirmed harbormaster turn, a checkpoint, then a reload that restores the save.
+// confirmed harbormaster turn, leaving the stage and coming back through the resume
+// entry (one failed open first), a checkpoint, then a reload that restores the save.
 // The core accepts only https library URLs, so this page serves the card's assets
 // as same-origin /gh/ paths; that exercises the runtime origin resolution as well.
 const card = new URLSearchParams(location.search).get('card');
@@ -15,6 +16,8 @@ const stored = new Map();
 const calls = [];
 const LINE = '<b>北風要來了</b>';
 let listeners = new Map();
+let stageOpen = false;
+let failNextOpen = false;
 const quote = { expectedCharge: 2, maxCharge: 3, expiresAt: '2099-12-31T12:00:00Z' };
 
 window.sdk = {
@@ -24,7 +27,12 @@ window.sdk = {
   model: { get: () => ({ capabilities: { tools: 'supported', forcedTools: 'supported' } }) },
   history: { capabilities: () => ({ available: true }), async list() { return { conversationKey: 'h-1', revision: '1', complete: true, cursor: null, items: [] }; } },
   archive: { async list() { return { items: [{ id: 'conv-1', isCurrent: true }] }; } },
-  stage: { open() { calls.push('stage.open'); }, el: () => stage, visible: () => true, close() {} },
+  stage: {
+    open() { calls.push('stage.open'); stageOpen = true; },
+    el: () => (failNextOpen ? (failNextOpen = false, null) : stage),
+    visible: () => stageOpen,
+    close() { calls.push('stage.close'); stageOpen = false; },
+  },
   save: {
     get: (k) => structuredClone(stored.get(k)), keys: () => [...stored.keys()],
     async set(k, v) { calls.push('save.set'); stored.set(k, structuredClone(v)); }, async remove(k) { stored.delete(k); },
@@ -54,6 +62,10 @@ async function until(label, test, tries = 4000) {
 // The launch rule builds root > [canvas host, top bar > [status, actions], note].
 const status = () => stage.firstElementChild?.children[1]?.firstElementChild?.textContent || '';
 const buttons = () => [...stage.querySelectorAll('button')];
+// The resume entry sits right above the composer, outside the stage.
+const resumeBar = () => { const n = document.querySelector('[data-chat="composer"]').previousElementSibling; return n && n.classList.contains('hr-game-resume') ? n : null; };
+const resumeButton = () => resumeBar()?.querySelector('button');
+const resumeAlert = () => resumeBar()?.querySelector('[role="alert"]');
 const noteText = () => [...stage.querySelectorAll('div')].map((d) => d.style.whiteSpace === 'pre-line' ? d.textContent : '').join('');
 
 async function launch() {
@@ -86,6 +98,25 @@ try {
   buttons().at(-1).click();
   await until('forecast applied', () => /storm|暴風/.test(status()) && /2/.test(noteText()) && noteText().includes(LINE));
   out.steps.push({ step: 'forecast', status: status(), note: noteText(), htmlInjected: !!stage.querySelector('b') });
+
+  // Back with the stage open: the shell closes the stage and emits stage:close.
+  if (resumeButton()) throw new Error('resume entry shown while the stage is open');
+  sdk.stage.close();
+  emit('stage:close');
+  await until('resume entry', () => resumeButton() && !stage.querySelector('canvas'));
+  if (document.activeElement !== resumeButton()) throw new Error('focus did not move to the resume entry');
+  out.steps.push({ step: 'left', label: resumeButton().textContent });
+
+  failNextOpen = true;
+  resumeButton().click();
+  await until('resume failure', () => resumeAlert() && !resumeButton().disabled);
+  if (sdk.stage.visible()) throw new Error('stage left open after a failed resume');
+  out.steps.push({ step: 'resume-failed', alert: resumeAlert().textContent });
+
+  resumeButton().click();
+  await until('resumed', () => !resumeBar() && !!stage.querySelector('canvas') && sdk.stage.visible());
+  if (!/storm|暴風/.test(status())) throw new Error('game state lost on resume: ' + status());
+  out.steps.push({ step: 'resumed', status: status() });
 
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
   document.dispatchEvent(new Event('visibilitychange'));
