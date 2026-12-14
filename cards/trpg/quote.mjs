@@ -45,9 +45,16 @@ export async function recover(game, { manual = false } = {}) {
   return result;
 }
 
-// Automatic turn saves can exist before the first named checkpoint.
-// Only a brand-new store may silently open a fresh board on a restore miss.
+// The barrier handles rewinds and checks for fork history. A different chat's
+// keys alone say nothing about this one. If even the chat is unavailable,
+// keep existing saves behind an explicit choice until the player can retry.
 export async function needsRestoreChoice(game, sdk) {
-  if (await game.save.restore()) return false;
-  return game.capabilities.saves && sdk.save.keys().length > 0;
+  if (await game.save.restore() || needsReload(game)) return false;
+  if (!game.capabilities.saves || !sdk.save.keys().length) return false;
+  try {
+    const page = await sdk.history.list({ limit: 1, content: false });
+    return !page.conversationKey;
+  } catch {
+    return true;
+  }
 }

@@ -96,7 +96,7 @@ async function open(root) {
   let ticket = null,
     timer,
     expiry,
-    checkPending = false,
+    checkPending = true,
     reestimate = false,
     revision = 0,
     queued = Promise.resolve(),
@@ -114,7 +114,7 @@ async function open(root) {
     },
     unmount: () => adapter?.unmount(),
     onNewGame: () => {
-      if (missing) startFresh();
+      if (missing) startFresh(false);
     },
   });
   await barrier.whenPlayable();
@@ -429,7 +429,7 @@ async function open(root) {
     if (stale() || !ready || !recovery || busy || restoring || barrier.blocked) return;
     return run(() => game.turn.cancel(), { abandon: true });
   };
-  function startFresh() {
+  function startFresh(checkpoint = true) {
     if (stale() || !ready || busy || flying || restoring || barrier.blocked) return;
     if (!game.save.startNew()) {
       missing = true;
@@ -438,7 +438,8 @@ async function open(root) {
       return;
     }
     ledger.textContent = '';
-    save();
+    // A fresh chat can still have inherited history. Don't checkpoint over it.
+    if (checkpoint) save();
   }
   primary.onclick = () => {
     if (missing || stale() || !ready || busy || flying || restoring || barrier.blocked) return;
@@ -494,7 +495,10 @@ async function open(root) {
   };
   game.on('state:change', (e) => {
     if (e.reason === 'restore') {
-      checkPending = restoring || missing;
+      checkPending = !busy || restoring || missing;
+      invalidate();
+      recovery = false;
+      ledger.textContent = '';
       restoring = false;
       missing = false;
       reestimate = false;
@@ -528,21 +532,26 @@ async function open(root) {
     invalidate();
     barrier.dispose();
   });
-  game.on('save:missing', () => {
-    restoring = false;
-    if (ready) {
-      missing = true;
-      draw();
-    }
+  game.on('turn:needs-attention', () => {
+    if (ready && stale()) draw();
   });
-  missing = await needsRestoreChoice(game, sdk);
+  game.on('save:missing', ({ localSlotMismatch }) => {
+    // A failed optional history lookup leaves the playable board in place.
+    if (!restoring && (ready || !localSlotMismatch)) return;
+    restoring = false;
+    missing = true;
+    if (ready) draw();
+  });
+  const openingRoute = route;
+  const offline = await needsRestoreChoice(game, sdk);
+  if (openingRoute === route && offline) missing = true;
   await adapter.mount(host, game);
   barrier.mounted();
   ready = true;
   if (missing || stale()) {
     draw();
-    if (!stale()) barrier.offerRestore();
-  } else await run(() => recover(game));
+    if (!stale() && offline && openingRoute === route) barrier.offerRestore();
+  } else afterRestore();
 }
 
 if (sdk?.stage) {

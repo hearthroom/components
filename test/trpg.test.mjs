@@ -472,3 +472,38 @@ test('rate limit messages handle missing seconds and nested SDK delays in all la
     assert.equal(waitMessage({ error: 'INSUFFICIENT' }), '');
   }
 });
+
+test('a save in another chat does not turn a fork hint into a blocking dialog', async () => {
+  const { needsRestoreChoice } = await import('../cards/trpg/quote.mjs');
+  const quoteCalls = [];
+  const stored = new Map();
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    history: {
+      capabilities: () => ({ available: true }),
+      list: async () => ({ revision: '1', conversationKey: 'a', complete: true, items: [] }),
+    },
+    save: {
+      keys: () => [...stored.keys()],
+      get: (k) => stored.get(k),
+      set: async (k, v) => stored.set(k, structuredClone(v)),
+      remove: async (k) => stored.delete(k),
+    },
+    batch: {},
+    context: {
+      instances: async () => [{ context: 'host', instance: '', source: 'card' }],
+      list: async () => ({ entries: [] }),
+      quoteMany: async () => quoteCalls.push('quote'),
+      run: async () => quoteCalls.push('run'),
+    },
+  };
+  const a = createGame(trpg, sdk);
+  assert.equal((await a.save.checkpoint()).ok, true);
+  const before = structuredClone(stored);
+  sdk.history.list = async () => ({ revision: '1', conversationKey: 'fork', complete: true, items: [] });
+  assert.equal(await needsRestoreChoice(createGame(trpg, sdk), sdk), false);
+  sdk.history.list = async () => ({ revision: '2', conversationKey: 'a', complete: true, items: [] });
+  assert.equal(await needsRestoreChoice(createGame(trpg, sdk), sdk), false);
+  assert.deepEqual(stored, before);
+  assert.deepEqual(quoteCalls, []);
+});
