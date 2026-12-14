@@ -40,6 +40,10 @@ barrier.mounted();
   player presses it. The first load of a new chat has no save on purpose, so R does not
   appear before `mounted()`. If your card knows a save should exist before its first
   mount, call `barrier.offerRestore()`.
+- R belongs to the chat it was shown in: switching chats takes it away (the core then
+  reads the next chat and says `save:missing` again if that chat has none), and a restore
+  still running from the previous chat never changes the next chat's screen. If the site
+  panel (A) covers R, R comes back once the card is playable again.
 - R closes by itself when any restore lands (`state:change` with `reason: 'restore'`,
   for example the player went back to a chat that has a save). It never shows while
   `game.locked` is set, or when your optional `canRestore()` returns false (use it for

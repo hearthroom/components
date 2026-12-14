@@ -76,7 +76,7 @@ const CSS = `
 .hr-game-resume--hint{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .hr-game-resume__hint{flex:1 1 10em;margin:0;color:var(--chat-text);text-wrap:balance}
 .hr-game-resume--hint .hr-game-resume__btn{flex:none;width:auto;white-space:nowrap}
-.hr-game-resume--hint .hr-game-resume__fail{flex:1 1 100%}`;
+.hr-game-resume__note{flex:1 1 100%;margin:0;font-size:13px;color:var(--chat-modal-muted,var(--chat-text))}`;
 
 const PAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3.2a2.4 2.4 0 0 1-4.2 1.1L14.6 15H9.4l-1.6 1.8a2.4 2.4 0 0 1-4.2-1.1L3 12.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.5h.01M17.5 13h.01"/></svg>';
 const SPIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>';
@@ -168,7 +168,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     clearPanel();
     release();
     if (ready) {
-      if (sdk.stage.visible()) Promise.resolve().then(mount).catch((error) => { console.warn('[game-barrier] remount failed', error); showResume(true); });
+      if (sdk.stage.visible()) Promise.resolve().then(mount).then(() => { if (wantRestore && !blocked && !disposed) showRestore(); }).catch((error) => { console.warn('[game-barrier] remount failed', error); showResume(true); });
       else showResume(false);
     }
   }
@@ -220,10 +220,16 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
 
   // R: reading the chat history happens only on the press (it is the player's choice,
   // never automatic). A failed restore emits save:missing again; restoring ignores it.
+  // wantRestore keeps R across the site panel (A); chat ties a running restore to the
+  // chat it started in, so its result never lands on the next chat's screen.
   let restoring = false;
+  let wantRestore = false;
+  let chat = 0;
   function showRestore() {
-    if (blocked || disposed || typeof onNewGame !== 'function' || game.locked) return;
+    if (disposed || typeof onNewGame !== 'function' || game.locked) return;
     if (typeof canRestore === 'function' && !canRestore()) return;
+    wantRestore = true;
+    if (blocked) return;
     clearPanel();
     const id = 'hr-game-barrier-' + (++seq);
     panel = node('div', 'hr-game-barrier hr-game-barrier--step');
@@ -243,16 +249,17 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     again.type = 'button';
     const fresh = node('button', 'hr-game-barrier__btn hr-game-barrier__btn--secondary', t.newGame);
     fresh.type = 'button';
-    fresh.addEventListener('click', () => { clearPanel(); root.focus?.({ preventScroll: true }); onNewGame(); });
+    fresh.addEventListener('click', () => { wantRestore = false; clearPanel(); root.focus?.({ preventScroll: true }); onNewGame(); });
     again.addEventListener('click', async () => {
+      const mine = chat;
       restoring = true;
       again.disabled = fresh.disabled = true;
       again.setAttribute('aria-busy', 'true');
       again.textContent = t.restoring;
       let ok = false;
-      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { restoring = false; }
-      if (disposed || !panel || !box.isConnected) return;
-      if (ok) { clearPanel(); root.focus?.({ preventScroll: true }); return; }
+      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { if (mine === chat) restoring = false; }
+      if (disposed || mine !== chat || !panel || !box.isConnected) return;
+      if (ok) { wantRestore = false; clearPanel(); root.focus?.({ preventScroll: true }); return; }
       body.textContent = t.restoreFailed;
       again.remove();
       fresh.disabled = false;
@@ -301,15 +308,16 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     button.type = 'button';
     button.addEventListener('click', async () => {
       if (button.disabled) return;
+      const mine = chat;
       restoring = true;
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
       button.textContent = t.restoring;
       let ok = false;
-      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { restoring = false; }
-      if (hint !== strip) return;
+      try { ok = await game.save.restore(undefined, { manual: true }); } catch { ok = false; } finally { if (mine === chat) restoring = false; }
+      if (hint !== strip || mine !== chat) return;
       if (ok) { hideHint(); return; }
-      const fail = node('p', 'hr-game-resume__fail', t.restoreFailed);
+      const fail = node('p', 'hr-game-resume__note', t.restoreFailed);
       fail.setAttribute('aria-live', 'polite');
       strip.replaceChildren(fail);
       hintTimer = setTimeout(() => { if (hint === strip) hideHint(); }, 4000);
@@ -319,6 +327,13 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     const composer = document.querySelector('[data-chat="composer"]');
     if (composer && composer.parentNode) composer.before(strip);
     else (document.querySelector('[data-chat="root"]') || document.body).append(strip);
+    // The busy label must not change the button's width, or the hint re-wraps and the
+    // strip jumps; take the wider of the two labels up front.
+    const idle = button.getBoundingClientRect().width;
+    button.textContent = t.restoring;
+    const busy = button.getBoundingClientRect().width;
+    button.textContent = t.restore;
+    if (idle && busy) button.style.minWidth = Math.ceil(Math.max(idle, busy)) + 'px';
   }
 
   function showResume(failed) {
@@ -384,11 +399,23 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   // Any restore that lands (the player went back to a chat that has a save) makes R
   // stale; its "new game" would overwrite that progress.
   listen('state:change', (e) => {
-    if (e?.reason === 'restore' && panel?.dataset.barrier === 'restore' && !restoring) { clearPanel(); root.focus?.({ preventScroll: true }); }
+    if (e?.reason === 'restore' && !restoring) {
+      wantRestore = false;
+      if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
+    }
     // The strip is for the start of a game: the player's first command or any restore ends it.
     if (hint && !restoring && (e?.reason === 'restore' || (e?.reason === 'command' && e?.source === 'player'))) hideHint();
   });
-  sdk.on?.('conversation:switch', () => { if (!disposed) hideHint(); });
+  // R and the strip belong to the chat they were shown in. The core reads the next
+  // chat's save after this and says save:missing again if that chat has none.
+  sdk.on?.('conversation:switch', () => {
+    if (disposed) return;
+    chat++;
+    restoring = false;
+    wantRestore = false;
+    hideHint();
+    if (panel?.dataset.barrier === 'restore') { clearPanel(); root.focus?.({ preventScroll: true }); }
+  });
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 
