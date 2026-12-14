@@ -308,19 +308,16 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       known = rows.length && rows.every((r) => r.settled === true && Number.isSafeInteger(r.charged));
     const note = known ? t('charged', { n: rows.reduce((n, r) => n + r.charged, 0) }) : t('unknown');
     const s = game.state;
-    failure =
-      s.phase === 'door'
-        ? result?.saveFailed
-          ? t('saveError')
-          : result?.refused
-            ? t('failed')
-            : known
-              ? t('failed') + note
-              : t('unknown')
-        : '';
+    const atDoor = s.phase === 'door' || !!game.turn.pending();
+    failure = '';
+    if (atDoor) {
+      if (result?.saveFailed) failure = t('saveError');
+      else if (result?.refused) failure = t('failed');
+      else failure = known ? t('failed') + note : t('unknown');
+    }
     const lastRow = rows.at(-1);
-    if (s.phase === 'door' && known && lastRow.error === 'INSUFFICIENT') failure = t('insufficient');
-    if (s.phase === 'door' && isLimited(lastRow?.error)) {
+    if (atDoor && known && lastRow.error === 'INSUFFICIENT') failure = t('insufficient');
+    if (atDoor && isLimited(lastRow?.error)) {
       failure = [known ? t('failed') : t('unknown'), known ? note : '', waitMessage(lastRow.retryAfter)]
         .filter(Boolean)
         .join(' ');
@@ -331,7 +328,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
       note
     ).trim();
     if (active) {
-      if (s.phase !== 'play') modal('');
+      if (atDoor || s.phase !== 'play') modal('');
       draw();
     }
   }
