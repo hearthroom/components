@@ -219,7 +219,7 @@ export function createThreeAdapter({ THREE, sdk, scene, options = {} }) {
 
       const unlock = () => {
         const ac = listener.context;
-        if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+        if (ac && (ac.state === 'suspended' || ac.state === 'interrupted')) ac.resume().catch(() => {});
       };
       const onKey = (e) => {
         if (!scene.key || e.ctrlKey || e.altKey || e.metaKey) return;
