@@ -468,6 +468,7 @@ async function start(root) {
     if (lastPhase !== s.phase) root.scrollTop = 0;
     lastPhase = s.phase;
     lastDrop = s.drops.length;
+    const revealingBoard = !meeting && spread.classList.contains('meeting');
     spread.classList.toggle('meeting', meeting);
     if (meeting) testimony(s);
     const body = group('panel stack');
@@ -542,6 +543,13 @@ async function start(root) {
         ...receipts.map(hint),
       );
       side.append(history);
+    }
+    // The meeting hides the board. Refresh Phaser before the first pointer
+    // event can use the zero-sized canvas left by the hidden layout.
+    if (revealingBoard && adapter.phaser) {
+      const { scale } = adapter.phaser;
+      scale.getParentBounds();
+      scale.refresh();
     }
   }
   function updateWatch(s) {
