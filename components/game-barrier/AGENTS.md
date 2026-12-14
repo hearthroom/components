@@ -57,7 +57,8 @@ barrier.mounted();
   - First load, in order: `await game.save.restore()`; `await barrier.whenPlayable()`
     (it also waits for the history answer, at most `historyWaitMs`, default 3000: a
     `startNew()` before it voids the answer; after the wait the answer counts as unknown
-    and a later answer only updates the strip: none takes it back, never the game);
+    and a later answer only updates the strip: none takes it back, never the game; a
+    read voided by your start is asked once more);
     if restore returned false and `barrier.restoreOffered` is false, start your game
     (`startNew()` and your start command with `{ source: 'system' }`; a player-sourced
     start would close the strip); mount the engine; `barrier.mounted()`. While
