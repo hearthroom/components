@@ -41,7 +41,7 @@ const markup = `
       <div><b>${ui.host}</b><div class="say" role="status"></div></div>
     </div>
     <div class="planning">
-      <textarea aria-label="${ui.inputAria}" maxlength="60" rows="${locale === 'en' ? 3 : 2}" autocomplete="off"></textarea>
+      <textarea disabled aria-label="${ui.inputAria}" maxlength="60" rows="${locale === 'en' ? 3 : 2}" autocomplete="off"></textarea>
       <div class="strip"><span></span>${skills.map((skill) => '<button>' + t('stickerBtn', { skill: names[skill] }) + '</button>').join('')}</div>
     </div>
     <button class="restore" hidden>${ui.restore}</button>
@@ -214,7 +214,6 @@ async function open(root) {
     find('.hearts').setAttribute('aria-label', t('heartsAria', { hp: s.hp }));
     find('.planning').hidden = !plan;
     find('.voice').classList.toggle('busy', busy);
-    input.disabled = blocked();
     more.hidden = restoring || s.phase !== 'reveal' || flying || missing || recovery;
     peek.textContent = '';
     primary.disabled = blocked();
@@ -305,6 +304,9 @@ async function open(root) {
       }
       primary.textContent = s.over ? (s.over === 'won' ? ui.wonAgain : ui.lostAgain) : ui.nextAct;
     }
+    // Opening the action panel changes the board height before ResizeObserver runs.
+    adapter.resize();
+    input.disabled = !plan || blocked();
   }
 
   function move(to) {
