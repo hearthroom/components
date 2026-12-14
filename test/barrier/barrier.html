@@ -466,6 +466,18 @@ const cases = {
       s.barrier.dispose();
     }
   },
+  async 'after the player moved, a late unknown answer is not asked again'() {
+    let answer;
+    const s = setup({ newGame: true, history: () => new Promise((r) => { answer = r; }), historyWaitMs: 20 });
+    s.emit('save:missing', { localSlotMismatch: false });
+    await s.barrier.whenPlayable();
+    s.barrier.mounted();
+    s.emit('state:change', { reason: 'command', source: 'player', events: [] });
+    answer(null);
+    await settle(0);
+    check(s.log.filter((x) => x === 'history').length === 1, 'asked once: ' + s.log.filter((x) => x === 'history').length);
+    s.barrier.dispose();
+  },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });
     s.barrier.offerRestore();
