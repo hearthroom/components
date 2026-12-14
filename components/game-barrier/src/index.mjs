@@ -102,8 +102,10 @@ function injectCss() {
  *                                             with the player and runs it
  * @param {string[]} [o.needs] capabilities without which the card cannot be played
  * @param {object} [o.text]    overrides for the barrier copy
+ * @param {number} [o.pollMs]  how often the needed capabilities are read again: the host
+ *                             can switch contexts on or off while the page is open
  */
-export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs = ['contexts'], text } = {}) {
+export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs = ['contexts'], text, pollMs = 2000 } = {}) {
   const lang = barrierLocale(sdk?.user?.get?.()?.locale);
   const t = { ...TEXT[lang], ...(text || {}) };
   const offs = [];
@@ -113,8 +115,11 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   let notSent = false;
   let panel = null;
   let resume = null;
+  let playable = null;
+  let release = () => {};
 
   injectCss();
+  if (!root.hasAttribute('tabindex')) root.tabIndex = -1;
 
   function clearPanel() {
     if (panel) { panel.remove(); panel = null; }
@@ -123,8 +128,11 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   function block() {
     if (blocked || disposed) return;
     blocked = true;
+    playable = new Promise((resolve) => { release = resolve; });
     clearPanel();
     hideResume();
+    // Lost while playing: put the engine and its sound away under the panel.
+    if (ready) { try { unmount(); } catch { /* nothing mounted */ } }
     panel = node('div', 'hr-game-barrier hr-game-barrier--site');
     panel.lang = lang;
     panel.setAttribute('role', 'alert');
@@ -137,6 +145,21 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
     root.append(panel);
     panel.focus({ preventScroll: true });
   }
+
+  // The capability came back (the host switched it on): drop the panel, let a waiting
+  // card continue, and bring a game that was already running back on screen.
+  function unblock() {
+    if (!blocked || disposed) return;
+    blocked = false;
+    clearPanel();
+    release();
+    if (ready) {
+      if (sdk.stage.visible()) Promise.resolve().then(mount).catch((error) => { console.warn('[game-barrier] remount failed', error); showResume(true); });
+      else showResume(false);
+    }
+  }
+
+  const missing = () => { const caps = game.capabilities || {}; return needs.some((name) => !caps[name]); };
 
   function closeStep() {
     if (panel && !blocked) clearPanel();
@@ -253,12 +276,13 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
   sdk.on?.('stage:close', () => { if (ready && !disposed) showResume(false); });
   sdk.on?.('dispose', () => dispose());
 
-  const caps = game.capabilities || {};
-  if (needs.some((name) => !caps[name])) block();
+  if (missing()) block();
+  const timer = needs.length ? setInterval(() => { if (missing()) block(); else unblock(); }, pollMs) : null;
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    clearInterval(timer);
     for (const off of offs) off();
     hideResume();
     clearPanel();
@@ -266,6 +290,9 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, needs 
 
   return {
     get blocked() { return blocked; },
+    // Resolves once the card can be played: at once, or when the host turns the
+    // needed capability on. Load the engine after it.
+    whenPlayable() { return blocked ? playable : Promise.resolve(); },
     // Call once the engine is mounted the first time; back during boot closes the
     // stage before that, so the engine is put away and the return entry shown.
     mounted() {
