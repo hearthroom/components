@@ -34,26 +34,24 @@ test('audio preload and playback share a fetch without waiting for a media eleme
   const second = await assets.audioBytes('pickup');
   assert.deepEqual([...new Uint8Array(second)], bytes);
   assert.deepEqual(requests, [href]);
+
+  assets.releaseAudio('pickup');
+  await assets.audioBytes('pickup');
+  assert.deepEqual(requests, [href, href]);
 });
 
-test('audio relay retries once and reports the error from its final response', async (t) => {
+test('an audio fetch already routed through the relay reports its error without changing routing', async (t) => {
   Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://c123.example.test' } });
   t.after(() => { delete globalThis.location; });
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     requests.push(url);
-    return new URL(url).searchParams.has('relay') ?
-      new Response(null, { status: 404, headers: { 'X-HR-Relay-Error': 'source_missing' } }) :
-      new Response(null, { status: 503, headers: { 'X-HR-Relay-Error': 'source_rate_limited' } });
+    return new Response(null, { status: 404, headers: { 'X-HR-Relay-Error': 'source_missing' } });
   });
   const events = [];
   const assets = audioAssets(relay, (type, data) => events.push([type, data]));
   await assert.rejects(assets.preload('sounds'), /source_missing/);
-  assert.equal(requests.length, 2);
-  assert.equal(new URL(requests[0]).searchParams.has('relay'), false);
-  assert.equal(new URL(requests[1]).searchParams.get('relay'), '1');
-  assert.deepEqual(events, [
-    ['asset:fallback', { key: 'pickup' }],
-    ['asset:missing', { key: 'pickup', code: 'source_missing' }],
-  ]);
+  assert.deepEqual(requests, ['https://c123.example.test' + relay]);
+  assert.deepEqual(events, [['asset:missing', { key: 'pickup', code: 'source_missing' }]]);
+  assert.equal(assets.url('pickup'), requests[0]);
 });

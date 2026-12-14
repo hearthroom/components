@@ -129,6 +129,8 @@ export interface AssetApi {
   preload(group: string): Promise<void>;
   /** Copy of the audio bytes shared with group preload. Safe to pass to decodeAudioData. */
   audioBytes(key: string): Promise<ArrayBuffer>;
+  /** Discard the compressed download after the adapter takes ownership of decoded audio. */
+  releaseAudio(key: string): void;
   manifest(): AssetManifest;
 }
 

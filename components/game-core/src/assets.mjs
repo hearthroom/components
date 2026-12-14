@@ -74,26 +74,20 @@ export function assetApi(input, emit) {
     for await (const _chunk of response.body ?? []) { /* warm the browser cache */ }
   }
 
-  async function fetchAudio(address) {
-    return (await requestAsset(address)).arrayBuffer();
-  }
-
   async function preloadEntry(key, found) {
     const address = url(key);
-    const image = found.kind === 'image' && typeof Image === 'function';
-    const audio = found.kind === 'audio';
-    if (!image && !audio) return fetchAsset(address);
-    const load = image ? loadImage : fetchAudio;
+    // The relay already proxies fetch requests regardless of region.
+    if (found.kind === 'audio') return (await requestAsset(address)).arrayBuffer();
+    if (found.kind !== 'image' || typeof Image !== 'function') return fetchAsset(address);
     try {
-      return await load(address);
+      await loadImage(address);
     } catch (firstError) {
       if (!found.url.startsWith('/gh/')) throw firstError;
       if (!forceRelay) emit('asset:fallback', { key });
       forceRelay = true;
       const proxied = url(key);
-      if (audio) return load(proxied);
       try {
-        await load(proxied);
+        await loadImage(proxied);
       } catch {
         await fetchAsset(proxied);
         throw new Error('asset_decode_failed');
@@ -104,8 +98,10 @@ export function assetApi(input, emit) {
   function preloadKey(key, found) {
     if (!loaded.has(key)) {
       const task = preloadEntry(key, found).catch((error) => {
-        loaded.delete(key);
-        emit('asset:missing', { key, code: error.message });
+        if (loaded.get(key) === task) {
+          loaded.delete(key);
+          emit('asset:missing', { key, code: error.message });
+        }
         throw error;
       });
       loaded.set(key, task);
@@ -126,5 +122,9 @@ export function assetApi(input, emit) {
     return bytes.slice(0);
   }
 
-  return { url, preload, audioBytes, manifest: () => clone(manifest) };
+  function releaseAudio(key) {
+    if (entry(key)?.kind === 'audio') loaded.delete(key);
+  }
+
+  return { url, preload, audioBytes, releaseAudio, manifest: () => clone(manifest) };
 }
