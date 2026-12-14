@@ -1,4 +1,4 @@
-import { trpg, skills, scenes, outcomes, weakness, check, walkable } from './game.mjs';
+import { definition, skills, outcomes, weakness, check, walkable } from './game.mjs';
 import { tabletop } from './scene.mjs';
 import { offer, recover } from './quote.mjs';
 import css from './style.mjs';
@@ -6,52 +6,20 @@ import css from './style.mjs';
 const manifest = /*hr:manifest*/ { version: 1, assets: {} } /*/hr:manifest*/;
 const sdk = window.sdk;
 
-// [文案] Traditional Chinese draft. No model text goes into the markup.
-const names = {
-  might: '武力',
-  voice: '口才',
-  wit: '歪腦筋',
-  great: '大成功',
-  pass: '成功',
-  miss: '失敗',
-  fumble: '大失敗',
-  tower: '瞭望台',
-  guard: '骷髏守衛',
-  chest: '寶箱',
-  merchant: '商人',
-  mist: '毒霧',
-  bridge: '危橋',
-  boss: '魔王祭壇',
-  fire: '火坑',
-  path: '石板路',
-  well: '水井',
-  wall: '岩牆',
-  hatch: '地下暗門',
-};
-const lines = [
-  '骷髏守著城門。請上前決鬥……你手上那瓶是什麼？',
-  '橋要塌了！你打算怎麼帶商人過河？',
-  '塔頂傳來求救聲。先說好，這裡沒有電梯。',
-  '魔王升起祭壇。拜託，給我一場像樣的決戰。',
-];
-const prompts = [
-  '我向骷髏守衛推銷生骨鈣片',
-  '我徵收過橋費，拿來雇一艘船',
-  '我請霧把人送下來',
-  '我跟魔王交換工作一天',
-];
-const effects = {
-  fire: '踩到火坑，失去一顆心',
-  chest: '拿到一次護身符',
-  merchant: '多一張加分貼紙',
-  tower: '下一幕會看見弱點',
-  bridge: '橋塌了，獲得兩步',
-  mist: '這一幕難度加二',
-  hatch: '暗門把你送到城門前',
-};
+import { localize } from './language.mjs';
+const {
+  locale,
+  ui,
+  t,
+  names,
+  effects,
+  hostLines: lines,
+  examples: prompts,
+  card: { scenes },
+} = localize(sdk?.user?.get?.()?.locale || navigator.language);
 const markup = `
 <section class="sheet">
-  <header><div><b>主持人快瘋了</b><small></small></div><span class="hearts"></span><button class="rules" aria-expanded="false">玩法</button></header>
+  <header><div><b>${ui.title}</b><small></small></div><span class="hearts"></span><button class="rules" aria-expanded="false">${ui.rules}</button></header>
   <div class="view"><div class="playfield"></div></div>
   <div class="hint"></div>
   <div class="panel">
@@ -68,22 +36,22 @@ const markup = `
         <path fill="#fff3dc" d="M50 62Q36 60 22 74Q39 77 50 68Q62 77 78 74Q67 60 50 62"/>
         <path fill="#82ecf5" d="M76 45Q64 65 76 64Q87 65 76 45"/>
       </svg>
-      <div><b>主持人</b><div class="say" role="status"></div></div>
+      <div><b>${ui.host}</b><div class="say" role="status"></div></div>
     </div>
     <div class="planning">
-      <input aria-label="寫下行動，最多六十字" maxlength="60" autocomplete="off">
-      <div class="strip"><span></span><button>武力 +3</button><button>口才 +3</button><button>歪腦筋 +3</button></div>
+      <input aria-label="${ui.inputAria}" maxlength="60" autocomplete="off">
+      <div class="strip"><span></span>${skills.map((skill) => '<button>' + t('stickerBtn', { skill: names[skill] }) + '</button>').join('')}</div>
     </div>
-    <button class="restore" hidden>重讀存檔</button>
-    <button class="secondary" hidden>偷看另外三張</button>
+    <button class="restore" hidden>${ui.restore}</button>
+    <button class="secondary" hidden>${ui.peek}</button>
     <div class="peek"></div>
-    <button class="primary" disabled>鋪桌中…</button>
+    <button class="primary" disabled>${ui.setup}</button>
     <div class="ledger" role="status"></div>
   </div>
   <div class="help" hidden>
-    <p>四幕成功兩次、保住至少一顆心就贏。每幕可走三步，點亮起的鄰格移動，也可以原地行動。宣告按鈕會列出這次的報價，按下才會花點數。</p>
-    <p>每張貼紙只用一次，猜中主持人選的項目就加三。骰點加分達到難度就成功。擲到 20 多一張貼紙，擲到 1 大失敗扣一顆心。護身符可把一次大失敗改為失敗。</p>
-    <p>找商人拿貼紙、開寶箱拿護身符、上塔看下一幕弱點。踏上危橋可以多走兩步，橋會塌。避開火坑和毒霧，踩火扣一顆心，霧讓本幕難度加二。</p>
+    <p>${ui.help1}</p>
+    <p>${ui.help2}</p>
+    <p>${ui.help3}</p>
   </div>
 </section>`;
 
@@ -104,7 +72,7 @@ async function open(root) {
   const stickers = [...root.querySelectorAll('.strip button')];
   const load = (key) => import(manifest.assets[key].url);
   const [{ createGame }, { createBarrier }] = await Promise.all([load('core'), load('barrier')]);
-  const game = createGame(trpg, sdk, { assetManifest: manifest });
+  const game = createGame(definition(locale), sdk, { assetManifest: manifest });
   let adapter,
     ready = false,
     busy = false,
@@ -120,7 +88,7 @@ async function open(root) {
     queued = Promise.resolve(),
     notice = '',
     route = 0;
-  const scene = tabletop({ move, roll, landed });
+  const scene = tabletop({ move, roll, landed, canvasAria: ui.canvasAria });
   const barrier = createBarrier({
     sdk,
     game,
@@ -150,14 +118,14 @@ async function open(root) {
     const action = input.value.trim(),
       version = revision;
     if (!action) {
-      primary.textContent = '先寫下你的行動';
+      primary.textContent = ui.needAction;
       return;
     }
     if (!game.capabilities.saves) {
-      primary.textContent = '無法存檔，請重新開啟遊戲';
+      primary.textContent = ui.noSave;
       return;
     }
-    primary.textContent = '估算點數中…';
+    primary.textContent = ui.estimating;
     timer = setTimeout(() => {
       // Core holds one proposed quote. Serialize plans so an old response
       // cannot overwrite a newer, visible offer.
@@ -168,12 +136,10 @@ async function open(root) {
           if (version !== revision) return;
           if (!next.valid(input.value.trim())) throw new Error('Expired');
           ticket = next;
-          primary.textContent =
-            '宣告行動 · ' +
-            (next.expected == null ? '' : '約 ' + next.expected + ' 點，') +
-            '最多 ' +
-            next.max +
-            ' 點';
+          primary.textContent = t(next.expected == null ? 'declareMax' : 'declareExpected', {
+            n: next.expected,
+            max: next.max,
+          });
           primary.disabled = false;
           if (next.expires)
             expiry = setTimeout(
@@ -184,7 +150,7 @@ async function open(root) {
             );
         } catch {
           if (version !== revision) return;
-          primary.textContent = '報價失敗，重新估算';
+          primary.textContent = ui.quoteFail;
           primary.disabled = false;
         }
       });
@@ -194,15 +160,19 @@ async function open(root) {
   function draw() {
     if (flying) {
       primary.disabled = true;
-      primary.textContent = '擲骰中…';
-      say.textContent = '讓骰子來決定。';
+      primary.textContent = ui.rolling;
+      say.textContent = ui.sayRoll;
       return;
     }
     const s = game.state;
     const plan = !restoring && s.phase === 'plan' && !missing && !recovery;
-    find('small').textContent = '第 ' + s.act + ' 幕 · ' + scenes[s.act - 1] + '　成功 ' + s.wins + (s.wins >= 2 ? ' 次 ✓' : '/2');
+    find('small').textContent = t(s.wins >= 2 ? 'statusDone' : 'statusOpen', {
+      act: s.act,
+      scene: scenes[s.act - 1],
+      wins: s.wins,
+    });
     find('.hearts').textContent = '♥'.repeat(s.hp) + '♡'.repeat(3 - s.hp);
-    find('.hearts').setAttribute('aria-label', '剩下 ' + s.hp + ' 顆心');
+    find('.hearts').setAttribute('aria-label', t('heartsAria', { hp: s.hp }));
     find('.planning').hidden = !plan;
     find('.voice').classList.toggle('busy', busy);
     input.disabled = blocked();
@@ -212,68 +182,62 @@ async function open(root) {
     if (!ready) return;
     find('.restore').hidden = !missing || restoring;
     if (restoring) {
-      say.textContent = '正在讀取這段對話的存檔…';
-      hint.textContent = '棋局暫停';
-      primary.textContent = '讀取中…';
+      say.textContent = ui.loadingSay;
+      hint.textContent = ui.paused;
+      primary.textContent = ui.loading;
     } else if (missing || recovery) {
-      say.textContent = missing
-        ? '還沒讀到這段對話的存檔。可再讀一次，或開新的一局。'
-        : '扣點還沒確認，請先查看主持人紀錄。放棄這次宣告不會退款。';
-      hint.textContent = '棋局暫停';
-      primary.textContent = missing ? '開新的一局' : '放棄這次宣告，不重送';
+      say.textContent = missing ? ui.missingSave : ui.unconfirmed;
+      hint.textContent = ui.paused;
+      primary.textContent = missing ? ui.newGame : ui.abandon;
       primary.disabled = busy;
     } else if (busy) {
-      say.textContent = '等一下……這段我得重寫。';
-      primary.textContent = '主持人正在寫四張牌…';
+      say.textContent = ui.rewrite;
+      primary.textContent = ui.writing;
     } else if (plan) {
       say.textContent = lines[s.act - 1];
       hint.textContent = [
-        notice || '紅帽是你，點亮格走路',
-        '剩 ' + s.steps + ' 步',
-        s.shield ? '護身符' : '',
-        s.penalty ? '難度 +2' : '',
-        weakness(s) ? '弱點 ' + names[weakness(s)] + ' +2' : '',
+        notice || ui.planHint,
+        t('steps', { n: s.steps }),
+        s.shield ? ui.shield : '',
+        s.penalty ? ui.penalty : '',
+        weakness(s) ? t('weak', { skill: names[weakness(s)] }) : '',
       ]
         .filter(Boolean)
         .join(' · ');
-      input.placeholder = '例如，' + prompts[s.act - 1];
+      input.placeholder = t('placeholder', { example: prompts[s.act - 1] });
       find('.strip').hidden = !s.stickers;
-      find('.strip span').textContent = '貼紙 ×' + s.stickers;
+      find('.strip span').textContent = t('stickers', { n: s.stickers });
       stickers.forEach((b, i) => b.setAttribute('aria-pressed', String(s.sticker === skills[i])));
       quote();
     } else if (s.phase === 'throw') {
       const c = check(s);
-      hint.textContent = notice || '往上甩骰子，或點下方按鈕';
-      say.textContent =
-        '四張都寫好了。考你' + names[c.skill] + '，難度 ' + c.difficulty + '，加分 ' + c.bonus + '。';
-      primary.textContent = '擲骰子 · 免費';
+      hint.textContent = notice || ui.throwHint;
+      say.textContent = t('throwSay', { skill: names[c.skill], difficulty: c.difficulty, bonus: c.bonus });
+      primary.textContent = ui.rollBtn;
     } else {
       const r = s.last;
       if (s.phase === 'end') {
-        hint.textContent = '最後一顆心掉進火坑了';
-        say.textContent = '冒險結束。這回連我都救不了你。';
+        hint.textContent = ui.endHint;
+        say.textContent = ui.endSay;
       } else {
         const card = r.hand[r.outcome];
-        hint.textContent =
-          names[r.outcome] +
-          ' · 骰到 ' +
-          r.face +
-          ' + ' +
-          r.bonus +
-          ' ／ 難度 ' +
-          r.difficulty +
-          ' · ' +
-          names[card.block] +
-          (r.protectedRoll ? ' · 護身符生效' : '');
-        say.textContent = card.line + (r.rescue ? ' 暗門打開，直通祭壇！' : '');
-        more.textContent = review ? '收起另外三張' : '偷看另外三張';
+        const base = t('revealHint', {
+          outcome: names[r.outcome],
+          face: r.face,
+          bonus: r.bonus,
+          difficulty: r.difficulty,
+          block: names[card.block],
+        });
+        hint.textContent = r.protectedRoll ? t('revealShield', { base }) : base;
+        say.textContent = card.line + (r.rescue ? ' ' + ui.rescue : '');
+        more.textContent = review ? ui.peekClose : ui.peek;
         if (review)
           peek.textContent = outcomes
             .filter((k) => k !== r.outcome)
-            .map((k) => names[k] + ' · ' + r.hand[k].line + '（' + names[r.hand[k].block] + '）')
+            .map((k) => t('peekLine', { outcome: names[k], line: r.hand[k].line, block: names[r.hand[k].block] }))
             .join('\n');
       }
-      primary.textContent = s.over ? (s.over === 'won' ? '你贏了！' : '挑戰失敗') + ' · 再玩一局' : '翻到下一幕';
+      primary.textContent = s.over ? (s.over === 'won' ? ui.wonAgain : ui.lostAgain) : ui.nextAct;
     }
   }
 
@@ -281,10 +245,10 @@ async function open(root) {
     const s = game.state;
     if (blocked() || !Number.isInteger(to) || to < 0 || to > 24 || s.phase !== 'plan') return;
     if (!walkable(s, to)) {
-      hint.textContent = names[s.board[to]] + ' · ' + (s.steps ? '請點亮起的鄰格' : '步數用完了，寫下行動吧');
+      hint.textContent = t(s.steps ? 'blockedStep' : 'noSteps', { name: names[s.board[to]] });
       return;
     }
-    notice = effects[s.board[to]] || '來到' + names[s.board[to]];
+    notice = effects[s.board[to]] || t('arrive', { name: names[s.board[to]] });
     if (game.dispatch('move', { to }).ok && game.state.over) save();
   }
   function roll(outside) {
@@ -301,7 +265,7 @@ async function open(root) {
   }
   function landed(outside) {
     flying = false;
-    notice = outside ? '掉到桌外了！撿回來重甩，不花點數。' : '';
+    notice = outside ? ui.outside : '';
     draw();
   }
   function save() {
@@ -310,7 +274,7 @@ async function open(root) {
       .checkpoint()
       .catch(() => null)
       .then((r) => {
-        if (at === route && !r?.ok) ledger.textContent += ' 進度未存，請先別離開。';
+        if (at === route && !r?.ok) ledger.textContent += ui.saveFail;
       });
   }
   function receipt(result) {
@@ -318,15 +282,17 @@ async function open(root) {
     const row = result.rows.at(-1);
     recovery = !row || row.settled !== true || result.charged == null || row.status === 'unknown';
     ledger.textContent = recovery
-      ? '扣點未確認，請查看主持人紀錄。'
-      : (row.status === 'fallback'
-          ? '主持人的牌沒寫好，改用備用牌。'
-          : row.status === 'applied'
-            ? ''
-            : '這次沒完成，請重新確認報價。') +
-        '這次扣了 ' +
-        result.charged +
-        ' 點。';
+      ? ui.receiptUnconfirmed
+      : row.error === 'INSUFFICIENT' && result.charged === 0
+        ? ui.insufficient
+        : t(
+            row.status === 'fallback'
+              ? 'receiptFallback'
+              : row.status === 'applied'
+                ? 'receiptApplied'
+                : 'receiptNotDone',
+            { n: result.charged },
+          );
     if (game.state.phase === 'throw') input.value = '';
   }
   async function run(task) {
@@ -344,10 +310,10 @@ async function open(root) {
         } catch {
           recovery = true;
         }
-        ledger.textContent = '點數不足，未送出。補足點數後請重新確認報價。';
+        ledger.textContent = ui.insufficient;
       } else if (at === route) {
         recovery = true;
-        ledger.textContent = '扣點未確認，請查看主持人紀錄。';
+        ledger.textContent = ui.receiptUnconfirmed;
       }
     } finally {
       busy = false;
@@ -363,7 +329,7 @@ async function open(root) {
         await game.turn.cancel();
         if (at === route) {
           recovery = false;
-          ledger.textContent = '未重送。上次扣點請查看主持人紀錄。';
+          ledger.textContent = ui.noResend;
         }
         return null;
       });
@@ -458,8 +424,9 @@ if (sdk?.stage) {
   sdk.stage.open('full');
   const root = document.createElement('div');
   root.className = 'trpg';
+  root.lang = locale;
   sdk.stage.el().replaceChildren(root);
   open(root).catch(() => {
-    root.textContent = '遊戲沒有載入成功，請重新整理再試。';
+    root.textContent = ui.loadFail;
   });
 }

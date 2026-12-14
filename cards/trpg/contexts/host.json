@@ -14,14 +14,32 @@
     "schema": {
       "type": "object",
       "properties": {
-        "action": { "type": "string", "maxLength": 60 },
-        "scene": { "type": "string" },
-        "at": { "type": "string" },
-        "previous": { "type": "string", "maxLength": 48 },
-        "weakness": { "type": "string" },
-        "hg": { "type": "object" }
+        "action": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "scene": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "previous": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "weakness": {
+          "type": "string"
+        },
+        "hg": {
+          "type": "object"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["zh-Hant", "zh-Hans", "en", "ja", "ko"]
+        }
       },
-      "required": ["action", "scene", "at", "previous", "weakness", "hg"],
+      "required": ["action", "scene", "at", "previous", "weakness", "hg", "language"],
       "additionalProperties": false
     },
     "maxBytes": 12288

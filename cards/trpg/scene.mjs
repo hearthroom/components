@@ -202,7 +202,7 @@ function table(T, s) {
   return g;
 }
 
-export function tabletop({ move, roll, landed }) {
+export function tabletop({ move, roll, landed, canvasAria }) {
   let board,
     dice,
     flight = null,
@@ -238,7 +238,7 @@ export function tabletop({ move, roll, landed }) {
       scene.add(board, dice.mesh);
       camera.fov = 25;
       const canvas = renderer.domElement;
-      canvas.setAttribute('aria-label', '紅帽是你。用方向鍵移動，空白鍵擲骰。');
+      canvas.setAttribute('aria-label', canvasAria);
       const release = (e) => {
         if (!press || press.id !== e.pointerId) return;
         const { x, y } = press;

@@ -5,7 +5,11 @@ export default `.trpg {
   font:15px/1.42 system-ui,sans-serif; color-scheme:dark;
   padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
-.trpg * {box-sizing:border-box}
+.trpg * {box-sizing:border-box;overflow-wrap:anywhere}
+.trpg :lang(ko) {word-break:keep-all}
+.trpg :lang(ja) {word-break:auto-phrase}
+.trpg .hearts,.trpg .rules {flex:none;white-space:nowrap}
+.trpg .strip button {white-space:nowrap}
 .trpg [hidden] {display:none}
 .trpg :focus-visible {outline:3px solid #32bfa8; outline-offset:-3px}
 .trpg button,.trpg input {font:inherit;border-radius:9px;min-height:44px;border:1px solid #ad895a;padding:6px 9px;color:inherit;background:transparent}

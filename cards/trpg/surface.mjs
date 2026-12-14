@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { createGame } from '../../components/game-core/src/index.mjs';
-import { trpg, sealSchema } from './game.mjs';
+import { definition, sealSchema } from './game.mjs';
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)));
-export async function surface() {
+export async function surface(locale = 'zh-Hant') {
   const preset = read('./contexts/host.preset.json');
   const tools = read('./card.json').tools;
   let input;
   const g = createGame(
-    trpg,
+    definition(locale),
     {
       capabilities: () => ({ contexts: true }),
       save: { keys: () => [] },

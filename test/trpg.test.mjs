@@ -97,7 +97,7 @@ test('host sees the declaration and board projection; tool and command agree', a
     ['system', 'user', 'tools'],
   );
   assert.equal(input.at, 'well');
-  assert.deepEqual(Object.keys(input).sort(), ['action', 'at', 'hg', 'previous', 'scene', 'weakness']);
+  assert.deepEqual(Object.keys(input).sort(), ['action', 'at', 'hg', 'language', 'previous', 'scene', 'weakness']);
   assert.ok(input.action.includes('鈣片'));
   assert.throws(() => trpg.steps.declare.vars(trpg.initial(), ' '.repeat(50)));
   assert.throws(() => trpg.steps.declare.vars(trpg.initial(), 'x'.repeat(61)));
@@ -237,4 +237,33 @@ test('an invalid hand has a local, bounded fallback and cannot select a second c
   assert.equal(g.state.phase, 'throw');
   assert.ok(g.dispatch('roll', {}).ok);
   assert.equal(g.state.phase, 'reveal');
+});
+
+test('five locales use the same scene in the estimate, prompt and on-screen fallback', async () => {
+  const { messages, localize } = await import('../cards/trpg/language.mjs');
+  const { definition } = await import('../cards/trpg/game.mjs');
+  const { surface } = await import('../cards/trpg/surface.mjs');
+  for (const [tag, language] of Object.entries({
+    'zh-TW': 'zh-Hant',
+    'zh-CN': 'zh-Hans',
+    'ja-JP': 'ja',
+    ko: 'ko',
+    'en-US': 'en',
+  })) {
+    const { locale, t } = localize(tag);
+    assert.equal(locale, language);
+    const { input, duplicates } = await surface(language);
+    assert.equal(input.language, language);
+    assert.equal(input.scene, messages[language].card.scenes[0]);
+    assert.deepEqual(duplicates, []);
+    assert.ok(t('declareExpected', { n: 23, max: 41 }).includes('23'));
+    assert.ok(t('declareExpected', { n: 23, max: 41 }).includes('41'));
+    const def = definition(locale),
+      g = createGame(def, {});
+    const f = def.steps.declare.fallback();
+    assert.equal(g.dispatch(f.name, f.args).ok, false);
+    assert.ok(g.dispatch(f.name, f.args, { source: 'system' }).ok);
+    assert.equal(g.state.hand.pass.line, messages[language].card.fallback.pass);
+    assert.deepEqual(g.replay(g.log()), g.state);
+  }
 });

@@ -1,7 +1,8 @@
+import { messages } from './language.mjs';
 export const outcomes = ['great', 'pass', 'miss', 'fumble'];
 export const skills = ['might', 'voice', 'wit'];
 export const pieces = ['wall', 'guard', 'merchant', 'fire', 'chest', 'bridge', 'tower', 'mist', 'hatch', 'boss'];
-export const scenes = ['白骨城門', '斷橋市集', '霧中的高塔', '魔王祭壇'];
+
 const weak = ['voice', 'wit', 'might', 'wit'];
 
 const object = (properties) => ({
@@ -188,42 +189,56 @@ const next = {
 };
 
 export const weakness = (s) => (s.intel ? weak[s.act - 1] : null);
-export const trpg = {
-  id: 'trpg',
-  saveVersion: 1,
-  requires: ['contexts', 'saves'],
-  initial,
-  commands: { move, sticker, seal, roll, next },
-  steps: {
-    declare: {
-      version: 1,
-      channel: 'context',
-      context: 'host',
-      tool: 'seal',
-      purpose: 'declare',
-      repair: 0,
-      vars(s, action) {
-        if (s.phase !== 'plan' || typeof action !== 'string' || !action.trim() || action.length > 60)
-          throw new Error('Invalid declaration');
-        return {
-          action: action.trim(),
-          scene: scenes[s.act - 1],
-          at: s.board[s.pos],
-          previous: s.last ? s.last.hand[s.last.outcome].line : '',
-          weakness: weakness(s) || '',
-        };
-      },
-      fallback: () => ({
-        name: 'seal',
-        args: {
-          skill: 'wit',
-          difficulty: 11,
-          great: { line: '連劇本都為你鼓掌。這一頁我撕了！', block: 'tower' },
-          pass: { line: '好吧，算你過。下一頁總能照著演吧？', block: 'merchant' },
-          miss: { line: '我還沒想好怎麼接，霧就先來救場了。', block: 'mist' },
-          fumble: { line: '我的筆記著火了！你先別動。', block: 'fire' },
-        },
-      }),
-    },
+// Record the fallback language in the log. Replaying after a locale change
+// must produce the same hand, even for prose longer than the model limit.
+const backup = {
+  description: 'Deal the four local cards.',
+  sources: ['system'],
+  schema: object({ language: { type: 'string', enum: Object.keys(messages) } }),
+  validate: (s) => (s.phase === 'plan' ? null : 'Hand already dealt'),
+  apply(s, { language }) {
+    const lines = messages[language].card.fallback;
+    return seal.apply(s, {
+      skill: 'wit',
+      difficulty: 11,
+      great: { line: lines.great, block: 'tower' },
+      pass: { line: lines.pass, block: 'merchant' },
+      miss: { line: lines.miss, block: 'mist' },
+      fumble: { line: lines.fumble, block: 'fire' },
+    });
   },
 };
+export function definition(language) {
+  const scenes = messages[language].card.scenes;
+  return {
+    id: 'trpg',
+    saveVersion: 1,
+    requires: ['contexts', 'saves'],
+    initial,
+    commands: { move, sticker, seal, roll, next, backup },
+    steps: {
+      declare: {
+        version: 1,
+        channel: 'context',
+        context: 'host',
+        tool: 'seal',
+        purpose: 'declare',
+        repair: 0,
+        vars(s, action) {
+          if (s.phase !== 'plan' || typeof action !== 'string' || !action.trim() || action.length > 60)
+            throw new Error('Invalid declaration');
+          return {
+            action: action.trim(),
+            language,
+            scene: scenes[s.act - 1],
+            at: s.board[s.pos],
+            previous: s.last ? s.last.hand[s.last.outcome].line : '',
+            weakness: weakness(s) || '',
+          };
+        },
+        fallback: () => ({ name: 'backup', args: { language } }),
+      },
+    },
+  };
+}
+export const trpg = definition('zh-Hant');
