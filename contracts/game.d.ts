@@ -66,8 +66,16 @@ export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
   run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
   resume(): Promise<TurnResult | null>;
+  /** Read the current local journal without invoking the SDK's network operations. */
+  pending(): PendingTurn | null;
   retryQuote(): Promise<TurnQuote>;
   cancel(): Promise<void>;
+}
+
+export interface PendingTurn {
+  step: string;
+  channel: 'context' | 'main';
+  state: 'not-sent' | 'in-flight' | 'finished';
 }
 
 export interface TurnQuote {
@@ -195,6 +203,7 @@ export interface Sdk {
         role: 'user' | 'ai';
         complete: boolean;
         replyTo: string | null;
+        content?: string;
         toolCall?: ToolCall | null;
       }>;
     }>;
@@ -205,6 +214,8 @@ export interface Sdk {
 
 export interface CreateGameOptions {
   seed?: string;
+  /** Idle time to wait for a matching main-chat reply, in milliseconds. Defaults to 15 seconds. */
+  mainReplyTimeoutMs?: number;
   /** The asset manifest injected by the card bootstrap. */
   assetManifest?: AssetManifest;
   componentSaveVersions?: Record<string, number>;

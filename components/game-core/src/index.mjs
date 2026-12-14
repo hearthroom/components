@@ -11,6 +11,10 @@ export function createGame(def, sdk, options = {}) {
     throw new TypeError('A game needs a valid id and positive save version');
   }
   if (options.seed !== undefined && typeof options.seed !== 'string') throw new TypeError('Seed must be a string');
+  const mainReplyTimeoutMs = options.mainReplyTimeoutMs ?? 15_000;
+  if (!Number.isSafeInteger(mainReplyTimeoutMs) || mainReplyTimeoutMs < 1) {
+    throw new TypeError('Main reply timeout must be a positive number of milliseconds');
+  }
   const seed = options.seed ?? executionId();
   const engine = commandEngine(def);
   const machine = initialMachine(def, seed);
@@ -98,7 +102,7 @@ export function createGame(def, sdk, options = {}) {
   };
 
   const saves = saveSystem(runtime);
-  const { turn, ai } = turnSystem(runtime, saves);
+  const { turn, ai } = turnSystem(runtime, saves, mainReplyTimeoutMs);
   const assets = assetApi(options.assetManifest, emit);
 
   function restoreAfterNavigation() {
