@@ -15,7 +15,11 @@ function add(parent, tag, cls = '', text = '') {
   return el;
 }
 function showBoast(parent, s) {
-  parent.textContent = boast(translated(s, 'promise'));
+  const text = boast(translated(s, 'promise'));
+  if (locale === 'ja') {
+    parent.textContent = strings.vow;
+    add(parent, 'span', 'quoted', text.slice(strings.vow.length));
+  } else parent.textContent = text;
   const fact = promiseStatus(s);
   if (fact) add(parent, 'span', fact.broken ? 'fact broken' : 'fact', '・' + strings.judges[fact.key]);
 }

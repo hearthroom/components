@@ -40,6 +40,8 @@ export const css = `
 #inversion :is(.ribbon>span,.sheet .line):has(.fact){display:flex;flex-wrap:wrap;align-items:baseline;min-width:0}
 #inversion .fact{max-width:100%;text-wrap:wrap}
 #inversion .fact.broken{color:#ffb18d;font-weight:700}
+#inversion .quoted{display:inline-block;max-width:100%;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+#inversion .seal span{text-wrap:balance}
 #inversion .seal{color:#ffd39c;display:flex;gap:7px;align-items:center;flex:none;max-width:50%;font-size:13px}
 #inversion .seal svg{flex:none}
 #inversion .hint{text-align:center;color:var(--mint);font-size:14px;font-weight:650;letter-spacing:.03em}
