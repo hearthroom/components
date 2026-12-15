@@ -214,9 +214,12 @@ async function start() {
     mute.textContent = muted ? t.unmute : t.mute;
   });
 
-  await game.save.restore().catch(() => false);
+  const restored = await game.save.restore().catch(() => false);
   // Holds until the barrier knows whether this chat's history has earlier progress.
   await barrier.whenPlayable();
+  // The first load starts its own game (the barrier only offers restore entries); not
+  // while R is up, and a refused start asks for R.
+  if (!restored && !barrier.restoreOffered && !game.state.started && !startFresh()) barrier.offerRestore();
   draw();
   try {
     await adapter.mount(host, game);
