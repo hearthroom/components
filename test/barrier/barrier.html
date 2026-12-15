@@ -544,7 +544,7 @@ const cases = {
     check(only.length === 1, 'only new game left');
     only[0].click();
     const stuck = s.root.querySelector('[data-barrier="stuck"]');
-    check(stuck && !RESTORE(s) && stuck.textContent === BARRIER_TEXT['zh-Hant'].unverified && !stuck.querySelector('button:not(.hr-game-close)') && stuck.querySelector('.hr-game-close'), 'the reload line, only the way back to the chat, no R');
+    check(stuck && !RESTORE(s) && stuck.querySelector('.hr-game-barrier__text').textContent === BARRIER_TEXT['zh-Hant'].unverified && [...stuck.querySelectorAll('button:not(.hr-game-close)')].map((b) => b.textContent).join('|') === BARRIER_TEXT['zh-Hant'].close && document.activeElement === stuck.querySelector('.hr-game-barrier__back') && stuck.querySelector('.hr-game-close'), 'the reload line and only the way back to the chat (focused), no R');
     check(stuck.getAttribute('role') === 'alert', 'announced');
     s.shell('conversation:switch', { conversationId: 'other' });
     check(!s.root.querySelector('[data-barrier="stuck"]'), 'gone with the chat');
@@ -579,11 +579,11 @@ const cases = {
       check(s.panel().lang === lang, 'lang attribute ' + lang);
     }
   },
-  'A blocks a card whose site lacks contexts, with no buttons'() {
+  'A blocks a card whose site lacks contexts; its only action is back to the chat'() {
     const s = setup({ contexts: false });
     check(s.barrier.blocked, 'blocked');
-    check(s.panel().getAttribute('role') === 'alert' && s.buttons().length === 0, 'alert without buttons');
-    check(document.activeElement === s.panel(), 'focus on the panel');
+    check(s.panel().getAttribute('role') === 'alert' && s.buttons().map((b) => b.textContent).join('|') === BARRIER_TEXT['zh-Hant'].close, 'alert with only the back-to-chat button');
+    check(document.activeElement === s.panel().querySelector('.hr-game-barrier__back'), 'focus on that button');
     s.barrier.mounted();
     s.back();
     check(!s.bar(), 'no return entry while blocked');
@@ -755,14 +755,18 @@ const cases = {
   'the site panel has a way back to the chat, before and after the first mount'() {
     const a = setup({ contexts: false });
     check(a.panel() && a.panelClose() && a.panelClose().getAttribute('aria-label') === '回到對話', 'button on A before mount');
+    const back = a.panel().querySelector('.hr-game-barrier__back');
+    check(back && back.textContent === '回到對話' && document.activeElement === back, 'a back-to-chat button under the text, focused');
     a.log.length = 0;
-    a.panelClose().click();
+    back.click();
     check(a.log.join(',') === 'close' && !a.bar(), 'closed only: ' + a.log.join(','));
     const b = setup();
     b.barrier.mounted();
-    b.barrier.closeButton({ onClose: () => b.log.push('cleanup') });
+    const own = b.barrier.closeButton({ onClose: () => b.log.push('cleanup') });
+    b.root.append(own);
     b.game.capabilities.contexts = false;
     b.emit('capability:missing', { capability: 'contexts' });
+    check(getComputedStyle(own).visibility === 'hidden', 'the covered header button is hidden under the panel');
     b.log.length = 0;
     b.panelClose().click();
     check(b.log.join(',') === 'cleanup,close' && !b.bar(), 'card cleanup runs, engine already away, no entry while blocked: ' + b.log.join(','));
