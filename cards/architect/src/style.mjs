@@ -57,7 +57,7 @@ export const css = `
 #inversion .help{position:absolute;right:0;bottom:0;color:var(--gold);background:#332343f5}
 #inversion .overlay{position:absolute;inset:0;display:flex;overflow:auto;padding:14px;background:#130c25cc;backdrop-filter:blur(6px)}
 #inversion .sheet{margin:auto;display:grid;gap:13px;background:linear-gradient(145deg,#412e59,#221931);border:1px solid #ce98a6;border-radius:22px;padding:clamp(15px,4cqw,28px);width:min(100%,510px);overflow-wrap:anywhere;box-shadow:0 18px 80px #08051699}
-#inversion h2{margin:0;font-size:23px;letter-spacing:.02em}
+#inversion .sheet h2{margin:0;font-size:23px;letter-spacing:.02em}
 #inversion .sheet .line{white-space:pre-line;color:#f1e5ff}
 #inversion .sheet textarea{resize:vertical;width:100%;font-size:16px;padding:12px;border-radius:12px;background:#171328;border:1px solid #9381b5}
 #inversion .sheet .choices{display:flex;flex-wrap:wrap;gap:6px}

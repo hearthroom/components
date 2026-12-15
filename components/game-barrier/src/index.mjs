@@ -38,8 +38,8 @@ const CSS = `
 .hr-game-barrier{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--chat-modal-text)}
 .hr-game-barrier--site{background:var(--chat-modal-bg);outline:none}
 .hr-game-barrier--step{background:color-mix(in srgb,var(--chat-modal-bg) 72%,transparent)}
-.hr-game-barrier__box{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:min(360px,100%);max-height:100%;overflow:auto}
-.hr-game-barrier--site .hr-game-barrier__box{align-items:center;text-align:center}
+.hr-game-barrier .hr-game-barrier__box{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:min(360px,100%);max-height:100%;overflow:auto}
+.hr-game-barrier--site .hr-game-barrier__box{align-items:center;padding:4px;text-align:center}
 .hr-game-barrier--step .hr-game-barrier__box{padding:20px;border:1px solid var(--chat-border);border-radius:16px;background:var(--chat-modal-bg,var(--chat-modal-surface));box-shadow:0 12px 32px rgba(0,0,0,.28)}
 .hr-game-barrier__icon{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--chat-modal-muted) 18%,transparent);color:var(--chat-modal-muted)}
 .hr-game-barrier__icon svg{width:28px;height:28px}
@@ -447,7 +447,9 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
       return;
     }
     hideResume();
-    root.focus?.({ preventScroll: true });
+    // A panel that stayed up while the stage was closed keeps the focus on its way out.
+    const target = panel?.querySelector('.hr-game-barrier__back, .hr-game-barrier__btn--primary') || root;
+    target.focus?.({ preventScroll: true });
   }
 
   const listen = (type, fn) => { const off = game.on(type, (e) => { if (!disposed) fn(e); }); if (typeof off === 'function') offs.push(off); };
@@ -586,9 +588,9 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
   // A, R and the stuck notice cover the card's header and are not closed by a button of
   // their own, so each carries the way back to the chat. B has its own back button.
   // A and the stuck notice have nothing else to press: the way back is also a button
-  // under the text, where focus lands.
+  // under the text, where focus lands. As the only button it is the primary one.
   function backButton() {
-    const button = node('button', 'hr-game-barrier__btn hr-game-barrier__btn--secondary hr-game-barrier__back', t.close);
+    const button = node('button', 'hr-game-barrier__btn hr-game-barrier__btn--primary hr-game-barrier__back', t.close);
     button.type = 'button';
     button.addEventListener('click', () => closeStage(cardClose));
     return button;

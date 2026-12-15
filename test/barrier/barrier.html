@@ -773,13 +773,16 @@ const cases = {
     b.game.capabilities.contexts = true;
     b.shell('capability:change');
   },
-  'R and the stuck notice have a way back to the chat; a step failure does not need one'() {
+  async 'R and the stuck notice have a way back to the chat; a step failure does not need one'() {
     const s = setup({ newGame: true });
     s.barrier.mounted();
     s.barrier.offerRestore();
     check(s.panel().dataset.barrier === 'restore' && s.panelClose(), 'button on R');
     s.panelClose().click();
     check(s.bar() && !s.sdk.stage.visible(), 'back in the chat with the return entry');
+    s.bar().querySelector('button').click();
+    await wait(10);
+    check(s.panel()?.dataset.barrier === 'restore' && document.activeElement === s.panel().querySelector('.hr-game-barrier__btn--primary'), 'reopened onto R, focus on its primary button');
     const b = setup();
     b.barrier.mounted();
     b.emit('turn:needs-attention', MAIN_UNKNOWN);
