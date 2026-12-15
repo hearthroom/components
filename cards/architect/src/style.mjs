@@ -7,7 +7,7 @@ export const css = `
 #inversion :where(.world,.overlay) button:hover{background:#513e70}
 #inversion :where(.world,.overlay) button:active{transform:translateY(1px)}
 #inversion :where(.world,.overlay) button:disabled{opacity:.57;cursor:default}
-#inversion :focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+#inversion :not(.hr-game-barrier *):focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 /* Keep the strip in flow so wrapping, rotation and the failure notice resize the room. */
 #inversion [data-barrier="restore-hint"]{position:relative;order:-1}
 #inversion:has(.overlay:not([hidden])) [data-barrier="restore-hint"]{display:none}
