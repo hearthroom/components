@@ -76,6 +76,7 @@ export async function play(sdk, manifest) {
   const cash = cashier(game.turn, () => game.save.checkpoint());
   let busy = true,
     navigating = false,
+    startBlocked = false,
     obsolete = 0,
     timer,
     formVersion = 0;
@@ -86,7 +87,7 @@ export async function play(sdk, manifest) {
     selected = '',
     receipt = '',
     unresolved = null;
-  const recovery = () => recoveryAction(unresolved, game.locked);
+  const recovery = () => recoveryAction(unresolved, game.locked) ?? (startBlocked ? 'unverified' : null);
   const available = () => game.capabilities.contexts && game.capabilities.saves;
   function resetForm() {
     clearTimeout(timer);
@@ -481,7 +482,13 @@ export async function play(sdk, manifest) {
     if (!sea.hidden) adapter.resize();
   };
   // The seed initializes the whole pool with no player command or checkpoint.
-  const startToday = () => game.save.startNew(seed());
+  const startToday = () => {
+    if (game.save.startNew(seed())) return;
+    // An unreadable archive can prevent a start without a permanent core lock.
+    // The initial scene is only a placeholder until this conversation is verified.
+    startBlocked = true;
+    draw(game.state);
+  };
   const barrier = createBarrier({
     sdk,
     game,
@@ -490,6 +497,7 @@ export async function play(sdk, manifest) {
     unmount: () => adapter?.unmount(),
     needs: ['contexts'],
     onNewGame: startToday,
+    canRestore: () => !startBlocked,
     onStripChange: () => {
       if (!sea.hidden) adapter?.resize();
     },
@@ -519,6 +527,7 @@ export async function play(sdk, manifest) {
   game.on('state:change', (e) => {
     if (!adapter.phaser) scene.invalidate();
     if (e.reason === 'restore') {
+      startBlocked = false;
       scene.invalidate();
       resetForm();
       if (navigating) {
@@ -534,6 +543,7 @@ export async function play(sdk, manifest) {
   function switched() {
     scene.invalidate();
     obsolete++;
+    startBlocked = false;
     navigating = true;
     saving.hidden = true;
     busy = false;
