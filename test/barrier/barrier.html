@@ -403,12 +403,19 @@ const cases = {
       const s = setup({ newGame: true });
       s.barrier.mounted();
       s.barrier.offerHistoryRestore();
-      s.emit('save:missing', { localSlotMismatch: true });
-      check(RESTORE(s) && HINT(), error + ': both up');
+      check(HINT(), error + ': strip up');
       s.game.locked = error;
       s.emit('turn:needs-attention', { channel: 'game', error });
-      check(!RESTORE(s) && !HINT(), error + ': both gone');
+      check(!HINT(), error + ': strip gone');
       s.barrier.dispose();
+      const r = setup({ newGame: true });
+      r.barrier.mounted();
+      r.emit('save:missing', { localSlotMismatch: true });
+      check(RESTORE(r), error + ': R up');
+      r.game.locked = error;
+      r.emit('turn:needs-attention', { channel: 'game', error });
+      check(!RESTORE(r), error + ': R gone');
+      r.barrier.dispose();
     }
   },
   async 'a restore that ends in a lock leaves no new-game button'() {
@@ -477,6 +484,37 @@ const cases = {
     await settle(0);
     check(s.log.filter((x) => x === 'history').length === 1, 'asked once: ' + s.log.filter((x) => x === 'history').length);
     s.barrier.dispose();
+  },
+  async 'R wins over the strip: shown, pending at mount, or answered late'() {
+    const a = setup({ newGame: true });
+    a.barrier.mounted();
+    a.barrier.offerHistoryRestore();
+    a.barrier.offerRestore();
+    check(RESTORE(a) && !HINT(), 'R takes the strip away');
+    a.barrier.offerHistoryRestore();
+    check(!HINT(), 'no strip while R is up');
+    a.barrier.dispose();
+    const b = setup({ newGame: true, history: null });
+    b.emit('save:missing', { localSlotMismatch: false });
+    await b.barrier.whenPlayable();
+    b.barrier.offerRestore();
+    b.barrier.mounted();
+    check(RESTORE(b) && !HINT(), 'an answer waiting for mount gives way to R');
+    b.barrier.dispose();
+    let answer;
+    const c = setup({ newGame: true, history: () => new Promise((r) => { answer = r; }), historyWaitMs: 20 });
+    c.emit('save:missing', { localSlotMismatch: false });
+    await c.barrier.whenPlayable();
+    c.barrier.offerRestore();
+    c.barrier.mounted();
+    answer(true);
+    await settle(0);
+    check(RESTORE(c) && !HINT(), 'a late answer gives way to R');
+    c.game.restoreResult = true;
+    RESTORE(c).querySelector('.hr-game-barrier__btn--primary').click();
+    await settle(0);
+    check(!RESTORE(c) && !HINT(), 'restored: neither left');
+    c.barrier.dispose();
   },
   'offerRestore() shows the entry on demand, also before the first mount'() {
     const s = setup({ newGame: true });

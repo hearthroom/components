@@ -235,6 +235,9 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     if (disposed || typeof onNewGame !== 'function' || game.locked) return;
     if (typeof canRestore === 'function' && !canRestore()) return;
     wantRestore = true;
+    // R wins over the strip: one restore entry at a time.
+    firstAnswer = undefined;
+    hideHint();
     if (blocked) return;
     clearPanel();
     const id = 'hr-game-barrier-' + (++seq);
@@ -318,7 +321,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     if (hint) { hint.remove(); hint = null; stripHeight(0); }
   }
   function showHint() {
-    if (blocked || disposed || resume || game.locked) return;
+    if (blocked || disposed || resume || game.locked || wantRestore) return;
     if (typeof canRestore === 'function' && !canRestore()) return;
     hideHint();
     const strip = node('div', 'hr-game-resume hr-game-resume--hint');
