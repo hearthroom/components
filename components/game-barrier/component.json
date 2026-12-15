@@ -1,6 +1,6 @@
 {
   "id": "official/game-barrier",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "ui",
   "engine": "none",
   "license": "MIT",
@@ -28,8 +28,8 @@
   "files": [
     {
       "path": "dist/index.mjs",
-      "bytes": 23046,
-      "sha256": "11442820dcaf18ebb94f761f19606e724fe82828cb997b320477fc238a06e887",
+      "bytes": 24504,
+      "sha256": "ff465b80d7a6ccd2f227f36c97e89a01782375a98849c61e285bf8495d223d91",
       "license": "MIT"
     }
   ],

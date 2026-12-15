@@ -699,6 +699,58 @@ const cases = {
     await wait(80);
     check(!s.panel() && s.log.at(-1) === 'mount', 'engine mounted again');
   },
+  'the close button runs the card cleanup, closes the stage and shows the return entry'() {
+    const s = setup();
+    s.barrier.mounted();
+    const button = s.barrier.closeButton({ className: 'card-head-btn', onClose: () => s.log.push('cleanup') });
+    s.root.append(button);
+    check(button.tagName === 'BUTTON' && button.type === 'button', 'a real button');
+    check(button.classList.contains('hr-game-close') && button.classList.contains('card-head-btn'), 'shared class plus the card class');
+    check(button.getAttribute('aria-label') === '回到對話' && button.title === '回到對話', 'label for zh-Hant');
+    check(button.querySelector('svg[aria-hidden="true"]') && !button.textContent.trim(), 'icon only');
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2 + 20, box.top + box.height / 2 + 20);
+    check(hit === button || button.contains(hit), 'hit area reaches 44x44 around the icon');
+    s.log.length = 0;
+    button.click();
+    check(s.log.join(',') === 'cleanup,close,unmount', 'order: ' + s.log.join(','));
+    check(s.bar() && document.activeElement === s.bar().querySelector('button'), 'return entry shown and focused');
+  },
+  'the close label follows the player language'() {
+    for (const [locale, label] of [['zh-CN', '回到对话'], ['en', 'Back to chat'], ['ja', '会話に戻る'], ['ko', '대화로 돌아가기']]) {
+      const s = setup({ locale });
+      const button = s.barrier.closeButton();
+      check(button.getAttribute('aria-label') === label && button.lang === barrierLocale(locale), locale + ': ' + button.getAttribute('aria-label'));
+    }
+  },
+  async 'after the close button, back to game mounts the game again'() {
+    const s = setup();
+    s.barrier.mounted();
+    const button = s.barrier.closeButton();
+    s.root.append(button);
+    button.click();
+    s.log.length = 0;
+    s.bar().querySelector('button').click();
+    await wait();
+    check(s.log.join(',') === 'open,mount' && !s.bar(), 'reopened: ' + s.log.join(','));
+  },
+  'closing before the first mount leaves the entry to mounted()'() {
+    const s = setup();
+    const button = s.barrier.closeButton();
+    button.click();
+    check(s.log.join(',') === 'close' && !s.bar(), 'only closed: ' + s.log.join(','));
+    s.barrier.mounted();
+    check(s.log.at(-1) === 'unmount' && s.bar(), 'mounted() puts the engine away and shows the entry');
+  },
+  'a closed stage ignores the close button'() {
+    const s = setup();
+    s.barrier.mounted();
+    const button = s.barrier.closeButton({ onClose: () => s.log.push('cleanup') });
+    s.back();
+    s.log.length = 0;
+    button.click();
+    check(s.log.length === 0, 'nothing ran: ' + s.log.join(','));
+  },
   'dispose removes everything and stops listening'() {
     const s = setup();
     s.barrier.mounted();
