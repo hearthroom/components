@@ -14,6 +14,22 @@ The official source holds the components the Hearthroom team maintains: the game
 
 CI builds the Hearthroom CLI and runs `hearthroom component pack --check --catalog --target official`: manifest format, license, file sizes and SHA-256 digests, the source index, catalog dependencies, image formats, the agent guide, and that released versions keep their content. The repository's own tests run as well.
 
+### Checking locally
+
+Run the same checks as CI before you push or open a pull request:
+
+```bash
+npm ci
+npm test
+npm run check:dist
+npm run replay:browser
+npm run smoke:card
+git fetch origin
+hearthroom component pack --check --target official --base "$(git rev-parse origin/main)"
+```
+
+`--base` takes the full commit your change goes onto: `origin/main` for a push to main, the target branch for a pull request. Without it the check cannot see which versions are already released, so a changed file under an existing version passes locally and fails in CI.
+
 The team then reviews the code: design, compatibility with the game core and existing cards, tests and documentation. An engine adapter also passes the cross-renderer check, where one game definition, one command log and one set of recorded model replies give the same final state hash in Node, Phaser and Three.js.
 
 ## Submitting
