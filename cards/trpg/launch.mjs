@@ -125,7 +125,7 @@ async function open(root) {
       adapter?.resize();
     },
     onNewGame: () => {
-      if (missing) startFresh(false);
+      if (missing) return startFresh(false);
     },
   });
   const stale = () => needsReload(game);
@@ -438,16 +438,16 @@ async function open(root) {
     return run(() => game.turn.cancel(), { abandon: true });
   };
   function startFresh(checkpoint = true) {
-    if (stale() || !ready || busy || flying || restoring || barrier.blocked) return;
+    if (stale() || !ready || busy || flying || restoring || barrier.blocked) return false;
     if (!game.save.startNew()) {
       missing = true;
       draw();
-      if (!stale()) barrier.offerRestore();
-      return;
+      return false;
     }
     ledger.textContent = '';
     // A fresh chat can still have inherited history. Don't checkpoint over it.
     if (checkpoint) save();
+    return true;
   }
   primary.onclick = () => {
     if (missing || stale() || !ready || busy || flying || restoring || barrier.blocked) return;
@@ -458,7 +458,7 @@ async function open(root) {
       return run(() => recover(game, { manual: true }));
     }
     if (s.over) {
-      startFresh();
+      if (!startFresh() && !stale()) barrier.offerRestore();
     } else if (s.phase === 'plan') {
       if (reestimate) {
         reestimate = false;
