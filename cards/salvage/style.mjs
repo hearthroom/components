@@ -23,7 +23,10 @@ export default `.salvage {
 .salvage:has(> [data-barrier="restore-hint"]) .sheet{min-height:0;flex:1 0 auto;width:100%;margin-top:calc(var(--hr-game-strip-top) + 12px)}
 .salvage:has(> [data-barrier="restore-hint"]) .mast{position:absolute;top:max(10px,env(safe-area-inset-top));left:14px;right:14px;max-width:970px;margin:auto}
 .salvage .mast>:last-child{white-space:nowrap;letter-spacing:normal}
-.salvage:lang(en) .brand{font-size:clamp(15px,4vw,19px);letter-spacing:normal;text-wrap:balance}
+.salvage .mast .brand{flex:1 1 auto;min-width:0}
+.salvage :where(.sheet) .mast .back{width:36px;min-height:36px;height:36px;padding:0;border-radius:10px;border-color:color-mix(in srgb,currentColor 35%,transparent);background:none;color:var(--gold)}
+.salvage:is(:lang(en),:lang(ja)) .brand{font-size:clamp(15px,4vw,19px);letter-spacing:normal;text-wrap:balance}
+.salvage:lang(ja) .brand{line-break:strict;word-break:auto-phrase}
 .salvage .brand{font-size:19px;font-weight:950;color:var(--gold);letter-spacing:.05em}
 .salvage .talk{background:linear-gradient(105deg,#123547,#235167);border-radius:20px;overflow:hidden;position:relative;padding:12px 12px 12px 0;min-height:124px}
 .salvage .face{width:34%;max-width:190px;flex:none;align-self:end;margin:0 -5px -13px -3px}

@@ -93,13 +93,15 @@ export async function play(sdk, manifest) {
     formVersion++;
     cash.invalidate();
   }
+  let closeButton = null;
+  const lead = () => (closeButton ? [closeButton] : []);
   function draw(s) {
     resetForm();
     panel.replaceChildren();
     talk.replaceChildren();
     const blocked = recovery();
     if (navigating || blocked === 'reload' || blocked === 'unverified') {
-      mast.replaceChildren();
+      mast.replaceChildren(...lead());
       saving.hidden = sea.hidden = talk.hidden = true;
       sheet.className = 'sheet';
       say(blocked === 'reload' ? t.newerProgress : blocked === 'unverified' ? t.progressUnverified : '');
@@ -113,7 +115,7 @@ export async function play(sdk, manifest) {
       (s.mode === 'daily' ? (s.id === daily(Date.now()) ? t.caseDaily : t.casePast) : t.caseRandom) +
       '  #' +
       String(s.id + 1).padStart(2, '0');
-    mast.replaceChildren(div('brand', t.brand), div('', caseLabel));
+    mast.replaceChildren(...lead(), div('brand', t.brand), div('', caseLabel));
     const fishing = s.phase === 'pool' && available() && !blocked;
     if (fishing && sea.hidden) loading.hidden = false;
     sea.hidden = !fishing;
@@ -494,6 +496,10 @@ export async function play(sdk, manifest) {
       if (!sea.hidden) adapter?.resize();
     },
   });
+  // Full stage hides the platform's back button: this is the way back to the chat.
+  // draw() rebuilds the mast, so it puts this same button back each time.
+  closeButton = barrier.closeButton({ className: 'back', onClose: resetForm });
+  mast.prepend(closeButton);
   sdk.on('dispose', () => barrier.dispose());
   await barrier.whenPlayable();
   const [{ default: Phaser }, { createPhaserAdapter }] = await Promise.all(

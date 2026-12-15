@@ -29,7 +29,7 @@ function button(parent, text, fn, cls = '') {
   el.addEventListener('click', fn);
   return el;
 }
-export function interfaceFor({ root, sdk, game, adapter, scene }) {
+export function interfaceFor({ root, sdk, game, adapter, scene, barrier }) {
   const sky = add(root, 'div', 'sky');
   sky.setAttribute('aria-hidden', 'true');
   for (let i = 1; i < 106; i++) {
@@ -97,6 +97,12 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
   const status = add(world, 'div', 'receipt');
   const overlay = add(root, 'div', 'overlay'),
     sheet = add(overlay, 'div', 'sheet');
+  // Full stage hides the platform's back button: this is the way back to the chat. A
+  // sheet makes the world inert, so the sheet's overlay carries the same button.
+  if (barrier) {
+    header.prepend(barrier.closeButton({ className: 'ico back', onClose: save }));
+    overlay.prepend(barrier.closeButton({ className: 'ico back', onClose: save }));
+  }
   overlay.hidden = true;
   sheet.tabIndex = -1;
   sheet.setAttribute('role', 'dialog');

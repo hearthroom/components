@@ -22,6 +22,10 @@ export const css = `
 #inversion header b{text-wrap:balance;font:900 clamp(17px,4.5cqw,25px)/1.35 Georgia,serif;letter-spacing:.04em}
 #inversion .label{font-size:13px;color:var(--gold);font-weight:700;letter-spacing:.05em}
 #inversion .ico{width:44px;padding:4px;border-radius:50%;color:#ffe2aa;background:#211b36b0}
+#inversion header b{flex:1 1 auto;min-width:0}
+#inversion:lang(ja) header b{line-break:strict;word-break:auto-phrase}
+#inversion .overlay>.back{position:absolute;top:14px;left:14px;z-index:1}
+#inversion .overlay:has(>.back){padding-top:66px}
 #inversion svg{vertical-align:middle;max-width:100%}
 #inversion .info{justify-content:space-between;font-size:13px;color:#e1d6ff;flex-wrap:wrap}
 #inversion .info strong{color:var(--gold)}

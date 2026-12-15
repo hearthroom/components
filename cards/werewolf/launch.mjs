@@ -112,6 +112,8 @@ async function start(root) {
     canRestore: () => !reloadRequired(),
     needs: ['contexts'],
   });
+  // Full stage hides the platform's back button: this is the way back to the chat.
+  heading.prepend(barrier.closeButton({ className: 'back' }));
   const restored = await game.save.restore();
   await barrier.whenPlayable();
   // The initial state is the intro. Only the player's Enter action starts the clock.

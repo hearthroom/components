@@ -11,6 +11,8 @@ export default `.trpg {
 .trpg:lang(ko) header b {display:block}
 .trpg:lang(ko) header b,.trpg:lang(ko) .say,.trpg:lang(ja) .say {text-wrap:balance}
 .trpg .hearts,.trpg .rules {flex:none;white-space:nowrap}
+.trpg header .back {width:44px;padding:0}
+.trpg:lang(ja) header b {line-break:strict;word-break:auto-phrase}
 .trpg .strip button {white-space:nowrap}
 .trpg [hidden],.trpg:has(.hr-game-barrier--site) .sheet {display:none}
 .trpg :focus-visible {outline:3px solid #32bfa8; outline-offset:-3px}
@@ -69,6 +71,14 @@ export default `.trpg {
   .trpg .help {grid-column:1/3;max-height:180px;overflow:auto}
 }
 @media(max-width:480px) {
+  /* Phone: the hearts join the status line so the title keeps the width the back button took. */
+  .trpg header {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:10px;row-gap:2px}
+  .trpg header>div {display:contents}
+  .trpg header .back {grid-row:1/3}
+  .trpg header b {grid-column:2/4;grid-row:1}
+  .trpg header small {grid-column:2;grid-row:2;align-self:center}
+  .trpg header .hearts {grid-column:3;grid-row:2;align-self:center}
+  .trpg header .rules {grid-column:4;grid-row:1/3}
   .trpg:lang(en) header b {display:block;font-size:16px;letter-spacing:normal;text-wrap:balance}
 }
 @media(max-width:375px),(max-height:720px) {

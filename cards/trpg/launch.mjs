@@ -128,6 +128,8 @@ async function open(root) {
       if (missing) return startFresh(false);
     },
   });
+  // Full stage hides the platform's back button: this is the way back to the chat.
+  header.prepend(barrier.closeButton({ className: 'back' }));
   const stale = () => needsReload(game);
   const blocked = () => stale() || !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 

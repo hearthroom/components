@@ -55,7 +55,7 @@ async function launch(sdk) {
       () => ui.draw(),
     );
     adapter = createThreeAdapter({ THREE, sdk, scene, options: { renderer: { alpha: true } } });
-    ui = interfaceFor({ root, sdk, game, adapter, scene });
+    ui = interfaceFor({ root, sdk, game, adapter, scene, barrier });
     const restored = await game.save.restore();
     // Let the barrier finish checking for a fork before changing the save epoch.
     // An unfinished legacy turn may have no room snapshot yet.

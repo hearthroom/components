@@ -59,6 +59,7 @@ export const style = `
 .guild .choices {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:6px}
 .guild .folio button,.guild textarea {font:inherit;color:inherit;border:1px solid #77647a;border-radius:8px;background:#30293b;padding:10px;min-height:46px;margin:0}
 .guild .folio button {cursor:pointer;line-height:1.35;font-weight:650}
+.guild .folio .back {width:36px;height:36px;min-height:0;padding:0;border-color:color-mix(in srgb,currentColor 35%,transparent);border-radius:10px;background:none;color:var(--gold)}
 .guild .folio button:hover,.guild .folio button[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--gold);border-color:var(--gold);background:#493443}
 .guild .folio button.strong {background:var(--gold);color:#2e1825;border-color:#ffdfa6;font-size:16px}
 .guild .folio button.strong:hover {background:#ffe2a8}
