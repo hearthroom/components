@@ -589,6 +589,36 @@ test('a cold fork with indistinguishable paid history cannot adopt an older repl
   assert.deepEqual(await fork.save.checkpoint(), { ok: false, reason: 'denied' });
 });
 
+test('a fork without the required paid checkpoint locks without adopting incomplete progress', async () => {
+  const def = definition();
+  const f = fixture();
+  f.sdk.context.run = async (_, vars) => ({ ...model(), callId: f.admit(vars) });
+  const play = async page => page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
+  const parent = createGame(def, f.sdk, { seed: 'parent' });
+  assert.equal((await play(parent)).rows.at(-1).status, 'applied');
+  assert.equal(parent.dispatch(tool, { by: 3 }).ok, true);
+  assert.equal((await parent.save.checkpoint()).ok, true);
+  const continued = createGame(def, f.sdk);
+  assert.equal(await continued.save.restore(), true);
+  assert.equal((await play(continued)).rows.at(-1).status, 'applied');
+  assert.deepEqual(f.transcript.contexts.map(entry => entry.vars.hg.base.kind), ['initial', 'snapshot']);
+
+  const child = fixture({ transcript: { ...f.transcript, id: 'fork' } });
+  const fork = createGame(def, child.sdk, { seed: 'fork' });
+  assert.equal(await fork.save.restore(), false);
+  assert.equal(await fork.save.historyAvailable(), true);
+  const notice = [];
+  fork.on('turn:needs-attention', row => notice.push(row.error));
+  assert.equal(await fork.save.restore(undefined, { manual: true }), false);
+  assert.equal(fork.locked, 'progress_unverified');
+  assert.deepEqual(notice, ['progress_unverified']);
+  assert.equal(fork.state.value, 0);
+  assert.equal(fork.turn.pending(), null);
+  assert.equal(fork.save.startNew(), false);
+  assert.deepEqual(child.writes, []);
+  assert.equal(child.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
+});
+
 test('a private replay step saves its anchor with the submitted key and sends no private command parameters', async () => {
   const f = fixture();
   const def = definition();
