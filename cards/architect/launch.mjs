@@ -35,7 +35,7 @@ async function launch(sdk) {
     };
     function startRoom() {
       // initial() builds the tutorial without dispatching a player command.
-      if (!game.save.startNew() && !game.locked) barrier.offerRestore();
+      return game.save.startNew();
     }
     const barrier = createBarrier({
       sdk,
@@ -60,7 +60,9 @@ async function launch(sdk) {
     // Let the barrier finish checking for a fork before changing the save epoch.
     // An unfinished legacy turn may have no room snapshot yet.
     await barrier.whenPlayable();
-    if (!restored && !barrier.restoreOffered && !game.locked && !game.turn.pending()) startRoom();
+    if (!restored && !barrier.restoreOffered && !game.locked && !game.turn.pending()) {
+      if (!startRoom() && !game.locked) barrier.offerRestore();
+    }
     await mount();
     barrier.mounted();
     const pending = barrier.restoreOffered ? null : await resumeDoor(game).catch(() => ({ rows: [] }));
