@@ -90,7 +90,9 @@ try {
     const ok = out && out.errors.length === 0 && steps === 'loaded,quote,forecast,left,resume-failed,resumed,checkpoint,reload,race-reopen,race-boot' &&
       forecast && !forecast.htmlInjected && runs.length === 1 && runs[0] === 'run:harbormaster:weather' && !out.calls.includes('send');
     if (!ok) failed = true;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${card} steps=${steps} runs=${runs.join('|')}`);
+    // decodes=started/done/failed: whether this browser finished decoding the card's audio.
+    const decodes = out?.decodes ? ` decodes=${out.decodes.started}/${out.decodes.done}/${out.decodes.failed}` : '';
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${card} steps=${steps} runs=${runs.join('|')}${decodes}`);
     if (!ok) console.log(out ? JSON.stringify(out) : 'page did not finish: ' + text.slice(0, 400));
   }
   // A site without contexts: the harbor shows the barrier's panel and loads nothing else.

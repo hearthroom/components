@@ -68,9 +68,15 @@ export function harborScene({ boatKey = 'boat', crateKey = 'crate', sfxKey = 'sf
   return {
     preload(ctx) {
       const assets = ctx.game.assets.manifest().assets || {};
-      for (const key of [boatKey, crateKey, sfxKey]) if (assets[key]) ctx.load(key);
+      for (const key of [boatKey, crateKey]) if (assets[key]) ctx.load(key);
     },
     create(ctx) {
+      // The sound loads after the scene is up: a device that cannot fetch or decode
+      // audio then plays silently instead of never opening the harbor.
+      if ((ctx.game.assets.manifest().assets || {})[sfxKey] && !ctx.scene.cache.audio.exists(sfxKey)) {
+        ctx.load(sfxKey);
+        ctx.scene.load.start();
+      }
       if (autoStart && !ctx.game.state.started) ctx.game.dispatch('start', {}, { source: 'system' });
       draw(ctx);
       ctx.scene.input.on('pointerdown', (p) => {

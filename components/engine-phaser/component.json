@@ -40,8 +40,8 @@
     },
     {
       "path": "dist/templates/harbor.mjs",
-      "bytes": 5309,
-      "sha256": "10db22fc7b94f1ac0b4c099d1cc4224a61595f999b2c8382f6be6a7cdcddf0e3",
+      "bytes": 5414,
+      "sha256": "f8bac7c3c6a9c8461e956ff5247603e2e35caf14753a7afaebd4fe1bca76d8c4",
       "license": "MIT"
     }
   ],

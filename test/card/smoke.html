@@ -11,6 +11,22 @@
 // The core accepts only https library URLs, so this page serves the card's assets
 // as same-origin /gh/ paths; that exercises the runtime origin resolution as well.
 const card = new URLSearchParams(location.search).get('card');
+// Load progress for timeout reports: audio decodes and animation frames, which run
+// outside the page's own timers.
+const decodes = { started: 0, done: 0, failed: 0 };
+const AC = window.BaseAudioContext || window.AudioContext;
+if (AC && AC.prototype.decodeAudioData) {
+  const decode = AC.prototype.decodeAudioData;
+  AC.prototype.decodeAudioData = function (...args) {
+    decodes.started++;
+    const p = decode.apply(this, args);
+    if (p && p.then) p.then(() => decodes.done++, () => decodes.failed++);
+    return p;
+  };
+}
+let frames = 0;
+const raf = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = (cb) => raf((t) => { frames++; cb(t); });
 // contexts=0: a site without contexts gets the barrier's "can't play here" panel only.
 const noContexts = new URLSearchParams(location.search).get('contexts') === '0';
 const stage = document.getElementById('stage');
@@ -63,8 +79,10 @@ async function until(label, test, tries = 4000) {
   // What the page shows, so a failure on a machine we cannot watch says which part is off.
   const entries = [...document.querySelectorAll('.hr-game-resume')].map((n) => (n.dataset.barrier || 'resume') + (n.parentNode === stage || stage.contains(n) ? '@stage' : '@page'));
   const panels = [...document.querySelectorAll('.hr-game-barrier')].map((n) => n.dataset.barrier || n.getAttribute('role') || 'panel');
+  const loaded = performance.getEntriesByType('resource').filter((r) => !/\.(m?js|html)$/.test(r.name)).map((r) => r.name.split('/').pop() + ':' + Math.round(r.responseEnd)).join(',');
+  const progress = ' | resources=' + loaded + ' | decodes=' + decodes.started + '/' + decodes.done + '/' + decodes.failed + ' | frames=' + frames;
   const view = ' | canvases=' + stage.querySelectorAll('canvas').length + ' | entries=' + entries.join(',') + ' | panels=' + panels.join(',') + ' | stageOpen=' + sdk.stage.visible() + ' | composerPrev=' + (document.querySelector('[data-chat="composer"]').previousElementSibling?.className || '-');
-  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText() + ' | buttons=' + buttons().map((b) => b.textContent + (b.disabled ? ':off' : ':on')).join(',') + ' | calls=' + calls.join(',') + view);
+  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText() + ' | buttons=' + buttons().map((b) => b.textContent + (b.disabled ? ':off' : ':on')).join(',') + ' | calls=' + calls.join(',') + view + progress);
 }
 // The launch rule builds root > [canvas host, top bar > [status, actions], note].
 const status = () => stage.firstElementChild?.children[1]?.firstElementChild?.textContent || '';
@@ -188,5 +206,6 @@ try {
   out.steps.push({ step: 'race-boot', status: status() });
 } catch (e) { if (e !== 'done') out.errors.push(String(e && e.stack || e)); }
 out.calls = calls;
+out.decodes = decodes;
 document.getElementById('result').textContent = JSON.stringify(out);
 </script>
