@@ -116,3 +116,16 @@ test('the same board facts drive the live vow indicator and the verdict in all l
     }
   }
 });
+
+test('a box can trigger the first switch while the hero never steps on it', async () => {
+  const { promiseStatus } = await import('../src/game.mjs');
+  const { translated } = await import('../src/copy.mjs');
+  const g = make();
+  for (const action of ['flip', 'left', 'left']) {
+    dispatch(g, 'tilt', { action, dt: 800 });
+    assert.notEqual(g.state.board.hero, 32);
+  }
+  assert.equal(g.state.board.box, 32);
+  assert.equal(promiseStatus(g.state).key, 'switchYes');
+  assert.equal(translated(g.state, 'promise'), '我不觸發開關也能出去');
+});

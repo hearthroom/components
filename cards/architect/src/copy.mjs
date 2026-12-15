@@ -22,7 +22,9 @@ export function translated(s, key) {
     return flip[value === 'floor' ? 0 : 1];
   }
   if (!s.index) {
-    for (const k of ['line', 'sign', 'promise', 'spike']) if (value === base[k]) return strings[k];
+    // The tutorial's fixed promise was worded differently in v1 saves.
+    if (key === 'promise') return strings.promise;
+    for (const k of ['line', 'sign', 'spike']) if (value === base[k]) return strings[k];
     for (const k of Object.keys(base.reactions)) if (value === base.reactions[k]) return strings.reactions[k];
     if (key === 'line' && s.grudge && !s.stats.turns && !s.idle) return t('grudge', s.grudge);
   }

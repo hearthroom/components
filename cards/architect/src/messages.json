@@ -79,7 +79,7 @@
       "defy": "誰准你把整座地下城拿起來倒著搖的？！",
       "chaos": "停！我的吊燈要吐了。"
     },
-    "promise": "我不踩開關也能出去",
+    "promise": "我不觸發開關也能出去",
     "chaosSign": "禁止連續搖晃",
     "spike": "碰到刺板了，扣一分。換個方向！",
     "grudge": "上次你翻了 {d}°，砸了我 {h} 次。這回請走正門！",
@@ -108,8 +108,8 @@
     "judges": {
       "coinNo": "未撿金幣",
       "coinYes": "已撿金幣",
-      "switchNo": "未踩開關",
-      "switchYes": "已踩開關",
+      "switchNo": "開關未觸發",
+      "switchYes": "開關已觸發",
       "megaNo": "未砸擴音器",
       "megaYes": "已砸擴音器",
       "turnsIn": "三次內",
@@ -210,7 +210,7 @@
       "defy": "谁准你把整座地下城拿起来倒着摇的？！",
       "chaos": "停！我的吊灯要吐了。"
     },
-    "promise": "我不踩开关也能出去",
+    "promise": "我不触发开关也能出去",
     "chaosSign": "禁止连续摇晃",
     "spike": "碰到刺板了，扣一分。换个方向！",
     "grudge": "上次你翻了 {d}°，砸了我 {h} 次。这回请走正门！",
@@ -239,8 +239,8 @@
     "judges": {
       "coinNo": "未捡金币",
       "coinYes": "已捡金币",
-      "switchNo": "未踩开关",
-      "switchYes": "已踩开关",
+      "switchNo": "开关未触发",
+      "switchYes": "开关已触发",
       "megaNo": "未砸扩音器",
       "megaYes": "已砸扩音器",
       "turnsIn": "三次内",
@@ -341,7 +341,7 @@
       "defy": "Who said you could pick up my whole dungeon and shake it upside down?!",
       "chaos": "Stop! My chandelier is about to throw up."
     },
-    "promise": "I can leave without stepping on the switch",
+    "promise": "I can leave without triggering the switch",
     "chaosSign": "NO REPEATED SHAKING",
     "spike": "You hit the spikes. Minus one point. Try another direction!",
     "grudge": "Last time you flipped {d}° and my megaphone paid for it. Smashes: {h}. Use the front door this time!",
@@ -370,8 +370,8 @@
     "judges": {
       "coinNo": "No coin picked up",
       "coinYes": "Coin picked up",
-      "switchNo": "Switch not pressed",
-      "switchYes": "Switch pressed",
+      "switchNo": "Switch not triggered",
+      "switchYes": "Switch triggered",
       "megaNo": "Megaphone not smashed",
       "megaYes": "Megaphone smashed",
       "turnsIn": "Within three flips",
@@ -472,7 +472,7 @@
       "defy": "誰がダンジョンごと持ち上げて逆さに振っていいと言った！？",
       "chaos": "やめろ！ シャンデリアが吐く！"
     },
-    "promise": "スイッチを踏まなくても出られる",
+    "promise": "スイッチを作動させなくても出られる",
     "chaosSign": "連続で振るの禁止",
     "spike": "針に当たったな。1点減点。別の方向にしろ！",
     "grudge": "前回は{d}°ひっくり返して、俺の拡声器を{h}回壊したな。今回は正面から入れ！",
@@ -603,7 +603,7 @@
       "defy": "누가 던전을 통째로 들고 거꾸로 흔들어도 된다고 했어?!",
       "chaos": "그만! 내 샹들리에가 토하려고 해."
     },
-    "promise": "스위치를 안 밟고도 나갈 수 있다",
+    "promise": "스위치를 작동시키지 않고도 나갈 수 있다",
     "chaosSign": "연속 흔들기 금지",
     "spike": "가시에 닿았어. 1점 감점. 다른 방향으로 가!",
     "grudge": "지난번엔 {d}° 뒤집으면서 내 확성기를 {h}번이나 부쉈지. 이번엔 정문으로 들어와!",
@@ -632,8 +632,8 @@
     "judges": {
       "coinNo": "코인 미획득",
       "coinYes": "코인 획득",
-      "switchNo": "스위치 안 밟음",
-      "switchYes": "스위치 밟음",
+      "switchNo": "스위치 미작동",
+      "switchYes": "스위치 작동",
       "megaNo": "확성기 안 부숨",
       "megaYes": "확성기 부숨",
       "turnsIn": "세 번 이내",
