@@ -81,7 +81,10 @@ barrier.mounted();
 - `onNewGame` starts a new game in this chat (for example `game.save.startNew()` and
   your start command). It does not delete the chat. Return `false` when
   `game.save.startNew()` returns false (the core keeps older progress it cannot verify
-  yet): the barrier shows R instead of leaving a game that cannot be played. On the
+  yet): the barrier shows R instead of leaving a game that cannot be played, and once a
+  restore in this chat has failed it shows the reload line instead (zh-Hant「暫時無法確認
+  遊戲進度，請重新整理網頁，或離開後再進入這張卡片。」, text only, no loop back to R);
+  use this line rather than your own. On the
   first load, if your own `startNew()` returns false, call `barrier.offerRestore()`.
 
 ## What it shows

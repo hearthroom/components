@@ -117,7 +117,10 @@ async function start(root) {
   // The initial state is the intro. Only the player's Enter action starts the clock.
   if (!restored) {
     if (barrier.restoreOffered) missing = true;
-    else if (!game.save.startNew()) recovery = recoveryAction([], game.locked) || 'unverified';
+    else if (!game.save.startNew()) {
+      missing = true;
+      barrier.offerRestore();
+    }
   }
   log.addEventListener('scroll', updateLog, { passive: true });
   const logResize = new ResizeObserver(updateLog);
@@ -160,11 +163,16 @@ async function start(root) {
     lastDrop = -1;
   }
   function restart() {
-    if (busy || recovery) return;
+    if (busy || recovery) return false;
     clearPage();
-    if (!game.save.startNew()) recovery = recoveryAction([], game.locked) || 'unverified';
+    const started = game.save.startNew();
+    missing = !started;
     draw();
     root.scrollTop = 0;
+    return started;
+  }
+  function playAgain() {
+    if (!restart()) barrier.offerRestore();
   }
   function changeChat() {
     if (reloadRequired()) return draw();
@@ -535,7 +543,7 @@ async function start(root) {
       body.append(label(ui.finishHeader), title(ui.finishTitle), hint(tr('finishReport', s)));
       if (s.out.length)
         body.append(hint(tr('endExiled', { names: s.out.map((id) => names[id]).join(ui.listSep) })));
-      body.append(strong(ui.again, restart));
+      body.append(strong(ui.again, playAgain));
     } else if (s.phase === 'end') {
       body.append(
         label(ui.endLabel),
@@ -545,7 +553,7 @@ async function start(root) {
             ? ui.endNoChalice
             : tr('endExiled', { names: s.out.map((id) => names[id]).join(ui.listSep) }),
         ),
-        strong(ui.again, restart),
+        strong(ui.again, playAgain),
       );
     } else {
       body.append(
