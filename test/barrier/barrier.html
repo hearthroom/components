@@ -71,7 +71,8 @@ function setup({ locale = 'zh-TW', contexts = true, needs, onRetry, noRetry = fa
     back() { open = false; for (const fn of sdkListeners.get('stage:close') || []) fn(); },
     failOpen() { failNextOpen = true; },
     panel: () => root.querySelector('.hr-game-barrier'),
-    buttons: () => [...root.querySelectorAll('.hr-game-barrier button')],
+    buttons: () => [...root.querySelectorAll('.hr-game-barrier button:not(.hr-game-close)')],
+    panelClose: () => root.querySelector('.hr-game-barrier .hr-game-close'),
     bar: () => document.querySelector('[data-chat="composer"]').previousElementSibling?.classList.contains('hr-game-resume') ? document.querySelector('[data-chat="composer"]').previousElementSibling : null,
   };
 }
@@ -87,7 +88,7 @@ const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const HINT = () => document.querySelector('.hr-game-resume[data-barrier="restore-hint"]');
 const RESTORE = (s) => s.root.querySelector('[data-barrier="restore"]');
-const restoreButtons = (s) => [...s.root.querySelectorAll('[data-barrier="restore"] button')];
+const restoreButtons = (s) => [...s.root.querySelectorAll('[data-barrier="restore"] button:not(.hr-game-close)')];
 
 const cases = {
   'no restore entry without onNewGame, or before the game was first mounted'() {
@@ -539,11 +540,11 @@ const cases = {
     s.game.restoreResult = false;
     RESTORE(s).querySelector('.hr-game-barrier__btn--primary').click();
     await settle(0);
-    const only = RESTORE(s).querySelectorAll('button');
+    const only = RESTORE(s).querySelectorAll('button:not(.hr-game-close)');
     check(only.length === 1, 'only new game left');
     only[0].click();
     const stuck = s.root.querySelector('[data-barrier="stuck"]');
-    check(stuck && !RESTORE(s) && stuck.textContent === BARRIER_TEXT['zh-Hant'].unverified && !stuck.querySelector('button'), 'the reload line, no buttons, no R');
+    check(stuck && !RESTORE(s) && stuck.textContent === BARRIER_TEXT['zh-Hant'].unverified && !stuck.querySelector('button:not(.hr-game-close)') && stuck.querySelector('.hr-game-close'), 'the reload line, only the way back to the chat, no R');
     check(stuck.getAttribute('role') === 'alert', 'announced');
     s.shell('conversation:switch', { conversationId: 'other' });
     check(!s.root.querySelector('[data-barrier="stuck"]'), 'gone with the chat');
@@ -750,6 +751,35 @@ const cases = {
     s.log.length = 0;
     button.click();
     check(s.log.length === 0, 'nothing ran: ' + s.log.join(','));
+  },
+  'the site panel has a way back to the chat, before and after the first mount'() {
+    const a = setup({ contexts: false });
+    check(a.panel() && a.panelClose() && a.panelClose().getAttribute('aria-label') === '回到對話', 'button on A before mount');
+    a.log.length = 0;
+    a.panelClose().click();
+    check(a.log.join(',') === 'close' && !a.bar(), 'closed only: ' + a.log.join(','));
+    const b = setup();
+    b.barrier.mounted();
+    b.barrier.closeButton({ onClose: () => b.log.push('cleanup') });
+    b.game.capabilities.contexts = false;
+    b.emit('capability:missing', { capability: 'contexts' });
+    b.log.length = 0;
+    b.panelClose().click();
+    check(b.log.join(',') === 'cleanup,close' && !b.bar(), 'card cleanup runs, engine already away, no entry while blocked: ' + b.log.join(','));
+    b.game.capabilities.contexts = true;
+    b.shell('capability:change');
+  },
+  'R and the stuck notice have a way back to the chat; a step failure does not need one'() {
+    const s = setup({ newGame: true });
+    s.barrier.mounted();
+    s.barrier.offerRestore();
+    check(s.panel().dataset.barrier === 'restore' && s.panelClose(), 'button on R');
+    s.panelClose().click();
+    check(s.bar() && !s.sdk.stage.visible(), 'back in the chat with the return entry');
+    const b = setup();
+    b.barrier.mounted();
+    b.emit('turn:needs-attention', MAIN_UNKNOWN);
+    check(b.panel() && !b.panelClose(), 'B keeps its own back button only');
   },
   'dispose removes everything and stops listening'() {
     const s = setup();

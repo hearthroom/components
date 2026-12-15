@@ -15,11 +15,11 @@
 //        starts as new, and a quiet strip above the composer offers the same restore.
 
 const TEXT = {
-  "zh-Hant": { close: "回到對話", title: "這一步沒有完成", notCharged: "沒有扣積分。", unsure: "是否扣積分以對話紀錄為準。", hint: "開著 Agent 模式的話，先關掉再試。", step1: "打開模型選單", step2: "在底部關閉 Agent", retry: "再試一次", resume: "回到遊戲", resumeFailed: "沒能回到遊戲，請再試一次。", siteTitle: "目前無法遊玩", siteBody: "這個站台不能玩這張卡，請按返回鍵回到卡片頁。", missingTitle: "找不到這段對話的遊戲存檔", missingBody: "這段對話的紀錄可以用來重新算出進度，也可以開新的一局。還原不會扣積分。", restore: "從對話紀錄還原", restoring: "正在還原…", restoreFailed: "這段對話的紀錄裡沒有可還原的遊戲進度。", newGame: "開新的一局", restoreHint: "這段對話有先前的進度", unverified: "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。" },
-  "zh-Hans": { close: "回到对话", title: "这一步没有完成", notCharged: "没有扣积分。", unsure: "是否扣积分以对话记录为准。", hint: "开着 Agent 模式的话，先关掉再试。", step1: "打开模型菜单", step2: "在底部关闭 Agent", retry: "再试一次", resume: "回到游戏", resumeFailed: "没能回到游戏，请再试一次。", siteTitle: "目前无法游玩", siteBody: "这个站台不能玩这张卡，请按返回键回到卡片页。", missingTitle: "找不到这段对话的游戏存档", missingBody: "这段对话的记录可以用来重新算出进度，也可以开新的一局。还原不会扣积分。", restore: "从对话记录还原", restoring: "正在还原…", restoreFailed: "这段对话的记录里没有可还原的游戏进度。", newGame: "开新的一局", restoreHint: "这段对话有先前的进度", unverified: "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。" },
-  "en": { close: "Back to chat", title: "This step didn't finish", notCharged: "Nothing was charged.", unsure: "Check the chat history to see whether it was charged.", hint: "If Agent mode is on, turn it off and try again.", step1: "Open the model menu", step2: "Turn off Agent at bottom", retry: "Try again", resume: "Back to game", resumeFailed: "Couldn't get back to the game. Try again.", siteTitle: "Can't play right now", siteBody: "This site can't play this card right now. Use the back button to return.", missingTitle: "No game save found for this chat", missingBody: "The chat history can rebuild your progress, or you can start a new run. Restoring doesn't cost credits.", restore: "Restore from chat history", restoring: "Restoring…", restoreFailed: "This chat's history has no game progress to restore.", newGame: "Start a new run", restoreHint: "Earlier progress found", unverified: "Can't confirm the game progress right now. Reload the page, or leave and reopen this card." },
-  "ja": { close: "会話に戻る", title: "完了できませんでした", notCharged: "ポイントは減っていません。", unsure: "消費の有無は会話履歴で確認できます。", hint: "Agentモードがオンなら、オフにしてからもう一度。", step1: "モデル選択を開く", step2: "下部のAgentをオフ", retry: "もう一度", resume: "ゲームに戻る", resumeFailed: "ゲームに戻れませんでした。もう一度お試しください。", siteTitle: "今は遊べません", siteBody: "現在このサイトではこのカードを遊べません。戻るボタンで戻ってください。", missingTitle: "この会話のゲームのセーブデータが見つかりません", missingBody: "会話履歴から進行状況を復元することも、新しいゲームをはじめることもできます。復元でポイントは減りません。", restore: "会話履歴から復元", restoring: "復元しています…", restoreFailed: "この会話の履歴に、復元できるゲームの進行状況がありません。", newGame: "新しいゲームをはじめる", restoreHint: "以前の進行状況があります", unverified: "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。" },
-  "ko": { close: "대화로 돌아가기", title: "끝내지 못했어요", notCharged: "포인트는 차감되지 않았어요.", unsure: "차감 여부는 대화 기록을 확인하세요.", hint: "Agent 모드가 켜져 있으면 끄고 다시 시도하세요.", step1: "모델 메뉴 열기", step2: "아래 Agent 끄기", retry: "다시 시도", resume: "게임으로", resumeFailed: "게임으로 돌아가지 못했어요. 다시 시도해 주세요.", siteTitle: "지금은 못 해요", siteBody: "이 사이트에서는 지금 이 카드를 플레이할 수 없어요. 뒤로 가기로 돌아가세요.", missingTitle: "이 대화의 게임 저장 데이터를 찾지 못했어요", missingBody: "대화 기록으로 진행 상황을 다시 계산하거나 새 판을 시작할 수 있어요. 복원해도 포인트는 차감되지 않아요.", restore: "대화 기록에서 복원", restoring: "복원하는 중…", restoreFailed: "이 대화 기록에는 복원할 수 있는 게임 진행 상황이 없어요.", newGame: "새 판 시작", restoreHint: "이전 진행 상황이 있어요", unverified: "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요." },
+  "zh-Hant": { close: "回到對話", title: "這一步沒有完成", notCharged: "沒有扣積分。", unsure: "是否扣積分以對話紀錄為準。", hint: "開著 Agent 模式的話，先關掉再試。", step1: "打開模型選單", step2: "在底部關閉 Agent", retry: "再試一次", resume: "回到遊戲", resumeFailed: "沒能回到遊戲，請再試一次。", siteTitle: "目前無法遊玩", siteBody: "這個站台不能玩這張卡，請按左上角的返回鍵回到對話。", missingTitle: "找不到這段對話的遊戲存檔", missingBody: "這段對話的紀錄可以用來重新算出進度，也可以開新的一局。還原不會扣積分。", restore: "從對話紀錄還原", restoring: "正在還原…", restoreFailed: "這段對話的紀錄裡沒有可還原的遊戲進度。", newGame: "開新的一局", restoreHint: "這段對話有先前的進度", unverified: "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。" },
+  "zh-Hans": { close: "回到对话", title: "这一步没有完成", notCharged: "没有扣积分。", unsure: "是否扣积分以对话记录为准。", hint: "开着 Agent 模式的话，先关掉再试。", step1: "打开模型菜单", step2: "在底部关闭 Agent", retry: "再试一次", resume: "回到游戏", resumeFailed: "没能回到游戏，请再试一次。", siteTitle: "目前无法游玩", siteBody: "这个站台不能玩这张卡，请按左上角的返回键回到对话。", missingTitle: "找不到这段对话的游戏存档", missingBody: "这段对话的记录可以用来重新算出进度，也可以开新的一局。还原不会扣积分。", restore: "从对话记录还原", restoring: "正在还原…", restoreFailed: "这段对话的记录里没有可还原的游戏进度。", newGame: "开新的一局", restoreHint: "这段对话有先前的进度", unverified: "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。" },
+  "en": { close: "Back to chat", title: "This step didn't finish", notCharged: "Nothing was charged.", unsure: "Check the chat history to see whether it was charged.", hint: "If Agent mode is on, turn it off and try again.", step1: "Open the model menu", step2: "Turn off Agent at bottom", retry: "Try again", resume: "Back to game", resumeFailed: "Couldn't get back to the game. Try again.", siteTitle: "Can't play right now", siteBody: "This site can't play this card right now. Use the back button at the top left to return to the chat.", missingTitle: "No game save found for this chat", missingBody: "The chat history can rebuild your progress, or you can start a new run. Restoring doesn't cost credits.", restore: "Restore from chat history", restoring: "Restoring…", restoreFailed: "This chat's history has no game progress to restore.", newGame: "Start a new run", restoreHint: "Earlier progress found", unverified: "Can't confirm the game progress right now. Reload the page, or leave and reopen this card." },
+  "ja": { close: "会話に戻る", title: "完了できませんでした", notCharged: "ポイントは減っていません。", unsure: "消費の有無は会話履歴で確認できます。", hint: "Agentモードがオンなら、オフにしてからもう一度。", step1: "モデル選択を開く", step2: "下部のAgentをオフ", retry: "もう一度", resume: "ゲームに戻る", resumeFailed: "ゲームに戻れませんでした。もう一度お試しください。", siteTitle: "今は遊べません", siteBody: "現在このサイトではこのカードを遊べません。左上の戻るボタンで会話に戻ってください。", missingTitle: "この会話のゲームのセーブデータが見つかりません", missingBody: "会話履歴から進行状況を復元することも、新しいゲームをはじめることもできます。復元でポイントは減りません。", restore: "会話履歴から復元", restoring: "復元しています…", restoreFailed: "この会話の履歴に、復元できるゲームの進行状況がありません。", newGame: "新しいゲームをはじめる", restoreHint: "以前の進行状況があります", unverified: "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。" },
+  "ko": { close: "대화로 돌아가기", title: "끝내지 못했어요", notCharged: "포인트는 차감되지 않았어요.", unsure: "차감 여부는 대화 기록을 확인하세요.", hint: "Agent 모드가 켜져 있으면 끄고 다시 시도하세요.", step1: "모델 메뉴 열기", step2: "아래 Agent 끄기", retry: "다시 시도", resume: "게임으로", resumeFailed: "게임으로 돌아가지 못했어요. 다시 시도해 주세요.", siteTitle: "지금은 못 해요", siteBody: "이 사이트에서는 지금 이 카드를 플레이할 수 없어요. 왼쪽 위 뒤로 가기로 대화에 돌아가세요.", missingTitle: "이 대화의 게임 저장 데이터를 찾지 못했어요", missingBody: "대화 기록으로 진행 상황을 다시 계산하거나 새 판을 시작할 수 있어요. 복원해도 포인트는 차감되지 않아요.", restore: "대화 기록에서 복원", restoring: "복원하는 중…", restoreFailed: "이 대화 기록에는 복원할 수 있는 게임 진행 상황이 없어요.", newGame: "새 판 시작", restoreHint: "이전 진행 상황이 있어요", unverified: "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요." },
 };
 
 // Same mapping as the sandbox shell: zh with hans/cn/sg is Simplified, other zh is
@@ -78,6 +78,8 @@ const CSS = `
 :where(.hr-game-close) svg{flex:none;width:20px;height:20px}
 :where(.hr-game-close)::before{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 :where(.hr-game-close):focus-visible{outline:2px solid var(--chat-accent,currentColor);outline-offset:2px}
+/* Two classes: card-wide button rules (.card button) must not reshape the panel's button. */
+.hr-game-barrier .hr-game-barrier__close{position:absolute;top:12px;left:12px;width:36px;height:36px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:10px;background:none;color:inherit;box-shadow:none}
 .hr-game-resume--hint{position:absolute;z-index:15;left:0;right:0;top:var(--hr-game-strip-top,0px);display:flex;flex-wrap:nowrap;align-items:center;gap:10px;border-top:0;border-bottom:1px solid var(--chat-border)}
 .hr-game-resume__hint{flex:1 1 0;min-width:0;margin:0;color:var(--chat-text);text-wrap:balance;overflow-wrap:anywhere}
 .hr-game-resume--hint .hr-game-resume__btn{flex:none;width:auto;padding:0 14px;white-space:nowrap}
@@ -169,7 +171,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     icon.innerHTML = SITE_ICON;
     box.append(icon, node('h2', 'hr-game-barrier__title', t.siteTitle), node('p', 'hr-game-barrier__text', t.siteBody));
     panel.append(box);
-    root.append(panel);
+    root.append(withClose(panel));
     panel.focus({ preventScroll: true });
   }
 
@@ -293,7 +295,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     actions.append(again, fresh);
     box.append(title, body, actions);
     panel.append(box);
-    root.append(panel);
+    root.append(withClose(panel));
     again.focus({ preventScroll: true });
   }
 
@@ -335,7 +337,7 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     const box = node('div', 'hr-game-barrier__box');
     box.append(node('p', 'hr-game-barrier__text', t.unverified));
     panel.append(box);
-    root.append(panel);
+    root.append(withClose(panel));
     panel.focus({ preventScroll: true });
   }
   // A progress lock means only a fresh page can continue: no restore, no new game.
@@ -556,20 +558,33 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     if (disposed || !sdk.stage.visible()) return;
     try { onClose?.(); } catch (error) { console.warn('[game-barrier] onClose failed', error); }
     sdk.stage.close();
-    // Before the first mount, mounted() sees the closed stage and does the rest.
-    if (!ready) return;
+    // Before the first mount, mounted() sees the closed stage and does the rest. Under A
+    // the engine is already put away, and unblock() shows the entry when A lifts.
+    if (!ready || blocked) return;
     try { unmount(); } catch { /* nothing mounted */ }
     showResume(false);
   }
-  function closeButton({ className, onClose } = {}) {
+  // The card's cleanup, kept from its own close button so a panel's button runs it too.
+  let cardClose;
+  function makeClose(className, onClose) {
     const button = node('button', 'hr-game-close' + (className ? ' ' + className : ''));
     button.type = 'button';
     button.lang = lang;
     button.setAttribute('aria-label', t.close);
     button.title = t.close;
     button.innerHTML = BACK_ICON;
-    button.addEventListener('click', () => closeStage(onClose));
+    button.addEventListener('click', () => closeStage(onClose ?? cardClose));
     return button;
+  }
+  function closeButton({ className, onClose } = {}) {
+    if (onClose) cardClose = onClose;
+    return makeClose(className, onClose);
+  }
+  // A, R and the stuck notice cover the card's header and are not closed by a button of
+  // their own, so each carries the way back to the chat. B has its own back button.
+  function withClose(el) {
+    el.prepend(makeClose('hr-game-barrier__close'));
+    return el;
   }
   sdk.on?.('dispose', () => dispose());
 
