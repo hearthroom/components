@@ -43,7 +43,10 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   Require a fresh quote and confirmation before any paid step after a
   main-chat step.
 - Use game.save.restore to identify the current conversation and load the local
-  checkpoint. It does not query Context history. When save:missing has
+  checkpoint. The core reuses the identity recorded with the checkpoint or turn
+  when the archive list is temporarily unavailable. If the identity cannot be
+  verified, keep existing saves and wait for a verified restore before writing.
+  This restore does not query Context history. When save:missing has
   localSlotMismatch, offer player-initiated restoration from Context history via
   game.save.restore(undefined, { manual: true }). New listeners receive the
   latest missing-save event for that conversation. For an empty local slot,

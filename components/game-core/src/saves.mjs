@@ -83,7 +83,10 @@ export function saveSystem(runtime) {
   const { def, sdk, emit } = runtime;
   let writer = Promise.resolve();
   let positionConversation;
+  let previousPosition;
   let currentPosition;
+  let identityBlocked = false;
+  const identities = new Map();
   const writes = [];
   let writeQueue = Promise.resolve();
 
@@ -314,6 +317,7 @@ export function saveSystem(runtime) {
 
   function adoptPosition(position) {
     statePosition = position;
+    identityBlocked = false;
     observePosition(position);
   }
 
@@ -402,20 +406,121 @@ export function saveSystem(runtime) {
     return value == null ? { version: 1, game: def.id, entries: [] } : validIndex(clone(value), def.id);
   }
 
+  async function readArchive() {
+    if (!sdk.archive?.list) return { unavailable: true };
+    try {
+      const result = await sdk.archive.list();
+      const current = result?.items?.filter(item => item.isCurrent) ?? [];
+      return { current: current.length === 1 ? current[0] : null, ambiguous: current.length > 1 };
+    } catch (error) {
+      return { unavailable: error?.code === 'HOST_DENIED' || error?.code === 'NOT_SUPPORTED' };
+    }
+  }
+
+  async function storedPositions({ requireReadable = false } = {}) {
+    if (!runtime.capabilities().saves) {
+      if (requireReadable && sdk.save?.get) throw new Error('Save storage is unavailable');
+      return [];
+    }
+    const pending = get(PENDING);
+    if (requireReadable) {
+      const meta = get(META);
+      if (sdk.save.keys().some(key => (key === PENDING && pending == null) ||
+          ((key === META || KEYS.includes(key)) && meta == null))) {
+        throw new Error('Save storage is incomplete');
+      }
+    }
+    const records = unpackJournals(pending);
+    if (requireReadable && pending != null &&
+        ((!pending.position && !Array.isArray(pending.journals)) || records.some(task => !task?.position))) {
+      throw new Error('Cannot identify saved journals');
+    }
+    const positions = records.filter(task => task.game === def.id).map(task => task.position);
+    for (const entry of index().entries) {
+      const snapshot = requireReadable || !entry.position ? await readSnapshot(entry) : null;
+      const position = requireReadable ? snapshot?.record.position : entry.position ?? snapshot?.record.position;
+      if (requireReadable && (!position || entry.position && (
+          entry.position.conversation !== position.conversation ||
+          entry.position.historyKey !== position.historyKey ||
+          entry.position.archiveId !== position.archiveId))) {
+        throw new Error('Cannot identify a saved checkpoint');
+      }
+      if (position) positions.push(position);
+    }
+    if (requireReadable && positions.some(position => typeof position?.conversation !== 'string' ||
+        !position.conversation || (position.historyKey !== null &&
+          (typeof position.historyKey !== 'string' || !position.historyKey)) ||
+        (Object.hasOwn(position, 'archiveId') && (typeof position.archiveId !== 'string' || !position.archiveId)))) {
+      throw new Error('Cannot identify a saved conversation');
+    }
+    return positions;
+  }
+
+  function archiveIdentity(position) {
+    return position.archiveId ?? (position.conversation === position.historyKey ? null : position.conversation);
+  }
+
+  async function storedIdentity(historyKey) {
+    const positions = (await storedPositions()).filter(position => position?.historyKey === historyKey);
+    const pinned = identities.get(historyKey);
+    if (pinned) positions.push(pinned);
+    const conversation = new Set(positions.map(position => position.conversation));
+    const archive = new Set(positions.map(archiveIdentity).filter(Boolean));
+    return { conversation: [...conversation][0], archiveId: [...archive][0],
+      ambiguous: conversation.size > 1 || archive.size > 1 };
+  }
+
+  async function conversationIdentity(history, archive) {
+    const id = archive.current?.id;
+    const archiveId = typeof id === 'string' && id ? id : null;
+    if (archive.ambiguous || (positionConversation && archiveId && positionConversation !== archiveId)) return null;
+    const previousArchive = previousPosition ? archiveIdentity(previousPosition) : null;
+    if (!positionConversation && archiveId && archiveId === previousArchive) return null;
+    const historyKey = typeof history?.conversationKey === 'string' && history.conversationKey ? history.conversationKey : null;
+    if (!historyKey) {
+      if (!archiveId || archive.current?.messageCount !== 0 || history) return null;
+      // An archive without messages can still have a local game. A history-only
+      // save might belong to this archive until both identities can be verified.
+      const known = [...identities.values(), ...await storedPositions({ requireReadable: true })];
+      if (known.some(position => {
+        const knownArchive = archiveIdentity(position);
+        return position.historyKey && (!knownArchive || knownArchive === archiveId);
+      })) return null;
+      return { conversation: archiveId, historyKey: null };
+    }
+
+    const fixed = await storedIdentity(historyKey);
+    if (fixed.ambiguous || (archiveId && fixed.archiveId && archiveId !== fixed.archiveId)) return null;
+    // A known history-only save does not prove the UUID of a target entered during a switch.
+    if (previousPosition && archiveId && fixed.conversation === historyKey && !fixed.archiveId) return null;
+    const boundArchive = archiveId ?? fixed.archiveId;
+    if (positionConversation && boundArchive && positionConversation !== boundArchive) return null;
+    if (previousPosition?.historyKey === historyKey &&
+        (!archiveId || positionConversation !== archiveId || archiveId !== previousArchive)) return null;
+    // The history key is the stable identity only on hosts that do not offer archives.
+    // A transient archive error must never create a second identity for the same conversation.
+    const conversation = fixed.conversation ?? archiveId ?? (archive.unavailable ? historyKey : null);
+    if (!conversation) return null;
+    return { conversation, historyKey, ...(boundArchive && boundArchive !== conversation ? { archiveId: boundArchive } : {}) };
+  }
+
   async function capture({ context = true } = {}) {
     const epoch = runtime.epoch;
     const [history, archive, contexts] = await Promise.all([
       readHistory(sdk).catch(() => null),
-      sdk.archive?.list().catch(() => null),
+      readArchive(),
       context ? readContexts(sdk).catch(() => null) : Promise.resolve([]),
     ]);
-    const current = archive?.items?.find((item) => item.isCurrent);
-    const conversation = current?.id ?? positionConversation;
-    if ((!conversation && !history?.conversationKey) || (!history && current?.messageCount !== 0) || !contexts) return null;
+    if (!contexts || epoch !== runtime.epoch) return null;
+    const identity = await conversationIdentity(history, archive).catch(() => null);
+    if (!identity || epoch !== runtime.epoch) return null;
+    if (identity.historyKey) {
+      identities.set(identity.historyKey, identity);
+      previousPosition = undefined;
+    }
     const position = {
-      conversation: conversation ?? history.conversationKey,
+      ...identity,
       message: history?.items.at(-1)?.id ?? null,
-      historyKey: history?.conversationKey ?? null,
       contexts: contexts.map((scope) => {
         const last = scope.entries.at(-1);
         return { key: contextKey(scope), seq: last?.seq ?? 0, callId: last?.callId ?? null };
@@ -553,6 +658,7 @@ export function saveSystem(runtime) {
       const entry = {
         slot: executionId(), keys, bytes: byteLength(text), conversation: position.conversation,
         position: { conversation: position.conversation, historyKey: position.historyKey, paid: position.paid,
+          ...(position.archiveId ? { archiveId: position.archiveId } : {}),
           mainReceipt: position.mainReceipt, mainReceiptRevision: position.mainReceiptRevision },
         turn: frame.machine.turn, integrity: await hashState(record),
         ...(label === undefined ? {} : { label: String(label).slice(0, 100) }),
@@ -654,6 +760,16 @@ export function saveSystem(runtime) {
     }
   }
 
+  function mayHaveStoredData() {
+    if (!sdk.save?.get) return false;
+    try {
+      return get(PENDING) != null || get(META) != null ||
+        sdk.save.keys?.().some(key => key === PENDING || key === META || KEYS.includes(key)) === true;
+    } catch {
+      return true;
+    }
+  }
+
   async function restore(slot, { manual = false } = {}) {
     if (runtime.busy || runtime.progressLock) return false;
     runtime.missingSave = null;
@@ -662,6 +778,16 @@ export function saveSystem(runtime) {
     let matchesLocal = false;
     try {
       const now = await capture({ context: manual === true });
+      if (epoch !== runtime.epoch) return false;
+      if (!now) {
+        currentPosition = undefined;
+        if (mayHaveStoredData()) {
+          identityBlocked = true;
+          runtime.routeReady = false;
+        }
+      } else {
+        identityBlocked = false;
+      }
       const entries = runtime.capabilities().saves ? index().entries.toReversed() : [];
       const available = [];
       const journal = now && runtime.capabilities().saves ? currentJournal(now.position) : null;
@@ -821,12 +947,12 @@ export function saveSystem(runtime) {
   }
 
   async function importSnapshot(text) {
-    if (runtime.busy || runtime.progressLock || typeof text !== 'string' || byteLength(text) > 3 * MAX_VALUE) return false;
+    if (runtime.busy || runtime.progressLock || identityBlocked || typeof text !== 'string' || byteLength(text) > 3 * MAX_VALUE) return false;
     try {
       const data = JSON.parse(text);
       const machine = parseSnapshot(data);
       const hash = await hashState(machine.state);
-      if (runtime.busy || runtime.progressLock) return false;
+      if (runtime.busy || runtime.progressLock || identityBlocked) return false;
       const position = currentPosition && { ...currentPosition, paid: [] };
       if (paidConflict(position)) return false;
       adoptPosition(position);
@@ -838,7 +964,7 @@ export function saveSystem(runtime) {
   }
 
   function startNew(seed = executionId()) {
-    if (runtime.busy || runtime.progressLock || stateBehind() || typeof seed !== 'string') return false;
+    if (runtime.busy || runtime.progressLock || identityBlocked || stateBehind() || typeof seed !== 'string') return false;
     runtime.epoch++;
     runtime.adopt(initialMachine(def, seed), { kind: 'initial', seed, g: 0 });
     return true;
@@ -854,6 +980,10 @@ export function saveSystem(runtime) {
       const task = currentJournal(position);
       return task?.completed ? null : task;
     },
-    conversation: (id) => { positionConversation = id; currentPosition = undefined; },
+    conversation(id) {
+      positionConversation = typeof id === 'string' && id ? id : undefined;
+      if (currentPosition?.historyKey || !previousPosition) previousPosition = currentPosition;
+      currentPosition = undefined;
+    },
   };
 }
