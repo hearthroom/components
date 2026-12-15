@@ -79,7 +79,7 @@
       "defy": "誰准你把整座地下城拿起來倒著搖的？！",
       "chaos": "停！我的吊燈要吐了。"
     },
-    "promise": "我不踩開關也能出去",
+    "promise": "我不觸發開關也能出去",
     "chaosSign": "禁止連續搖晃",
     "spike": "碰到刺板了，扣一分。換個方向！",
     "grudge": "上次你翻了 {d}°，砸了我 {h} 次。這回請走正門！",
@@ -104,7 +104,31 @@
     "tryLater": "請稍後再試。",
     "waitSeconds": "請在 {n} 秒後再試。",
     "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
-    "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
+    "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
+    "judges": {
+      "coinNo": "未撿金幣",
+      "coinYes": "已撿金幣",
+      "switchNo": "開關未觸發",
+      "switchYes": "開關已觸發",
+      "megaNo": "未砸擴音器",
+      "megaYes": "已砸擴音器",
+      "turnsIn": "三次內",
+      "turnsOver": "超過三次"
+    },
+    "actionLines": {
+      "flip": [
+        "喂，地板怎麼跑到頭上去了？",
+        "慢點，我的圖紙全滑下來了。"
+      ],
+      "frantic": [
+        "別再轉了，我的吊燈快掉了！",
+        "整座地下城都在搖，你是故意的吧？"
+      ],
+      "idle": [
+        "站著不動，是在等我自己認輸嗎？",
+        "亂搖也沒用，出口可沒長腳。"
+      ]
+    }
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -186,7 +210,7 @@
       "defy": "谁准你把整座地下城拿起来倒着摇的？！",
       "chaos": "停！我的吊灯要吐了。"
     },
-    "promise": "我不踩开关也能出去",
+    "promise": "我不触发开关也能出去",
     "chaosSign": "禁止连续摇晃",
     "spike": "碰到刺板了，扣一分。换个方向！",
     "grudge": "上次你翻了 {d}°，砸了我 {h} 次。这回请走正门！",
@@ -211,7 +235,31 @@
     "tryLater": "请稍后再试。",
     "waitSeconds": "请在 {n} 秒后再试。",
     "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。",
-    "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。"
+    "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。",
+    "judges": {
+      "coinNo": "未捡金币",
+      "coinYes": "已捡金币",
+      "switchNo": "开关未触发",
+      "switchYes": "开关已触发",
+      "megaNo": "未砸扩音器",
+      "megaYes": "已砸扩音器",
+      "turnsIn": "三次内",
+      "turnsOver": "超过三次"
+    },
+    "actionLines": {
+      "flip": [
+        "喂，地板怎么跑到头上去了？",
+        "慢点，我的图纸全滑下来了。"
+      ],
+      "frantic": [
+        "别再转了，我的吊灯快掉了！",
+        "整座地下城都在摇，你是故意的吧？"
+      ],
+      "idle": [
+        "站着不动，是在等我自己认输吗？",
+        "乱摇也没用，出口可没长腿。"
+      ]
+    }
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -293,7 +341,7 @@
       "defy": "Who said you could pick up my whole dungeon and shake it upside down?!",
       "chaos": "Stop! My chandelier is about to throw up."
     },
-    "promise": "I can leave without stepping on the switch",
+    "promise": "I can leave without triggering the switch",
     "chaosSign": "NO REPEATED SHAKING",
     "spike": "You hit the spikes. Minus one point. Try another direction!",
     "grudge": "Last time you flipped {d}° and my megaphone paid for it. Smashes: {h}. Use the front door this time!",
@@ -318,7 +366,31 @@
     "tryLater": "Try again a little later.",
     "waitSeconds": "Try again in {n} sec.",
     "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card.",
-    "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card."
+    "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card.",
+    "judges": {
+      "coinNo": "No coin picked up",
+      "coinYes": "Coin picked up",
+      "switchNo": "Switch not triggered",
+      "switchYes": "Switch triggered",
+      "megaNo": "Megaphone not smashed",
+      "megaYes": "Megaphone smashed",
+      "turnsIn": "Within three flips",
+      "turnsOver": "Over three flips"
+    },
+    "actionLines": {
+      "flip": [
+        "Hey, why is the floor over my head?",
+        "Easy! My blueprints are sliding off."
+      ],
+      "frantic": [
+        "Stop spinning, my chandelier's loose!",
+        "The whole dungeon's shaking. On purpose?"
+      ],
+      "idle": [
+        "Standing still? Waiting for me to quit?",
+        "Shaking won't make the exit come to you."
+      ]
+    }
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -400,7 +472,7 @@
       "defy": "誰がダンジョンごと持ち上げて逆さに振っていいと言った！？",
       "chaos": "やめろ！ シャンデリアが吐く！"
     },
-    "promise": "スイッチを踏まなくても出られる",
+    "promise": "スイッチを作動させなくても出られる",
     "chaosSign": "連続で振るの禁止",
     "spike": "針に当たったな。1点減点。別の方向にしろ！",
     "grudge": "前回は{d}°ひっくり返して、俺の拡声器を{h}回壊したな。今回は正面から入れ！",
@@ -425,7 +497,31 @@
     "tryLater": "しばらくしてからもう一度お試しください。",
     "waitSeconds": "{n}秒後にもう一度お試しください。",
     "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
-    "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
+    "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
+    "judges": {
+      "coinNo": "コイン未取得",
+      "coinYes": "コイン取得済み",
+      "switchNo": "スイッチ未作動",
+      "switchYes": "スイッチ作動済み",
+      "megaNo": "拡声器は無傷",
+      "megaYes": "拡声器を破壊",
+      "turnsIn": "3回以内",
+      "turnsOver": "3回超え"
+    },
+    "actionLines": {
+      "flip": [
+        "おい、床がなんで頭の上にあるんだ？",
+        "ちょっと待て、図面が全部ずり落ちた。"
+      ],
+      "frantic": [
+        "もう回すな、シャンデリアが落ちる！",
+        "地下城ごと揺れてるぞ、わざとだな？"
+      ],
+      "idle": [
+        "動かないのは、俺の降参待ちか？",
+        "揺らしても出口は歩いてこないぞ。"
+      ]
+    }
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -507,7 +603,7 @@
       "defy": "누가 던전을 통째로 들고 거꾸로 흔들어도 된다고 했어?!",
       "chaos": "그만! 내 샹들리에가 토하려고 해."
     },
-    "promise": "스위치를 안 밟고도 나갈 수 있다",
+    "promise": "스위치를 작동시키지 않고도 나갈 수 있다",
     "chaosSign": "연속 흔들기 금지",
     "spike": "가시에 닿았어. 1점 감점. 다른 방향으로 가!",
     "grudge": "지난번엔 {d}° 뒤집으면서 내 확성기를 {h}번이나 부쉈지. 이번엔 정문으로 들어와!",
@@ -532,6 +628,30 @@
     "tryLater": "잠시 뒤에 다시 시도하세요.",
     "waitSeconds": "{n}초 뒤에 다시 시도하세요.",
     "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
-    "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
+    "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
+    "judges": {
+      "coinNo": "코인 미획득",
+      "coinYes": "코인 획득",
+      "switchNo": "스위치 미작동",
+      "switchYes": "스위치 작동",
+      "megaNo": "확성기 안 부숨",
+      "megaYes": "확성기 부숨",
+      "turnsIn": "세 번 이내",
+      "turnsOver": "세 번 초과"
+    },
+    "actionLines": {
+      "flip": [
+        "야, 바닥이 왜 머리 위에 있냐?",
+        "잠깐, 도면이 다 미끄러졌잖아."
+      ],
+      "frantic": [
+        "그만 돌려, 샹들리에 떨어져!",
+        "던전이 통째로 흔들려, 일부러지?"
+      ],
+      "idle": [
+        "가만히 있네, 내 항복 기다려?",
+        "흔들어도 출구는 걸어오지 않아."
+      ]
+    }
   }
 }

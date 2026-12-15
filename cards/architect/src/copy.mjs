@@ -12,8 +12,19 @@ export function t(key, params = {}) {
 export function translated(s, key) {
   const base = messages['zh-Hant'];
   const value = s[key];
+  // Localize stored cues at display time. Never quote a v1 model reaction as a board fact.
+  if (key === 'line' && s.index && s.phase !== 'report' && (s.idle || s.stats.turns)) {
+    const { flip, frantic, idle } = strings.actionLines;
+    if (s.idle) return idle[s.reactions.chaos === 'exit' ? 1 : 0];
+    if (value === base.spike) return strings.spike;
+    if (s.stats.turns >= 20) return idle[1];
+    if (value === s.reactions.defy) return frantic[value === 'dungeon' ? 1 : 0];
+    return flip[value === 'floor' ? 0 : 1];
+  }
   if (!s.index) {
-    for (const k of ['line', 'sign', 'promise', 'spike']) if (value === base[k]) return strings[k];
+    // The tutorial's fixed promise was worded differently in v1 saves.
+    if (key === 'promise') return strings.promise;
+    for (const k of ['line', 'sign', 'spike']) if (value === base[k]) return strings[k];
     for (const k of Object.keys(base.reactions)) if (value === base.reactions[k]) return strings.reactions[k];
     if (key === 'line' && s.grudge && !s.stats.turns && !s.idle) return t('grudge', s.grudge);
   }

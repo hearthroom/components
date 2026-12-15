@@ -81,3 +81,51 @@ test('localized preset verdicts use board facts, even if the architect disagrees
     assert.equal(g.state.history[1].verdict, 'miss');
   }
 });
+
+test('a legacy speaker reaction cannot claim a coin that the board did not award', async () => {
+  const { translated } = await import('../src/copy.mjs');
+  const g = make();
+  clear(g);
+  const defy = '你碰金幣了！';
+  dispatch(g, 'judge', {
+    ...defaults(0), confirmed: '我不碰金幣', blocks: rooms[0], bet: 'coin', defy,
+  }, 'model');
+  dispatch(g, 'tilt', { action: 'flip', dt: 800 });
+  assert.equal(g.state.board.hit, true);
+  assert.equal(g.state.board.coin, false);
+  assert.equal(g.state.seal.opened, false);
+  assert.notEqual(translated(g.state, 'line'), defy);
+  assert.deepEqual(g.replay(g.log()), g.state);
+});
+
+test('the same board facts drive the live vow indicator and the verdict in all locales', async () => {
+  const { promiseStatus } = await import('../src/game.mjs');
+  const { default: messages } = await import('../src/messages.json', { with: { type: 'json' } });
+  const state = make().state;
+  assert.deepEqual(promiseStatus(state), { key: 'switchNo', broken: false });
+  assert.deepEqual(promiseStatus({ ...state, board: { plate: true } }), { key: 'switchYes', broken: true });
+  for (const copy of Object.values(messages)) {
+    const room = { index: 1, board: { coin: false, hit: false }, stats: { turns: 3 } };
+    assert.equal(promiseStatus({ ...room, promise: 'I might find a coin.' }), null);
+    for (const [i, [ok, broken]] of [['coinNo', 'coinYes'], ['turnsIn', 'turnsOver'], ['megaNo', 'megaYes']].entries()) {
+      const promise = copy.presets[i];
+      assert.deepEqual(promiseStatus({ ...room, promise }), { key: ok, broken: false });
+      assert.deepEqual(promiseStatus({ ...room, promise, stats: { turns: 4 }, board: { coin: true, hit: true } }),
+        { key: broken, broken: true });
+      assert.ok(copy.judges[ok] && copy.judges[broken]);
+    }
+  }
+});
+
+test('a box can trigger the first switch while the hero never steps on it', async () => {
+  const { promiseStatus } = await import('../src/game.mjs');
+  const { translated } = await import('../src/copy.mjs');
+  const g = make();
+  for (const action of ['flip', 'left', 'left']) {
+    dispatch(g, 'tilt', { action, dt: 800 });
+    assert.notEqual(g.state.board.hero, 32);
+  }
+  assert.equal(g.state.board.box, 32);
+  assert.equal(promiseStatus(g.state).key, 'switchYes');
+  assert.equal(translated(g.state, 'promise'), '我不觸發開關也能出去');
+});

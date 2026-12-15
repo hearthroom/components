@@ -30,3 +30,21 @@ test('reconciliation, credit denial and the free final report are available in f
     assert.match(dict.waitSeconds, /\{n\}/);
   }
 });
+
+test('board reactions resolve only action cues, while the next room and report keep their own text', async () => {
+  const { translated, strings } = await import('../src/copy.mjs');
+  const s = {
+    phase: 'play', index: 1, stats: { turns: 1 },
+    reactions: { obey: 'plans', defy: 'dungeon', chaos: 'waiting' },
+  };
+  const line = (value, extra = {}) => translated({ ...s, line: value, ...extra }, 'line');
+  assert.equal(line('plans'), strings.actionLines.flip[1]);
+  assert.equal(line('dungeon'), strings.actionLines.frantic[1]);
+  assert.equal(line('waiting', { idle: true }), strings.actionLines.idle[0]);
+  assert.equal(line('waiting', { stats: { turns: 20 } }), strings.actionLines.idle[1]);
+  assert.equal(line('New room', { stats: { turns: 0 } }), 'New room');
+  assert.equal(line('Inspection', { phase: 'report' }), 'Inspection');
+  for (const copy of Object.values(messages))
+    for (const group of ['flip', 'frantic', 'idle'])
+      assert.equal(copy.actionLines[group].filter((text) => text.trim()).length, 2);
+});
