@@ -9,7 +9,7 @@
 <script type="module">
 import { createGame } from '/game-core/index.mjs';
 import { createBarrier } from '/barrier/index.mjs';
-import { definition, fixture, model, planSteps } from '/fixture.mjs';
+import { definition, fixture, model, planSteps, tool } from '/fixture.mjs';
 
 const stageEl = document.getElementById('stage');
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -72,6 +72,31 @@ const cases = {
     HINT().querySelector('button').click();
     await settle();
     check(!HINT() && !game.locked, 'restored after the start, strip gone, no lock');
+    barrier.dispose();
+  },
+  async 'a paid fork without its snapshot locks, and the strip goes away'() {
+    const def = definition();
+    const f = fixture();
+    f.sdk.context.run = async (_, vars) => ({ ...model(), callId: f.admit(vars) });
+    const play = async (page) => page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
+    const parent = createGame(def, f.sdk, { seed: 'parent' });
+    await play(parent);
+    parent.dispatch(tool, { by: 3 });
+    await parent.save.checkpoint();
+    const continued = createGame(def, f.sdk);
+    await continued.save.restore();
+    await play(continued);
+    const child = fixture({ transcript: { ...f.transcript, id: 'fork' } });
+    const log = [];
+    const { game, barrier } = card(child, def, log);
+    check(await game.save.restore() === false, 'no save here');
+    await barrier.whenPlayable();
+    barrier.mounted();
+    check(HINT(), 'strip offered');
+    HINT().querySelector('button').click();
+    await settle();
+    check(game.locked === 'progress_unverified', 'core locked: ' + game.locked);
+    check(!HINT() && !RESTORE() && !log.includes('new-game'), 'no strip, no dialog, no new game');
     barrier.dispose();
   },
   async 'a slow history read on the first load still ends in the strip'() {
