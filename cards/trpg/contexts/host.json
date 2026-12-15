@@ -1,0 +1,50 @@
+{
+  "id": "host",
+  "name": "主持人",
+  "preset": "contexts/host.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": ["seal"],
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "scene": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "previous": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "weakness": {
+          "type": "string"
+        },
+        "hgRepair": { "type": "string" },
+        "hg": {
+          "type": "object"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["zh-Hant", "zh-Hans", "en", "ja", "ko"]
+        }
+      },
+      "required": ["action", "scene", "at", "previous", "weakness", "hg", "language"],
+      "additionalProperties": false
+    },
+    "maxBytes": 12288
+  },
+  "contextBudget": 8000,
+  "maxOutputTokens": 800
+}
