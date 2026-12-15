@@ -23,9 +23,9 @@ export const judgeSchema = object({
   sign: str(14),
   bet: options(...Object.keys(guesses)),
   blocks: str(320),
-  obey: str(48),
-  defy: str(48),
-  chaos: str(48),
+  obey: options('floor', 'plans'),
+  defy: options('chandelier', 'dungeon'),
+  chaos: options('waiting', 'exit'),
 });
 export function defaults(i) {
   if (i === 3) return { verdict: 'twist', line: '四扇門都被你翻過去了。我只好把地基釘上天花板。' };
@@ -120,13 +120,24 @@ export function tally(rows) {
   }
   return { player: Math.max(0, player - penalty), architect, degrees, hits, penalty };
 }
-function knownVerdict(s, verdict) {
+export function promiseStatus(s) {
+  const status = (broken, intactKey, brokenKey) => ({
+    key: broken ? brokenKey : intactKey,
+    broken,
+  });
+  if (s.index === 0) return status(s.board.plate, 'switchNo', 'switchYes');
   const i = Object.values(messages)
     .find((m) => m.presets.includes(s.promise))
     ?.presets.indexOf(s.promise);
-  const kept = s.index === 0 ? !s.board.plate : [!s.board.coin, s.stats.turns <= 3, !s.board.hit][i];
+  if (i === 0) return status(s.board.coin, 'coinNo', 'coinYes');
+  if (i === 1) return status(s.stats.turns > 3, 'turnsIn', 'turnsOver');
+  if (i === 2) return status(s.board.hit, 'megaNo', 'megaYes');
+  return null;
+}
+function knownVerdict(s, verdict) {
   if (s.stats.rescue) return 'miss';
-  return kept === undefined ? verdict : kept ? 'kept' : 'miss';
+  const fact = promiseStatus(s);
+  return fact ? (fact.broken ? 'miss' : 'kept') : verdict;
 }
 function settle(s, a, offline = false, local = false) {
   const noAnswer = offline && !local;
@@ -165,7 +176,10 @@ function intervention(final) {
       ? 'Write the final inspection.'
       : 'Judge the previous promise and arrange the next room.',
     sources: ['model'],
-    schema: final ? reportSchema : object({ ...judgeSchema.properties, confirmed: str(50) }),
+    // The tool now offers only cues. V1 replays can still contain full sentences.
+    schema: final ? reportSchema : object({
+      ...judgeSchema.properties, obey: str(48), defy: str(48), chaos: str(48), confirmed: str(50),
+    }),
     validate: (s, a) =>
       !ready(s) || final !== (s.index === 3)
         ? 'Wrong door'

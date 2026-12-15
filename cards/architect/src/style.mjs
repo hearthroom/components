@@ -37,6 +37,8 @@ export const css = `
 #inversion .voice .words{font-size:clamp(15px,2cqh,18px);line-height:1.45}
 #inversion .voice.hit .words{font-size:14px;color:#edc5de}
 #inversion .ribbon{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere;font-size:14px}
+#inversion .fact{display:inline-block;max-width:100%;text-wrap:wrap}
+#inversion .fact.broken{color:#ffb18d;font-weight:700}
 #inversion .seal{color:#ffd39c;display:flex;gap:7px;align-items:center;flex:none;max-width:50%;font-size:13px}
 #inversion .seal svg{flex:none}
 #inversion .hint{text-align:center;color:var(--mint);font-size:14px;font-weight:650;letter-spacing:.03em}

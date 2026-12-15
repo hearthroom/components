@@ -1,5 +1,5 @@
 import { doorQuotes, isLimited } from './door.mjs';
-import { tally } from './game.mjs';
+import { promiseStatus, tally } from './game.mjs';
 import { boast, t, strings, translated, locale } from './copy.mjs';
 const { guesses, verdicts, presets } = strings;
 import { icon, arrows, portrait, envelope, sound, muted } from './art.mjs';
@@ -13,6 +13,11 @@ function add(parent, tag, cls = '', text = '') {
   el.textContent = text;
   parent.append(el);
   return el;
+}
+function showBoast(parent, s) {
+  parent.textContent = boast(translated(s, 'promise'));
+  const fact = promiseStatus(s);
+  if (fact) add(parent, 'span', fact.broken ? 'fact broken' : 'fact', '・' + strings.judges[fact.key]);
 }
 function button(parent, text, fn, cls = '') {
   const el = add(parent, 'button', cls, text);
@@ -183,7 +188,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     room.textContent = t('room', { n: s.index + 1 });
     turns.textContent = t('turns', { n: s.stats.turns });
     score.textContent = t('score', { p: r.player, a: r.architect });
-    promise.textContent = boast(translated(s, 'promise'));
+    showBoast(promise, s);
     bet.textContent = s.seal.opened ? t('opened') + guesses[s.seal.kind] : t('sealed');
     help.hidden = !s.idle;
     help.disabled = s.phase !== 'play';
@@ -229,7 +234,7 @@ export function interfaceFor({ root, sdk, game, adapter, scene }) {
     const final = s.index === 3;
     add(sheet, 'h2', '', s.stats.rescue ? t('rescued') : t('door', { n: s.index + 1 }));
     add(sheet, 'div', 'label', guesses[s.seal.kind] + ' · ' + t(s.seal.opened ? 'opened' : 'lost'));
-    add(sheet, 'div', 'line', boast(translated(s, 'promise')));
+    showBoast(add(sheet, 'div', 'line'), s);
     form.fields = [];
     if (!final) {
       const label = add(sheet, 'label', '', t('next'));

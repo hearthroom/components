@@ -104,7 +104,31 @@
     "tryLater": "請稍後再試。",
     "waitSeconds": "請在 {n} 秒後再試。",
     "newerProgress": "已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
-    "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。"
+    "progressUnverified": "暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。",
+    "judges": {
+      "coinNo": "未撿金幣",
+      "coinYes": "已撿金幣",
+      "switchNo": "未踩開關",
+      "switchYes": "已踩開關",
+      "megaNo": "未砸擴音器",
+      "megaYes": "已砸擴音器",
+      "turnsIn": "三次內",
+      "turnsOver": "超過三次"
+    },
+    "actionLines": {
+      "flip": [
+        "喂，地板怎麼跑到頭上去了？",
+        "慢點，我的圖紙全滑下來了。"
+      ],
+      "frantic": [
+        "別再轉了，我的吊燈快掉了！",
+        "整座地下城都在搖，你是故意的吧？"
+      ],
+      "idle": [
+        "站著不動，是在等我自己認輸嗎？",
+        "亂搖也沒用，出口可沒長腳。"
+      ]
+    }
   },
   "zh-Hans": {
     "name": "别把房间倒过来：地下城建筑师在尖叫",
@@ -211,7 +235,31 @@
     "tryLater": "请稍后再试。",
     "waitSeconds": "请在 {n} 秒后再试。",
     "newerProgress": "已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。",
-    "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。"
+    "progressUnverified": "暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。",
+    "judges": {
+      "coinNo": "未捡金币",
+      "coinYes": "已捡金币",
+      "switchNo": "未踩开关",
+      "switchYes": "已踩开关",
+      "megaNo": "未砸扩音器",
+      "megaYes": "已砸扩音器",
+      "turnsIn": "三次内",
+      "turnsOver": "超过三次"
+    },
+    "actionLines": {
+      "flip": [
+        "喂，地板怎么跑到头上去了？",
+        "慢点，我的图纸全滑下来了。"
+      ],
+      "frantic": [
+        "别再转了，我的吊灯快掉了！",
+        "整座地下城都在摇，你是故意的吧？"
+      ],
+      "idle": [
+        "站着不动，是在等我自己认输吗？",
+        "乱摇也没用，出口可没长腿。"
+      ]
+    }
   },
   "en": {
     "name": "Don't Flip the Room: The Dungeon Architect Is Screaming",
@@ -318,7 +366,31 @@
     "tryLater": "Try again a little later.",
     "waitSeconds": "Try again in {n} sec.",
     "newerProgress": "There's newer game progress. Reload the page, or leave and reopen this card.",
-    "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card."
+    "progressUnverified": "Can't confirm the game progress right now. Reload the page, or leave and reopen this card.",
+    "judges": {
+      "coinNo": "No coin picked up",
+      "coinYes": "Coin picked up",
+      "switchNo": "Switch not pressed",
+      "switchYes": "Switch pressed",
+      "megaNo": "Megaphone not smashed",
+      "megaYes": "Megaphone smashed",
+      "turnsIn": "Within three flips",
+      "turnsOver": "Over three flips"
+    },
+    "actionLines": {
+      "flip": [
+        "Hey, why is the floor over my head?",
+        "Easy! My blueprints are sliding off."
+      ],
+      "frantic": [
+        "Stop spinning, my chandelier's loose!",
+        "The whole dungeon's shaking. On purpose?"
+      ],
+      "idle": [
+        "Standing still? Waiting for me to quit?",
+        "Shaking won't make the exit come to you."
+      ]
+    }
   },
   "ja": {
     "name": "部屋をひっくり返すな！ ダンジョン建築家は大絶叫",
@@ -425,7 +497,31 @@
     "tryLater": "しばらくしてからもう一度お試しください。",
     "waitSeconds": "{n}秒後にもう一度お試しください。",
     "newerProgress": "より新しいゲームの進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
-    "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。"
+    "progressUnverified": "現在、ゲームの進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。",
+    "judges": {
+      "coinNo": "コイン未取得",
+      "coinYes": "コイン取得済み",
+      "switchNo": "スイッチ未作動",
+      "switchYes": "スイッチ作動済み",
+      "megaNo": "拡声器は無傷",
+      "megaYes": "拡声器を破壊",
+      "turnsIn": "3回以内",
+      "turnsOver": "3回超え"
+    },
+    "actionLines": {
+      "flip": [
+        "おい、床がなんで頭の上にあるんだ？",
+        "ちょっと待て、図面が全部ずり落ちた。"
+      ],
+      "frantic": [
+        "もう回すな、シャンデリアが落ちる！",
+        "地下城ごと揺れてるぞ、わざとだな？"
+      ],
+      "idle": [
+        "動かないのは、俺の降参待ちか？",
+        "揺らしても出口は歩いてこないぞ。"
+      ]
+    }
   },
   "ko": {
     "name": "방 뒤집지 마: 비명 지르는 던전 건축가",
@@ -532,6 +628,30 @@
     "tryLater": "잠시 뒤에 다시 시도하세요.",
     "waitSeconds": "{n}초 뒤에 다시 시도하세요.",
     "newerProgress": "더 최근의 게임 진행 상황이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
-    "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요."
+    "progressUnverified": "지금은 게임 진행 상황을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 여세요.",
+    "judges": {
+      "coinNo": "코인 미획득",
+      "coinYes": "코인 획득",
+      "switchNo": "스위치 안 밟음",
+      "switchYes": "스위치 밟음",
+      "megaNo": "확성기 안 부숨",
+      "megaYes": "확성기 부숨",
+      "turnsIn": "세 번 이내",
+      "turnsOver": "세 번 초과"
+    },
+    "actionLines": {
+      "flip": [
+        "야, 바닥이 왜 머리 위에 있냐?",
+        "잠깐, 도면이 다 미끄러졌잖아."
+      ],
+      "frantic": [
+        "그만 돌려, 샹들리에 떨어져!",
+        "던전이 통째로 흔들려, 일부러지?"
+      ],
+      "idle": [
+        "가만히 있네, 내 항복 기다려?",
+        "흔들어도 출구는 걸어오지 않아."
+      ]
+    }
   }
 }

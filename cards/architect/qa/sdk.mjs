@@ -101,6 +101,7 @@ export function fixture(stage, mode = 'normal', storage = new Map()) {
         if (mode === 'unknown' || (mode === 'recover' && calls.filter((c) => c[0] === opts.tool).length <= 2))
           throw Error('offline');
         const args = defaults(i);
+        if (i < 3) Object.assign(args, { obey: 'plans', defy: 'dungeon', chaos: 'waiting' });
         if (i < 3 && mode === 'invalid') args.blocks = 'wall:48';
         if (i < 3 && mode === 'text') args.sign = '<b>測試</b>';
         return {

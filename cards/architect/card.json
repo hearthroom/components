@@ -71,18 +71,24 @@
           },
           "obey": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 48
+            "enum": [
+              "floor",
+              "plans"
+            ]
           },
           "defy": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 48
+            "enum": [
+              "chandelier",
+              "dungeon"
+            ]
           },
           "chaos": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 48
+            "enum": [
+              "waiting",
+              "exit"
+            ]
           }
         },
         "required": [
