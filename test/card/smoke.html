@@ -84,9 +84,10 @@ async function until(label, test, tries = 4000) {
   const view = ' | canvases=' + stage.querySelectorAll('canvas').length + ' | entries=' + entries.join(',') + ' | panels=' + panels.join(',') + ' | stageOpen=' + sdk.stage.visible() + ' | composerPrev=' + (document.querySelector('[data-chat="composer"]').previousElementSibling?.className || '-');
   throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText() + ' | buttons=' + buttons().map((b) => b.textContent + (b.disabled ? ':off' : ':on')).join(',') + ' | calls=' + calls.join(',') + view + progress);
 }
-// The launch rule builds root > [canvas host, top bar > [status, actions], note].
-const status = () => stage.firstElementChild?.children[1]?.firstElementChild?.textContent || '';
-const buttons = () => [...stage.querySelectorAll('button')];
+// The launch rule builds root > [canvas host, top bar > [back, status, actions], note].
+// The back button is the barrier's (tested there); the steps here use the game's own.
+const status = () => stage.firstElementChild?.children[1]?.querySelector(':scope > div')?.textContent || '';
+const buttons = () => [...stage.querySelectorAll('button:not(.hr-game-close)')];
 // The resume entry sits right above the composer, outside the stage.
 const resumeBar = () => { const n = document.querySelector('[data-chat="composer"]').previousElementSibling; return n && n.classList.contains('hr-game-resume') ? n : null; };
 const resumeButton = () => resumeBar()?.querySelector('button');
@@ -157,6 +158,17 @@ try {
   await until('resumed', () => !resumeBar() && !!stage.querySelector('canvas') && sdk.stage.visible());
   if (!/storm|暴風/.test(status())) throw new Error('game state lost on resume: ' + status());
   out.steps.push({ step: 'resumed', status: status() });
+
+  // The HUD's own back button: closing from the card emits no stage:close, so the
+  // barrier puts the engine away itself; the return entry brings the same game back.
+  const cardBack = stage.querySelector('.hr-game-close');
+  if (!cardBack || cardBack.getAttribute('aria-label') !== '回到對話') throw new Error('no back-to-chat button in the HUD');
+  cardBack.click();
+  await until('closed from the card', () => resumeButton() && !stage.querySelector('canvas') && !sdk.stage.visible());
+  resumeButton().click();
+  await until('back from the card close', () => !resumeBar() && !!stage.querySelector('canvas') && sdk.stage.visible());
+  if (!/storm|暴風/.test(status())) throw new Error('game state lost after closing from the card: ' + status());
+  out.steps.push({ step: 'closed-by-button', status: status() });
 
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
   document.dispatchEvent(new Event('visibilitychange'));

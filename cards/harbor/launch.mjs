@@ -110,6 +110,10 @@ async function start() {
     // After a rewind, fork or chat switch with no save, the barrier offers to restore from
     // the chat history or start a new game (a new chat's first load just starts fresh).
     barrier = createBarrier({ sdk, game, root, mount: () => adapter.mount(host, game), unmount: () => adapter.unmount(), onNewGame: () => startFresh() });
+    // The full stage covers the platform's back button: this one leads back to the chat.
+    const back = barrier.closeButton();
+    back.style.cssText = 'flex:none;width:44px;height:44px;pointer-events:auto;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(10,24,40,.72);color:#fff';
+    bar.prepend(back);
     await barrier.whenPlayable();
     if (ENGINE === 'three') {
       const { THREE, createThreeAdapter } = await import(url('engine/three'));
