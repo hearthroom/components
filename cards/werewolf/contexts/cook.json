@@ -1,0 +1,77 @@
+{
+  "id": "cook",
+  "name": "廚娘",
+  "preset": "contexts/cook.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": [
+    "cookReply"
+  ],
+  "input": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "round": {
+          "type": "integer"
+        },
+        "lie": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "scores": {
+          "type": "object"
+        },
+        "absent": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "clues": {
+          "type": "array",
+          "items": {
+            "type": "array"
+          }
+        },
+        "witnesses": {
+          "type": "object"
+        },
+        "hg": {
+          "type": "object"
+        },
+        "locale": {
+          "type": "string",
+          "enum": [
+            "zh-Hant",
+            "zh-Hans",
+            "en",
+            "ja",
+            "ko"
+          ]
+        },
+        "hgRepair": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "lie",
+        "scores",
+        "absent",
+        "clues",
+        "witnesses",
+        "hg",
+        "locale"
+      ],
+      "additionalProperties": false
+    },
+    "maxBytes": 16384
+  },
+  "contextBudget": 8000,
+  "maxOutputTokens": 320
+}
