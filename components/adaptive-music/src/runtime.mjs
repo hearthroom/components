@@ -5,7 +5,7 @@ import { Conductor, hz } from './conductor.mjs';
 // small Web Audio fallback when the worklet or wasm is unavailable. Both paths
 // share one master / music / effects gain graph and a bus compressor.
 
-export const PROCESSOR_NAME = 'adv-synth';
+export const PROCESSOR_NAME = 'adaptive-synth';
 export const defaults = { master: 0.8, music: 0.5, sfx: 0.7, reduced: false, silentPlayback: false };
 const unitClamp = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 const WAITING_PHASES = ['preparing', 'summarizing', 'thinking', 'writing'];

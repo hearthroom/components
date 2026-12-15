@@ -11,7 +11,7 @@ Starcandy Soft under MIT, including deterministic replay and checkpoint
 retention. The distributable includes Ajv and the JavaScript dependencies
 bundled with its validator. Their MIT notices appear in the bundle.
 
-The seed components collection, changelog, adv-music, map-render and
+The seed components collection, changelog, adaptive-music, map-render and
 adv-kit, and the tools release-tools and map-build, are adapted from generic
 components written by Starcandy Soft and licensed by them under MIT
 (Copyright (c) 2026 Starcandy Soft). No card content, characters, artwork,

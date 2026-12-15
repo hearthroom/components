@@ -83,3 +83,13 @@ test('waiting generation phases feed the conductor and other phases end the wait
   assert.equal(engine.conductor.arrival, 2);
   assert.equal(engine.state().phase, 'idle');
 });
+
+test('the worklet registers the processor name the runtime asks for', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const vm = await import('node:vm');
+  const names = [];
+  const context = { AudioWorkletProcessor: class {}, registerProcessor: (name) => names.push(name) };
+  vm.runInNewContext(await readFile(new URL('../src/synth-worklet.js', import.meta.url), 'utf8'), context);
+  const { PROCESSOR_NAME } = await import('../src/runtime.mjs');
+  assert.deepEqual(names, [PROCESSOR_NAME]);
+});

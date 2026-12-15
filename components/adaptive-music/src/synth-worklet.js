@@ -33,4 +33,4 @@ class SynthProcessor extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('adv-synth', SynthProcessor);
+registerProcessor('adaptive-synth', SynthProcessor);
