@@ -60,7 +60,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // budget is generous; the runner's own process timeout is the real limit.
 async function until(label, test, tries = 4000) {
   for (let i = 0; i < tries; i++) { if (test()) return; await wait(50); }
-  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText() + ' | buttons=' + buttons().map((b) => b.textContent + (b.disabled ? ':off' : ':on')).join(',') + ' | calls=' + calls.join(','));
+  // What the page shows, so a failure on a machine we cannot watch says which part is off.
+  const entries = [...document.querySelectorAll('.hr-game-resume')].map((n) => (n.dataset.barrier || 'resume') + (n.parentNode === stage || stage.contains(n) ? '@stage' : '@page'));
+  const panels = [...document.querySelectorAll('.hr-game-barrier')].map((n) => n.dataset.barrier || n.getAttribute('role') || 'panel');
+  const view = ' | canvases=' + stage.querySelectorAll('canvas').length + ' | entries=' + entries.join(',') + ' | panels=' + panels.join(',') + ' | stageOpen=' + sdk.stage.visible() + ' | composerPrev=' + (document.querySelector('[data-chat="composer"]').previousElementSibling?.className || '-');
+  throw new Error('timed out: ' + label + ' | status=' + status() + ' | note=' + noteText() + ' | buttons=' + buttons().map((b) => b.textContent + (b.disabled ? ':off' : ':on')).join(',') + ' | calls=' + calls.join(',') + view);
 }
 // The launch rule builds root > [canvas host, top bar > [status, actions], note].
 const status = () => stage.firstElementChild?.children[1]?.firstElementChild?.textContent || '';
