@@ -79,7 +79,10 @@ barrier.mounted();
 - `newer_progress` and `progress_unverified` locks take R and the strip away at once,
   also when a manual restore ends in one; the card shows its reload line.
 - `onNewGame` starts a new game in this chat (for example `game.save.startNew()` and
-  your start command). It does not delete the chat.
+  your start command). It does not delete the chat. Return `false` when
+  `game.save.startNew()` returns false (the core keeps older progress it cannot verify
+  yet): the barrier shows R instead of leaving a game that cannot be played. On the
+  first load, if your own `startNew()` returns false, call `barrier.offerRestore()`.
 
 ## What it shows
 

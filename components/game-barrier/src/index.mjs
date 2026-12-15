@@ -109,7 +109,8 @@ function injectCss() {
  * @param {() => void} o.unmount               unmounts the engine
  * @param {() => Promise<void>} [o.onRetry]    re-quotes the unsent step, confirms the cost
  *                                             with the player and runs it
- * @param {() => void} [o.onNewGame] starts a new game; with it the barrier answers
+ * @param {() => boolean|void} [o.onNewGame] starts a new game (return false when the
+ *                                     core refuses, i.e. game.save.startNew() is false); with it the barrier answers
  *                                     save:missing after the first mount with case R
  * @param {() => boolean} [o.canRestore] the card's own guard: false keeps R away (R also
  *                                       stays away while game.locked is set)
@@ -258,7 +259,12 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
     again.type = 'button';
     const fresh = node('button', 'hr-game-barrier__btn hr-game-barrier__btn--secondary', t.newGame);
     fresh.type = 'button';
-    fresh.addEventListener('click', () => { wantRestore = false; clearPanel(); root.focus?.({ preventScroll: true }); onNewGame(); });
+    fresh.addEventListener('click', () => {
+      wantRestore = false;
+      clearPanel();
+      root.focus?.({ preventScroll: true });
+      if (onNewGame() === false) showRestore();
+    });
     again.addEventListener('click', async () => {
       const mine = chat;
       restoring = true;
@@ -458,8 +464,10 @@ export function createBarrier({ sdk, game, root, mount, unmount, onRetry, onNewG
         if (ready) showHint(); else firstAnswer = { found, before };
         return;
       }
-      if (found === true) { onNewGame(); showHint(); }
-      else if (found === false) onNewGame();
+      // onNewGame() returning false means the core refused the start (it keeps older
+      // progress); a game that cannot be played turns into R.
+      if (found === true) { if (onNewGame() === false) showRestore(); else showHint(); }
+      else if (found === false) { if (onNewGame() === false) showRestore(); }
       else showRestore();
     };
     const answer = Promise.resolve(asked).catch(() => null).then((found) => {
