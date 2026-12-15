@@ -197,14 +197,16 @@ async function start() {
       busy = false; draw();
     }
   });
+  // false: the core refused the start to keep older progress; the barrier shows R.
   function startFresh() {
-    game.save.startNew();
+    if (game.save.startNew() === false) return false;
     game.dispatch('start', {}, { source: 'system' });
     say('');
+    return true;
   }
   fresh.addEventListener('click', () => {
     if (busy || game.locked) return;
-    startFresh();
+    if (!startFresh()) barrier?.offerRestore();
   });
   mute.addEventListener('click', () => {
     muted = !muted;
