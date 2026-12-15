@@ -1,6 +1,6 @@
 export default `.salvage {
   --night:#0a2036;--ink:#142a40;--paper:#fff2d7;--gold:#ffd074;--mist:#b8d4de;--mint:#80f2d8;
-  --hr-game-strip-top:calc(max(10px,env(safe-area-inset-top)) + 36px);
+  --hr-game-strip-top:calc(max(10px,env(safe-area-inset-top)) + var(--salvage-mast-h,44px));
   position:relative;height:100%;width:100%;overflow:auto;color:#fff9ec;background:
   radial-gradient(ellipse at 14% 25%,#1b5361,transparent 50%),radial-gradient(ellipse at 93% 92%,#16475c,transparent 54%),var(--night);
   font:500 16px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;
@@ -16,7 +16,7 @@ export default `.salvage {
 .salvage :where(.sheet) :focus-visible{outline:3px solid white;outline-offset:3px}
 .salvage .sheet{margin:auto;display:grid;max-width:514px;gap:12px;align-content:center;min-height:100%}
 .salvage .mast,.salvage .row,.salvage .talk{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.salvage .mast{font-size:13px;color:var(--mist);font-weight:700;letter-spacing:.06em}
+.salvage .mast{min-height:44px;font-size:13px;color:var(--mist);font-weight:700;letter-spacing:.06em}
 /* Let the restore strip wrap without obscuring the case or the hero's dialogue. */
 .salvage:has(> [data-barrier="restore-hint"]){display:flex;flex-direction:column;padding-top:0}
 .salvage > [data-barrier="restore-hint"]{position:relative;order:-1;margin-inline:-14px}

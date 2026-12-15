@@ -67,6 +67,10 @@ export async function play(sdk, manifest) {
   saving.hidden = true;
   sheet.append(mast, saving, talk, sea, panel, note);
   root.append(style, sheet);
+  // With the restore strip up, the mast is pinned to the top and the strip sits right
+  // under it: follow the mast's real height (a two-line English title, the back
+  // button's 44px hit area) so the strip never covers it.
+  new ResizeObserver(() => root.style.setProperty('--salvage-mast-h', mast.offsetHeight + 'px')).observe(mast);
   sdk.stage.el().replaceChildren(root);
   say(t.diving);
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);

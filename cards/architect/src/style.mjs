@@ -45,6 +45,7 @@ export const css = `
 #inversion .fact{max-width:100%;text-wrap:wrap}
 #inversion .fact.broken{color:#ffb18d;font-weight:700}
 #inversion .quoted{display:inline-block;max-width:100%;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+#inversion:lang(ja) .quoted{word-break:auto-phrase}
 #inversion .seal span{text-wrap:balance}
 #inversion .seal{color:#ffd39c;display:flex;gap:7px;align-items:center;flex:none;max-width:50%;font-size:13px}
 #inversion .seal svg{flex:none}
