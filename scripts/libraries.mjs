@@ -7,4 +7,6 @@ export const LIBRARIES = {
   'adv-kit': { entry: 'src/index.mjs' },
   'adaptive-music': { entry: 'src/index.mjs', copy: ['src/synth-worklet.js'] },
   'virtual-input': { entry: 'src/index.mjs' },
+  'ai-player-roster': { entry: 'src/index.mjs' },
+  'game-turn-ux': { entry: 'src/index.mjs' },
 };
