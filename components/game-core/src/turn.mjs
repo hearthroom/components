@@ -734,7 +734,13 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       if (runtime.busy) throw new Error('A turn is already running');
       if (!runtime.routeReady) throw new Error('Restore or start a new game first');
       if (quoteOrSteps.length < 1 || quoteOrSteps.length > MAX_STEPS) throw new Error('Plan requires 1–16 steps');
+      const startEpoch = runtime.epoch;
+      const startRevision = runtime.revision;
       await runtime.probe();
+      if (runtime.busy) throw new Error('A turn is already running');
+      if (runtime.epoch !== startEpoch || runtime.revision !== startRevision || !runtime.routeReady) {
+        throw new Error('Conversation changed');
+      }
       steps = quoteOrSteps.map(({ step, input, instance }) => {
         const defStep = getStep(step);
         if (!defStep) throw new Error('Unknown step');

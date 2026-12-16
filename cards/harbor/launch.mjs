@@ -194,14 +194,19 @@ async function start() {
       } catch {
         quote = null;
       }
+      if (quote?.steps.some((s) => s.code === 'capability_missing')) {
+        say(t.failed);
+        return;
+      }
       const hasCap = Boolean(quote && quote.steps.every((s) => s.ok) && Number.isSafeInteger(quote.maxCharge) && quote.maxCharge >= 1);
       if (hasCap) {
         const proceed = await new Promise((resolve) => say(t.quote(quote.expectedCharge ?? quote.maxCharge, quote.maxCharge), [[t.cancel, () => resolve(false)], [t.confirm, () => resolve(true)]]));
         if (!proceed) { say(''); return; }
       }
+      const validBatch = hasCap && (!quote.expiresAt || Date.parse(quote.expiresAt) > Date.now());
       say(t.asking);
       running = true;
-      report(hasCap ? await game.turn.run(quote, { maxCharge: quote.maxCharge }) : await game.turn.run(quote ?? steps));
+      report(validBatch ? await game.turn.run(quote, { maxCharge: quote.maxCharge }) : await game.turn.run(steps));
     } catch (error) {
       console.warn('[harbor] turn', error);
       say(running ? t.unknown : t.failed);

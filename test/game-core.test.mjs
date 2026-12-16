@@ -1308,3 +1308,24 @@ test('ai.call executes directly without requiring a batch', async () => {
   assert.equal(runs.length, 1);
   assert.equal('batch' in runs[0][3], false);
 });
+
+test('turn.run(steps) rejects if conversation switches while probing capabilities', async () => {
+  const f = fixture();
+  let releaseProbe;
+  const probeBlocked = new Promise(resolve => { releaseProbe = resolve; });
+  let switched = false;
+  const origList = f.sdk.archive.list;
+  f.sdk.archive.list = async (...args) => {
+    if (!switched) {
+      switched = true;
+      f.emit('conversation:switch', { id: 'conv-2' });
+      await probeBlocked;
+    }
+    return origList(...args);
+  };
+  const game = createGame(definition(), f.sdk, { seed: 'switch-race' });
+  const pending = game.turn.run(planSteps);
+  releaseProbe();
+  await assert.rejects(pending, /Conversation changed/);
+  assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
+});
