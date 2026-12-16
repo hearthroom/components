@@ -27,6 +27,9 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     assert.equal(card.name, seed.name);
     assert.deepEqual(card.tools, seed.tools);
     assert.ok(existsSync(join(out, 'promo/one.webp')), 'promo image copied');
+    // The cover goes under assets/ where the CLI uploads it, listed outside any group the game preloads.
+    assert.equal(card.media.portrait, 'assets/cover.png');
+    assert.ok(existsSync(join(out, 'assets/cover.png')), 'cover copied');
     assert.deepEqual(readdirSync(join(out, 'contexts')).sort(), ['fixture.json', 'fixture.preset.json']);
     assert.ok(existsSync(join(out, 'welcome.md')) && existsSync(join(out, 'README.md')) && !existsSync(join(out, 'definition.md')));
 
@@ -46,6 +49,7 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     assert.equal(manifest.assets.blip.kind, 'audio');
     assert.equal(manifest.assets.hero.group, engine === 'three' ? 'hero' : 'art');
     assert.ok(!manifest.assets.template, 'no harbor template');
+    assert.equal(manifest.assets.cover.group, 'cover');
 
     const rule = read(join(out, 'rules.json')).rules[0].replace;
     assert.ok(rule.includes('fixture-bundled-') && !/from\s*["']\.\/lib/.test(rule), 'relative import bundled');

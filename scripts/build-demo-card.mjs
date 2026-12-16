@@ -133,6 +133,15 @@ for (const [key, file] of Object.entries(ART)) {
   const group = artMeta[key]?.group || (opts.engine === 'three' ? key : 'art');
   await add(key, `assets/art/${file}`, group, kind, artMeta[key]?.aiGenerated === true);
 }
+// The cover is the card's own file, named in card.json media.portrait. Push uploads it from
+// under assets/; it is listed like every asset there, in a group the game never preloads.
+const portrait = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.portrait;
+const COVER = portrait && !/^https?:/.test(portrait) ? `assets/${path.basename(portrait)}` : null;
+if (COVER) {
+  if (assets.cover) throw new Error('art/cover uses the asset key the card cover needs');
+  await cp(at(CARD, portrait), path.join(out, COVER));
+  await add('cover', COVER, 'cover', 'image');
+}
 const assetManifest = { version: 1, assets };
 
 // Library hosting: push uploads every relative asset path in the rules and rewrites
@@ -158,6 +167,7 @@ for (const [name, value] of [['manifest', bootManifest], ['engine', opts.engine]
 if (launch.includes('</script')) throw new Error('launch.mjs must not contain a closing script tag');
 
 const card = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8'));
+if (COVER) card.media.portrait = COVER;
 card.game.engine = opts.engine;
 card.hosting = lock.hosting.assets === 'library' ? { assets: 'library' } : { assets: 'github', github: lock.hosting.github };
 if (HARBOR) {
