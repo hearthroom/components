@@ -7,21 +7,41 @@ export { createRosterCore, groupModels };
 
 // Placeholder copy (ui.md §6) pending the copywriter; keys are stable, wording is not.
 export const ROSTER_TEXT = {
-  'zh-Hant': { title: '座位', spectate: '純觀戰（AI 互博）', add: '加入 AI 玩家', you: '你', follow: '跟隨', followAbove: '跟隨上方模型',
-    pickModel: '選擇模型', pickPersona: '選擇風格', minPlayers: '至少需要 {n} 位玩家', unsupported: '這個模型不能玩這一步，請換一個',
-    loadFailed: '沒能載入模型清單', retry: '重試', remove: '移除', close: '關閉', bot: 'AI {n}', modelOf: '{name} 的模型', personaOf: '{name} 的風格', unknownModel: '目前的模型' },
-  'zh-Hans': { title: '座位', spectate: '纯观战（AI 互博）', add: '加入 AI 玩家', you: '你', follow: '跟随', followAbove: '跟随上方模型',
-    pickModel: '选择模型', pickPersona: '选择风格', minPlayers: '至少需要 {n} 位玩家', unsupported: '这个模型不能玩这一步，请换一个',
-    loadFailed: '没能加载模型列表', retry: '重试', remove: '移除', close: '关闭', bot: 'AI {n}', modelOf: '{name} 的模型', personaOf: '{name} 的风格', unknownModel: '当前的模型' },
-  en: { title: 'Seats', spectate: 'Watch only (AI vs AI)', add: 'Add AI player', you: 'You', follow: 'Follow', followAbove: 'Follow the model above',
-    pickModel: 'Choose model', pickPersona: 'Choose style', minPlayers: 'At least {n} players needed', unsupported: "This model can't play this step. Pick another.",
-    loadFailed: "Couldn't load models", retry: 'Retry', remove: 'Remove', close: 'Close', bot: 'AI {n}', modelOf: "{name}'s model", personaOf: "{name}'s style", unknownModel: 'Current model' },
-  ja: { title: '席', spectate: '観戦のみ（AI 同士）', add: 'AI プレイヤーを追加', you: 'あなた', follow: '連動', followAbove: '上のモデルに合わせる',
-    pickModel: 'モデルを選択', pickPersona: 'スタイルを選択', minPlayers: '{n} 人以上必要です', unsupported: 'このモデルではこの手番を進められません。別のモデルを選んでください',
-    loadFailed: 'モデル一覧を読み込めませんでした', retry: '再試行', remove: '外す', close: '閉じる', bot: 'AI {n}', modelOf: '{name} のモデル', personaOf: '{name} のスタイル', unknownModel: '現在のモデル' },
-  ko: { title: '좌석', spectate: '관전만 (AI끼리 대결)', add: 'AI 플레이어 추가', you: '나', follow: '따라가기', followAbove: '위 모델 따라가기',
-    pickModel: '모델 선택', pickPersona: '스타일 선택', minPlayers: '최소 {n}명이 필요해요', unsupported: '이 모델로는 이 단계를 진행할 수 없어요. 다른 모델을 골라 주세요',
-    loadFailed: '모델 목록을 불러오지 못했어요', retry: '다시 시도', remove: '빼기', close: '닫기', bot: 'AI {n}', modelOf: '{name}의 모델', personaOf: '{name}의 스타일', unknownModel: '현재 모델' },
+  'zh-Hant': {
+    title: '座位', spectate: '純觀戰（AI 對戰）', add: '加入 AI 玩家', you: '你',
+    follow: '跟隨', followAbove: '跟隨上方模型', pickModel: '選擇模型', pickPersona: '選擇風格',
+    minPlayers: '至少需要 {n} 位玩家', unsupported: '這個模型不能玩這一步，請換一個',
+    loadFailed: '模型清單無法載入', retry: '重試', remove: '移除', close: '關閉',
+    bot: 'AI {n}', modelOf: '{name} 的模型', personaOf: '{name} 的風格', unknownModel: '目前的模型',
+  },
+  'zh-Hans': {
+    title: '座位', spectate: '纯观战（AI 对战）', add: '加入 AI 玩家', you: '你',
+    follow: '跟随', followAbove: '跟随上方模型', pickModel: '选择模型', pickPersona: '选择风格',
+    minPlayers: '至少需要 {n} 位玩家', unsupported: '这个模型不能玩这一步，请换一个',
+    loadFailed: '模型列表无法加载', retry: '重试', remove: '移除', close: '关闭',
+    bot: 'AI {n}', modelOf: '{name} 的模型', personaOf: '{name} 的风格', unknownModel: '当前的模型',
+  },
+  en: {
+    title: 'Seats', spectate: 'Watch only (AI vs AI)', add: 'Add AI player', you: 'You',
+    follow: 'Follow', followAbove: 'Follow the model above', pickModel: 'Choose model', pickPersona: 'Choose style',
+    minPlayers: 'At least {n} players needed', unsupported: "This model can't play this step. Pick another.",
+    loadFailed: "Couldn't load models", retry: 'Retry', remove: 'Remove', close: 'Close',
+    bot: 'AI {n}', modelOf: "{name}'s model", personaOf: "{name}'s style", unknownModel: 'Current model',
+  },
+  ja: {
+    title: '席', spectate: '観戦のみ（AI 同士）', add: 'AI プレイヤーを追加', you: 'あなた',
+    follow: '連動', followAbove: '上のモデルに合わせる', pickModel: 'モデルを選択', pickPersona: 'スタイルを選択',
+    minPlayers: '{n} 人以上必要です', unsupported: 'このモデルではこの手番を進められません。別のモデルを選んでください',
+    loadFailed: 'モデル一覧を読み込めませんでした', retry: '再試行', remove: '外す', close: '閉じる',
+    bot: 'AI {n}', modelOf: '{name} のモデル', personaOf: '{name} のスタイル', unknownModel: '現在のモデル',
+  },
+  ko: {
+    title: '좌석', spectate: '관전만 (AI 대결)', add: 'AI 플레이어 추가', you: '나',
+    follow: '따라가기', followAbove: '위 모델 따라가기', pickModel: '모델 선택', pickPersona: '스타일 선택',
+    minPlayers: '최소 {n}명이 필요해요', unsupported: '이 모델로는 이 단계를 진행할 수 없어요. 다른 모델을 선택해 주세요',
+    loadFailed: '모델 목록을 불러오지 못했어요', retry: '다시 시도', remove: '빼기', close: '닫기',
+    bot: 'AI {n}', modelOf: '{name}의 모델', personaOf: '{name}의 스타일', unknownModel: '현재 모델',
+  },
 };
 
 /** Maps a host locale to one of the five copy tables, as game-barrier does. */
