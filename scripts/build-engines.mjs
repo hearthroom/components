@@ -1,4 +1,4 @@
-// Builds the engine, template and barrier components' dist/ files and writes the files list of
+// Builds the engine, template, barrier and library components' dist/ files and writes the files list of
 // each component.json. The output is committed, and CI rebuilds it and fails on any
 // difference, so the published files and their hashes always match this source.
 import { build } from 'esbuild';
@@ -19,6 +19,12 @@ await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs
 await build({ ...common, entryPoints: [at('components/engine-phaser/src/adapter.mjs')], outfile: at('components/engine-phaser/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor.mjs')], outfile: at('components/template-harbor/dist/harbor.mjs') });
 await build({ ...common, entryPoints: [at('components/game-barrier/src/index.mjs')], outfile: at('components/game-barrier/dist/index.mjs') });
+// Library components: one self-contained module each, because the media library gives
+// every file its own URL and a relative import would not resolve.
+const LIBRARIES = { changelog: 'src/changelog.mjs', collection: 'src/collection.mjs', 'map-render': 'src/index.mjs' };
+for (const [name, entry] of Object.entries(LIBRARIES)) {
+  await build({ ...common, entryPoints: [at('components', name, entry)], outfile: at('components', name, 'dist/index.mjs') });
+}
 for (const engine of ['phaser', 'three']) {
   await build({ ...common, entryPoints: [at(`components/engine-${engine}/templates/harbor/index.mjs`)], outfile: at(`components/engine-${engine}/dist/templates/harbor.mjs`) });
 }
@@ -63,8 +69,10 @@ async function packedPaths(dir, manifest) {
   return [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-for (const name of ['engine-phaser', 'engine-three', 'template-harbor', 'game-barrier']) {
+for (const name of ['engine-phaser', 'engine-three', 'template-harbor', 'game-barrier', ...Object.keys(LIBRARIES)]) {
   const dir = at('components', name);
+  // A library gets its manifest when it is ready to publish; until then only its dist is built.
+  if (!await stat(path.join(dir, 'component.json')).then(() => true, () => false)) continue;
   const manifestPath = path.join(dir, 'component.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   manifest.files = await Promise.all((await packedPaths(dir, manifest)).map(async (file) => {
