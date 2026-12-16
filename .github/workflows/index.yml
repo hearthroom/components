@@ -1,0 +1,31 @@
+name: Index official components
+
+on:
+  push:
+    branches: [main]
+    tags: ['*@*']
+
+permissions:
+  contents: read
+
+jobs:
+  index:
+    if: github.repository == 'hearthroom/components' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Submit the indexed commit
+        env:
+          GAME_COMPONENT_INDEX_KEY: ${{ secrets.GAME_COMPONENT_INDEX_KEY }}
+        shell: bash
+        run: |
+          GAME_COMPONENT_COMMIT=$(git rev-parse --verify 'HEAD^{commit}')
+          export GAME_COMPONENT_COMMIT
+          node scripts/index-official.mjs
