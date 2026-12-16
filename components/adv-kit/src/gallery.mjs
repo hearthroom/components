@@ -1,4 +1,4 @@
-// Gallery core: a bounded collection of unlocked item ids and a guarded state switch
+// Gallery core: a bounded set of unlocked item ids and a guarded state switch
 // for settings such as themes. No DOM, no catalog, no copy: the card supplies the
 // allowed entries, the storage port and whatever it renders. A store from the
 // Hearthroom sandbox kit fits the store port; the kit is not part of this component.
@@ -34,12 +34,12 @@ export function utf8Bytes(text) {
 export function createGallery(store, allowedEntries, options) {
   const opts = options || {};
   const key = opts.key, field = opts.field || 'items', limit = opts.maxBytes || 8192, maxItems = opts.maxItems || 64;
-  if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') throw new TypeError('collection store port');
-  if (typeof key !== 'string' || !key) throw new TypeError('collection key');
-  if (!Array.isArray(allowedEntries) || !allowedEntries.length || allowedEntries.length > maxItems) throw new TypeError('collection permission catalog');
+  if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') throw new TypeError('gallery store port');
+  if (typeof key !== 'string' || !key) throw new TypeError('gallery key');
+  if (!Array.isArray(allowedEntries) || !allowedEntries.length || allowedEntries.length > maxItems) throw new TypeError('gallery permission catalog');
   const permitted = Object.create(null);
   allowedEntries.forEach((entry) => {
-    if (!object(entry) || typeof entry.id !== 'string' || !ID.test(entry.id) || typeof entry.actor !== 'string' || !entry.actor || permitted[entry.id]) throw new TypeError('collection permission entry');
+    if (!object(entry) || typeof entry.id !== 'string' || !ID.test(entry.id) || typeof entry.actor !== 'string' || !entry.actor || permitted[entry.id]) throw new TypeError('gallery permission entry');
     permitted[entry.id] = entry.actor;
   });
   function storage() { return store.available === false ? 'local-fallback' : 'unconfirmed'; }

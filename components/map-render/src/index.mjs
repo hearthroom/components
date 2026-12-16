@@ -5,3 +5,5 @@ export { DEFAULT_LIMITS, validateManifest, selectTiles, unpackHydro, createLOD, 
 export { createLabelLayout, createTextMeasure, DEFAULT_LABEL_THRESHOLD } from './labels.mjs';
 export { createBoundaries } from './boundaries.mjs';
 export { ringsOf, pointInRing, regionContains, crossesBox } from './geometry.mjs';
+export { ensure as ensureResource, same as sameResource } from './resources.mjs';
+export { createCoordinateTransform } from './coordinates.mjs';
