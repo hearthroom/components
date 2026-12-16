@@ -1,4 +1,4 @@
-# adaptive-music
+# Adaptive music
 
 A music engine that composes as the game plays. It does not play recorded tracks.
 The card describes its musical world as score data: layers, keys and motifs. The
@@ -7,14 +7,26 @@ at a time from that description and moves between scenes at phrase boundaries,
 with a three-bar crossfade.
 
 While the AI is generating, it plays waiting music. When the reply arrives, it
-resolves with a cadence.
+resolves with a cadence (the chords that close a phrase).
 
 The engine plays through a small Rust synthesizer compiled to WebAssembly and run
 in an AudioWorklet. Without the worklet or the wasm, it plays through a plain Web
 Audio ensemble with the same pitches, timing and mix graph.
 
-This component is not in the catalog yet. A card copies the files it needs (see
-[Wiring it into a card](#wiring-it-into-a-card)).
+## When to use it
+
+- Your game has moods that change with play (calm, tense, night, a boss), and a
+  looping track would repeat or cut abruptly.
+- You want the wait for the AI to feel like part of the game, not dead air.
+- You want music that costs tens of kilobytes (the synth and your score), not megabytes of audio.
+
+For one fixed track or a few sound effects, plain audio assets are simpler.
+
+## Install
+
+Copy `src/` into your card's assets and build the wasm (below). Then list the
+worklet and the wasm in the asset manifest, for example as `music/synth-worklet.js`
+and `music/adaptive_synth.wasm`.
 
 ## Files
 
@@ -35,7 +47,7 @@ cargo build --release --target wasm32-unknown-unknown
 # target/wasm32-unknown-unknown/release/adaptive_synth.wasm
 ```
 
-## Score data
+## Interface: score data
 
 ```js
 const score = {
@@ -67,7 +79,7 @@ const score = {
   - `duck` dips the music for about two seconds.
   - With reduced sound on, only cues marked `essential` play.
 
-## Wiring it into a card
+## Minimal example: wiring it into a card
 
 Copy `src/` into the card's assets, along with the built wasm. Then:
 
@@ -100,7 +112,7 @@ sdk.on('dispose', () => engine?.dispose());
 `engine.state()` reports which synth is playing (`wasm` or `webaudio`), the current
 phase and layer, and any load error.
 
-## Waiting for the AI
+## Interface: waiting for the AI
 
 Pass the host's generation phase to the engine:
 
@@ -116,12 +128,12 @@ The phases `preparing`, `summarizing`, `thinking` and `writing` count as waiting
 | From the start | The phrase turns into a IV–ii–IV–V path. |
 | After 15 seconds | The melody slows to half speed and a soft tick keeps time. |
 | After 40 seconds | The music settles onto a pedal. |
-| After 64 seconds | The pedal becomes a tonic suspended chord. |
+| After 64 seconds | The pedal becomes a suspended chord on the tonic, one that leaves the question open. |
 
 When the phase returns to `idle`, the next two bars play V–I, so the reply arrives on
 a cadence.
 
-## Behaviour to know
+## Limits
 
 - The engine pauses when the page is hidden and resumes when it is shown again. It also
   pauses when the master volume, or both music and effects, are at 0.
