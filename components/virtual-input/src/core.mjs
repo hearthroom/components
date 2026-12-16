@@ -18,6 +18,7 @@ function checkActions(actions) {
   for (const [name, def] of Object.entries(actions)) {
     if (!NAME.test(name)) fail(`action name "${name}"`);
     if (!object(def) || typeof def.label !== 'string') fail(`action "${name}" needs a type and a label`);
+    if (def.hint !== undefined && (!object(def.hint) || (def.hint.group !== undefined && !NAME.test(def.hint.group)))) fail(`action "${name}" hint must be { group?, hidden? }`);
     if (def.type === 'axis2d') {
       for (const set of [def.keys, def.altKeys]) {
         if (set !== undefined && (!object(set) || !DIRS.every((d) => set[d] === null || CODE.test(set[d])))) fail(`action "${name}" keys need up, down, left and right`);
@@ -34,7 +35,8 @@ function checkActions(actions) {
 function defaultBindings(actions) {
   const b = {};
   for (const [name, def] of Object.entries(actions)) {
-    if (def.type === 'button') b[name] = [...def.keys];
+    // A mouse button binds like a key: Mouse0 is the left button, Mouse2 the right.
+    if (def.type === 'button') b[name] = [...def.keys, ...(def.mouse === 'left' ? ['Mouse0'] : def.mouse === 'right' ? ['Mouse2'] : [])];
     if (def.type === 'axis2d') {
       b[name] = {};
       for (const d of DIRS) b[name][d] = [def.keys?.[d] ?? null, def.altKeys?.[d] ?? null];
@@ -44,6 +46,31 @@ function defaultBindings(actions) {
 }
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
+
+const NAMED = { Space: 'Space', Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', Backspace: 'Backspace', ArrowUp: '↑', ArrowDown: '↓',
+  ArrowLeft: '←', ArrowRight: '→', Mouse0: 'Mouse L', Mouse1: 'Mouse M', Mouse2: 'Mouse R', Minus: '-', Equal: '=',
+  BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Backquote: '`' };
+/** Display name of a KeyboardEvent.code: the QWERTY name of the physical key. It is data, not translated. */
+export function keyLabel(code) {
+  if (typeof code !== 'string') return '';
+  if (NAMED[code]) return NAMED[code];
+  let m;
+  if ((m = /^Key([A-Z])$/.exec(code))) return m[1];
+  if ((m = /^Digit(\d)$/.exec(code))) return m[1];
+  if ((m = /^Numpad(\d)$/.exec(code))) return 'Num ' + m[1];
+  if ((m = /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(code))) return { Shift: 'Shift', Control: 'Ctrl', Alt: 'Alt', Meta: 'Meta' }[m[1]];
+  return code;
+}
+
+const PREFS = { joystickMode: ['floating', 'fixed'], handedness: ['left-stick', 'right-stick'] };
+const DEFAULT_PREFS = { joystickMode: 'floating', handedness: 'left-stick', seenStick: false };
+function cleanPrefs(base, patch) {
+  const out = { ...base };
+  if (!object(patch)) return out;
+  for (const [k, allowed] of Object.entries(PREFS)) if (allowed.includes(patch[k])) out[k] = patch[k];
+  if (typeof patch.seenStick === 'boolean') out.seenStick = patch.seenStick;
+  return out;
+}
 
 /** Applies the radial deadzone and keeps the result inside the unit circle. */
 export function shapeStick(x, y, deadzone = 0.14) {
@@ -75,6 +102,7 @@ export function createInputCore({ actions, storage, storageKey, deadzone = 0.14,
   if (storage && (typeof storageKey !== 'string' || !storageKey)) fail('storageKey is required with storage');
   if (!(deadzone >= 0 && deadzone < 1)) fail('deadzone must be in [0, 1)');
   const defaults = defaultBindings(defs);
+  let prefs = { ...DEFAULT_PREFS };
   let bindings = clone(defaults), lock = null, scheme = initialScheme === 'touch' ? 'touch' : 'kbm', enabled = true;
   const held = new Set(), sticks = new Map(), listeners = new Map();
   let loadStatus = 'default';
@@ -96,6 +124,7 @@ export function createInputCore({ actions, storage, storageKey, deadzone = 0.14,
       }
     }
     if (raw.lock === 'touch' || raw.lock === 'kbm') { lock = raw.lock; scheme = lock; }
+    prefs = cleanPrefs(prefs, raw.prefs);
     loadStatus = 'restored';
   })();
 
@@ -105,7 +134,7 @@ export function createInputCore({ actions, storage, storageKey, deadzone = 0.14,
   function persist() {
     if (!storage) return;
     try {
-      const result = storage.set(storageKey, JSON.stringify({ v: SAVE_VERSION, bindings, lock }));
+      const result = storage.set(storageKey, JSON.stringify({ v: SAVE_VERSION, bindings, lock, prefs }));
       if (result && typeof result.then === 'function') result.then(null, () => {});
     } catch { /* storage refused: bindings still apply for this page */ }
   }
@@ -172,6 +201,38 @@ export function createInputCore({ actions, storage, storageKey, deadzone = 0.14,
   }
 
   function bindingsSnapshot() { return clone(bindings); }
+
+  /** True when the owner of a conflicting key would still have another key after losing this one. */
+  function canOverride(owner) {
+    const value = object(owner) && bindings[owner.action];
+    if (!value) return false;
+    if (Array.isArray(value)) return value.filter((k, i) => k !== null && i !== owner.slot).length > 0;
+    const slots = value[owner.dir];
+    return !!slots && slots.some((k, i) => k !== null && i !== owner.slot);
+  }
+
+  function setPrefs(patch) { prefs = cleanPrefs(prefs, patch); persist(); return { ...prefs }; }
+
+  // Rows for the key card: hidden actions left out, actions sharing hint.group merged,
+  // consecutive digits shown as a range (1–6).
+  function hintRows() {
+    const rows = [], byGroup = new Map();
+    for (const [name, def] of Object.entries(defs)) {
+      if (def.hint?.hidden || (def.type !== 'button' && def.type !== 'axis2d')) continue;
+      const value = bindings[name];
+      const keys = Array.isArray(value) ? value.slice(0, 1) : ['up', 'left', 'down', 'right'].map((d) => value[d][0]).filter(Boolean);
+      const group = def.hint?.group;
+      if (group && byGroup.has(group)) { const row = byGroup.get(group); row.actions.push(name); row.raw.push(...keys); continue; }
+      const row = { group: group || null, label: def.label, actions: [name], raw: [...keys] };
+      if (group) byGroup.set(group, row);
+      rows.push(row);
+    }
+    return rows.map(({ raw, ...row }) => {
+      const digits = raw.map((k) => /^Digit(\d)$/.exec(k)?.[1]).map(Number);
+      const range = row.group && raw.length > 1 && digits.every((d, i) => Number.isInteger(d) && (i === 0 || d === digits[i - 1] + 1));
+      return { ...row, keys: range ? [`${digits[0]}–${digits.at(-1)}`] : raw.map(keyLabel) };
+    });
+  }
 
   // Key input from the UI layer. Returns the actions that changed, or [] when suppressed.
   function keyDown(code, { target = null, repeat = false } = {}) {
@@ -281,7 +342,8 @@ export function createInputCore({ actions, storage, storageKey, deadzone = 0.14,
     loadStatus,
     actions: defs,
     axis, pressed, keyDown, keyUp, setStick, releaseStick, setButton,
-    bindings: bindingsSnapshot, defaults: () => clone(defaults), rebind, resetBindings,
+    bindings: bindingsSnapshot, defaults: () => clone(defaults), rebind, resetBindings, canOverride, hintRows,
+    prefs: () => ({ ...prefs }), setPrefs,
     noteInput, lockScheme, setEnabled, releaseAll, on, snapshot,
   });
 }

@@ -6,4 +6,5 @@ export const LIBRARIES = {
   'map-render': { entry: 'src/index.mjs' },
   'adv-kit': { entry: 'src/index.mjs' },
   'adaptive-music': { entry: 'src/index.mjs', copy: ['src/synth-worklet.js'] },
+  'virtual-input': { entry: 'src/index.mjs' },
 };

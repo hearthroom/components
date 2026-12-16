@@ -176,3 +176,43 @@ test('a throwing listener does not break input', () => {
   assert.equal(core.pressed('dash'), true);
   off();
 });
+
+test('key codes show as QWERTY names; mouse buttons have their own names', async () => {
+  const { keyLabel } = await import('../src/core.mjs');
+  assert.deepEqual(['KeyW', 'Digit1', 'ArrowUp', 'Space', 'Escape', 'ShiftLeft', 'Numpad3', 'Mouse2', 'F5'].map(keyLabel),
+    ['W', '1', '↑', 'Space', 'Esc', 'Shift', 'Num 3', 'Mouse R', 'F5']);
+});
+
+test('override is offered only when the other owner keeps another key', () => {
+  const core = createInputCore({ actions: actions() });
+  assert.equal(core.canOverride({ action: 'scan', dir: null, slot: 0 }), true, 'scan keeps KeyQ');
+  assert.equal(core.canOverride({ action: 'dash', dir: null, slot: 0 }), false, 'dash has only Space');
+  assert.equal(core.canOverride({ action: 'move', dir: 'up', slot: 0 }), true, 'up keeps ArrowUp');
+  core.rebind({ action: 'move', dir: 'up', slot: 1 }, 'KeyR');
+  core.rebind({ action: 'dash' }, 'KeyR', 'override');
+  assert.equal(core.canOverride({ action: 'move', dir: 'up', slot: 0 }), false, 'up lost its alternate');
+});
+
+test('touch preferences persist next to the bindings', () => {
+  const storage = memory();
+  const core = createInputCore({ actions: actions(), storage, storageKey: 'vi' });
+  assert.deepEqual(core.prefs(), { joystickMode: 'floating', handedness: 'left-stick', seenStick: false });
+  core.setPrefs({ joystickMode: 'fixed', handedness: 'right-stick', seenStick: true, bogus: 1 });
+  const again = createInputCore({ actions: actions(), storage, storageKey: 'vi' });
+  assert.deepEqual(again.prefs(), { joystickMode: 'fixed', handedness: 'right-stick', seenStick: true });
+  again.setPrefs({ joystickMode: 'sideways' });
+  assert.equal(again.prefs().joystickMode, 'fixed');
+});
+
+test('hint groups are accepted and listed for the key card', () => {
+  const map = { ...actions(), seat1: { type: 'button', label: 'Seat', keys: ['Digit1'], hint: { group: 'seat' } },
+    seat2: { type: 'button', label: 'Seat', keys: ['Digit2'], hint: { group: 'seat' } },
+    secret: { type: 'button', label: 'Debug', keys: ['F9'], hint: { hidden: true } } };
+  const core = createInputCore({ actions: map });
+  const rows = core.hintRows();
+  const seat = rows.find((r) => r.group === 'seat');
+  assert.deepEqual(seat.keys, ['1–2']);
+  assert.ok(!rows.some((r) => r.actions.includes('secret')));
+  assert.deepEqual(rows.find((r) => r.actions.includes('move')).keys, ['W', 'A', 'S', 'D']);
+  assert.throws(() => createInputCore({ actions: { a: { type: 'button', label: 'A', keys: ['KeyA'], hint: 'x' } } }), /hint/);
+});
