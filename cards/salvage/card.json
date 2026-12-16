@@ -9,7 +9,8 @@
   "type": "game",
   "language": "zh-Hant",
   "media": {
-    "folder": "salvage"
+    "folder": "salvage",
+    "portrait": "cover.png"
   },
   "game": {
     "engine": "phaser",

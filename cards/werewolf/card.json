@@ -9,7 +9,8 @@
   "type": "game",
   "language": "zh-Hant",
   "media": {
-    "folder": "guild-blackout"
+    "folder": "guild-blackout",
+    "portrait": "cover.png"
   },
   "game": {
     "engine": "phaser",

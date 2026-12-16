@@ -8,7 +8,8 @@
     "遊戲"
   ],
   "media": {
-    "folder": "architect"
+    "folder": "architect",
+    "portrait": "cover.png"
   },
   "hosting": {
     "assets": "library"

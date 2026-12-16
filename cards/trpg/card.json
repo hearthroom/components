@@ -9,7 +9,8 @@
   "type": "game",
   "language": "zh-Hant",
   "media": {
-    "folder": "trpg-demo"
+    "folder": "trpg-demo",
+    "portrait": "cover.png"
   },
   "game": {
     "engine": "three",
