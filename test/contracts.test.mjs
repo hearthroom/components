@@ -57,7 +57,9 @@ test('source v1 bounds the component list and rejects ambiguous paths', () => {
 });
 
 test('component capabilities use the negotiated sandbox protocol and current ratings', () => {
-  checks('component', [component, { ...component, kind: 'asset-pack', entry: undefined }, { ...component, rating: 'R' }], [
+  checks('component', [component, { ...component, kind: 'asset-pack', entry: undefined }, { ...component, kind: 'library' },
+    { ...component, rating: 'R' }], [
+    { ...component, kind: 'library', entry: undefined }, { ...component, kind: 'widget' },
     { ...component, version: '01.0.0' }, { ...component, version: '1.0.0-01' },
     { ...component, summary: { en: 'Only English' } }, { ...component, rating: '18+' },
     { ...component, requires: { ...component.requires, capabilities: ['network'] } },

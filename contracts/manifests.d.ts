@@ -1,5 +1,5 @@
 export type Engine = 'phaser' | 'three' | 'dom' | 'none';
-export type ComponentKind = 'core' | 'engine-adapter' | 'ui' | 'template' | 'asset-pack';
+export type ComponentKind = 'core' | 'engine-adapter' | 'ui' | 'template' | 'asset-pack' | 'library';
 export type ReservedSourceName = 'official' | 'community' | 'gh';
 export type Rating = 'G' | 'P' | 'PG12' | 'PG15' | 'R';
 export type ComponentCapability = 'contexts' | 'cardTools' | 'saves' | 'archive' | 'shared';
