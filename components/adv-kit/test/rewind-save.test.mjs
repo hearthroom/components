@@ -4,7 +4,7 @@ import {
   createRewindHost, startIdentitySeed, createViewSync, createArchiveSession, createHistoryReader,
   precedingUserText, logRows, latestOf, createSlotMeta, createShardStore, createReadPosition, sha256Hex
 } from '../src/rewind-save.mjs';
-import { createCollection } from '../src/gallery.mjs';
+import { createGallery } from '../src/gallery.mjs';
 
 const settle = () => new Promise((r) => setImmediate(r));
 
@@ -323,7 +323,7 @@ test('rewind host feeds the archive session and the collection end to end', asyn
   const b = bus(), saves = [];
   const core = createRewindHost({ on: b.on, isAllowed: (id, actor) => id === 'item-a' && actor === 'actor-1', archive: { save: async (t) => { saves.push(t); return 'slot-9'; } } });
   const data = {};
-  const collection = createCollection({ get: (k, fb) => (k in data ? data[k] : fb), set: async (k, v) => { data[k] = v; } }, [{ id: 'item-a', actor: 'actor-1' }], { key: 'gallery' });
+  const collection = createGallery({ get: (k, fb) => (k in data ? data[k] : fb), set: async (k, v) => { data[k] = v; } }, [{ id: 'item-a', actor: 'actor-1' }], { key: 'gallery' });
   core.host.on('performed', (e) => collection.recordPerformed(e, core.host.getContext()));
   b.emit('conversation:switch', { conversationId: 'conv-1' });
   const current = JSON.stringify({ id: 'row-2', replyKey: 'rk-1', step: 0, steps: 1, serverId: 'srv-2', busy: false });

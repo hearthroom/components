@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCollection, createSwitch, utf8Bytes } from '../src/gallery.mjs';
+import { createGallery, createSwitch, utf8Bytes } from '../src/gallery.mjs';
 
 function memoryStore(initial) {
   const data = Object.assign({}, initial);
@@ -18,7 +18,7 @@ test('utf8Bytes counts surrogate pairs as four bytes', () => {
 
 test('collection records an eligible item once and reports duplicates', () => {
   const store = memoryStore();
-  const c = createCollection(store, ALLOWED, { key: 'gallery' });
+  const c = createGallery(store, ALLOWED, { key: 'gallery' });
   assert.equal(c.read().status, 'empty');
   assert.deepEqual(c.recordPerformed(event(), context).ids, ['item-a']);
   assert.equal(c.recordPerformed(event(), context).status, 'duplicate');
@@ -26,7 +26,7 @@ test('collection records an eligible item once and reports duplicates', () => {
 });
 
 test('collection ignores events from another page, generation or actor', () => {
-  const c = createCollection(memoryStore(), ALLOWED, { key: 'gallery' });
+  const c = createGallery(memoryStore(), ALLOWED, { key: 'gallery' });
   assert.equal(c.recordPerformed(event({ generation: 1 }), context).status, 'ignored');
   assert.equal(c.recordPerformed(event({ beatIndex: 4 }), context).status, 'ignored');
   assert.equal(c.recordPerformed(event({ actor: 'actor-2' }), context).status, 'ignored');
@@ -35,13 +35,13 @@ test('collection ignores events from another page, generation or actor', () => {
 });
 
 test('collection refuses unknown stored ids, oversized data and bad catalogs', () => {
-  const bad = createCollection(memoryStore({ gallery: { schemaVersion: 1, items: ['item-a', 'other'] } }), ALLOWED, { key: 'gallery' });
+  const bad = createGallery(memoryStore({ gallery: { schemaVersion: 1, items: ['item-a', 'other'] } }), ALLOWED, { key: 'gallery' });
   assert.deepEqual(bad.read(), { status: 'invalid', ids: ['item-a'], storage: 'unconfirmed', durability: 'unknown' });
   assert.equal(bad.recordPerformed(event({ itemId: 'item-b', actor: 'actor-2', replayKey: 'x' }), context).status, 'invalid');
-  const tiny = createCollection(memoryStore(), ALLOWED, { key: 'gallery', maxBytes: 20 });
+  const tiny = createGallery(memoryStore(), ALLOWED, { key: 'gallery', maxBytes: 20 });
   assert.equal(tiny.recordPerformed(event(), context).status, 'oversized');
-  assert.throws(() => createCollection(memoryStore(), [{ id: 'Bad Id', actor: 'a' }], { key: 'g' }), TypeError);
-  assert.throws(() => createCollection(memoryStore(), [ALLOWED[0], ALLOWED[0]], { key: 'g' }), TypeError);
+  assert.throws(() => createGallery(memoryStore(), [{ id: 'Bad Id', actor: 'a' }], { key: 'g' }), TypeError);
+  assert.throws(() => createGallery(memoryStore(), [ALLOWED[0], ALLOWED[0]], { key: 'g' }), TypeError);
 });
 
 function deferred() { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; }

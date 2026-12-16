@@ -31,7 +31,7 @@ export function utf8Bytes(text) {
  * @param {Array<{ id: string, actor: string }>} allowedEntries Ids the card may unlock and who may unlock each.
  * @param {{ key: string, field?: string, maxBytes?: number, maxItems?: number }} options
  */
-export function createCollection(store, allowedEntries, options) {
+export function createGallery(store, allowedEntries, options) {
   const opts = options || {};
   const key = opts.key, field = opts.field || 'items', limit = opts.maxBytes || 8192, maxItems = opts.maxItems || 64;
   if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') throw new TypeError('collection store port');
