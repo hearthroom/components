@@ -12,7 +12,8 @@
     "build": "node scripts/build-game-core.mjs && node scripts/build-engines.mjs",
     "check:dist": "node scripts/build-engines.mjs && node scripts/build-index.mjs && git diff --exit-code -- hearthroom-index.json 'components/*/dist/*' 'components/*/component.json' && test -z \"$(git status --porcelain -- 'components/*/dist/*')\"",
     "replay:browser": "node scripts/replay-browser.mjs",
-    "smoke:card": "node scripts/card-smoke.mjs"
+    "smoke:card": "node scripts/card-smoke.mjs",
+    "build:synth": "bash scripts/build-synth.sh"
   },
   "devDependencies": {
     "ajv": "8.17.1",
