@@ -91,3 +91,10 @@ test('effects adapt thirds to the mode and clamp pan and intensity', () => {
   assert.deepEqual(new Conductor(data()).effect('unknown'), []);
   assert.equal(hz(69), 440);
 });
+
+test('an unknown layer is refused at once and the music keeps playing', () => {
+  const c = new Conductor(data());
+  assert.throws(() => c.set({ layer: 'missing' }), /layer/);
+  for (let i = 0; i < 8; i++) assert.ok(c.compose().notes.length >= 0);
+  assert.equal(c.scene.layer, data().scene.layer);
+});

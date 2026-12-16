@@ -29,7 +29,9 @@ export class Conductor {
   }
 
   // Scene changes apply at the next phrase boundary (every fourth bar).
+  // An unknown layer is refused here, so it never reaches compose() and stops the music.
   set(scene) {
+    if (scene && 'layer' in scene && !this.data.layers[scene.layer]) throw Error('conductor: scene.layer must name an entry in data.layers');
     this.pending = { ...(this.pending || this.scene), ...scene };
   }
 

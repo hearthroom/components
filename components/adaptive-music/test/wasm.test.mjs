@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const dir = new URL('../', import.meta.url);
 const wasm = readFileSync(new URL('dist/adaptive_synth.wasm', dir));
-const worklet = readFileSync(new URL('src/synth-worklet.js', dir), 'utf8');
+const worklet = readFileSync(new URL('dist/synth-worklet.js', dir), 'utf8');
 
 test('the published wasm exports what the worklet calls and renders sound', () => {
   const used = [...new Set([...worklet.matchAll(/this\.x\.([a-z_]+)/g)].map((m) => m[1]))].sort();

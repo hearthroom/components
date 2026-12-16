@@ -1,6 +1,7 @@
 // Builds the engine, template, barrier and library components' dist/ files and writes the files list of
 // each component.json. The output is committed, and CI rebuilds it and fails on any
 // difference, so the published files and their hashes always match this source.
+import { LIBRARIES } from './libraries.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -21,9 +22,9 @@ await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor
 await build({ ...common, entryPoints: [at('components/game-barrier/src/index.mjs')], outfile: at('components/game-barrier/dist/index.mjs') });
 // Library components: one self-contained module each, because the media library gives
 // every file its own URL and a relative import would not resolve.
-const LIBRARIES = { changelog: 'src/changelog.mjs', collection: 'src/collection.mjs', 'map-render': 'src/index.mjs', 'adv-kit': 'src/index.mjs' };
-for (const [name, entry] of Object.entries(LIBRARIES)) {
+for (const [name, { entry, copy = [] }] of Object.entries(LIBRARIES)) {
   await build({ ...common, entryPoints: [at('components', name, entry)], outfile: at('components', name, 'dist/index.mjs') });
+  for (const file of copy) await copyFile(at('components', name, file), at('components', name, 'dist', path.basename(file)));
 }
 for (const engine of ['phaser', 'three']) {
   await build({ ...common, entryPoints: [at(`components/engine-${engine}/templates/harbor/index.mjs`)], outfile: at(`components/engine-${engine}/dist/templates/harbor.mjs`) });
