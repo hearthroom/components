@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +15,14 @@ function gitCommand(...args) {
   return execFileSync('git', args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-export function resolveIndexTarget({ event, ref, tag }, git = gitCommand) {
-  if (event === 'push') return { ref, commit: git('rev-parse', '--verify', 'HEAD^{commit}') };
+export function resolveIndexTarget({ event, ref, tag, sha }, git = gitCommand) {
+  if (event === 'push' || event === 'schedule') {
+    if (ref === 'refs/heads/main') return { ref, commit: git('rev-parse', '--verify', 'HEAD^{commit}') };
+    if (!releaseRef.test(ref)) throw new Error('invalid release tag');
+    const commit = git('rev-parse', '--verify', ref + '^{commit}');
+    if (commit !== sha) throw new Error('release tag moved');
+    return { ref, commit };
+  }
   if (event !== 'workflow_dispatch' || ref !== 'refs/heads/main') throw new Error('manual indexing requires main');
 
   const tagRef = `refs/tags/${tag}`;
@@ -28,7 +35,7 @@ export function resolveIndexTarget({ event, ref, tag }, git = gitCommand) {
   }
 }
 
-export async function indexOfficial({ ref, commit, key }, request = fetch) {
+export async function indexOfficial({ ref, commit, key, languages = [] }, request = fetch, wait = delay) {
   const snapshot = ref === 'refs/heads/main';
   const tag = releaseRef.exec(ref);
   if (!snapshot && !tag) return 'index skipped for unrelated ref';
@@ -44,17 +51,23 @@ export async function indexOfficial({ ref, commit, key }, request = fetch) {
   }
 
   let response;
-  try {
-    response = await request(origin + path, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { 'Content-Type': 'application/json', 'X-Component-Index-Key': key },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(90_000),
-    });
-  } catch {
-    throw new Error('catalog request failed');
+  for (const pause of [0, 5000, 20000]) {
+    if (pause) await wait(pause);
+    try {
+      response = await request(origin + path, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', 'X-Component-Index-Key': key },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(90_000),
+      });
+    } catch {
+      response = undefined;
+    }
+    if (response && response.status < 500 && response.status !== 429) break;
+    await response?.body?.cancel().catch(() => {});
   }
+  if (!response) throw new Error('catalog request failed');
 
   if (snapshot && response.status === 409) {
     const result = await response.json().catch(() => null);
@@ -71,27 +84,60 @@ export async function indexOfficial({ ref, commit, key }, request = fetch) {
   }
   const id = `official/${body.component}`;
   if (result?.id !== id || result.version !== body.version) throw new Error('unexpected catalog response');
+  if (result.status !== 'approved' || result.commit !== commit || !Array.isArray(result.readmeLanguages) ||
+      languages.some(lang => !result.readmeLanguages.includes(lang))) throw new Error('catalog readback mismatch');
   return `${id}@${body.version} indexed`;
+}
+
+function releaseLanguages({ ref, commit }, git) {
+  const [, name, version] = releaseRef.exec(ref);
+  const index = JSON.parse(git('show', commit + ':hearthroom-index.json'));
+  const entry = index.components.find(item => item.id === 'official/' + name && item.version === version);
+  if (!entry) throw new Error('release missing from tagged index');
+  const files = git('ls-tree', '--name-only', commit + ':' + entry.dir).split('\n');
+  return ['default', 'zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'].filter(lang =>
+    files.includes(lang === 'default' ? 'README.md' : 'README.' + lang + '.md'));
+}
+
+// A main merge publishes source metadata and repairs missed releases. Only
+// exact tags authorize a version. A newer untagged manifest is still a draft.
+export async function syncOfficial(target, git = gitCommand, submit = indexOfficial) {
+  let failures = 0;
+  async function register(ref, resolve) {
+    try {
+      const commit = resolve();
+      const languages = ref === 'refs/heads/main' ? [] : releaseLanguages({ ref, commit }, git);
+      console.log(await submit({ ref, commit, languages, key: target.key }));
+    } catch (error) {
+      failures++;
+      console.error(`::error::${ref} — ${error.message.split('\n')[0]}`);
+    }
+  }
+  await register(target.ref, () => target.commit);
+  if (target.ref === 'refs/heads/main') {
+    const tags = new Set(git('tag', '--list').split('\n'));
+    const index = JSON.parse(git('show', target.commit + ':hearthroom-index.json'));
+    for (const { id, version } of index.components) {
+      const tag = id.slice('official/'.length) + '@' + version;
+      const ref = 'refs/tags/' + tag;
+      if (!id.startsWith('official/') || !releaseRef.test(ref)) throw new Error('invalid official index');
+      if (tags.has(tag)) await register(ref, () => git('rev-parse', '--verify', ref + '^{commit}'));
+    }
+  }
+  if (failures) throw new Error(`${failures} catalog registration(s) failed`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv[2] === 'target') {
-      const { ref, commit } = resolveIndexTarget({
-        event: process.env.GITHUB_EVENT_NAME,
-        ref: process.env.GITHUB_REF,
-        tag: process.env.GAME_COMPONENT_TAG,
-      });
-      console.log(`ref=${ref}\ncommit=${commit}`);
-    } else {
-      console.log(await indexOfficial({
-        ref: process.env.GAME_COMPONENT_REF,
-        commit: process.env.GAME_COMPONENT_COMMIT,
-        key: process.env.GAME_COMPONENT_INDEX_KEY,
-      }));
-    }
+    const target = resolveIndexTarget({
+      event: process.env.GITHUB_EVENT_NAME,
+      ref: process.env.GITHUB_REF,
+      sha: process.env.GITHUB_SHA,
+      tag: process.env.GAME_COMPONENT_TAG,
+    });
+    await syncOfficial({ ...target, key: process.env.GAME_COMPONENT_INDEX_KEY });
   } catch (error) {
-    console.error(error.message);
+    console.error('::error::' + error.message.split('\n')[0]);
     process.exitCode = 1;
   }
 }

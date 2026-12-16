@@ -31,13 +31,14 @@ test('manual indexing rejects non-release tags and workflow runs outside main be
   assert.throws(() => resolveIndexTarget(input, () => { throw new Error('Git error'); }), /could not resolve release tag/);
 });
 
-test('a push uses the checked-out commit even if its tag has moved subsequently', () => {
+test('a tag must still point at the pushed commit when main runs the job', () => {
   const ref = 'refs/tags/game-core@1.0.0';
   const git = (...args) => {
-    assert.deepEqual(args, ['rev-parse', '--verify', 'HEAD^{commit}']);
+    assert.deepEqual(args, ['rev-parse', '--verify', ref + '^{commit}']);
     return commit;
   };
-  assert.deepEqual(resolveIndexTarget({ event: 'push', ref }, git), { ref, commit });
+  assert.throws(() => resolveIndexTarget({ event: 'push', ref, sha: '2'.repeat(40) }, git), /moved/);
+  assert.deepEqual(resolveIndexTarget({ event: 'push', ref, sha: commit }, git), { ref, commit });
 });
 
 test('a main push submits the exact official source snapshot', async () => {
@@ -55,7 +56,7 @@ test('a main push submits the exact official source snapshot', async () => {
 
 test('a version tag registers the same payload on an idempotent retry', async () => {
   const calls = [];
-  const item = { id: 'official/game-core', version: '1.0.0-rc.1+build.4' };
+  const item = { id: 'official/game-core', version: '1.0.0-rc.1+build.4', status: 'approved', commit, readmeLanguages: [] };
   const tag = input('refs/tags/game-core@1.0.0-rc.1+build.4');
   for (const status of [201, 200]) {
     const request = reply(() => Response.json(item, { status }), calls);
@@ -92,4 +93,49 @@ test('requires the response to identify the exact snapshot or released version',
   await assert.rejects(indexOfficial(input('refs/heads/main'), reply(page)), /unexpected catalog response/);
   await assert.rejects(indexOfficial(input('refs/heads/main'), reply(newer)), /unexpected catalog response/);
   await assert.rejects(indexOfficial(input('refs/tags/game-core@1.0.0'), reply(otherVersion)), /unexpected catalog response/);
+});
+
+test('main reconciles current tagged releases even when the snapshot fails, never registering an untagged version', async () => {
+  const { syncOfficial } = await import('../scripts/index-official.mjs');
+  const refs = [];
+  const index = { components: ['demo', 'next', 'other'].map(name => ({ id: 'official/' + name, version: '1.0.0', dir: 'components/' + name })) };
+  const git = (cmd, ...args) => {
+    if (cmd === 'show') return JSON.stringify(index);
+    if (cmd === 'tag') return 'demo@1.0.0\nnext@0.9.0\nother@1.0.0';
+    if (cmd === 'rev-parse') return '2'.repeat(40);
+    if (cmd === 'ls-tree') return 'README.md\nREADME.ja.md';
+    assert.fail(cmd);
+  };
+  const submit = async target => {
+    refs.push(target.ref);
+    if (target.ref === 'refs/heads/main') throw new Error('snapshot unavailable');
+    assert.equal(target.commit, '2'.repeat(40));
+    assert.deepEqual(target.languages, ['default', 'ja']);
+    if (target.ref.includes('demo')) throw new Error('failed');
+  };
+  await assert.rejects(syncOfficial(input('refs/heads/main'), git, submit), /2 .*failed/);
+  assert.deepEqual(refs, ['refs/heads/main', 'refs/tags/demo@1.0.0', 'refs/tags/other@1.0.0']);
+});
+
+test('checks durable approved release, pinned commit and README languages on insert and retry', async () => {
+  const target = { ...input('refs/tags/demo@1.0.0'), languages: ['default', 'ko'] };
+  const item = { id: 'official/demo', version: '1.0.0', status: 'approved', commit, readmeLanguages: ['default','ko'] };
+  for (const change of [{ commit: '2'.repeat(40) }, { status: 'delisted' }, { readmeLanguages: ['default'] }]) {
+    await assert.rejects(indexOfficial(target, reply(() => Response.json({ ...item, ...change }))), /readback/);
+  }
+  assert.match(await indexOfficial(target, reply(() => Response.json(item))), /indexed/);
+});
+
+test('bounded retry for transient failures only', async () => {
+  const calls = [];
+  const target = input('refs/heads/main');
+  const transient = reply(() => calls.length === 1 ? new Response(null, { status: 503 }) : Response.json({name:'official',commit}), calls);
+  assert.equal(await indexOfficial(target, transient, async () => {}), 'source indexed');
+  assert.equal(calls.length, 2);
+  calls.length = 0;
+  await assert.rejects(indexOfficial(target, reply(() => new Response(null, {status: 503}), calls), async () => {}), /503/);
+  assert.equal(calls.length, 3);
+  calls.length = 0;
+  await assert.rejects(indexOfficial(target, reply(() => new Response(null, {status: 401}), calls)), /401/);
+  assert.equal(calls.length, 1);
 });
