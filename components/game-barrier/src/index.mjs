@@ -62,7 +62,7 @@ const CSS = `
 .hr-game-resume__fail{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px;color:var(--chat-text)}
 /* The shell has no warning colour; the dot only marks the line, the text and
    role=alert carry the meaning. Replace it once the shell adds a variable. */
-.hr-game-resume__fail::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#e5484d}
+.hr-game-resume__fail::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:var(--chat-danger,#e5484d)}
 .hr-game-resume__btn{display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;width:100%;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--chat-accent) 55%,transparent);background:color-mix(in srgb,var(--chat-accent) 14%,var(--chat-bg));color:var(--chat-text);font:inherit;cursor:pointer}
 .hr-game-resume__btn:disabled{cursor:default}
 .hr-game-resume__btn:focus-visible{outline:2px solid var(--chat-accent);outline-offset:2px}
