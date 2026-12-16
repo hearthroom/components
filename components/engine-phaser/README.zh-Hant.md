@@ -1,15 +1,14 @@
-# Phaser 4 適配
+# Phaser 2D 遊戲引擎
 
-讓 Phaser 4 場景跑在遊戲卡的全頁舞台（遊戲佔滿整頁的畫面）上。遊戲狀態由遊戲核心保管，場景只負責畫出來，並把點擊轉成指令。Phaser 的生命週期交給適配層處理：調整尺寸、暫停、解鎖音效，玩家離開舞台時也會一併收掉。
+這個組件（`official/engine-phaser`）讓你用 Phaser（一套常見的 2D 網頁遊戲引擎）畫全頁遊戲畫面。分數、規則和存檔交給 `official/game-core`，Phaser 只負責把狀態畫出來、把玩家點擊轉成動作。畫面縮放、切到背景暫停、手機首次點擊解鎖音效和離開時清理，都由這個組件代管。
 
-組件內含 Phaser 4.3.0、適配層，以及一個可以直接玩的港口範本。
+組件內含 Phaser 4.3.0 本體、銜接層，以及一份可以直接玩的港口範本畫面（`dist/templates/harbor.mjs`，匯出 `harborScene` 與港口遊戲定義，詳見 `official/template-harbor`）。
 
-## 什麼時候用
+**什麼時候用**：適合做 2D 遊戲，例如圖片角色、格子地圖、簡單物理或補間動畫。要做 3D 改用 `official/engine-three`；如果整張卡只有按鈕、文字、卡牌這類一般網頁元素，兩個引擎都不需要，直接用 HTML 寫就好。
 
-- 遊戲是 2D 的：精靈圖、地圖格、簡單物理、補間動畫。
-- 想用 Phaser 的載入、輸入與音效，但不用它的存檔：進度放在遊戲核心，重新整理、切換對話、回溯之後都還在。
+![使用 official/engine-phaser 繪製的 2D 港口範本畫面](media/harbor-2d.webp)
 
-3D 遊戲改用 `official/engine-three`。整張卡只有 HTML 按鈕和文字的話，兩個適配都不需要。
+*使用 `official/engine-phaser` 繪製的 2D 港口範本畫面*
 
 ## 安裝
 
@@ -18,7 +17,7 @@ hearthroom component add official/engine-phaser --dir my-game
 hearthroom media manifest my-game
 ```
 
-會一併裝上 `official/game-core`。檔案放在 `assets/components/official/engine-phaser@<版本>/`，素材清單預設用路徑當鍵名。替要載入的兩個檔案改個短鍵名，例如 `dist/phaser.esm.min.js` 叫 `engine/phaser`、`dist/index.mjs` 叫 `engine/adapter`，之後更新組件就不必改程式。
+安裝時會自動帶上 `official/game-core`。檔案會放在 `assets/components/official/engine-phaser@<版本>/`。素材清單預設用路徑當鍵名，建議幫兩個主檔改短鍵名，例如把 `dist/phaser.esm.min.js` 叫 `engine/phaser`、`dist/index.mjs` 叫 `engine/adapter`，以後升級組件就不必改程式碼。
 
 ## 最小範例
 
@@ -43,48 +42,57 @@ const adapter = createPhaserAdapter({ Phaser, sdk, scene });
 await adapter.mount(sdk.stage.el(), game);
 ```
 
-`url(key)` 跟啟動規則一樣，從卡片的素材清單取網址；`game` 來自 `official/game-core` 的 `createGame`。
+`url(key)` 從卡片的素材清單取得網址，`game` 是 `official/game-core` 的 `createGame` 建立的實例。
 
-## 介面
+## API
 
-`createPhaserAdapter({ Phaser, sdk, scene, config })`
+### `createPhaserAdapter(options)`
 
-`config` 會併進 Phaser 的遊戲設定，例如 `backgroundColor`、`scale.min`／`scale.max`。適配層固定使用隨容器縮放的模式，圖片一律以 CORS 載入。
+建立 Phaser 畫面控制器，綁定你的場景定義與遊戲環境。
 
-你提供的 `scene`：
+| 參數 | 必填 | 說明 |
+|---|---|---|
+| `Phaser` | 是 | 從 `engine/phaser` 匯入的 Phaser 4 物件 |
+| `sdk` | 是 | 遊戲環境提供的 SDK 物件 |
+| `scene` | 是 | 你的場景生命週期物件（見下表） |
+| `config` | 否 | 合併進 Phaser 遊戲設定的選項，例如 `backgroundColor`、`scale.min`、`scale.max`；縮放模式固定隨容器調整，圖片一律以 CORS 載入 |
+
+### `scene` 物件回呼
 
 | 函式 | 呼叫時機 |
 |---|---|
-| `create(ctx)` | 必填，依 `ctx.game.state` 建立畫面物件 |
-| `preload(ctx)` | `create` 之前，用 `ctx.load(key)` 排入素材 |
-| `update(ctx, time, delta)` | 沒暫停時每一幀 |
-| `onEvents(ctx, events)` | 收到一個指令產生的事件 |
-| `rebuild(ctx, state)` | 還原之後（載入、回溯、切換對話）。沒寫的話，適配層會清空場景再呼叫一次 `create` |
-| `snapshotTransient(ctx)`／`restoreTransient(ctx, data)` | 重新掛載時保留不屬於遊戲狀態的效果 |
+| `create(ctx)` | 必填。依 `ctx.game.state` 建立畫面物件 |
+| `preload(ctx)` | `create` 之前執行，用 `ctx.load(key)` 排入素材 |
+| `update(ctx, time, delta)` | 沒暫停時每一幀執行 |
+| `onEvents(ctx, events)` | 動作執行後收到產生的事件清單 |
+| `rebuild(ctx, state)` | 載入、倒帶或切換對話還原進度後執行；沒寫時會清空場景再呼叫一次 `create` |
+| `snapshotTransient(ctx)`、`restoreTransient(ctx, data)` | 重新掛載時保留不屬於遊戲狀態的暫時效果 |
 
-`ctx` 提供：
-- `scene`（Phaser 場景）；
-- `Phaser`、`game`、`adapter`；
-- `dispatch(name, args)`，送出玩家指令；
-- `url(key)`；
-- `load(key, kind?)`，載入素材清單裡的圖片、音效或 JSON。
+`ctx` 物件包含 `scene`（Phaser 場景）、`Phaser`、`game`、`adapter`、`dispatch(name, args)`（送出玩家動作）、`url(key)`，以及 `load(key, kind?)`（載入素材清單裡的圖片、音效或 JSON）。
 
-適配層本身：
+### 回傳物件的成員
 
-| 方法 | 作用 |
+| 方法 | 說明 |
 |---|---|
-| `mount(el, game)` | 在 `el` 裡啟動 Phaser |
-| `unmount()` | 收掉 Phaser |
-| `pause()`／`resume()` | 停止、恢復遊戲迴圈與音效 |
-| `resize()` | 立刻把畫布調成容器大小 |
-| `setMuted(on)` | 切換靜音 |
+| `mount(el, game)` | 在指定容器元素 `el` 裡啟動 Phaser |
+| `unmount()` | 收掉 Phaser 並清理資源 |
+| `pause()`、`resume()` | 暫停或恢復遊戲迴圈與音效 |
+| `resize()` | 立刻把畫布尺寸調整成目前容器大小 |
+| `setMuted(on)` | 切換靜音狀態 |
 
-## 限制
+## 常見問題
 
-- 不要在場景裡改狀態，要改就送指令；否則回放出來的結果會和玩家看到的不一樣。
-- 改了版面、開放新一回合的輸入之前，呼叫 `adapter.resize()`。不要自己呼叫 Phaser 的 `scale.refresh()`。
-- 頁面隱藏時會自動暫停；第一次點擊時解鎖音效；收到 `stage:close` 與 `dispose` 時收掉。
-- 卡片自己的按鈕關掉舞台時，平台不會送出 `stage:close`。請用 `official/game-barrier` 的關閉鍵，它會做同樣的收尾。
-- 腳本與素材一律從素材清單載入，同一張卡在素材庫與 GitHub 託管下都能用。
+**可以在場景裡直接改 `game.state` 嗎？**
+不要直接改，透過 `ctx.dispatch(name, args)` 送出動作。直接改狀態會讓重播結果跟玩家看到的畫面不一致。
 
-`dist/templates/harbor.mjs` 是一個完整的小遊戲，匯出 `harborScene` 與港口的遊戲定義，詳見 `official/template-harbor`。
+**版面變動時，要怎麼調整畫布大小？**
+在開放新一回合輸入前呼叫 `adapter.resize()`，不要自己呼叫 Phaser 的 `scale.refresh()`。
+
+**切到背景暫停、手機解鎖音效和離開清理要自己寫嗎？**
+不用。頁面隱藏時會自動暫停，玩家第一次點擊時自動解鎖音效，收到 `stage:close` 與 `dispose` 時會自動收掉。
+
+**用自己的按鈕關掉全頁遊戲時，為什麼畫面沒有自動收掉？**
+直接呼叫 `sdk.stage.close()` 不會發出 `stage:close` 事件。改用 `official/game-barrier` 的關閉按鈕，它會一併做好收尾。
+
+**為什麼腳本和圖片都要透過素材清單載入？**
+從素材清單載入，同一張遊戲卡不管放在站內素材庫還是 GitHub 託管都能正常跑。

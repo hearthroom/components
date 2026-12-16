@@ -1,6 +1,6 @@
 {
   "id": "official/engine-phaser",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "kind": "engine-adapter",
   "engine": "phaser",
   "license": "MIT",
@@ -8,21 +8,24 @@
     "hearthroom"
   ],
   "title": {
-    "zh-Hant": "Phaser 4 適配",
-    "en": "Phaser 4 adapter",
-    "zh-Hans": "Phaser 4 适配",
-    "ja": "Phaser 4 アダプター",
-    "ko": "Phaser 4 어댑터"
+    "zh-Hant": "Phaser 2D 遊戲引擎",
+    "en": "Phaser 2D game engine",
+    "zh-Hans": "Phaser 2D 游戏引擎",
+    "ja": "Phaser 2D ゲームエンジン",
+    "ko": "Phaser 2D 게임 엔진"
   },
   "summary": {
-    "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景的 2D 適配，附港口範本。",
-    "en": "Phaser 4.3 scenes on the full-page stage, for 2D games. Includes the harbor template.",
-    "zh-Hans": "在全页舞台上运行 Phaser 4.3 场景的 2D 适配，附港口模板。",
-    "ja": "ページ全体のステージで動く Phaser 4.3 のシーン（2D ゲーム向け）。港テンプレート付き。",
-    "ko": "전체 화면 스테이지에서 실행하는 Phaser 4.3 씬, 2D 게임용. 항구 템플릿 포함."
+    "zh-Hant": "用 Phaser 4 做全頁 2D 畫面，自動處理縮放、暫停與音效解鎖，附港口範例。",
+    "en": "Build full-page 2D visuals with Phaser 4, with resize, pause, and audio unlock handled for you. Includes a harbor example.",
+    "zh-Hans": "用 Phaser 4 做全页 2D 画面，自动处理缩放、暂停和音效解锁，附带港口示例。",
+    "ja": "Phaser 4 で全画面の 2D 画面を作れます。サイズ調整、一時停止、音声のアンロックを自動で処理し、港のサンプルも同梱しています。",
+    "ko": "Phaser 4로 전체 화면 2D 그래픽을 만들 수 있어요. 크기 조절, 일시 정지, 오디오 잠금 해제를 알아서 처리하며 항구 예제가 들어 있어요."
   },
   "rating": "G",
-  "cover": "media/cover.webp",
+  "cover": "media/harbor-2d.webp",
+  "screenshots": [
+    "media/harbor-2d.webp"
+  ],
   "requires": {
     "protocol": 1,
     "capabilities": [],

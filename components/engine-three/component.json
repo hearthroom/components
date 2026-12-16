@@ -1,6 +1,6 @@
 {
   "id": "official/engine-three",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "kind": "engine-adapter",
   "engine": "three",
   "license": "MIT",
@@ -8,21 +8,24 @@
     "hearthroom"
   ],
   "title": {
-    "zh-Hant": "Three.js 適配",
-    "en": "Three.js adapter",
-    "zh-Hans": "Three.js 适配",
-    "ja": "Three.js アダプター",
-    "ko": "Three.js 어댑터"
+    "zh-Hant": "Three.js 3D 場景引擎",
+    "en": "Three.js 3D scene engine",
+    "zh-Hans": "Three.js 3D 场景引擎",
+    "ja": "Three.js 3D シーンエンジン",
+    "ko": "Three.js 3D 씬 엔진"
   },
   "summary": {
-    "zh-Hant": "Three.js r187 的 3D 適配：用幾何物件與圖片貼圖搭場景，附港口範本。",
-    "en": "Three.js r187 scenes for 3D games, built from geometry and image textures. Includes the harbor template.",
-    "zh-Hans": "Three.js r187 的 3D 适配：用几何体和图片纹理搭场景，附港口模板。",
-    "ja": "Three.js r187 の 3D シーン（形状と画像テクスチャで構成）。港テンプレート付き。",
-    "ko": "Three.js r187 3D 씬, 지오메트리와 이미지 텍스처로 구성. 항구 템플릿 포함."
+    "zh-Hant": "用 Three.js 做全頁 3D 場景，自動處理鏡頭、點擊選取與資源釋放，附港口範例。",
+    "en": "Build full-page 3D scenes with Three.js, with camera, click picking, and GPU cleanup handled for you. Includes a harbor example.",
+    "zh-Hans": "用 Three.js 做全页 3D 场景，自动处理镜头、点击选取和资源释放，附带港口示例。",
+    "ja": "Three.js で全画面の 3D シーンを作れます。カメラ、クリック選択、GPU リソースの解放を自動で処理し、港のサンプルも同梱しています。",
+    "ko": "Three.js로 전체 화면 3D 씬을 만들 수 있어요. 카메라, 클릭 선택, GPU 리소스 정리를 알아서 처리하며 항구 예제가 들어 있어요."
   },
   "rating": "G",
-  "cover": "media/cover.webp",
+  "cover": "media/harbor-3d.webp",
+  "screenshots": [
+    "media/harbor-3d.webp"
+  ],
   "requires": {
     "protocol": 1,
     "capabilities": [],

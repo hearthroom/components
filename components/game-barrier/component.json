@@ -1,6 +1,6 @@
 {
   "id": "official/game-barrier",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "kind": "ui",
   "engine": "none",
   "license": "MIT",
@@ -8,21 +8,27 @@
     "hearthroom"
   ],
   "title": {
-    "zh-Hant": "遊戲擋板與回到遊戲",
-    "en": "Game barrier and Back to game",
-    "zh-Hans": "游戏挡板与回到游戏",
-    "ja": "ゲームの案内画面と「ゲームに戻る」入口",
-    "ko": "게임 차단 화면과 “게임으로” 입구"
+    "zh-Hant": "全頁遊戲返回與提示",
+    "en": "Full-page game return and notices",
+    "zh-Hans": "全页游戏返回与提示",
+    "ja": "全画面ゲームの戻るボタンと案内画面",
+    "ko": "전체 화면 게임 복귀와 안내"
   },
   "summary": {
-    "zh-Hant": "站台不能玩、主對話沒完成時的擋板，舞台關閉後的「回到遊戲」，以及回到對話的按鈕。五語，顏色跟隨對話頁主題。",
-    "en": "Barriers for when the site can't run a card or a main-chat step fails, a Back to game entry after the stage closes, and a button back to the chat. Five languages.",
-    "zh-Hans": "站点无法游玩、主对话没完成时的挡板，舞台关闭后的“回到游戏”，以及回到对话的按钮。支持五种语言，颜色跟随对话页主题。",
-    "ja": "サイトで遊べないときや会話ステップが終わらないときの案内画面、ステージを閉じたあとの「ゲームに戻る」、会話に戻るボタン。5 言語対応。",
-    "ko": "사이트에서 플레이할 수 없거나 대화 단계가 끝나지 않을 때의 안내 화면, 스테이지를 닫은 뒤의 “게임으로”, 대화로 돌아가는 버튼. 5개 언어 지원."
+    "zh-Hant": "全頁遊戲的返回鍵、「回到遊戲」入口和出錯還原提示，裝上就有，五語內建。",
+    "en": "Ready-made back button, Back to game entry, and error or restore notices for full-page games, in five languages.",
+    "zh-Hans": "全页游戏的返回按钮、“回到游戏”入口和出错还原提示，装上就能用，内置五种语言。",
+    "ja": "全画面ゲームに必要な会話へ戻るボタン、「ゲームに戻る」入口、エラーや復元の案内をまとめて用意します。5 言語対応。",
+    "ko": "전체 화면 게임에 필요한 대화로 돌아가기 버튼, “게임으로” 입구, 오류·복원 안내 화면을 바로 쓸 수 있어요. 5개 언어 지원."
   },
   "rating": "G",
-  "cover": "media/cover.webp",
+  "cover": "media/not-finished.webp",
+  "screenshots": [
+    "media/not-finished.webp",
+    "media/back-to-game.webp",
+    "media/restore.webp",
+    "media/restore-strip.webp"
+  ],
   "requires": {
     "protocol": 1,
     "capabilities": [],
@@ -34,8 +40,8 @@
   "files": [
     {
       "path": "dist/index.mjs",
-      "bytes": 25407,
-      "sha256": "067bae03ddb0942ded83bdc64c1a963a8eb05a5b500e7280017c205300427bab",
+      "bytes": 25758,
+      "sha256": "86a4d034b2c9f13923dc2e4e08b70eb03aad74d378d0c99020611495261559dc",
       "license": "MIT"
     }
   ],

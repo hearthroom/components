@@ -1,19 +1,18 @@
-# Harbor template
+# Harbor mini-game template
 
-A small, complete game for the game core. The player sails a boat on a 6×6 grid,
-picks up crates, sells them at the dock, and wins at 10 coins before the fuel runs
-out. Once per leg, an AI harbormaster decides the weather.
+This component (`official/template-harbor`) is a small, complete game built on `official/game-core`. Players sail across a 6×6 grid, pick up cargo crates, and sell them at the dock to reach 10 coins before fuel runs out. Players can also spend a few credits to ask an AI harbormaster to set the upcoming weather.
 
-It is meant to be read and copied. In a short file, it shows commands, events,
-a seeded random spawn, an AI step whose answer is checked like any other command,
-and a rule that takes over when the AI gives no valid answer.
+The code is intentionally short so you can read and adapt it quickly. It demonstrates commands, events, seeded crate spawns for deterministic replays, a non-blocking AI step validated like any player move, and a rule-based fallback when the AI does not return a valid answer.
 
-## When to use it
+**When to use it**: Start here for your first game card, see how an AI decision fits into a turn, or use it as a compact test card for engines, saves, restores, and paid steps. It is an example template, not a finished game to publish as-is.
 
-- You are making your first game card and want a working starting point.
-- You want to see how an AI call fits into a turn without letting the game wait on it.
-- You are testing a site, adapter or publishing pipeline and need a short game that
-  exercises saves, restores and a paid step.
+![Cost confirmation before asking the harbormaster, showing estimated and maximum credits.](media/quote.webp)
+
+*Cost confirmation before asking the harbormaster, showing estimated and maximum credits.*
+
+![Harbormaster forecast applied, shifting the sea into storm weather.](media/forecast.webp)
+
+*Harbormaster forecast applied, shifting the sea into storm weather.*
 
 ## Install
 
@@ -22,13 +21,11 @@ hearthroom component add official/template-harbor --dir my-game
 hearthroom media manifest my-game
 ```
 
-This also installs `official/game-core`. For a scene, also add
-`official/engine-phaser` or `official/engine-three`. Each ships
-`dist/templates/harbor.mjs`, which has this game and a scene for it in one module.
+This also installs `official/game-core`. To render visuals, add `official/engine-phaser` (2D) or `official/engine-three` (3D); both ship `dist/templates/harbor.mjs` bundling this game definition with its matching scene.
 
-The harbormaster needs a model context and a tool:
-- copy `templates/contexts/harbormaster.json` and its preset into the card's `contexts/`;
-- add the tool in `templates/tools.json` to `tools` in `card.json`.
+The harbormaster requires one extra AI call config and one tool:
+- Copy `templates/contexts/harbormaster.json` and its preset into your card's `contexts/` folder.
+- Add the tool from `templates/tools.json` into `tools` in your `card.json`.
 
 ## Minimal example
 
@@ -39,51 +36,56 @@ const { createPhaserAdapter } = await import(url('engine/adapter'));
 const Phaser = (await import(url('engine/phaser'))).default;
 
 const game = createGame(harbor, sdk, { assetManifest: MANIFEST });
-await game.save.restore();          // the scene starts a new game when there is none
+await game.save.restore();          // starts a new run automatically if no save exists
 sdk.stage.open('full');
 const adapter = createPhaserAdapter({ Phaser, sdk, scene: harborScene({ boatKey: 'boat', crateKey: 'crate' }) });
 await adapter.mount(sdk.stage.el(), game);
 ```
 
-For a full launch rule with the status line, the paid forecast step and the
-barrier, see `cards/harbor/launch.mjs` in this repository.
+For a full launch script with status bar, paid weather forecast, and return notices, see `cards/harbor/launch.mjs` in this repository.
 
-## Interface
+## API
 
-`dist/harbor.mjs` exports:
-- `harbor`, the game definition;
-- `SIZE`, `DOCK` and `GOAL`;
-- `crateCells(state)`.
+### Exports from `dist/harbor.mjs`
 
-| Command | Source | Effect |
-|---|---|---|
-| `start` | system | a fresh board: boat at the dock, 30 fuel, crates |
-| `move` | player | `{ dir: 'n' \| 's' \| 'e' \| 'w' }`: one step. It costs 1 fuel, or 2 in a storm. In fog the boat carries at most two crates |
-| `dock` | player | sell the cargo at the dock (double price in calm weather) and refuel by 4 |
-| `weather` | model or system | `{ kind: 'calm' \| 'fog' \| 'storm', line? }`: the weather for the next leg, with an optional line from the harbormaster |
-
-The game emits these events:
-
-| Event | When |
+| Export | Description |
 |---|---|
-| `harbor:started` | a new board is ready |
-| `boat:moved` | the boat moved one cell |
-| `crate:picked` | the boat picked up a crate |
-| `cargo:sold` | the cargo was sold at the dock |
-| `harbor:over` | the game was won or lost |
-| `weather:changed` | the weather for the next leg changed |
+| `harbor` | Game definition passed to `createGame` |
+| `SIZE`, `DOCK`, `GOAL` | Grid size (6), dock coordinates, and win target (10 coins) |
+| `crateCells(state)` | Returns the current list of crate positions on the grid |
 
-The forecast step asks the `harbormaster` context to call the `weather` tool. The tool
-schema is the `weather` command's schema, so the core checks the model's call like any
-other command.
+### Commands
 
-## Limits
+| Command | Source | Arguments and effect |
+|---|---|---|
+| `start` | System | Starts a fresh sea: boat at the dock, 30 fuel, seeded crates |
+| `move` | Player | `{ dir: 'n' \| 's' \| 'e' \| 'w' }`, moves one tile. Costs 1 fuel (2 in a storm); fog caps cargo at 2 crates |
+| `dock` | Player | Sells carried cargo at the dock (double price in calm weather) and refills 4 fuel |
+| `weather` | Model or system | `{ kind: 'calm' \| 'fog' \| 'storm', line? }`, sets the next leg's weather with an optional harbormaster line |
 
-- The forecast is a paid model call. Show its cost before running it. The template
-  never charges on its own.
-- When the model gives no valid call, a rule rotates the weather by coins. The game
-  never waits on the model.
-- The game needs the `contexts` capability. On a site without it,
-  `official/game-barrier` shows the "can't play here" panel.
-- The text in the example launch rule is English and Traditional Chinese
-  placeholder copy. Write your own for a real card.
+The weather forecast asks `harbormaster` to call the `weather` tool. Because the tool schema matches the `weather` command, the core validates the AI's reply the same way it validates player moves.
+
+### Events
+
+| Event | When it fires |
+|---|---|
+| `harbor:started` | A new sea is ready |
+| `boat:moved` | The boat moved one tile |
+| `crate:picked` | The boat picked up a crate |
+| `cargo:sold` | Cargo was sold at the dock |
+| `harbor:over` | The run ended in a win or loss |
+| `weather:changed` | Next leg's weather updated |
+
+## FAQ
+
+**Does the weather forecast charge credits automatically?**
+No. It is a paid AI call, and the template never charges on its own. Show the cost and get the player's confirmation before running it.
+
+**Will the game freeze if the AI returns an invalid response?**
+No. When the model fails to return a valid answer, the rules cycle the weather based on the current coin count so play continues smoothly.
+
+**What happens if extra AI calls are unavailable in this chat?**
+This template relies on extra AI calls. When paired with `official/game-barrier`, players see the "Can't play right now" notice with a button back to the chat.
+
+**Can I ship the sample UI strings as-is?**
+The strings in `cards/harbor/launch.mjs` are placeholder English and Traditional Chinese copy. Replace them with your own copy before publishing.

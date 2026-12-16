@@ -1,20 +1,14 @@
-# Phaser 4 adapter
+# Phaser 2D game engine
 
-Runs a Phaser 4 scene on a game card's full-page stage, where the game fills the page. The game core keeps the
-state; your scene only draws it and turns taps into commands. The adapter handles
-Phaser's lifecycle for you: sizing, pausing, sound unlock, and teardown when the
-player leaves the stage.
+This component (`official/engine-phaser`) lets you draw full-page 2D visuals with Phaser, a widely used 2D web game engine. `official/game-core` owns scores, rules, and saves; Phaser renders the current state and turns taps or clicks into commands. Resizing, pausing in the background, unlocking mobile audio on first tap, and tearing down on exit are all handled for you.
 
-The package ships Phaser 4.3.0, the adapter, and a playable harbor template.
+The package bundles Phaser 4.3.0, the lifecycle wrapper, and a playable harbor scene (`dist/templates/harbor.mjs`, exporting `harborScene` and the harbor definition; see `official/template-harbor`).
 
-## When to use it
+**When to use it**: Choose this for 2D games with sprites, tile maps, lightweight physics, or tween animations. For 3D scenes, use `official/engine-three`. If your card only needs buttons, text, or HTML cards, skip both engines and write plain HTML.
 
-- Your game is 2D: sprites, tiles, simple physics, tweens.
-- You want Phaser's loader, input and sound, but not its save system: progress
-  lives in the game core, so it survives reloads, chat switches and rewinds.
+![2D harbor example scene rendered with official/engine-phaser.](media/harbor-2d.webp)
 
-For 3D, use `official/engine-three`. For a card made only of HTML buttons and
-text, you need neither adapter.
+*2D harbor example scene rendered with `official/engine-phaser`.*
 
 ## Install
 
@@ -23,11 +17,7 @@ hearthroom component add official/engine-phaser --dir my-game
 hearthroom media manifest my-game
 ```
 
-This also installs `official/game-core`. The files land in
-`assets/components/official/engine-phaser@<version>/`. The asset manifest names
-each file by its path. Give the two you load short keys, such as `engine/phaser`
-for `dist/phaser.esm.min.js` and `engine/adapter` for `dist/index.mjs`. Your code
-then stays the same when you update the component.
+This also installs `official/game-core`. Files land under `assets/components/official/engine-phaser@<version>/`. Give the two main entry files short manifest keys (such as `engine/phaser` for `dist/phaser.esm.min.js` and `engine/adapter` for `dist/index.mjs`) so future component upgrades do not require code changes.
 
 ## Minimal example
 
@@ -36,7 +26,7 @@ const Phaser = (await import(url('engine/phaser'))).default;
 const { createPhaserAdapter } = await import(url('engine/adapter'));
 
 const scene = {
-  preload(ctx) { ctx.load('boat'); },              // a key from the asset manifest
+  preload(ctx) { ctx.load('boat'); },              // key from your asset manifest
   create(ctx) {
     const { boat } = ctx.game.state;
     ctx.sprite = ctx.scene.add.image(boat.x * 64, boat.y * 64, 'boat');
@@ -52,57 +42,57 @@ const adapter = createPhaserAdapter({ Phaser, sdk, scene });
 await adapter.mount(sdk.stage.el(), game);
 ```
 
-`url(key)` reads the card's asset manifest, as in the launch rule. `game` comes
-from `createGame` in `official/game-core`.
+`url(key)` resolves URLs from your card's asset manifest, and `game` comes from `createGame` in `official/game-core`.
 
-## Interface
+## API
 
-`createPhaserAdapter({ Phaser, sdk, scene, config })`
+### `createPhaserAdapter(options)`
 
-- `config` is merged into the Phaser game config (for example `backgroundColor`,
-  or `scale.min`/`scale.max`). The adapter always uses resize mode and loads
-  images with CORS.
+Creates a Phaser display controller bound to your scene callbacks and environment SDK.
 
-Your `scene` object:
+| Parameter | Required | Description |
+|---|---|---|
+| `Phaser` | Yes | The Phaser 4 module imported from `engine/phaser` |
+| `sdk` | Yes | The SDK provided by the game environment |
+| `scene` | Yes | Your scene lifecycle object (see below) |
+| `config` | No | Extra Phaser config such as `backgroundColor`, `scale.min`, or `scale.max`. Scaling always fits the container and images load with CORS |
 
-| Hook | Called |
+### `scene` callbacks
+
+| Callback | When it runs |
 |---|---|
-| `create(ctx)` | required: build objects from `ctx.game.state` |
-| `preload(ctx)` | before `create`; queue assets with `ctx.load(key)` |
-| `update(ctx, time, delta)` | every frame while not paused |
-| `onEvents(ctx, events)` | with the events of one command |
-| `rebuild(ctx, state)` | after a restore (load, rewind, chat switch). Without it, the adapter clears the scene and calls `create` again |
-| `snapshotTransient(ctx)` / `restoreTransient(ctx, data)` | to keep effects that are not part of the game state across a remount |
+| `create(ctx)` | Required. Builds visual objects from `ctx.game.state` |
+| `preload(ctx)` | Before `create`; queue assets with `ctx.load(key)` |
+| `update(ctx, time, delta)` | Every frame while not paused |
+| `onEvents(ctx, events)` | Receives events emitted by a command |
+| `rebuild(ctx, state)` | Runs after load, rewind, or chat switch; if omitted, the scene resets and calls `create` again |
+| `snapshotTransient(ctx)`, `restoreTransient(ctx, data)` | Preserves visual-only effects across remounts |
 
-`ctx` gives you:
-- `scene`, the Phaser scene;
-- `Phaser`, `game` and `adapter`;
-- `dispatch(name, args)`, which sends a player command;
-- `url(key)`;
-- `load(key, kind?)`, for an image, audio or JSON file from the manifest.
+`ctx` exposes `scene` (the Phaser scene), `Phaser`, `game`, `adapter`, `dispatch(name, args)` to send player moves, `url(key)`, and `load(key, kind?)` to load images, audio, or JSON from the asset manifest.
 
-The adapter:
+### Returned object
 
-| Method | What it does |
+| Method | Description |
 |---|---|
-| `mount(el, game)` | starts Phaser in `el` |
-| `unmount()` | tears it down |
-| `pause()` / `resume()` | stop and restart the game loop and sound |
-| `resize()` | sizes the canvas to its container now |
-| `setMuted(on)` | mutes or unmutes the sound |
+| `mount(el, game)` | Starts Phaser inside container element `el` |
+| `unmount()` | Stops Phaser and cleans up resources |
+| `pause()`, `resume()` | Pauses or resumes the loop and audio |
+| `resize()` | Immediately fits the canvas to the container |
+| `setMuted(on)` | Toggles mute |
 
-## Limits
+## FAQ
 
-- Never change state inside the scene. Send a command instead, or a replay will
-  not match what the player saw.
-- Call `adapter.resize()` after you change the layout, before taking input for a new
-  turn. Do not call Phaser's `scale.refresh()` yourself.
-- The adapter pauses on a hidden page. It unlocks sound on the first tap and
-  unmounts on `stage:close` and `dispose`.
-- Closing the stage from your own button does not send `stage:close`. Use
-  `official/game-barrier`'s close button, which runs the same cleanup.
-- Load scripts and assets only through the asset manifest. The same card then
-  works with library and GitHub hosting.
+**Can I mutate `game.state` directly inside the scene?**
+No. Send moves through `ctx.dispatch(name, args)` so replays match what players saw on screen.
 
-`dist/templates/harbor.mjs` is a complete small game: it exports `harborScene`
-and the harbor game definition. See `official/template-harbor`.
+**How should I resize the canvas after a layout change?**
+Call `adapter.resize()` before enabling input for the next turn. Do not call Phaser's `scale.refresh()` directly.
+
+**Do I need to handle background pause, audio unlock, and teardown myself?**
+No. The wrapper pauses when the page hides, unlocks audio on the first tap, and tears down on `stage:close` and `dispose`.
+
+**Why didn't Phaser clean up when my custom button closed the game?**
+Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `official/game-barrier` so cleanup runs automatically.
+
+**Why load scripts and images through the asset manifest?**
+Using the manifest keeps the same card working whether assets are hosted in the site library or on GitHub.

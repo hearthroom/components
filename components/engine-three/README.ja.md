@@ -1,15 +1,14 @@
-# Three.js アダプター
+# Three.js 3D シーンエンジン
 
-ゲームカードのステージ（ゲームがページ全体に表示される画面）で Three.js のシーンを動かします。ゲームの状態はゲームコアが持ち、シーンはそこからメッシュを組み立てて、タップをコマンドに変えます。レンダラー、カメラ、タップした物体の判定、GPU のリソースはすべてアダプターが管理します。プレイヤーが離れるとリソースを解放し、ブラウザーが WebGL コンテキストを失ったときは作り直します。
+このコンポーネント（`official/engine-three`）を使うと、Web 向けの定番 3D 描画ライブラリである Three.js で全画面の 3D シーンを作れます。スコアやルール、セーブは `official/game-core` に任せ、Three.js 側は状態に合わせてジオメトリや画像テクスチャを配置し、クリックをコマンドへ変換します。レンダラー、カメラ、クリック判定、GPU リソースの解放まで自動で管理し、WebGL コンテキストが失われた場合も再構築します。
 
-`dist/index.mjs` は Three.js r187 とアダプターを 1 つにまとめたモジュールです。このコンポーネントには、そのまま遊べる港テンプレートも入っています。
+`dist/index.mjs` に Three.js r187 と連携ラッパーを 1 つのモジュールへまとめています。そのまま遊べる港のサンプル画面（`dist/templates/harbor.mjs`：`harborScene` と港の定義をエクスポート。詳細は `official/template-harbor`）も同梱しています。
 
-## 使いどころ
+**使いどころ**：ジオメトリと画像テクスチャで組む 3D ボード、マップ、小さなシーン向けです。2D なら `official/engine-phaser` を選びます。外部の 3D モデルファイル読み込みにはまだ対応していないため、キャラクターモデルが必要な場合は 2D 画像やテクスチャ板を使ってください。
 
-- 3D のゲームを作る場合。形状（ジオメトリ）と画像テクスチャで組み立て、カメラも自分で動かします。
-- Three.js は使いたいが、ゲームループ、リサイズ、一時停止、コンテキストの消失、リソースの解放は自分で書きたくない場合。
+![official/engine-three で描画した 3D 港サンプル画面](media/harbor-3d.webp)
 
-2D のゲームには `official/engine-phaser` を使います。
+*`official/engine-three` で描画した 3D 港サンプル画面*
 
 ## インストール
 
@@ -18,9 +17,9 @@ hearthroom component add official/engine-three --dir my-game
 hearthroom media manifest my-game
 ```
 
-`official/game-core` も一緒にインストールされます。ファイルは `assets/components/official/engine-three@<version>/` に置かれます。素材マニフェストで `dist/index.mjs` に `engine/three` のような短いキーを付けておけば、コンポーネントを更新してもコードを書き換える必要がありません。
+インストール時に `official/game-core` も自動で入ります。ファイルは `assets/components/official/engine-three@<バージョン>/` に配置されます。マニフェストで `dist/index.mjs` に短いキー名（例：`engine/three`）を付けておくと、将来のアップデートでコードを書き換えずに済みます。
 
-## 最小の例
+## 最小サンプル
 
 ```js
 const { THREE, createThreeAdapter } = await import(url('engine/three'));
@@ -30,8 +29,8 @@ const scene = {
     ctx.camera.position.set(0, 8, 8);
     ctx.camera.lookAt(0, 0, 0);
     ctx.scene.add(new THREE.HemisphereLight(0xffffff, 0x335577, 2));
-    const map = await ctx.texture('crate');            // 素材マニフェストのキー
-    if (!ctx.active()) return;                          // 読み込み中にプレイヤーが離れた
+    const map = await ctx.texture('crate');            // 素材マニフェストのキー名
+    if (!ctx.active()) return;                         // 読み込み中にプレイヤーが離れた
     ctx.box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map }));
     ctx.scene.add(ctx.box);
   },
@@ -44,45 +43,59 @@ const adapter = createThreeAdapter({ THREE, sdk, scene });
 await adapter.mount(sdk.stage.el(), game);
 ```
 
-`url(key)` は起動ルールと同じく、カードの素材マニフェストから URL を取得します。`game` は `official/game-core` の `createGame` で作ります。
+`url(key)` はカードの素材マニフェストから URL を取得する関数、`game` は `official/game-core` の `createGame` が返すインスタンスです。
 
-## インターフェース
+## API
 
-`createThreeAdapter({ THREE, sdk, scene, options })`
+### `createThreeAdapter(options)`
 
-- `options.renderer` は `WebGLRenderer` にそのまま渡されます。
-- `options.fov` はカメラの視野角です（既定値は 50）。
+シーン定義と環境 SDK を結びつけた Three.js コントローラーを作成します。
 
-用意する `scene` オブジェクト：
+| パラメータ | 必須 | 説明 |
+|---|---|---|
+| `THREE` | はい | `engine/three` から読み込んだ Three.js オブジェクト |
+| `sdk` | はい | ゲーム環境から渡される SDK オブジェクト |
+| `scene` | はい | シーンのライフサイクル定義（下表） |
+| `options` | いいえ | `options.renderer` は `WebGLRenderer` に渡されます。`options.fov` はカメラ視野角で既定値は `50` |
 
-| フック | 呼ばれるタイミング |
+### `scene` のコールバック
+
+| 関数 | 呼ばれるタイミング |
 |---|---|
-| `create(ctx)` | 必須。`ctx.game.state` からシーンを組み立てます |
-| `update(ctx, dt)` | 毎フレーム。`dt` は前のフレームからの秒数で、最大 0.1 です |
-| `onEvents(ctx, events)` | 1 つのコマンドが出したイベントを受け取ったとき |
-| `rebuild(ctx, state)` | 復元のあと（読み込み、巻き戻し、会話の切り替え）。書かなかった場合、アダプターはシーンを空にしてから `create` をもう一度呼びます |
-| `pick(ctx, hits, event)` | タップのあと。タップ位置からのレイキャストで当たった物体を受け取ります。コマンドはここで送ります |
-| `key(ctx, event)` | キャンバスにフォーカスがあるときにキーが押されたとき |
-| `resize(ctx, width, height)` | ステージの大きさが変わったとき（CSS ピクセル） |
-| `dispose(ctx)` | 片付けの前。自分で作ったリソースを解放します |
+| `create(ctx)` | 必須。`ctx.game.state` をもとに 3D シーンを構築 |
+| `update(ctx, dt)` | 毎フレーム。`dt` は前フレームからの秒数（上限 `0.1`） |
+| `onEvents(ctx, events)` | コマンド実行で発生したイベントを受け取るとき |
+| `rebuild(ctx, state)` | 読み込み・巻き戻し・会話切り替えによる復元後。未指定ならシーンを消去して `create` を再実行 |
+| `pick(ctx, hits, event)` | クリック時にレイキャストの命中結果付きで呼ばれる。ここでコマンドを送信 |
+| `key(ctx, event)` | キャンバスにフォーカスがある状態でキーが押されたとき |
+| `resize(ctx, width, height)` | 画面サイズが変わったとき（CSS ピクセル） |
+| `dispose(ctx)` | 終了前に自前のリソースを解放するとき |
 
-`ctx` で使えるもの：
-- `THREE`、`scene`、`camera`、`renderer`、`game`、`adapter`
-- `dispatch(name, args)`：プレイヤーのコマンドを送ります
-- `url(key)`
-- `texture(key)`：画像テクスチャを読み込みます。同じものは 1 回だけ読み込みます
-- `audio(key)`：ゲームコアが事前に読み込んだ音声をデコードします
-- `active()`：このマウントが終わると false を返します
+`ctx` には `THREE`、`scene`、`camera`、`renderer`、`game`、`adapter`、`dispatch(name, args)`、`url(key)`、`texture(key)`（同じ画像テクスチャは 1 度だけ読み込み）、`audio(key)`（コアが先読みした音声をデコード）、`active()`（このマウントが終わると `false` を返す）が入っています。
 
-アダプターには `mount(el, game)`、`unmount()`、`pause()`、`resume()`、`resize()`、`setMuted(on)` があります。
+### 戻り値のメンバー
 
-## 制限
+| メソッド | 説明 |
+|---|---|
+| `mount(el, game)` | 指定したコンテナ `el` 内で Three.js を起動します |
+| `unmount()` | Three.js を終了して GPU リソースを解放します |
+| `pause()`、`resume()` | 描画ループと音声を一時停止・再開します |
+| `resize()` | キャンバスを即座にコンテナサイズへ合わせます |
+| `setMuted(on)` | ミュートを切り替えます |
 
-- シーンの中で状態を変更しないでください。変更はコマンドで送ります。そうしないと、リプレイの結果がプレイヤーの見たものと一致しなくなります。
-- 描画バッファーの上限は 240 万ピクセル、デバイスピクセル比は 2 までです。スマートフォン向けのシーンは軽くしてください。港テンプレートは描画呼び出し 24 回、三角形 2 万個以内に収めています。
-- 非同期の処理のあとは、シーンに触れる前に `ctx.active()` を確認してください。
-- レイアウトを変えたら、新しいターンの入力を受け付ける前に `adapter.resize()` を呼んでください。
-- ページが非表示になったとき、WebGL コンテキストが失われたときに一時停止し、コンテキストが戻ると作り直します。`stage:close` と `dispose` では、ジオメトリ、マテリアル、テクスチャ、レンダラーを解放します。
-- カード独自のボタンでステージを閉じても、`stage:close` は送られません。`official/game-barrier` の閉じるボタンを使ってください。同じ後片付けを行います。
+## よくある質問
 
-`dist/templates/harbor.mjs` は完結した小さなゲームで、`harborScene` と港のゲーム定義をエクスポートしています。詳しくは `official/template-harbor` を参照してください。
+**シーン内から `game.state` を直接書き換えてもいいですか？**
+直接書き換えず、`ctx.dispatch(name, args)` でコマンドを送ってください。直接変えるとリプレイ結果と画面表示がずれてしまいます。
+
+**テクスチャの非同期読み込み中にプレイヤーが離れたらどうなりますか？**
+`await` の直後に必ず `if (!ctx.active()) return;` を確認し、すでに終了したシーンへ操作しないようにしてください。
+
+**モバイルでの描画負荷の目安はありますか？**
+描画バッファは最大 240 万ピクセル、デバイスピクセル比は最大 2 に制限されます。モバイル向けに軽く保ってください（港のサンプルは 24 ドローコール・2 万ポリゴン以内に収めています）。
+
+**ゲームを閉じたときや WebGL ロスト時にリソースは自動で解放されますか？**
+はい。ページが隠れたり WebGL コンテキストが失われたりすると自動で一時停止し、復帰後に再構築します。`stage:close` と `dispose` でジオメトリ、マテリアル、テクスチャ、レンダラーを解放します。
+
+**自前の閉じるボタンで全画面を閉じたのに片付けが走りません。**
+`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`official/game-barrier` の閉じるボタンを使い、レイアウト変更時は `adapter.resize()` を呼んでください。

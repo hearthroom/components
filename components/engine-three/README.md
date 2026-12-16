@@ -1,20 +1,14 @@
-# Three.js adapter
+# Three.js 3D scene engine
 
-Runs a Three.js scene on a game card's full-page stage, where the game fills the page. The game core keeps the
-state; your scene builds meshes from it and turns taps into commands. The adapter
-handles the renderer, camera, picking and every GPU resource. It frees them when the
-player leaves, and rebuilds them if the browser drops the WebGL context.
+This component (`official/engine-three`) lets you build full-page 3D scenes with Three.js, the standard 3D graphics library for the web. `official/game-core` owns scores, rules, and saves; Three.js builds geometry and textured meshes from state and turns clicks into commands. Renderer, camera, raycast picking, and GPU cleanup are managed for you, including automatic recovery if the browser loses its WebGL context.
 
-`dist/index.mjs` is one module with Three.js r187 and the adapter. The package also
-has a playable harbor template.
+`dist/index.mjs` bundles Three.js r187 and the lifecycle wrapper into a single module. The package also includes a playable harbor scene (`dist/templates/harbor.mjs`, exporting `harborScene` and the harbor definition; see `official/template-harbor`).
 
-## When to use it
+**When to use it**: Best for 3D boards, maps, and compact scenes built from geometry and image textures with a camera you control. Use `official/engine-phaser` for 2D games. External 3D model files are not supported yet; use 2D sprites or textured planes if you need character models.
 
-- Your game is 3D: geometry and image textures, a camera you control.
-- You want Three.js, but you do not want to write the game loop, resize, pause,
-  context loss and disposal yourself.
+![3D harbor example scene rendered with official/engine-three.](media/harbor-3d.webp)
 
-For 2D, use `official/engine-phaser`.
+*3D harbor example scene rendered with `official/engine-three`.*
 
 ## Install
 
@@ -23,10 +17,7 @@ hearthroom component add official/engine-three --dir my-game
 hearthroom media manifest my-game
 ```
 
-This also installs `official/game-core`. The files land in
-`assets/components/official/engine-three@<version>/`. Give `dist/index.mjs` a
-short key such as `engine/three` in the asset manifest, so your code stays the
-same when you update the component.
+This also installs `official/game-core`. Files land under `assets/components/official/engine-three@<version>/`. Give `dist/index.mjs` a short key (such as `engine/three`) in your asset manifest so future upgrades require no code changes.
 
 ## Minimal example
 
@@ -38,8 +29,8 @@ const scene = {
     ctx.camera.position.set(0, 8, 8);
     ctx.camera.lookAt(0, 0, 0);
     ctx.scene.add(new THREE.HemisphereLight(0xffffff, 0x335577, 2));
-    const map = await ctx.texture('crate');            // a key from the asset manifest
-    if (!ctx.active()) return;                          // the player left while it loaded
+    const map = await ctx.texture('crate');            // key from your asset manifest
+    if (!ctx.active()) return;                         // player left while loading
     ctx.box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map }));
     ctx.scene.add(ctx.box);
   },
@@ -52,55 +43,59 @@ const adapter = createThreeAdapter({ THREE, sdk, scene });
 await adapter.mount(sdk.stage.el(), game);
 ```
 
-`url(key)` reads the card's asset manifest, as in the launch rule. `game` comes
-from `createGame` in `official/game-core`.
+`url(key)` resolves URLs from your card's asset manifest, and `game` comes from `createGame` in `official/game-core`.
 
-## Interface
+## API
 
-`createThreeAdapter({ THREE, sdk, scene, options })`
+### `createThreeAdapter(options)`
 
-- `options.renderer` is passed to `WebGLRenderer`.
-- `options.fov` sets the camera's field of view (default 50).
+Creates a Three.js scene controller bound to your scene callbacks and environment SDK.
 
-Your `scene` object:
+| Parameter | Required | Description |
+|---|---|---|
+| `THREE` | Yes | The Three.js object imported from `engine/three` |
+| `sdk` | Yes | The SDK provided by the game environment |
+| `scene` | Yes | Your scene lifecycle object (see below) |
+| `options` | No | `options.renderer` is forwarded to `WebGLRenderer`; `options.fov` sets camera field of view (default `50`) |
 
-| Hook | Called |
+### `scene` callbacks
+
+| Callback | When it runs |
 |---|---|
-| `create(ctx)` | required: build the scene from `ctx.game.state` |
-| `update(ctx, dt)` | every frame, with seconds since the last frame (at most 0.1) |
-| `onEvents(ctx, events)` | with the events of one command |
-| `rebuild(ctx, state)` | after a restore (load, rewind, chat switch). Without it, the adapter clears the scene and calls `create` again |
-| `pick(ctx, hits, event)` | after a tap, with the raycast hits under it; dispatch commands here |
-| `key(ctx, event)` | on a key press while the canvas has focus |
-| `resize(ctx, width, height)` | when the stage size changes (CSS pixels) |
-| `dispose(ctx)` | before teardown; free your own resources |
+| `create(ctx)` | Required. Builds the 3D scene from `ctx.game.state` |
+| `update(ctx, dt)` | Every frame; `dt` is seconds since last frame, capped at `0.1` |
+| `onEvents(ctx, events)` | Receives events emitted by a command |
+| `rebuild(ctx, state)` | Runs after load, rewind, or chat switch; if omitted, the scene clears and calls `create` again |
+| `pick(ctx, hits, event)` | Runs on click with raycast hits under the pointer; dispatch moves here |
+| `key(ctx, event)` | Runs on key press while the canvas has focus |
+| `resize(ctx, width, height)` | Runs when the viewport size changes (CSS pixels) |
+| `dispose(ctx)` | Runs before teardown so you can free your own resources |
 
-`ctx` gives you:
-- `THREE`, `scene`, `camera`, `renderer`, `game` and `adapter`;
-- `dispatch(name, args)`, which sends a player command;
-- `url(key)`;
-- `texture(key)`, which loads an image texture once;
-- `audio(key)`, which decodes a sound the core preloaded;
-- `active()`, which is false once this mount has ended.
+`ctx` exposes `THREE`, `scene`, `camera`, `renderer`, `game`, `adapter`, `dispatch(name, args)`, `url(key)`, `texture(key)` (loads each image texture once), `audio(key)` (decodes audio preloaded by the core), and `active()` (returns `false` once the mount has ended).
 
-The adapter has `mount(el, game)`, `unmount()`, `pause()`, `resume()`, `resize()`
-and `setMuted(on)`.
+### Returned object
 
-## Limits
+| Method | Description |
+|---|---|
+| `mount(el, game)` | Starts Three.js inside container element `el` |
+| `unmount()` | Stops Three.js and frees GPU resources |
+| `pause()`, `resume()` | Pauses or resumes rendering and audio |
+| `resize()` | Immediately fits the canvas to the container |
+| `setMuted(on)` | Toggles mute |
 
-- Never change state inside the scene. Send a command instead, or a replay will
-  not match what the player saw.
-- The drawing buffer is capped at 2.4 million pixels and a device pixel ratio of 2.
-  Keep phone scenes small. The harbor template stays under 24 draw calls and
-  20,000 triangles.
-- After anything asynchronous, check `ctx.active()` before you touch the scene.
-- Call `adapter.resize()` after you change the layout, before taking input for a new
-  turn.
-- The adapter pauses on a hidden page and when the WebGL context is lost. It rebuilds
-  when the context comes back. On `stage:close` and `dispose`, it frees geometry,
-  materials, textures and the renderer.
-- Closing the stage from your own button does not send `stage:close`. Use
-  `official/game-barrier`'s close button, which runs the same cleanup.
+## FAQ
 
-`dist/templates/harbor.mjs` is a complete small game: it exports `harborScene`
-and the harbor game definition. See `official/template-harbor`.
+**Can I mutate `game.state` directly inside the scene?**
+No. Send moves through `ctx.dispatch(name, args)` so replays match what players saw on screen.
+
+**What if the player leaves while a texture is still loading?**
+Check `if (!ctx.active()) return;` after any `await` before touching the scene so you don't mutate a disposed instance.
+
+**What are the performance limits on mobile?**
+The drawing buffer is capped at 2.4 million pixels and a device pixel ratio of 2. Keep mobile scenes light; the harbor example stays within 24 draw calls and 20,000 triangles.
+
+**Are GPU resources freed automatically on exit or WebGL context loss?**
+Yes. Rendering pauses when the page hides or WebGL context is lost, and rebuilds once the context returns. On `stage:close` and `dispose`, geometries, materials, textures, and the renderer are disposed automatically.
+
+**Why didn't cleanup run when my custom button closed the game?**
+Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `official/game-barrier` so cleanup runs properly, and call `adapter.resize()` whenever your layout changes.

@@ -1,25 +1,25 @@
-# Game core
+# Game rules and save core
 
-Game core runs the rules of a Hearthroom sandbox game. Give it an initial state and commands such as collecting a token or ending a turn. It validates each move, changes the JSON state, and tells your interface what happened.
+This component (`official/game-core`) manages your game card's rules and saves. You define the starting state and each allowed action (such as picking up a token or ending a turn). The core validates every move, updates the JSON state, and notifies your UI to redraw. When the AI makes a move, it goes through the same rules and cannot alter scores directly.
 
-## When to use it
+Progress is saved automatically to the current chat, so reloading, switching chats, or rewinding keeps the game state in sync. Paid AI turns support cost quotes and confirmation before running, and won't double-charge if the connection drops.
 
-Use it when buttons, keyboard input, and valid model tool calls need to follow the same rules. You can replay a reported move from the same starting state and seed, which helps you check whether a bug came from the rules or the display. Your card provides the interface, either directly in the DOM or with an engine adapter.
+**When to use it**: Add this component whenever your game card has programmatic rules, scores, saves, or needs buttons, keyboard controls, and AI moves to share the same validation. The other four official components install it automatically. Skip it for pure text adventures with no coded rules.
 
-## Install in a card
+## Install
 
-Sign in with an account that can read the component catalog. Check your CLI build with `hearthroom component add --help`. From the parent of your sandbox card folder, use these commands. Replace `my-game` with your folder name.
+Sign in with an account that can access the component catalog, then run these commands from the parent folder of your card (replace `my-game` with your folder name):
 
 ```sh
 hearthroom component add official/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
-The CLI records the selected version and installed folder in `hearthroom.lock.json`. Keep that file with the card so others can use the same component version.
+The CLI records the installed version and path in `hearthroom.lock.json`. Keep this file with your card so everyone gets the exact same version.
 
-## Try one move
+## Minimal example
 
-Use Node.js 24 or later. Save this as `my-game/demo-counter.mjs`. An empty SDK object is enough to test this local rule without a model call.
+Requires Node.js 24 or later. Save the script below as `my-game/demo-counter.mjs` to test a simple counter rule locally using an empty object in place of the SDK:
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -51,31 +51,59 @@ if (!move.ok) throw new Error(move.error);
 console.log(game.state.tokens); // 1
 ```
 
-Run the file to see `1`.
+Run it and you will see `1` in your terminal:
 
 ```sh
 node my-game/demo-counter.mjs
 ```
 
-## Connect it to your card
+### Wiring it to your UI
 
-The sandbox gives the card's launch function an SDK. The card build supplies the asset manifest used to look up file URLs. Pass both to `createGame(definition, sdk, { assetManifest })`. [Harbor launch example](../../cards/harbor/launch.mjs)
+When your card launches in the app, pass the provided `sdk` and your generated `assetManifest` into `createGame(definition, sdk, { assetManifest })` (see the [Harbor launch example](../../cards/harbor/launch.mjs)).
 
-Use `game.on('state:change', () => render(game.state))` to redraw after a move or restore. If the game uses saves, resume play when `await game.save.restore()` returns `true`. When the player confirms a new game, call `game.save.startNew()` and enable input only if it returns `true`.
+Subscribe to `game.on('state:change', () => render(game.state))` to keep your screen up to date. If your game uses saves, wait until `await game.save.restore()` returns `true` before enabling input. When the player chooses to start a new run, call `game.save.startNew()` and enable input once it returns `true`.
 
-| Interface | Use it to |
-| --- | --- |
-| `game.dispatch(name, args)`, `game.state` | Apply a validated move and read the resulting state. |
-| `game.log()`, `game.replay(log)`, `hashState(state)` | Reproduce a sequence from the same starting point and compare states. The replay returns a state you can inspect. |
-| `game.turn.plan(steps)`, `game.turn.run(quote, { maxCharge })` | Show the estimated cost and maximum in credits, then run after the player confirms. The maximum includes any configured repair attempts. |
-| `game.save.restore()`, `game.save.checkpoint()` | Load progress for the active conversation or save a checkpoint. |
-| `game.assets.url(key)`, `game.assets.preload(group)` | Resolve a declared asset or preload a group from the manifest. |
+## API
 
-## Limits to plan for
+### `createGame(definition, sdk, options)`
 
-- Keep state and command arguments JSON-compatible. Draw randomness from `ctx.rng` inside command handlers so replay can reproduce the move.
-- Paid turns require a working save store and verified progress in the active conversation, plus the SDK capability used by the step. When delivery is unclear, keep the turn pending. Connect `game.turn.resume({ manual: true })` to a player action that checks the original operation.
-- Keep secrets out of model inputs. Steps with hidden game state can set `replay: 'none'` and pass only the information the model needs.
-- Save storage is limited. If the core cannot verify progress or finds newer progress, use `game.locked` to ask the player to reload the page or leave and reopen the card.
+Creates a game instance bound to your rule definition, environment SDK, and asset manifest.
 
-See the integration guide and TypeScript contract for startup, paid turns, and save recovery. [Integration guide](./AGENTS.md) · [TypeScript contract](../../contracts/game.d.ts)
+| Parameter | Required | Description |
+|---|---|---|
+| `definition` | Yes | Your game spec containing `id`, `saveVersion`, `initial()`, and `commands` |
+| `sdk` | Yes | The SDK provided by the game environment; pass `{}` for local rule tests |
+| `options` | No | Extra settings such as `{ seed }` for local replay or `{ assetManifest }` at runtime |
+
+### Common methods and properties
+
+| Member | Description |
+|---|---|
+| `game.dispatch(name, args)` | Validates and applies a command, returning `{ ok, error }` |
+| `game.state` | Current game state as a JSON object |
+| `game.on('state:change', fn)` | Runs your callback after a move or restore so you can re-render |
+| `game.log()`, `game.replay(log)`, `hashState(state)` | Export action logs, replay from the same start, and compare state hashes to debug issues |
+| `game.turn.plan(steps)`, `game.turn.run(quote, { maxCharge })` | Estimate credits and max charge (including format-repair retries), then run a paid AI turn after confirmation |
+| `game.turn.resume({ manual: true })` | Rechecks a paid turn whose delivery outcome was uncertain after the player clicks to verify |
+| `game.save.restore()`, `game.save.startNew()`, `game.save.checkpoint()` | Load the current chat's save, start a fresh run, or write a checkpoint |
+| `game.assets.url(key)`, `game.assets.preload(group)` | Look up an asset URL from the manifest or preload a group of assets |
+| `game.locked` | Indicates the core locked progress due to a newer save or unverified state |
+
+For full integration details, see the [Integration guide](./AGENTS.md) and [TypeScript types](../../contracts/game.d.ts).
+
+## FAQ
+
+**Why does replaying the same log produce a different result?**
+All state and command arguments must be JSON-serializable. Whenever a rule needs randomness, use `ctx.rng` instead of `Math.random()` so replays stay deterministic.
+
+**What does a paid AI turn require, and what if the result is uncertain?**
+Paid turns require writable saves, verified progress for the current chat, and the SDK features used by that step. If delivery is uncertain, keep the unconfirmed state and call `game.turn.resume({ manual: true })` when the player asks to recheck.
+
+**How do I keep hidden game information out of the AI's context?**
+Leave secrets out of model inputs. For steps involving hidden data, set `replay: 'none'` and pass only the fields the AI is supposed to know.
+
+**What should the UI do when `game.locked` is set?**
+This means the core detected newer progress or could not verify the save. Ask the player in plain text to reload the page, or leave and reopen the card.
+
+**Does this component render any visuals?**
+No. Build your UI with plain HTML/DOM, or pair it with `official/engine-phaser` (2D) or `official/engine-three` (3D).

@@ -1,25 +1,25 @@
-# 遊戲核心
+# 遊戲規則與存檔核心
 
-遊戲核心負責沙箱遊戲的規則。你定義開局狀態和指令，例如撿一枚代幣或結束回合。核心會驗證每次操作、更新 JSON 狀態，並通知畫面發生了什麼事。
+這個組件（`official/game-core`）負責遊戲卡的規則與存檔。你寫好開局狀態和每個動作的規則（例如撿一枚代幣、結束回合），核心會檢查每次操作合不合法、更新 JSON 狀態，再通知畫面重畫。AI 想走一步棋時，也必須經過同一套規則，不能亂改分數。
 
-## 什麼時候用
+它同時幫你把進度自動存在這段對話裡：玩家重新整理、換聊天再回來、倒帶對話時，進度都對得上。花積分的 AI 步驟支援先報價再確認，斷線也不會重複扣。
 
-當按鈕、鍵盤操作和模型的工具呼叫都應遵循同一套規則時，就可以使用核心。遇到難以重現的錯誤，也能用同一個起始狀態和亂數種子回放操作，找出是規則還是畫面出了問題。畫面由你的卡片提供，可以直接使用 DOM，也可以搭配遊戲引擎適配。
+**什麼時候用**：只要你的遊戲卡有程式規則、分數、存檔，或需要讓按鈕、鍵盤和 AI 共用同一套操作檢查，就裝這個組件。其他四個官方組件都會自動帶上它。如果你的卡只靠 AI 文字推進、沒有程式規則（例如純文字冒險），就不需要裝。
 
-## 安裝到卡片
+## 安裝
 
-先登入可存取組件目錄的帳號，再用 `hearthroom component add --help` 確認 CLI 支援組件指令。從沙箱卡片資料夾的上一層執行，將 `my-game` 換成你的資料夾名稱。
+先登入能存取組件目錄的帳號，從卡片資料夾的上一層執行（把 `my-game` 換成你的資料夾名）：
 
 ```sh
 hearthroom component add official/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
-CLI 會把安裝版本和目錄寫入 `hearthroom.lock.json`。請把這份檔案和卡片留在一起，方便其他人使用同一個組件版本。
+CLI 會把安裝版本和目錄記在 `hearthroom.lock.json`，把這份檔案和卡片留在一起，其他人就能裝到同一個版本。
 
-## 試跑一次操作
+## 最小範例
 
-需使用 Node.js 24 或更新版本。把以下範例存成 `my-game/demo-counter.mjs`。本機用空物件代替 SDK，即可試跑計數規則。
+下面範例需要 Node.js 24 或更新版本。存成 `my-game/demo-counter.mjs`，在本機用空物件代替 SDK，就能直接跑通計數規則：
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -51,31 +51,59 @@ if (!move.ok) throw new Error(move.error);
 console.log(game.state.tokens); // 1
 ```
 
-執行後，終端機會顯示 `1`。
+執行後，終端機會印出 `1`：
 
 ```sh
 node my-game/demo-counter.mjs
 ```
 
-## 接到卡片的畫面
+### 接到卡片畫面
 
-卡片啟動時由沙箱提供 SDK，建卡流程會提供用來查素材網址的清單。呼叫 `createGame(definition, sdk, { assetManifest })` 時把兩者傳入。[港口卡啟動範例](../../cards/harbor/launch.mjs)
+卡片正式啟動時，環境會提供 `sdk`，建卡流程會產生素材網址清單 `assetManifest`，一起傳進 `createGame(definition, sdk, { assetManifest })` 即可（參考 [港口卡啟動範例](../../cards/harbor/launch.mjs)）。
 
-用 `game.on('state:change', () => render(game.state))` 在操作或還原後更新畫面。若遊戲支援存檔，等 `await game.save.restore()` 回傳 `true` 再開放操作。玩家確認開新局時呼叫 `game.save.startNew()`，回傳 `true` 才開放操作。
+用 `game.on('state:change', () => render(game.state))` 讓畫面跟著狀態更新。如果遊戲有存檔，先等 `await game.save.restore()` 回傳 `true` 再開放操作；玩家確認開新局時呼叫 `game.save.startNew()`，同樣等回傳 `true` 再開放。
 
-| 介面 | 用途 |
-| --- | --- |
-| `game.dispatch(name, args)`、`game.state` | 驗證並執行操作，再讀取更新後的狀態。 |
-| `game.log()`、`game.replay(log)`、`hashState(state)` | 從相同起點回放操作並比對狀態。回放會傳回可檢查的狀態。 |
-| `game.turn.plan(steps)`、`game.turn.run(quote, { maxCharge })` | 先顯示預估積分與上限，玩家確認後再執行。上限已包含設定的格式修復重問。 |
-| `game.save.restore()`、`game.save.checkpoint()` | 讀取目前對話的進度，或存下一個檢查點。 |
-| `game.assets.url(key)`、`game.assets.preload(group)` | 取得清單裡的素材網址，或預載一組素材。 |
+## API
 
-## 使用限制
+### `createGame(definition, sdk, options)`
 
-- 狀態和指令參數要能存成 JSON。需要亂數時，在指令處理程式裡使用 `ctx.rng`，回放才能得到相同結果。
-- 付費回合需要可寫的存檔、經核對的當前對話進度及該步驟使用的 SDK 能力。送出結果不明時保留尚未確認的狀態，等玩家按下核對再呼叫 `game.turn.resume({ manual: true })`。
-- 請把機密資訊留在模型輸入以外。含隱藏資訊的步驟可設定 `replay: 'none'`，並只傳入模型需要知道的資訊。
-- 存檔容量有限。核心發現較新進度或無法核對時，依 `game.locked` 提示玩家重新整理網頁，或離開後再進入這張卡片。
+建立遊戲實例，綁定規則定義、環境 SDK 與素材清單。
 
-啟動流程、付費回合和存檔還原的接法見下列文件。[整合指南](./AGENTS.md) · [TypeScript 型別](../../contracts/game.d.ts)
+| 參數 | 必填 | 說明 |
+|---|---|---|
+| `definition` | 是 | 遊戲定義物件，包含 `id`、`saveVersion`、`initial()` 與 `commands` |
+| `sdk` | 是 | 遊戲環境提供的 SDK 物件；本機單獨測試規則時可傳 `{}` |
+| `options` | 否 | 額外設定，例如本機重播用的 `{ seed }` 或正式啟動用的 `{ assetManifest }` |
+
+### 常用方法與屬性
+
+| 成員 | 說明 |
+|---|---|
+| `game.dispatch(name, args)` | 驗證並執行一個動作，回傳執行結果（`{ ok, error }`） |
+| `game.state` | 讀取目前的遊戲狀態（JSON 物件） |
+| `game.on('state:change', fn)` | 狀態變更或還原後觸發回呼，用來更新畫面 |
+| `game.log()`、`game.replay(log)`、`hashState(state)` | 匯出操作紀錄、從相同起點重播並比對狀態雜湊，方便排查 bug |
+| `game.turn.plan(steps)`、`game.turn.run(quote, { maxCharge })` | 先計算預估積分與上限（含格式修復重問），玩家確認後再執行付費 AI 回合 |
+| `game.turn.resume({ manual: true })` | 付費回合送出結果不明時，等玩家點擊核對後繼續確認狀態 |
+| `game.save.restore()`、`game.save.startNew()`、`game.save.checkpoint()` | 讀取目前對話的存檔、開新局，或主動存下一個檢查點 |
+| `game.assets.url(key)`、`game.assets.preload(group)` | 從素材清單查詢網址，或預先載入一整組素材 |
+| `game.locked` | 進度因發現較新存檔或無法核對而鎖定時的狀態 |
+
+更多整合細節見 [整合指南](./AGENTS.md) 與 [TypeScript 型別](../../contracts/game.d.ts)。
+
+## 常見問題
+
+**為什麼用同一份紀錄重播，結果跟原本不一樣？**
+狀態和動作參數都必須能序列化成 JSON；規則裡如果需要亂數，改用 `ctx.rng` 而不是 `Math.random()`，重播才會得到完全相同的結果。
+
+**付費 AI 回合需要什麼條件？送出結果不明時怎麼辦？**
+付費回合需要可寫入的存檔、已核對的目前對話進度，以及該步驟所需的 SDK 功能。如果送出後結果不明，先保留尚未確認的狀態，等玩家手動按核對再呼叫 `game.turn.resume({ manual: true })`。
+
+**遊戲裡有不想讓 AI 看到的隱藏資訊怎麼辦？**
+不要把機密或隱藏資料放進模型輸入。含隱藏資訊的步驟可以設 `replay: 'none'`，並只傳入模型當下需要知道的欄位。
+
+**`game.locked` 上鎖時，畫面該怎麼處理？**
+這表示核心偵測到較新的存檔進度，或目前無法核對進度。請用文字提示玩家重新整理網頁，或離開後再重新進入這張卡片。
+
+**組件本身包含遊戲畫面嗎？**
+不包含。畫面可以直接用一般網頁元素（HTML/DOM）寫，也可以搭配 `official/engine-phaser`（2D）或 `official/engine-three`（3D）。

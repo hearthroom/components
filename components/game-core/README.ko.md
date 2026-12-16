@@ -1,25 +1,25 @@
-# 게임 코어
+# 게임 규칙과 저장 코어
 
-게임 코어는 Hearthroom 샌드박스 게임의 규칙을 실행하는 컴포넌트입니다. 시작 상태와 토큰 줍기, 턴 끝내기 같은 명령을 정의하면 코어가 동작을 검사하고 JSON 상태를 갱신한 뒤 결과를 화면에 알립니다.
+이 컴포넌트(`official/game-core`)는 게임 카드의 규칙과 저장을 관리해요. 시작 상태와 각 행동의 규칙(예: 토큰 줍기, 턴 끝내기)을 적어 두면, 코어가 매 조작이 유효한지 검사하고 JSON 상태를 업데이트한 뒤 화면에 다시 그리라고 알려 줘요. AI가 한 수를 둘 때도 똑같은 규칙을 거치기 때문에 점수를 마음대로 바꿀 수 없어요.
 
-## 언제 사용하나요?
+진행 상황은 현재 대화에 자동으로 저장돼요. 새로고침하거나 다른 대화에 다녀오거나 대화를 되감아도 게임 상태가 어긋나지 않아요. 포인트가 드는 AI 단계는 미리 예상 비용을 보여 주고 확인받은 뒤 실행하며, 연결이 끊겨도 중복 차감되지 않아요.
 
-버튼, 키보드 입력, 모델의 도구 호출에 같은 규칙을 적용할 때 사용합니다. 문제가 생긴 플레이를 같은 시작 상태와 난수 시드로 재현하면 규칙이 어떻게 동작했는지 확인할 수 있습니다. 화면은 카드에서 DOM으로 구성하거나 게임 엔진 어댑터로 그릴 수 있습니다.
+**언제 쓰나요**: 코드로 규칙, 점수, 저장을 다루는 모든 게임 카드에 사용하세요. 다른 공식 컴포넌트 네 가지도 자동으로 이걸 함께 설치해요. 코드 규칙 없이 AI 텍스트만으로 진행하는 순수 텍스트 어드벤처라면 필요 없어요.
 
-## 카드에 설치하기
+## 설치
 
-컴포넌트 카탈로그에 접근할 수 있는 계정으로 로그인한 뒤 `hearthroom component add --help`로 CLI가 컴포넌트 명령을 지원하는지 확인하세요. 샌드박스 카드 폴더의 상위 폴더에서 실행하고, `my-game`을 실제 폴더 이름으로 바꾸세요.
+컴포넌트 카탈로그에 접근할 수 있는 계정으로 로그인한 뒤, 카드 폴더의 상위 디렉터리에서 실행하세요(`my-game`은 내 폴더 이름으로 바꿔 주세요).
 
 ```sh
 hearthroom component add official/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
-선택한 버전과 설치 경로는 `hearthroom.lock.json`에 기록됩니다. 다른 제작자도 같은 버전을 사용할 수 있도록 카드와 함께 보관하세요.
+CLI가 설치한 버전과 경로를 `hearthroom.lock.json`에 기록해요. 이 파일을 카드와 함께 보관하면 다른 사람도 같은 버전을 쓸 수 있어요.
 
-## 동작 한 번 실행하기
+## 최소 예제
 
-Node.js 24 이상을 사용하세요. 예제를 `my-game/demo-counter.mjs`로 저장하세요. 로컬에서는 빈 객체를 SDK로 전달해 카운터 규칙을 확인할 수 있습니다.
+Node.js 24 이상이 필요해요. 아래 코드를 `my-game/demo-counter.mjs`로 저장하면, 로컬에서 SDK 대신 빈 객체를 넘겨 카운터 규칙을 바로 실행해 볼 수 있어요.
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -51,31 +51,59 @@ if (!move.ok) throw new Error(move.error);
 console.log(game.state.tokens); // 1
 ```
 
-실행하면 터미널에 `1`이 출력됩니다.
+실행하면 터미널에 `1`이 출력돼요.
 
 ```sh
 node my-game/demo-counter.mjs
 ```
 
-## 카드에 연결하기
+### 카드 화면에 연결하기
 
-샌드박스에서 카드의 시작 함수에 SDK를 전달합니다. 카드 빌드에서는 에셋 URL을 찾는 데 쓰는 매니페스트를 준비합니다. 둘 다 `createGame(definition, sdk, { assetManifest })`에 전달하세요. [항구 카드 시작 예제](../../cards/harbor/launch.mjs)
+카드가 실제로 실행될 때는 환경이 넘겨주는 `sdk`와 빌드 과정에서 만든 에셋 매니페스트 `assetManifest`를 `createGame(definition, sdk, { assetManifest })`에 함께 전달하세요([항구 카드 실행 예제](../../cards/harbor/launch.mjs) 참고).
 
-`game.on('state:change', () => render(game.state))`로 동작이나 복원 후 화면을 갱신하세요. 저장 기능을 쓰는 게임은 `await game.save.restore()`가 `true`를 반환하면 플레이를 재개합니다. 플레이어가 새 게임을 확인하면 `game.save.startNew()`를 호출하고, `true`를 반환할 때만 입력을 받으세요.
+`game.on('state:change', () => render(game.state))`로 상태가 바뀌거나 복원될 때마다 화면을 갱신해요. 저장 기능을 쓴다면 `await game.save.restore()`가 `true`를 반환한 뒤에 조작을 열어 주세요. 플레이어가 새 게임을 시작하기로 하면 `game.save.startNew()`를 호출하고 역시 `true`를 확인한 뒤 조작을 허용하세요.
 
-| 인터페이스 | 쓰임새 |
-| --- | --- |
-| `game.dispatch(name, args)`, `game.state` | 동작을 검사하고 실행한 다음 갱신된 상태를 읽습니다. |
-| `game.log()`, `game.replay(log)`, `hashState(state)` | 같은 시작점에서 동작을 리플레이하고 상태를 비교합니다. 리플레이는 확인할 상태를 반환합니다. |
-| `game.turn.plan(steps)`, `game.turn.run(quote, { maxCharge })` | 예상 포인트와 한도를 보여 주고 플레이어가 확인하면 실행합니다. 설정된 형식 수정 재요청은 한도에 포함됩니다. |
-| `game.save.restore()`, `game.save.checkpoint()` | 현재 대화의 진행 상태를 복원하거나 체크포인트를 저장합니다. |
-| `game.assets.url(key)`, `game.assets.preload(group)` | 매니페스트에 등록된 에셋 URL을 가져오거나 그룹 단위로 미리 불러옵니다. |
+## API
 
-## 사용 시 제약
+### `createGame(definition, sdk, options)`
 
-- 상태와 명령의 인자는 JSON으로 표현할 수 있어야 합니다. 명령 처리에서 난수가 필요하면 `ctx.rng`를 사용해 같은 동작을 재현할 수 있게 하세요.
-- 포인트가 드는 턴에는 쓰기 가능한 저장소, 현재 대화에서 확인된 진행 상태, 해당 단계에 필요한 SDK 기능이 있어야 합니다. 전송 결과가 불확실하면 보류하고, 플레이어가 결과 확인을 선택했을 때 `game.turn.resume({ manual: true })`를 호출하세요.
-- 비밀 정보는 모델 입력에서 제외하세요. 숨김 상태를 쓰는 단계는 `replay: 'none'`을 지정하고 모델에 필요한 정보만 전달할 수 있습니다.
-- 저장 공간에는 한도가 있습니다. 다른 화면의 최신 진행 상태가 발견되거나 현재 상태를 확인할 수 없으면 `game.locked`에 따라 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열도록 안내하세요.
+규칙 정의, 환경 SDK, 에셋 매니페스트를 연결해 게임 인스턴스를 만들어요.
 
-시작 절차, 포인트가 드는 턴, 저장 상태 복원은 아래 문서를 참고하세요. [연동 가이드](./AGENTS.md) · [TypeScript 타입](../../contracts/game.d.ts)
+| 매개변수 | 필수 | 설명 |
+|---|---|---|
+| `definition` | 예 | `id`, `saveVersion`, `initial()`, `commands`를 담은 게임 정의 객체 |
+| `sdk` | 예 | 게임 환경에서 제공하는 SDK 객체. 로컬 규칙 테스트 시 `{}` 전달 가능 |
+| `options` | 아니오 | 로컬 리플레이용 `{ seed }`나 실제 실행용 `{ assetManifest }` 등 추가 설정 |
+
+### 주요 메서드와 속성
+
+| 멤버 | 설명 |
+|---|---|
+| `game.dispatch(name, args)` | 조작을 검증하고 실행해 `{ ok, error }` 결과를 반환해요 |
+| `game.state` | 현재 게임 상태(JSON 객체)를 읽어요 |
+| `game.on('state:change', fn)` | 상태 변경이나 복원 후 콜백을 실행해 화면을 갱신해요 |
+| `game.log()`, `game.replay(log)`, `hashState(state)` | 조작 로그를 내보내고 같은 시작점에서 리플레이해 상태 해시를 비교해요 |
+| `game.turn.plan(steps)`, `game.turn.run(quote, { maxCharge })` | 예상 포인트와 상한(형식 복구 재요청 포함)을 계산해 확인 후 유료 AI 턴을 실행해요 |
+| `game.turn.resume({ manual: true })` | 유료 턴 전송 결과가 불명확할 때 플레이어가 확인을 누르면 상태를 다시 조회해요 |
+| `game.save.restore()`, `game.save.startNew()`, `game.save.checkpoint()` | 현재 대화의 저장을 불러오거나 새 게임을 시작하고 체크포인트를 남겨요 |
+| `game.assets.url(key)`, `game.assets.preload(group)` | 매니페스트에서 에셋 URL을 찾거나 그룹 단위로 미리 불러와요 |
+| `game.locked` | 더 최신 진행이 발견됐거나 검증할 수 없어 잠긴 상태를 알려 줘요 |
+
+자세한 연동 방법은 [통합 가이드](./AGENTS.md)와 [TypeScript 타입 정의](../../contracts/game.d.ts)를 참고하세요.
+
+## 자주 묻는 질문
+
+**같은 로그를 리플레이했는데 결과가 다르게 나와요.**
+상태와 명령 인자는 모두 JSON으로 직렬화할 수 있어야 해요. 규칙 안에서 난수가 필요하면 `Math.random()` 대신 `ctx.rng`를 써야 리플레이 결과가 일치해요.
+
+**유료 AI 턴의 조건은 무엇이고, 전송 결과가 불확실할 땐 어떻게 하나요?**
+쓰기 가능한 저장, 검증된 현재 대화 진행, 그리고 해당 단계에 필요한 SDK 기능이 갖춰져 있어야 해요. 결과가 불확실할 때는 미확정 상태를 유지하다가, 플레이어가 확인 버튼을 누르면 `game.turn.resume({ manual: true })`를 호출하세요.
+
+**AI에게 숨겨야 하는 비공개 정보는 어떻게 다루나요?**
+비밀 정보는 모델 입력에 넣지 마세요. 숨겨진 정보가 포함된 단계는 `replay: 'none'`으로 설정하고, AI가 알아도 되는 필드만 전달하세요.
+
+**`game.locked`가 잠겼을 때 화면은 어떻게 보여 주나요?**
+더 최신 저장이 있거나 현재 진행을 검증할 수 없다는 뜻이에요. 페이지를 새로고침하거나 나갔다가 다시 들어오도록 안내 문구를 표시해 주세요.
+
+**이 컴포넌트 안에 화면 렌더링 기능도 들어 있나요?**
+아니요. 화면은 일반 HTML/DOM으로 만들거나 `official/engine-phaser`(2D), `official/engine-three`(3D)와 함께 구성하세요.
