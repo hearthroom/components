@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { indexOfficial } from '../scripts/index-official.mjs';
+import { indexOfficial, resolveIndexTarget } from '../scripts/index-official.mjs';
 
 const commit = '1'.repeat(40);
 const key = 'fixture-index-key';
@@ -9,6 +9,36 @@ const reply = (response, calls = []) => async (url, request) => {
   calls.push({ url, ...request, body: JSON.parse(request.body) });
   return response();
 };
+
+test('manual indexing resolves an existing exact tag from a workflow on main', () => {
+  const calls = [];
+  const git = (...args) => { calls.push(args); return commit; };
+  const target = resolveIndexTarget({ event: 'workflow_dispatch', ref: 'refs/heads/main', tag: 'engine-phaser@1.0.1' }, git);
+  assert.deepEqual(target, { ref: 'refs/tags/engine-phaser@1.0.1', commit });
+  assert.deepEqual(calls, [
+    ['fetch', '--no-tags', 'https://github.com/hearthroom/components.git', 'refs/tags/engine-phaser@1.0.1'],
+    ['rev-parse', '--verify', 'FETCH_HEAD^{commit}'],
+  ]);
+});
+
+test('manual indexing rejects non-release tags and workflow runs outside main before using Git', () => {
+  const noGit = () => assert.fail('unexpected Git command');
+  const input = { event: 'workflow_dispatch', ref: 'refs/heads/main', tag: 'engine-three@1.0.0' };
+  assert.throws(() => resolveIndexTarget({ ...input, ref: 'refs/heads/topic' }, noGit), /requires main/);
+  for (const tag of ['', 'main', 'refs/tags/engine-three@1.0.0', 'engine-three@1.0.0\n', 'engine-three@1.0.0\nother=x']) {
+    assert.throws(() => resolveIndexTarget({ ...input, tag }, noGit), /invalid release tag/);
+  }
+  assert.throws(() => resolveIndexTarget(input, () => { throw new Error('Git error'); }), /could not resolve release tag/);
+});
+
+test('a push uses the checked-out commit even if its tag has moved subsequently', () => {
+  const ref = 'refs/tags/game-core@1.0.0';
+  const git = (...args) => {
+    assert.deepEqual(args, ['rev-parse', '--verify', 'HEAD^{commit}']);
+    return commit;
+  };
+  assert.deepEqual(resolveIndexTarget({ event: 'push', ref }, git), { ref, commit });
+});
 
 test('a main push submits the exact official source snapshot', async () => {
   const calls = [];

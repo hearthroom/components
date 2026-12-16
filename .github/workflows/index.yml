@@ -4,13 +4,22 @@ on:
   push:
     branches: [main]
     tags: ['*@*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing component release tag, for example game-core@1.0.0
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   index:
-    if: github.repository == 'hearthroom/components' && !github.event.deleted
+    if: >-
+      github.repository == 'hearthroom/components' &&
+      ((github.event_name == 'push' && !github.event.deleted) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -21,11 +30,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Resolve the source or version commit
+        id: target
+        env:
+          GAME_COMPONENT_TAG: ${{ inputs.tag }}
+        run: node scripts/index-official.mjs target >> "$GITHUB_OUTPUT"
       - name: Submit the indexed commit
         env:
+          GAME_COMPONENT_REF: ${{ steps.target.outputs.ref }}
+          GAME_COMPONENT_COMMIT: ${{ steps.target.outputs.commit }}
           GAME_COMPONENT_INDEX_KEY: ${{ secrets.GAME_COMPONENT_INDEX_KEY }}
-        shell: bash
-        run: |
-          GAME_COMPONENT_COMMIT=$(git rev-parse --verify 'HEAD^{commit}')
-          export GAME_COMPONENT_COMMIT
-          node scripts/index-official.mjs
+        run: node scripts/index-official.mjs

@@ -1,12 +1,32 @@
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const origin = 'https://sukisuki.ai';
-const source = 'github:hearthroom/components';
+const repository = 'hearthroom/components';
+const source = `github:${repository}`;
 const number = '(?:0|[1-9][0-9]*)';
 const prereleaseId = `(?:${number}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)`;
 const buildId = '[0-9a-zA-Z-]+';
 const version = `${number}\\.${number}\\.${number}(?:-${prereleaseId}(?:\\.${prereleaseId})*)?(?:\\+${buildId}(?:\\.${buildId})*)?`;
-const releaseRef = new RegExp(`^refs/tags/([a-z0-9-]{2,48})@(${version})$`);
+const releaseRef = new RegExp(`^refs/tags/([a-z0-9-]{2,48})@(${version})(?![\\s\\S])`);
+
+function gitCommand(...args) {
+  return execFileSync('git', args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+export function resolveIndexTarget({ event, ref, tag }, git = gitCommand) {
+  if (event === 'push') return { ref, commit: git('rev-parse', '--verify', 'HEAD^{commit}') };
+  if (event !== 'workflow_dispatch' || ref !== 'refs/heads/main') throw new Error('manual indexing requires main');
+
+  const tagRef = `refs/tags/${tag}`;
+  if (!releaseRef.test(tagRef)) throw new Error('invalid release tag');
+  try {
+    git('fetch', '--no-tags', `https://github.com/${repository}.git`, tagRef);
+    return { ref: tagRef, commit: git('rev-parse', '--verify', 'FETCH_HEAD^{commit}') };
+  } catch {
+    throw new Error('could not resolve release tag');
+  }
+}
 
 export async function indexOfficial({ ref, commit, key }, request = fetch) {
   const snapshot = ref === 'refs/heads/main';
@@ -56,11 +76,20 @@ export async function indexOfficial({ ref, commit, key }, request = fetch) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    console.log(await indexOfficial({
-      ref: process.env.GITHUB_REF,
-      commit: process.env.GAME_COMPONENT_COMMIT,
-      key: process.env.GAME_COMPONENT_INDEX_KEY,
-    }));
+    if (process.argv[2] === 'target') {
+      const { ref, commit } = resolveIndexTarget({
+        event: process.env.GITHUB_EVENT_NAME,
+        ref: process.env.GITHUB_REF,
+        tag: process.env.GAME_COMPONENT_TAG,
+      });
+      console.log(`ref=${ref}\ncommit=${commit}`);
+    } else {
+      console.log(await indexOfficial({
+        ref: process.env.GAME_COMPONENT_REF,
+        commit: process.env.GAME_COMPONENT_COMMIT,
+        key: process.env.GAME_COMPONENT_INDEX_KEY,
+      }));
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
