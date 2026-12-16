@@ -1,6 +1,6 @@
 {
   "id": "official/game-barrier",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "kind": "ui",
   "engine": "none",
   "license": "MIT",
@@ -9,11 +9,17 @@
   ],
   "title": {
     "zh-Hant": "遊戲擋板與回到遊戲",
-    "en": "Game barriers and return entry"
+    "en": "Game barrier and Back to game",
+    "zh-Hans": "游戏挡板与回到游戏",
+    "ja": "ゲームの案内画面と「ゲームに戻る」入口",
+    "ko": "게임 차단 화면과 “게임으로” 입구"
   },
   "summary": {
-    "zh-Hant": "站台不能玩時的整頁說明、主對話那一步沒有完成時的對話框，以及關掉舞台後輸入列上方的「回到遊戲」。五種語言，顏色跟著遊玩殼。",
-    "en": "A full-stage notice when the site cannot run the card, a dialog when a main-chat step did not finish, and a Back to game entry above the composer after the stage closes. Five languages, colours from the play shell."
+    "zh-Hant": "站台不能玩、主對話沒完成時的擋板，舞台關閉後的「回到遊戲」，以及回到對話的按鈕。五語，顏色跟隨對話頁主題。",
+    "en": "Barriers for when the site can't run a card or a main-chat step fails, a Back to game entry after the stage closes, and a button back to the chat. Five languages.",
+    "zh-Hans": "站点无法游玩、主对话没完成时的挡板，舞台关闭后的“回到游戏”，以及回到对话的按钮。支持五种语言，颜色跟随对话页主题。",
+    "ja": "サイトで遊べないときや会話ステップが終わらないときの案内画面、ステージを閉じたあとの「ゲームに戻る」、会話に戻るボタン。5 言語対応。",
+    "ko": "사이트에서 플레이할 수 없거나 대화 단계가 끝나지 않을 때의 안내 화면, 스테이지를 닫은 뒤의 “게임으로”, 대화로 돌아가는 버튼. 5개 언어 지원."
   },
   "rating": "G",
   "cover": "media/cover.webp",
@@ -29,7 +35,7 @@
     {
       "path": "dist/index.mjs",
       "bytes": 25407,
-      "sha256": "7fc89e0eef88e2735065d7a36899d5918fa69e4b79a59cd0f6d8984519d5b876",
+      "sha256": "067bae03ddb0942ded83bdc64c1a963a8eb05a5b500e7280017c205300427bab",
       "license": "MIT"
     }
   ],

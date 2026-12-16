@@ -1,6 +1,6 @@
 {
   "id": "official/engine-three",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "engine-adapter",
   "engine": "three",
   "license": "MIT",
@@ -9,11 +9,17 @@
   ],
   "title": {
     "zh-Hant": "Three.js 適配",
-    "en": "Three.js adapter"
+    "en": "Three.js adapter",
+    "zh-Hans": "Three.js 适配",
+    "ja": "Three.js アダプター",
+    "ko": "Three.js 어댑터"
   },
   "summary": {
-    "zh-Hant": "Three.js r187 與適配層打包成單一模組，用幾何物件加圖片貼圖搭 3D 場景。附港口範本。",
-    "en": "Three.js r187 and the adapter in one module, for 3D scenes built from geometry and image textures. Includes the harbor template."
+    "zh-Hant": "Three.js r187 的 3D 適配：用幾何物件與圖片貼圖搭場景，附港口範本。",
+    "en": "Three.js r187 scenes for 3D games, built from geometry and image textures. Includes the harbor template.",
+    "zh-Hans": "Three.js r187 的 3D 适配：用几何体和图片纹理搭场景，附港口模板。",
+    "ja": "Three.js r187 の 3D シーン（形状と画像テクスチャで構成）。港テンプレート付き。",
+    "ko": "Three.js r187 3D 씬, 지오메트리와 이미지 텍스처로 구성. 항구 템플릿 포함."
   },
   "rating": "G",
   "cover": "media/cover.webp",

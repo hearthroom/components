@@ -1,6 +1,6 @@
 {
   "id": "official/engine-phaser",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "kind": "engine-adapter",
   "engine": "phaser",
   "license": "MIT",
@@ -9,11 +9,17 @@
   ],
   "title": {
     "zh-Hant": "Phaser 4 適配",
-    "en": "Phaser 4 adapter"
+    "en": "Phaser 4 adapter",
+    "zh-Hans": "Phaser 4 适配",
+    "ja": "Phaser 4 アダプター",
+    "ko": "Phaser 4 어댑터"
   },
   "summary": {
-    "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景，畫面只讀遊戲狀態，點擊轉成命令。附港口範本。",
-    "en": "Runs a Phaser 4.3 scene on the full-page stage. The scene reads game state and turns taps into commands. Includes the harbor template."
+    "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景的 2D 適配，附港口範本。",
+    "en": "Phaser 4.3 scenes on the full-page stage, for 2D games. Includes the harbor template.",
+    "zh-Hans": "在全页舞台上运行 Phaser 4.3 场景的 2D 适配，附港口模板。",
+    "ja": "ページ全体のステージで動く Phaser 4.3 のシーン（2D ゲーム向け）。港テンプレート付き。",
+    "ko": "전체 화면 스테이지에서 실행하는 Phaser 4.3 씬, 2D 게임용. 항구 템플릿 포함."
   },
   "rating": "G",
   "cover": "media/cover.webp",

@@ -1,6 +1,6 @@
 {
   "id": "official/template-harbor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "template",
   "engine": "none",
   "license": "MIT",
@@ -9,11 +9,17 @@
   ],
   "title": {
     "zh-Hant": "港口範本",
-    "en": "Harbor template"
+    "en": "Harbor template",
+    "zh-Hans": "港口模板",
+    "ja": "港テンプレート",
+    "ko": "항구 템플릿"
   },
   "summary": {
-    "zh-Hant": "最小可玩的遊戲定義：開船載貨、回港賣錢，港務長用一次 AI 呼叫決定下一段的天氣。",
-    "en": "A minimal playable game: sail, collect cargo, sell at the dock, and let the harbormaster set the next leg’s weather with one AI call."
+    "zh-Hant": "開船載貨、回港賣錢的最小可玩遊戲，港務長用一次額外 AI 呼叫決定下一段天氣。",
+    "en": "A minimal playable game: sail, collect cargo, sell at the dock. The harbormaster sets the next leg's weather with one extra AI call.",
+    "zh-Hans": "开船装货、回港卖钱的最小可玩游戏，港务长用一次额外 AI 调用决定下一段天气。",
+    "ja": "船で積み荷を集めて港で売る、最小限の遊べるゲーム。港長が追加のAI呼び出し 1 回で次の航路の天気を決めます。",
+    "ko": "배로 화물을 모아 부두에서 파는 가장 작은 플레이 가능 게임. 항만 관리인이 추가 AI 호출 한 번으로 다음 구간의 날씨를 정해요."
   },
   "rating": "G",
   "cover": "media/cover.webp",

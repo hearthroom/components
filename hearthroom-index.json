@@ -3,16 +3,22 @@
   "components": [
     {
       "id": "official/engine-phaser",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "engine-adapter",
       "engine": "phaser",
       "title": {
         "en": "Phaser 4 adapter",
+        "ja": "Phaser 4 アダプター",
+        "ko": "Phaser 4 어댑터",
+        "zh-Hans": "Phaser 4 适配",
         "zh-Hant": "Phaser 4 適配"
       },
       "summary": {
-        "en": "Runs a Phaser 4.3 scene on the full-page stage. The scene reads game state and turns taps into commands. Includes the harbor template.",
-        "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景，畫面只讀遊戲狀態，點擊轉成命令。附港口範本。"
+        "en": "Phaser 4.3 scenes on the full-page stage, for 2D games. Includes the harbor template.",
+        "ja": "ページ全体のステージで動く Phaser 4.3 のシーン（2D ゲーム向け）。港テンプレート付き。",
+        "ko": "전체 화면 스테이지에서 실행하는 Phaser 4.3 씬, 2D 게임용. 항구 템플릿 포함.",
+        "zh-Hans": "在全页舞台上运行 Phaser 4.3 场景的 2D 适配，附港口模板。",
+        "zh-Hant": "在全頁舞台上跑 Phaser 4.3 場景的 2D 適配，附港口範本。"
       },
       "rating": "G",
       "license": "MIT",
@@ -20,16 +26,22 @@
     },
     {
       "id": "official/engine-three",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "engine-adapter",
       "engine": "three",
       "title": {
         "en": "Three.js adapter",
+        "ja": "Three.js アダプター",
+        "ko": "Three.js 어댑터",
+        "zh-Hans": "Three.js 适配",
         "zh-Hant": "Three.js 適配"
       },
       "summary": {
-        "en": "Three.js r187 and the adapter in one module, for 3D scenes built from geometry and image textures. Includes the harbor template.",
-        "zh-Hant": "Three.js r187 與適配層打包成單一模組，用幾何物件加圖片貼圖搭 3D 場景。附港口範本。"
+        "en": "Three.js r187 scenes for 3D games, built from geometry and image textures. Includes the harbor template.",
+        "ja": "Three.js r187 の 3D シーン（形状と画像テクスチャで構成）。港テンプレート付き。",
+        "ko": "Three.js r187 3D 씬, 지오메트리와 이미지 텍스처로 구성. 항구 템플릿 포함.",
+        "zh-Hans": "Three.js r187 的 3D 适配：用几何体和图片纹理搭场景，附港口模板。",
+        "zh-Hant": "Three.js r187 的 3D 適配：用幾何物件與圖片貼圖搭場景，附港口範本。"
       },
       "rating": "G",
       "license": "MIT",
@@ -37,16 +49,22 @@
     },
     {
       "id": "official/game-barrier",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "ui",
       "engine": "none",
       "title": {
-        "en": "Game barriers and return entry",
+        "en": "Game barrier and Back to game",
+        "ja": "ゲームの案内画面と「ゲームに戻る」入口",
+        "ko": "게임 차단 화면과 “게임으로” 입구",
+        "zh-Hans": "游戏挡板与回到游戏",
         "zh-Hant": "遊戲擋板與回到遊戲"
       },
       "summary": {
-        "en": "A full-stage notice when the site cannot run the card, a dialog when a main-chat step did not finish, and a Back to game entry above the composer after the stage closes. Five languages, colours from the play shell.",
-        "zh-Hant": "站台不能玩時的整頁說明、主對話那一步沒有完成時的對話框，以及關掉舞台後輸入列上方的「回到遊戲」。五種語言，顏色跟著遊玩殼。"
+        "en": "Barriers for when the site can't run a card or a main-chat step fails, a Back to game entry after the stage closes, and a button back to the chat. Five languages.",
+        "ja": "サイトで遊べないときや会話ステップが終わらないときの案内画面、ステージを閉じたあとの「ゲームに戻る」、会話に戻るボタン。5 言語対応。",
+        "ko": "사이트에서 플레이할 수 없거나 대화 단계가 끝나지 않을 때의 안내 화면, 스테이지를 닫은 뒤의 “게임으로”, 대화로 돌아가는 버튼. 5개 언어 지원.",
+        "zh-Hans": "站点无法游玩、主对话没完成时的挡板，舞台关闭后的“回到游戏”，以及回到对话的按钮。支持五种语言，颜色跟随对话页主题。",
+        "zh-Hant": "站台不能玩、主對話沒完成時的擋板，舞台關閉後的「回到遊戲」，以及回到對話的按鈕。五語，顏色跟隨對話頁主題。"
       },
       "rating": "G",
       "license": "MIT",
@@ -71,16 +89,22 @@
     },
     {
       "id": "official/template-harbor",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "template",
       "engine": "none",
       "title": {
         "en": "Harbor template",
+        "ja": "港テンプレート",
+        "ko": "항구 템플릿",
+        "zh-Hans": "港口模板",
         "zh-Hant": "港口範本"
       },
       "summary": {
-        "en": "A minimal playable game: sail, collect cargo, sell at the dock, and let the harbormaster set the next leg’s weather with one AI call.",
-        "zh-Hant": "最小可玩的遊戲定義：開船載貨、回港賣錢，港務長用一次 AI 呼叫決定下一段的天氣。"
+        "en": "A minimal playable game: sail, collect cargo, sell at the dock. The harbormaster sets the next leg's weather with one extra AI call.",
+        "ja": "船で積み荷を集めて港で売る、最小限の遊べるゲーム。港長が追加のAI呼び出し 1 回で次の航路の天気を決めます。",
+        "ko": "배로 화물을 모아 부두에서 파는 가장 작은 플레이 가능 게임. 항만 관리인이 추가 AI 호출 한 번으로 다음 구간의 날씨를 정해요.",
+        "zh-Hans": "开船装货、回港卖钱的最小可玩游戏，港务长用一次额外 AI 调用决定下一段天气。",
+        "zh-Hant": "開船載貨、回港賣錢的最小可玩遊戲，港務長用一次額外 AI 呼叫決定下一段天氣。"
       },
       "rating": "G",
       "license": "MIT",
