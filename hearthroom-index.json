@@ -72,16 +72,22 @@
     },
     {
       "id": "official/game-core",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "core",
       "engine": "none",
       "title": {
         "en": "Game core",
+        "ja": "ゲームコア",
+        "ko": "게임 코어",
+        "zh-Hans": "游戏核心",
         "zh-Hant": "遊戲核心"
       },
       "summary": {
         "en": "Commands, turns, replay, saves, and asset loading for sandbox games.",
-        "zh-Hant": "沙箱遊戲的命令、回合、回放、存檔與素材載入。"
+        "ja": "サンドボックスゲームのコマンド、ターン、リプレイ、セーブ、素材の読み込み。",
+        "ko": "샌드박스 게임의 명령, 턴, 리플레이, 저장, 에셋 불러오기.",
+        "zh-Hans": "沙箱游戏的命令、回合、回放、存档与素材加载。",
+        "zh-Hant": "沙箱遊戲的指令、回合、回放、存檔與素材載入。"
       },
       "rating": "G",
       "license": "MIT",
