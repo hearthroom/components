@@ -36,7 +36,6 @@ export interface GameTagCatalog {
 export interface GameCardFields {
   game?: {
     engine: Engine;
-    howToPlay: string;
     /** One to twenty distinct tag IDs in author order, from the pinned catalog. */
     tags: number[];
     /** Ordered image paths relative to the card folder. */

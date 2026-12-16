@@ -66,7 +66,7 @@ test('component capabilities use the negotiated sandbox protocol and current rat
   ]);
 });
 
-test('lock pins sources and hashes, and card fields keep old files valid', () => {
+test('lock pins sources and hashes, and card declarations omit play instructions', () => {
   const lock = { lock: 1, components: [locked], hosting: { assets: 'library', github: null } };
   const pinned = { assets: 'github', github: { ...github, commit } };
   checks('hearthroom.lock', [lock, { ...lock, hosting: { assets: 'github', github } }, { ...lock, hosting: pinned }], [
@@ -76,10 +76,10 @@ test('lock pins sources and hashes, and card fields keep old files valid', () =>
     { ...lock, hosting: { assets: 'github', github: null } },
   ]);
   checks('card', [{ formatVersion: 1, name: 'Existing' }, {
-    game: { engine: 'dom', howToPlay: '一步\n二步\n三步', tags: [19] }, hosting: { assets: 'github', github },
+    game: { engine: 'dom', tags: [19] }, hosting: { assets: 'github', github },
   }], [
-    { game: { engine: 'unity', howToPlay: 'Play', tags: [19] } },
-    { game: { engine: 'none', howToPlay: '1\n2\n3\n4', tags: [19] } },
+    { game: { engine: 'unity', tags: [19] } },
+    { game: { engine: 'none', howToPlay: 'Review instructions', tags: [19] } },
     { hosting: { assets: 'library', github } }, { hosting: { assets: 'github' } },
   ]);
 });
@@ -120,7 +120,7 @@ test('the official source manifest and relay status table are readable by consum
 
 test('promo images are optional ordered local PNG, JPEG or WebP paths', () => {
   const withImages = (promoImages) => ({
-    game: { engine: 'three', howToPlay: 'Move the boat', tags: [599], promoImages },
+    game: { engine: 'three', tags: [599], promoImages },
     hosting: { assets: 'github', github },
   });
   checks('card', [
@@ -134,7 +134,7 @@ test('promo images are optional ordered local PNG, JPEG or WebP paths', () => {
 
 test('game cards require 1–20 distinct Steam tag IDs in author order', () => {
   const ids = [492, 19, 21, 597, 4182, 599, 9, 122, 3871, 4191, 493, 113, 4166, 4305, 1742, 3834, 3859, 1684, 4726, 3964, 3993];
-  const withTags = (tags) => ({ game: { engine: 'none', howToPlay: 'Play', tags } });
+  const withTags = (tags) => ({ game: { engine: 'none', tags } });
   const ordered = withTags([19, 492]);
   checks('card', [{ tags: ['existing-topic'] }, ordered, withTags(ids.slice(0, 1)), withTags(ids.slice(0, 20))], [
     withTags(undefined), withTags(null), withTags([]), withTags(['492']), withTags([492, 492]),
