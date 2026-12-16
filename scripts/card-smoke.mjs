@@ -1,4 +1,4 @@
-// Builds the library-hosted demo card for both engines and runs each card's launch
+// Builds the library-hosted game template card for both engines and runs each card's launch
 // rule in headless Chrome against a fake sandbox sdk (test/card/smoke.html), then runs
 // the published game-barrier file through its cases (test/barrier/barrier.html).
 // Needs a local Chrome (CHROME env var or the usual install path) and committed

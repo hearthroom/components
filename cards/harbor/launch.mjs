@@ -1,4 +1,4 @@
-// Launch rule for the harbor demo card. scripts/build-demo-card.mjs inlines this file
+// Launch rule for the harbor game template card. scripts/build-demo-card.mjs inlines this file
 // into rules.json as one <script type="module">, replacing the two markers below with
 // the card's asset manifest and engine. Every URL comes from the manifest: library
 // hosting carries absolute URLs, GitHub hosting carries /gh/ paths that resolve

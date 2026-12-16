@@ -1,4 +1,4 @@
-// The harbor demo card ships to the platform as-is, so it must pass the same card
+// The harbor game template card ships to the platform as-is, so it must pass the same card
 // contract the CLI and Provider enforce, for both engines the build produces.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';

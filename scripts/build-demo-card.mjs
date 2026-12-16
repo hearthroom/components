@@ -1,4 +1,4 @@
-// Builds a demo card folder for one engine and one hosting choice from cards/<name>
+// Builds a game template card folder for one engine and one hosting choice from cards/<name>
 // and the components at this repository's HEAD commit. The component and card files
 // must be committed: the lock pins HEAD and the manifest hash comes from it.
 // Usage: node scripts/build-demo-card.mjs [--card cards/harbor] --engine phaser|three
@@ -37,7 +37,7 @@ if (opts.hosting === 'github' && !opts.repo) throw new Error('--repo is required
 const CARD = path.relative(root, path.resolve(root, opts.card)).split(path.sep).join('/');
 // test/fixtures/cards/ holds the build's own test card.
 if (!/^(test\/fixtures\/)?cards\/[^/]+$/.test(CARD) || !existsSync(at(CARD, 'card.json'))) throw new Error('--card must name a folder under cards/ with a card.json');
-// The harbor is the platform's own test card: its template, tools and contexts come
+// The harbor is the platform's own game template card: its template, tools and contexts come
 // from template-harbor, and its name and engine tag follow the engine.
 const HARBOR = CARD === 'cards/harbor';
 // Cards pushed from one account share its media library; each card keeps its own folder
@@ -173,7 +173,7 @@ card.hosting = lock.hosting.assets === 'library' ? { assets: 'library' } : { ass
 if (HARBOR) {
   card.tools = JSON.parse(await readFile(at('components/template-harbor/templates/tools.json'), 'utf8'));
   if (opts.engine === 'three') {
-    card.name = card.name.replace('（技術測試）', '（3D 技術測試）');
+    card.name = card.name.replace('（遊戲範本）', '（3D 遊戲範本）');
     card.game.tags.push(4191); // 3D, after the shared gameplay tags.
   } else {
     card.game.tags.push(3871); // 2D, after the shared gameplay tags.

@@ -1,6 +1,6 @@
-# Harbor demo card
+# Harbor game template card
 
-The official demo card for the game core and the two engine adapters. This
+The official game template card for the game core and the two engine adapters. This
 folder is the shared source; `scripts/build-demo-card.mjs` builds a complete
 card folder for one engine and one hosting choice:
 
