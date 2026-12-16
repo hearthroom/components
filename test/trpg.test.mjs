@@ -497,3 +497,24 @@ test('opening a fork waits for the shared history check and never starts over an
     assert.deepEqual(events, mode === 'fresh' ? ['restore', 'checked', 'start'] : ['restore', 'checked'], mode);
   }
 });
+
+test('missing estimate in trpg offer still proceeds directly without opening a batch', async () => {
+  const { offer } = await import('../cards/trpg/quote.mjs');
+  const runs = [];
+  const plan = { steps: [{ ok: false, code: 'NETWORK' }], maxCharge: 0, expectedCharge: null };
+  const game = {
+    turn: {
+      plan: async () => plan,
+      run: async (arg, opts) => {
+        runs.push([arg, opts]);
+        return { rows: [{ status: 'applied', charged: 5, settled: true }], charged: 5 };
+      },
+    },
+  };
+  const ticket = await offer(game, '向前試探');
+  assert.equal(ticket.max, null);
+  assert.equal(ticket.valid('向前試探'), true);
+  const res = await ticket.run('向前試探');
+  assert.equal(res.charged, 5);
+  assert.deepEqual(runs, [[plan, undefined]]);
+});

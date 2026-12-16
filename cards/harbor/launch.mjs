@@ -187,13 +187,21 @@ async function start() {
     // so the player is sent to the context record instead of being told it was free.
     let running = false;
     try {
-      const quote = await game.turn.plan([{ step: 'forecast' }]);
-      if (!quote.steps.every((s) => s.ok)) { say(t.failed); return; }
-      const proceed = await new Promise((resolve) => say(t.quote(quote.expectedCharge ?? quote.maxCharge, quote.maxCharge), [[t.cancel, () => resolve(false)], [t.confirm, () => resolve(true)]]));
-      if (!proceed) { say(''); return; }
+      const steps = [{ step: 'forecast' }];
+      let quote = null;
+      try {
+        quote = await game.turn.plan(steps);
+      } catch {
+        quote = null;
+      }
+      const hasCap = Boolean(quote && quote.steps.every((s) => s.ok) && Number.isSafeInteger(quote.maxCharge) && quote.maxCharge >= 1);
+      if (hasCap) {
+        const proceed = await new Promise((resolve) => say(t.quote(quote.expectedCharge ?? quote.maxCharge, quote.maxCharge), [[t.cancel, () => resolve(false)], [t.confirm, () => resolve(true)]]));
+        if (!proceed) { say(''); return; }
+      }
       say(t.asking);
       running = true;
-      report(await game.turn.run(quote, { maxCharge: quote.maxCharge }));
+      report(hasCap ? await game.turn.run(quote, { maxCharge: quote.maxCharge }) : await game.turn.run(quote ?? steps));
     } catch (error) {
       console.warn('[harbor] turn', error);
       say(running ? t.unknown : t.failed);

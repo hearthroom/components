@@ -291,9 +291,12 @@ async function start(root) {
     try {
       const plan = await planHearing(game, id, lie.trim(), locale);
       if (token !== generation) return;
-      if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(plan.maxCharge) && plan.maxCharge > 0)
+      const failed = plan.steps.find((item) => !item.ok);
+      const hardRefusal = failed?.code && ['PAUSED', 'RATE_LIMITED', 'INSUFFICIENT', 'MODEL_UNSUPPORTED', 'CHARGE_LIMIT', 'capability_missing'].includes(failed.code);
+      if (hardRefusal) notice = refusalText(failed) || ui.quoteFail;
+      else if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(plan.maxCharge) && plan.maxCharge > 0)
         quote = plan;
-      else notice = refusalText(plan.steps.find((item) => !item.ok)) || ui.quoteFail;
+      else quote = { plan, maxCharge: null, expectedCharge: null, unquoted: true };
     } catch {
       if (token === generation) notice = ui.quoteSaveFail;
     } finally {
@@ -424,14 +427,25 @@ async function start(root) {
         : quote.expectedCharge == null
           ? 'confirmCallMax'
           : 'confirmCallExpected';
-      body.append(
-        hint(tr('maxCharge', { max: quote.maxCharge })),
-        strong(tr(key, { name: names[target], n: quote.expectedCharge ?? quote.maxCharge }), confirm),
-        button(ui.cancel, () => {
-          quote = null;
-          draw();
-        }),
-      );
+      if (quote.unquoted || quote.maxCharge == null) {
+        const plain = tr(table ? 'confirmTableExpected' : 'confirmCallExpected', { name: names[target], n: 0 }).split(' · ')[0];
+        body.append(
+          strong(plain, confirm),
+          button(ui.cancel, () => {
+            quote = null;
+            draw();
+          }),
+        );
+      } else {
+        body.append(
+          hint(tr('maxCharge', { max: quote.maxCharge })),
+          strong(tr(key, { name: names[target], n: quote.expectedCharge ?? quote.maxCharge }), confirm),
+          button(ui.cancel, () => {
+            quote = null;
+            draw();
+          }),
+        );
+      }
     } else if (table) {
       body.append(
         hint(ui.tableHint),

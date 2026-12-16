@@ -1258,3 +1258,53 @@ test('a damaged save index of this game still blocks a fresh start', async () =>
   assert.equal(await game.save.restore(), false);
   assert.equal(game.save.startNew('fresh'), false);
 });
+
+test('turn.run(steps) executes context steps directly without quote or batch when quotes are unavailable', async () => {
+  const f = fixture();
+  f.sdk.context.quoteMany = async () => { throw Object.assign(new Error('No quote'), { code: 'NETWORK' }); };
+  f.sdk.context.quote = async () => { throw Object.assign(new Error('No quote'), { code: 'NETWORK' }); };
+  f.sdk.batch.open = async () => { throw new Error('batch.open should not be called'); };
+  const game = createGame(definition(), f.sdk, { seed: 'direct' });
+  const result = await game.turn.run(planSteps);
+  assert.equal(result.charged, 2);
+  assert.deepEqual(result.rows.map((r) => r.status), ['applied']);
+  assert.equal(game.state.value, 2);
+  const runs = f.calls.filter(([kind]) => kind === 'run');
+  assert.equal(runs.length, 1);
+  assert.equal('batch' in runs[0][3], false);
+  assert.equal(game.turn.pending(), null);
+});
+
+test('turn.run(quote) without maxCharge proceeds when plan() could not obtain an estimate and still surfaces INSUFFICIENT', async () => {
+  const f = fixture();
+  f.sdk.context.quoteMany = async () => { throw Object.assign(new Error('No quote'), { code: 'NETWORK' }); };
+  f.sdk.context.quote = async () => { throw Object.assign(new Error('No quote'), { code: 'NETWORK' }); };
+  f.sdk.batch.open = async () => { throw new Error('batch.open should not be called'); };
+  const game = createGame(definition(), f.sdk, { seed: 'unquoted' });
+  const unquoted = await game.turn.plan(planSteps);
+  const result = await game.turn.run(unquoted);
+  assert.equal(result.charged, 2);
+  assert.equal(game.state.value, 2);
+
+  f.sdk.context.run = async () => { throw Object.assign(new Error('Insufficient'), { code: 'INSUFFICIENT' }); };
+  const second = await game.turn.plan(planSteps);
+  const denied = await game.turn.run(second);
+  assert.equal(denied.rows[0].status, 'stopped');
+  assert.equal(denied.rows[0].charged, 0);
+  assert.equal(denied.rows[0].settled, true);
+  assert.equal(denied.rows[0].error, 'INSUFFICIENT');
+  assert.equal(game.turn.pending(), null);
+});
+
+test('ai.call executes directly without requiring a batch', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'direct-call' });
+  const row = await game.ai.call('resolve', null);
+  assert.equal(row.status, 'applied');
+  assert.equal(row.charged, 2);
+  assert.equal(row.settled, true);
+  assert.equal(game.state.value, 2);
+  const runs = f.calls.filter(([kind]) => kind === 'run');
+  assert.equal(runs.length, 1);
+  assert.equal('batch' in runs[0][3], false);
+});

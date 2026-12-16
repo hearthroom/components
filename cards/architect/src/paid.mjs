@@ -40,7 +40,7 @@ export function createArchitect(createGame, sdk, options) {
   return game;
 }
 
-export async function runDoor(game, sdk, quote) {
+export async function runDoor(game, sdk, quote, options = {}) {
   const attempt = { started: false };
   let stopped;
   const unsubscribe = game.on?.('turn:step', (row) => {
@@ -48,7 +48,14 @@ export async function runDoor(game, sdk, quote) {
   });
   attempts.set(game, attempt);
   try {
-    const result = await game.turn.run(quote, { maxCharge: quote.maxCharge });
+    const useBatch =
+      !options.unquoted &&
+      !Array.isArray(quote) &&
+      Number.isSafeInteger(quote?.maxCharge) &&
+      quote.maxCharge >= 1;
+    const result = useBatch
+      ? await game.turn.run(quote, { maxCharge: quote.maxCharge })
+      : await game.turn.run(quote);
     if (attempt !== attempts.get(game)) return { abandoned: true };
     return result;
   } catch (error) {

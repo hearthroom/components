@@ -1,6 +1,15 @@
 import { forLocale, format } from './cases.mjs';
 
 const throttled = (code) => code === 'RATE_LIMITED' || code === 'PAUSED';
+const hardQuoteRefusals = new Set([
+  'INSUFFICIENT',
+  'MODEL_UNSUPPORTED',
+  'CONTEXT_UNAVAILABLE',
+  'CHARGE_LIMIT',
+  'PAUSED',
+  'RATE_LIMITED',
+  'capability_missing',
+]);
 
 // The core retains only its last plan. Serialize refreshes so an older HTTP
 // response cannot replace an already displayed quote inside the core.
@@ -19,24 +28,42 @@ export function cashier(turn, checkpoint) {
       const ticket = revision;
       if (planning) await planning.catch(() => {});
       if (ticket !== revision) return null;
-      planning = turn.plan([{ step: 'question', input }]);
-      const q = await planning;
+      const steps = [{ step: 'question', input }];
+      let q = null;
+      try {
+        planning = turn.plan(steps);
+        q = await planning;
+      } catch (error) {
+        if (ticket !== revision) return null;
+        if (error?.code && hardQuoteRefusals.has(error.code)) throw error;
+        const display = Object.freeze({ maxCharge: null, expectedCharge: null, unquoted: true, steps: [{ ok: true }] });
+        active = { display, plan: steps, unquoted: true };
+        return display;
+      }
       if (ticket !== revision) return null;
-      if (q.steps.length !== 1 || !q.steps[0].ok || !Number.isSafeInteger(q.maxCharge) || q.maxCharge < 1)
+      const step = q?.steps?.[0];
+      if (step && !step.ok && step.code && hardQuoteRefusals.has(step.code)) {
         throw Object.assign(Error('No usable quote'), {
-          code: q.steps[0]?.code,
-          retryAfter: q.steps[0]?.retryAfter,
+          code: step.code,
+          retryAfter: step.retryAfter,
         });
-      const display = Object.freeze({ ...q });
-      active = { display, plan: q };
+      }
+      const hasCap = q?.steps?.length === 1 && step?.ok && Number.isSafeInteger(q.maxCharge) && q.maxCharge >= 1;
+      const display = Object.freeze(
+        hasCap ? { ...q } : { ...q, maxCharge: null, expectedCharge: null, unquoted: true },
+      );
+      active = { display, plan: q, unquoted: !hasCap };
       return display;
     },
     buy(quote) {
       if (!active || quote !== active.display) throw Error('Quote no longer valid');
-      const { plan } = active;
+      const { plan, unquoted } = active;
       invalidate();
       const ticket = revision;
-      return Promise.resolve(turn.run(plan, { maxCharge: quote.maxCharge })).catch(async (error) => {
+      const run = unquoted
+        ? turn.run(plan)
+        : turn.run(plan, { maxCharge: quote.maxCharge });
+      return Promise.resolve(run).catch(async (error) => {
         // A refused hold never creates a core journal. Keep the earned evidence,
         // without retaining a runnable intent or saving onto another route.
         if (ticket === revision && (error.code === 'INSUFFICIENT' || throttled(error.code)) && !turn.pending()) {

@@ -309,13 +309,15 @@ export function interfaceFor({ root, sdk, game, adapter, scene, barrier }) {
     if (status === 'limited') {
       failure = t('error') + ' ' + waitMessage(retryAfter);
       form.cost.textContent = failure;
+    } else if (status === 'ready' && !quote) {
+      form.cost.textContent = '';
     } else {
       form.cost.textContent = quote
         ? t('cost', { n: quote.expectedCharge, max: quote.maxCharge })
         : t(status);
     }
     form.retry.hidden = !['error', 'insufficient', 'limited'].includes(status);
-    form.confirm.disabled = !quote;
+    form.confirm.disabled = status !== 'ready';
     for (const el of form.fields) el.disabled = busy;
     if (busy) {
       failure = '';

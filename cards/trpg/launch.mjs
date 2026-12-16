@@ -170,11 +170,16 @@ async function open(root) {
           if (version !== revision) return;
           if (!next.valid(input.value.trim())) throw new Error('Expired');
           ticket = next;
-          pricing.hidden = false;
-          primary.textContent = t(next.expected == null ? 'declareMax' : 'declareExpected', {
-            n: next.expected,
-            max: next.max,
-          });
+          if (next.max == null) {
+            pricing.hidden = true;
+            primary.textContent = ui.declareExpected.split(' · ')[0];
+          } else {
+            pricing.hidden = false;
+            primary.textContent = t(next.expected == null ? 'declareMax' : 'declareExpected', {
+              n: next.expected,
+              max: next.max,
+            });
+          }
           primary.disabled = false;
           if (next.expires)
             expiry = setTimeout(

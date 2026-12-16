@@ -1,28 +1,60 @@
+const hardQuoteRefusals = new Set([
+  'INSUFFICIENT',
+  'PAUSED',
+  'RATE_LIMITED',
+  'MODEL_UNSUPPORTED',
+  'CHARGE_LIMIT',
+  'capability_missing',
+]);
+
 export async function offer(game, action) {
-  const quote = await game.turn.plan([{ step: 'declare', input: action }]);
-  const max = quote.maxCharge;
-  if (
-    quote.steps.length !== 1 ||
-    !quote.steps[0].ok ||
-    !Number.isSafeInteger(max) ||
-    max < 1
-  )
+  const steps = [{ step: 'declare', input: action }];
+  let quote = null;
+  try {
+    quote = await game.turn.plan(steps);
+  } catch (error) {
+    if (error?.code && hardQuoteRefusals.has(error.code)) throw error;
+    let used = false;
+    const valid = (text) => !used && text === action;
+    return {
+      expected: null,
+      max: null,
+      expires: null,
+      valid,
+      run(text) {
+        if (!valid(text)) throw new Error('Quote changed');
+        used = true;
+        return game.turn.run(steps);
+      },
+    };
+  }
+  const step = quote?.steps?.[0];
+  if (step && !step.ok && step.code && hardQuoteRefusals.has(step.code)) {
     throw Object.assign(new Error('Quote unavailable'), {
-      code: quote.steps[0]?.code,
-      retryAfter: quote.steps[0]?.retryAfter,
+      code: step.code,
+      retryAfter: step.retryAfter,
     });
+  }
+  const max = quote?.maxCharge;
+  const hasCap =
+    quote?.steps?.length === 1 &&
+    Boolean(step?.ok) &&
+    Number.isSafeInteger(max) &&
+    max >= 1;
   let used = false;
   const valid = (text) =>
-    !used && text === action && (!quote.expiresAt || Date.parse(quote.expiresAt) > Date.now());
+    !used &&
+    text === action &&
+    (!hasCap || !quote.expiresAt || Date.parse(quote.expiresAt) > Date.now());
   return {
-    expected: quote.expectedCharge,
-    max,
-    expires: quote.expiresAt,
+    expected: hasCap ? quote.expectedCharge : null,
+    max: hasCap ? max : null,
+    expires: hasCap ? quote.expiresAt : null,
     valid,
     run(text) {
       if (!valid(text)) throw new Error('Quote changed');
       used = true;
-      return game.turn.run(quote, { maxCharge: max });
+      return hasCap ? game.turn.run(quote, { maxCharge: max }) : game.turn.run(quote);
     },
   };
 }

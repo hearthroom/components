@@ -222,7 +222,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     const invoke = (currentSignal) => metered(() => {
       submitted = true;
       return sdk.context.run(operation.context, clone(operation.vars), {
-        batch: operation.batch,
+        ...(operation.batch ? { batch: operation.batch } : {}),
         ...(operation.tool ? { tool: operation.tool } : {}),
         ...(operation.instance === undefined ? {} : { instance: operation.instance }),
         idempotencyKey: operation.key,
@@ -290,28 +290,31 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         if (signal.aborted) return 'stopped';
         const idempotencyKey = key(task, offset, attempt);
         const { variables, frame } = await vars(step, item.input, { repair: task.repairError, task, operation: idempotencyKey });
-        let allowance;
-        try {
-          allowance = await sdk.context.quote(step.context, clone(variables), item.instance === undefined ? undefined : { instance: item.instance });
-        } catch (error) {
-          note(task, { ...row(task, offset, 'stopped', 0, true, code(error)), ...waitHint(error) });
-          return 'blocked';
-        }
-        const validAllowance = Number.isSafeInteger(allowance.maxCharge) && allowance.maxCharge >= 0;
-        if (!validAllowance || allowance.maxCharge > task.maxCharge - task.spent) {
-          if (validAllowance && task.repairError) {
-            const applied = fallback(step, item);
-            if (applied?.ok) {
-              task.stopReason = 'budget_exceeded';
-              note(task, row(task, offset, 'fallback', 0, true, 'budget_exceeded'));
-              return 'done';
-            }
+        if (task.maxCharge != null) {
+          let allowance;
+          try {
+            allowance = await sdk.context.quote(step.context, clone(variables), item.instance === undefined ? undefined : { instance: item.instance });
+          } catch (error) {
+            note(task, { ...row(task, offset, 'stopped', 0, true, code(error)), ...waitHint(error) });
+            return 'blocked';
           }
-          note(task, row(task, offset, 'stopped', 0, true, 'budget_exceeded'));
-          return 'blocked';
+          const validAllowance = Number.isSafeInteger(allowance.maxCharge) && allowance.maxCharge >= 0;
+          if (!validAllowance || allowance.maxCharge > task.maxCharge - task.spent) {
+            if (validAllowance && task.repairError) {
+              const applied = fallback(step, item);
+              if (applied?.ok) {
+                task.stopReason = 'budget_exceeded';
+                note(task, row(task, offset, 'fallback', 0, true, 'budget_exceeded'));
+                return 'done';
+              }
+            }
+            note(task, row(task, offset, 'stopped', 0, true, 'budget_exceeded'));
+            return 'blocked';
+          }
         }
         operation = {
-          channel: 'context', context: step.context, attempt, vars: variables, batch: task.batch,
+          channel: 'context', context: step.context, attempt, vars: variables,
+          ...(task.batch ? { batch: task.batch } : {}),
           key: idempotencyKey,
           ...(step.tool ? { tool: step.tool } : {}),
           ...(item.instance === undefined ? {} : { instance: item.instance }),
@@ -357,7 +360,9 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         } catch (error) {
           if (epoch === runtime.epoch) {
             // A stale submitted journal cannot admit a new request on a closed batch.
-            try { await sdk.batch.close(task.batch); } catch { /* clearing the journal is independent */ }
+            if (task.batch) {
+              try { await sdk.batch.close(task.batch); } catch { /* clearing the journal is independent */ }
+            }
             let retained = !task.commands.length;
             if (epoch === runtime.epoch && !retained) retained = (await saves.checkpoint(undefined,
               { execution: task.execution, turn: task.turn })).ok;
@@ -527,7 +532,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       historyRevision: before?.revision ?? null, historyTail: before?.items.at(-1)?.id ?? null };
     await persistBeforeSend(task, epoch);
     if (signal.aborted) return 'stopped';
-    const options = { batch: task.batch, ...(step.tool ? { tool: step.tool } : {}) };
+    const options = { ...(task.batch ? { batch: task.batch } : {}), ...(step.tool ? { tool: step.tool } : {}) };
     let result = await metered(() => waitForMainReply(before, task.inFlight, text, signal,
       () => sdk.message.send(text, options)), signal).catch((error) => {
       if (!signal.aborted) throw error;
@@ -660,7 +665,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     if (epoch !== runtime.epoch) throw new Error('Conversation changed');
     liveTurn = { task, epoch };
     await saves.guardStateWrite(task);
-    if (!task.batch && !task.stopReason && task.offset < task.steps.length && !controller.signal.aborted) {
+    if (task.maxCharge != null && !task.batch && !task.stopReason && task.offset < task.steps.length && !controller.signal.aborted) {
       if (task.offset === 0 && !task.inFlight) {
         let opened;
         try {
@@ -722,14 +727,46 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     }
   }
 
-  async function run(quote, { maxCharge }) {
-    const agreed = proposed;
-    if (!agreed || canonical(quote) !== canonical(agreed.quote) || agreed.revision !== runtime.revision ||
-        agreed.epoch !== runtime.epoch || (agreed.quote.expiresAt && Date.parse(agreed.quote.expiresAt) <= Date.now())) {
-      throw new Error('Turn quote is stale');
-    }
-    if (!Number.isSafeInteger(maxCharge) || maxCharge < 1 || !agreed.quote.steps.every((step) => step.ok)) {
-      throw new Error('Turn requires an accepted quote and positive charge limit');
+  async function run(quoteOrSteps, options = {}) {
+    let steps;
+    let maxCharge = null;
+    if (Array.isArray(quoteOrSteps)) {
+      if (runtime.busy) throw new Error('A turn is already running');
+      if (!runtime.routeReady) throw new Error('Restore or start a new game first');
+      if (quoteOrSteps.length < 1 || quoteOrSteps.length > MAX_STEPS) throw new Error('Plan requires 1–16 steps');
+      await runtime.probe();
+      steps = quoteOrSteps.map(({ step, input, instance }) => {
+        const defStep = getStep(step);
+        if (!defStep) throw new Error('Unknown step');
+        const missing = requiredCapability(defStep);
+        if (missing) {
+          emit('capability:missing', { capability: missing, step });
+          throw new Error('Missing step capability');
+        }
+        return { step, version: defStep.version, input: clone(input ?? null), ...(instance === undefined ? {} : { instance }) };
+      });
+      if (options?.maxCharge !== undefined && options?.maxCharge !== null) {
+        if (!Number.isSafeInteger(options.maxCharge) || options.maxCharge < 1) {
+          throw new Error('Turn requires a positive charge limit');
+        }
+        maxCharge = options.maxCharge;
+      }
+    } else {
+      const agreed = proposed;
+      const hasLimit = options != null && options.maxCharge !== undefined && options.maxCharge !== null;
+      if (!agreed || canonical(quoteOrSteps) !== canonical(agreed.quote) || agreed.revision !== runtime.revision ||
+          agreed.epoch !== runtime.epoch || (hasLimit && agreed.quote.expiresAt && Date.parse(agreed.quote.expiresAt) <= Date.now())) {
+        throw new Error('Turn quote is stale');
+      }
+      if (hasLimit) {
+        if (!Number.isSafeInteger(options.maxCharge) || options.maxCharge < 1 || !agreed.quote.steps.every((step) => step.ok)) {
+          throw new Error('Turn requires an accepted quote and positive charge limit');
+        }
+        maxCharge = options.maxCharge;
+      } else if (agreed.quote.steps.some((step) => step.code === 'capability_missing')) {
+        throw new Error('Missing step capability');
+      }
+      steps = agreed.steps;
     }
     proposed = undefined;
     unsent = undefined;
@@ -740,7 +777,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       }
       const start = await saves.capture();
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
-      if (!start) return lockProgress('progress_unverified', { steps: agreed.steps, offset: 0, rows: [] });
+      if (!start) return lockProgress('progress_unverified', { steps, offset: 0, rows: [] });
       const unresolved = saves.pending(start.position);
       if (unresolved) {
         if (saves.positionMatches(unresolved.position, start)) throw new Error('Resume the unfinished turn first');
@@ -751,7 +788,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       const task = {
         version: 1, compact: true, game: def.id, execution: runtime.execution, turn: runtime.machine.turn + 1,
         position, frame, startG: runtime.machine.g,
-        steps: agreed.steps, maxCharge, spent: 0, batch: null, offset: 0, attempt: 0,
+        steps, maxCharge, spent: 0, batch: null, offset: 0, attempt: 0,
         inFlight: null, rows: [], repairError: null, stopReason: null,
       };
       return advance(task, epoch);
@@ -942,8 +979,8 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
 
   async function call(stepName, input, options = {}) {
     const step = getStep(stepName);
-    if (!step || step.channel !== 'context' || !options.batch || runtime.busy || !runtime.routeReady) {
-      throw new Error('A direct context step requires a confirmed batch');
+    if (!step || step.channel !== 'context' || runtime.busy || !runtime.routeReady) {
+      throw new Error('Cannot run direct context step right now');
     }
     return exclusive(async (epoch) => {
       if (requiredCapability(step)) throw new Error('Missing step capability');
@@ -958,7 +995,9 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       const signal = options.signal ? AbortSignal.any([routeSignal, options.signal]) : routeSignal;
       if (epoch !== runtime.epoch) return { step: stepName, status: 'unknown', charged: null, settled: null };
       const response = await invokeContext({
-        context: step.context, vars: variables, batch: options.batch, tool: step.tool,
+        context: step.context, vars: variables,
+        ...(options.batch ? { batch: options.batch } : {}),
+        tool: step.tool,
         instance: options.instance, key: ['hg', def.id, runtime.execution, executionId()].join(':'),
       }, signal);
       if (epoch !== runtime.epoch || !response) return { step: stepName, status: 'unknown', charged: null, settled: null };

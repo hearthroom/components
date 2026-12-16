@@ -665,3 +665,16 @@ test('missing paid history blocks the next hearing without a useless settlement 
   assert.deepEqual(effects, []);
   assert.equal(runs.length, 1);
 });
+
+test('unquoted hearing proceeds directly without batch.open or pre-step quote', async () => {
+  const { g, sdk, execute, runs } = fixture();
+  enter(g);
+  ticks(g, 120);
+  sdk.context.quoteMany = async () => [{ ok: false, code: 'NETWORK' }];
+  sdk.context.quote = async () => { throw new Error('quote should not be called'); };
+  sdk.batch.open = async () => { throw new Error('batch.open should not be called'); };
+  const plan = await planHearing(g, 'table', '');
+  const result = await execute({ plan, maxCharge: null, expectedCharge: null, unquoted: true });
+  assert.equal(result.rows.at(-1).status, 'applied');
+  assert.equal(runs.length, 1);
+});

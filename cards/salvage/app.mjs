@@ -273,10 +273,15 @@ export async function play(sdk, manifest) {
         if (!q || current !== formVersion) return;
         quote = q;
         buy.disabled = false;
-        buy.textContent = format(q.expectedCharge == null ? t.buyMax : t.buyOk, {
-          n: q.expectedCharge ?? q.maxCharge,
-        });
-        price.textContent = format(t.priceNote, { n: q.maxCharge });
+        if (q.unquoted || q.maxCharge == null) {
+          buy.textContent = t.buyOk.split(' · ')[0];
+          price.textContent = '';
+        } else {
+          buy.textContent = format(q.expectedCharge == null ? t.buyMax : t.buyOk, {
+            n: q.expectedCharge ?? q.maxCharge,
+          });
+          price.textContent = format(t.priceNote, { n: q.maxCharge });
+        }
       } catch (error) {
         if (current !== formVersion) return;
         buy.textContent = t.noQuote;
@@ -286,7 +291,7 @@ export async function play(sdk, manifest) {
     }
     async function confirm() {
       if (busy || !quote || buy.disabled) return;
-      if (quote.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) return request();
+      if (!quote.unquoted && quote.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) return request();
       busy = true;
       for (const n of form.querySelectorAll('button,textarea')) n.disabled = true;
       buy.textContent = t.thinking;

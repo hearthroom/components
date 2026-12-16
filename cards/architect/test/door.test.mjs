@@ -54,7 +54,7 @@ test('new input invalidates instantly, stale response cannot win, one accepted c
   assert.deepEqual(executions, [[q, { maxCharge: 30 }]]);
   gate.close();
 });
-test('expiry, edits, close and missing estimates prevent a charge', async () => {
+test('edits and close prevent a charge, while missing or expired estimates still run directly', async () => {
   let next = makeQuote(),
     count = 0;
   const { gate, executions, views } = setup(async () => {
@@ -65,11 +65,16 @@ test('expiry, edits, close and missing estimates prevent a charge', async () => 
   await tick();
   next.expiresAt = new Date(0).toISOString();
   await gate.accept();
+  assert.equal(executions.length, 1);
+  assert.equal(executions[0][1], undefined);
   next = { ...makeQuote(), expectedCharge: null };
   gate.edit('two', true);
   await tick();
-  assert.equal(views.at(-1).status, 'error');
+  assert.equal(views.at(-1).status, 'ready');
+  assert.equal(views.at(-1).quote, null);
   await gate.accept();
+  assert.equal(executions.length, 2);
+  assert.equal(executions[1][1], undefined);
   next = makeQuote();
   gate.edit('three', true);
   await tick();
@@ -77,7 +82,7 @@ test('expiry, edits, close and missing estimates prevent a charge', async () => 
   await gate.accept();
   gate.close();
   await gate.accept();
-  assert.equal(executions.length, 0);
+  assert.equal(executions.length, 2);
   assert.ok(count >= 3);
 });
 test('a throttled estimate explains the delay without refreshing or opening a budget on its own', async (ctx) => {

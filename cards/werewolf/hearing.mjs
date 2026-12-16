@@ -24,7 +24,9 @@ export async function planHearing(game, id, lie, locale = 'zh-Hant') {
 export function hearingSession(createGame, guild, sdk, options) {
   const game = createGame(guild, sdk, options);
   async function execute(quote, resumeOptions) {
-    if (quote?.expiresAt && Date.parse(quote.expiresAt) <= Date.now())
+    const plan = quote?.plan ?? quote;
+    const hasCap = Boolean(quote && !quote.unquoted && Number.isSafeInteger(plan?.maxCharge) && plan.maxCharge >= 1);
+    if (hasCap && plan.expiresAt && Date.parse(plan.expiresAt) <= Date.now())
       return { rows: [], refused: 'EXPIRED' };
     // Opening a batch reports the refusal before rejecting with the SDK error.
     let stopped;
@@ -33,7 +35,7 @@ export function hearingSession(createGame, guild, sdk, options) {
     });
     try {
       const result = await (quote
-        ? game.turn.run(quote, { maxCharge: quote.maxCharge })
+        ? (hasCap ? game.turn.run(plan, { maxCharge: plan.maxCharge }) : game.turn.run(plan))
         : game.turn.resume(resumeOptions));
       if (!result && game.turn.pending()) throw new Error('Unresolved turn');
       return result;

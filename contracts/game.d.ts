@@ -68,7 +68,10 @@ export interface StepDef<S> {
 
 export interface TurnApi {
   plan(steps: Array<{ step: string; input?: unknown; instance?: string }>): Promise<TurnQuote>;
-  run(quote: TurnQuote, opts: { maxCharge: number }): Promise<TurnResult>;
+  run(
+    quoteOrSteps: TurnQuote | Array<{ step: string; input?: unknown; instance?: string }>,
+    opts?: { maxCharge?: number | null },
+  ): Promise<TurnResult>;
   /** Without manual, reads the local pending turn. Set manual only on an explicit player settlement check. */
   resume(options?: { manual?: boolean }): Promise<TurnResult | null>;
   /** Read the current local journal without invoking the SDK's network operations. */

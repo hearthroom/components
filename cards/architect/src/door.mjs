@@ -1,5 +1,6 @@
 import { runDoor, resumeDoor } from './paid.mjs';
 export const isLimited = (code) => code === 'PAUSED' || code === 'RATE_LIMITED';
+const hardQuoteRefusals = new Set(['INSUFFICIENT', 'MODEL_UNSUPPORTED', 'CHARGE_LIMIT', 'capability_missing']);
 // Core stores one proposed quote. Serialize plans, even if the card has been
 // closed and reopened while the platform was computing an older estimate.
 export function doorQuotes(game, locale, render, finish, sdk) {
@@ -24,14 +25,13 @@ export function doorQuotes(game, locale, render, finish, sdk) {
       render({ status: 'empty' });
       return;
     }
+    const stepSpec = [{ step: final ? 'report' : 'design', input: { locale, next: text } }];
     render({ status: 'waiting' });
     const enqueue = () => {
       tail = tail.then(async () => {
         if (id !== revision || game.state.phase !== 'door') return;
         try {
-          const quote = await game.turn.plan([
-            { step: final ? 'report' : 'design', input: { locale, next: text } },
-          ]);
+          const quote = await game.turn.plan(stepSpec);
           if (id !== revision) return;
           const step = quote.steps[0];
           if (isLimited(step?.code)) {
@@ -42,22 +42,33 @@ export function doorQuotes(game, locale, render, finish, sdk) {
             render({ status: 'insufficient' });
             return;
           }
-          const remaining = Date.parse(quote.expiresAt) - Date.now();
-          if (
-            !step?.ok ||
-            !Number.isSafeInteger(quote.maxCharge) ||
-            quote.maxCharge < 1 ||
-            !Number.isSafeInteger(quote.expectedCharge) ||
-            quote.expectedCharge < 0 ||
-            quote.expectedCharge > quote.maxCharge ||
-            !(remaining > 0)
-          )
-            throw Error('Estimate unavailable');
-          current = quote;
-          timer = setTimeout(() => edit(text), Math.min(remaining, 2147483647));
-          render({ status: 'ready', quote });
+          if (step?.code && hardQuoteRefusals.has(step.code)) {
+            render({ status: 'error', code: step.code });
+            return;
+          }
+          const remaining = quote.expiresAt ? Date.parse(quote.expiresAt) - Date.now() : 0;
+          const usableQuote =
+            Boolean(step?.ok) &&
+            Number.isSafeInteger(quote.maxCharge) &&
+            quote.maxCharge >= 1 &&
+            Number.isSafeInteger(quote.expectedCharge) &&
+            quote.expectedCharge >= 0 &&
+            quote.expectedCharge <= quote.maxCharge &&
+            remaining > 0;
+          if (usableQuote) {
+            current = { quote, steps: stepSpec };
+            timer = setTimeout(() => edit(text), Math.min(remaining, 2147483647));
+            render({ status: 'ready', quote });
+          } else {
+            // Missing or unusable quote must not block play: run directly and bill actual usage.
+            current = { quote: null, plan: quote, steps: stepSpec };
+            render({ status: 'ready', quote: null });
+          }
         } catch {
-          if (id === revision) render({ status: 'error' });
+          if (id === revision) {
+            current = { quote: null, plan: null, steps: stepSpec };
+            render({ status: 'ready', quote: null });
+          }
         }
       });
     };
@@ -66,17 +77,17 @@ export function doorQuotes(game, locale, render, finish, sdk) {
   }
   async function accept() {
     if (!current || running || game.state.phase !== 'door') return;
-    if (Date.parse(current.expiresAt) <= Date.now()) {
-      edit(text);
-      return;
-    }
-    const quote = current;
+    const picked = current;
+    const validBatchQuote =
+      picked.quote &&
+      (!picked.quote.expiresAt || Date.parse(picked.quote.expiresAt) > Date.now());
+    const target = validBatchQuote ? picked.quote : (picked.plan ?? picked.steps);
     close();
     running = true;
     render({ status: 'running' });
     let result;
     try {
-      result = await runDoor(game, sdk, quote);
+      result = await runDoor(game, sdk, target, { unquoted: !validBatchQuote });
     } catch {
       result = null;
     } finally {

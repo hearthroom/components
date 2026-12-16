@@ -97,7 +97,7 @@ test('every case can be won, final judgement alone cannot unlock, log replays', 
   }
 });
 
-test('stale or duplicate confirmation cannot spend, quote failure never runs', async () => {
+test('stale or duplicate confirmation cannot spend, missing quote runs directly without maxCharge', async () => {
   const { cashier } = await import('../cards/salvage/payment.mjs');
   const pending = [],
     runs = [];
@@ -117,11 +117,15 @@ test('stale or duplicate confirmation cannot spend, quote failure never runs', a
   assert.deepEqual(oldDisplay, quote);
   c.invalidate();
   assert.throws(() => c.buy(oldDisplay));
-  const bad = c.price({});
+  const unquotedReq = c.price({});
   await Promise.resolve();
   await Promise.resolve();
-  pending[2]({ steps: [{ ok: false }] });
-  await assert.rejects(bad);
+  const missingQuote = { steps: [{ ok: false }] };
+  pending[2](missingQuote);
+  const unquoted = await unquotedReq;
+  assert.equal(unquoted.unquoted, true);
+  assert.equal(unquoted.maxCharge, null);
+  c.buy(unquoted);
   const fresh = c.price({});
   await Promise.resolve();
   await Promise.resolve();
@@ -130,7 +134,7 @@ test('stale or duplicate confirmation cannot spend, quote failure never runs', a
   assert.throws(() => c.buy(oldDisplay));
   c.buy(current);
   assert.throws(() => c.buy(current));
-  assert.deepEqual(runs, [[quote, { maxCharge: 42 }]]);
+  assert.deepEqual(runs, [[missingQuote, undefined], [quote, { maxCharge: 42 }]]);
 });
 
 function trial() {
