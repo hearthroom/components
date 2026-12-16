@@ -1,6 +1,6 @@
 import { guild, rules, actors, room, evidence, moving, alive } from './game.mjs';
 import { guildScene, colors } from './scene.mjs';
-import { planHearing, hearingSession, recoveryAction } from './hearing.mjs';
+import { hearingSession, recoveryAction } from './hearing.mjs';
 import { style } from './style.mjs';
 
 // prettier-ignore
@@ -15,6 +15,7 @@ const tr = (key, values) => format(ui[key], values);
 function refusalText(reason, checking = false) {
   const code = reason?.code ?? reason?.error;
   if (code === 'INSUFFICIENT' && !checking) return ui.refused;
+  if (code === 'MODEL_UNSUPPORTED') return ui.stepFailed;
   const key = code === 'PAUSED' ? 'paused' : code === 'RATE_LIMITED' ? 'rateLimited' : null;
   if (!key) return '';
   const label = checking ? key + 'Check' : key;
@@ -129,7 +130,6 @@ async function start(root) {
   logResize.observe(log);
   let busy = '',
     notice = '',
-    quote = null,
     target = '',
     lie = '',
     generation = 0;
@@ -154,7 +154,6 @@ async function start(root) {
     navigating = false;
     busy = '';
     notice = '';
-    quote = null;
     target = '';
     lie = '';
     provisionalRows = 0;
@@ -218,7 +217,7 @@ async function start(root) {
   });
   function report(result) {
     if (result?.refused) {
-      notice = result.refused === 'EXPIRED' ? ui.expired : ui.refused;
+      notice = refusalText({ code: result.refused }) || ui.refused;
       return;
     }
     const row = result?.rows?.at(-1);
@@ -230,6 +229,7 @@ async function start(root) {
     if (reloadRequired()) return;
     for (const attempt of result.rows) {
       const confirmed = attempt.settled === true && Number.isFinite(attempt.charged);
+      if (confirmed) continue;
       const status =
         {
           applied: ui.statusApplied,
@@ -238,17 +238,17 @@ async function start(root) {
           failed: ui.statusFailed,
         }[attempt.status] || ui.statusPending;
       receipts.push(
-        tr(confirmed ? 'receiptCharged' : 'receiptCheck', {
+        tr('receiptCheck', {
           who: names[attempt.step] || names.table,
           status,
-          n: attempt.charged,
         }),
       );
     }
     provisionalRows = recovery ? result.rows.length : 0;
     if (recovery) notice = [ui.receiptUncertain, refusalText(row, true)].filter(Boolean).join(' ');
-    else if (['failed', 'stopped'].includes(row.status)) notice = refusalText(row) || ui.stepFailed;
-    else if (row.status === 'fallback') {
+    else if (['failed', 'stopped'].includes(row.status)) {
+      notice = refusalText(row) || (row.settled === true && row.charged === 0 ? ui.failedNoCharge : ui.stepFailed);
+    } else if (row.status === 'fallback') {
       notice = skipped ? ui.repairSkipped : retried ? ui.fallbackNotice : ui.stepFailed;
       if (row.step !== 'table' && alive(game.state).includes(row.step)) {
         target = row.step;
@@ -283,43 +283,27 @@ async function start(root) {
     }
   }
   async function ask(id) {
-    if (busy || quote || recovery) return;
+    if (busy || recovery) return;
     const token = generation;
-    busy = ui.busyQuote;
+    const trimmed = lie.trim();
+    const s = game.state;
+    if (id !== 'table' && (s.phase !== 'question' || !alive(s).includes(id) || !trimmed || trimmed.length > 80)) return;
+    if (id === 'table' && s.phase !== 'table') return;
+    busy = ui.busyRecord;
     notice = '';
     draw();
     try {
-      const plan = await planHearing(game, id, lie.trim(), locale);
-      if (token !== generation) return;
-      const failed = plan.steps.find((item) => !item.ok);
-      const hardRefusal = failed?.code && ['PAUSED', 'RATE_LIMITED', 'INSUFFICIENT', 'MODEL_UNSUPPORTED', 'CHARGE_LIMIT', 'capability_missing'].includes(failed.code);
-      if (hardRefusal) notice = refusalText(failed) || ui.quoteFail;
-      else if (plan.steps.every((item) => item.ok) && Number.isSafeInteger(plan.maxCharge) && plan.maxCharge > 0)
-        quote = plan;
-      else quote = { plan, maxCharge: null, expectedCharge: null, unquoted: true };
-    } catch {
-      if (token === generation) notice = ui.quoteSaveFail;
-    } finally {
-      if (token === generation) {
-        busy = '';
-        draw();
-      }
-    }
-  }
-  async function confirm() {
-    if (busy || !quote || recovery) return;
-    const agreed = quote,
-      token = generation;
-    quote = null;
-    busy = ui.busyRecord;
-    draw();
-    try {
-      const result = await execute(agreed);
+      const result = await execute({ plan: [{ step: id, input: { lie: trimmed, locale } }], unquoted: true });
       if (token === generation) report(result);
-    } catch {
+    } catch (error) {
       if (token === generation) {
-        recovery = 'check';
-        notice = ui.resultUnknown;
+        const msg = refusalText(error);
+        if (msg && !game.turn.pending()) {
+          notice = msg;
+        } else {
+          recovery = 'check';
+          notice = ui.resultUnknown;
+        }
       }
     } finally {
       if (token === generation) {
@@ -402,7 +386,6 @@ async function start(root) {
     if (busy || recovery || missing) return;
     const token = generation;
     busy = ui.leaveSaving;
-    quote = null;
     notice = '';
     lie = '';
     draw();
@@ -418,35 +401,7 @@ async function start(root) {
   function talk(s, body) {
     const table = s.phase === 'table';
     if (!table && !alive(s).includes(target)) target = alive(s)[0];
-    if (quote) {
-      if (!table) body.append(hint(tr('lieTo', { name: names[target], lie })));
-      const key = table
-        ? quote.expectedCharge == null
-          ? 'confirmTableMax'
-          : 'confirmTableExpected'
-        : quote.expectedCharge == null
-          ? 'confirmCallMax'
-          : 'confirmCallExpected';
-      if (quote.unquoted || quote.maxCharge == null) {
-        const plain = tr(table ? 'confirmTableExpected' : 'confirmCallExpected', { name: names[target], n: 0 }).split(' · ')[0];
-        body.append(
-          strong(plain, confirm),
-          button(ui.cancel, () => {
-            quote = null;
-            draw();
-          }),
-        );
-      } else {
-        body.append(
-          hint(tr('maxCharge', { max: quote.maxCharge })),
-          strong(tr(key, { name: names[target], n: quote.expectedCharge ?? quote.maxCharge }), confirm),
-          button(ui.cancel, () => {
-            quote = null;
-            draw();
-          }),
-        );
-      }
-    } else if (table) {
+    if (table) {
       body.append(
         hint(ui.tableHint),
         strong(ui.ringBell, () => ask('table')),

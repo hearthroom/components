@@ -209,7 +209,7 @@ test('the model sees only the confirmed vow, never a discarded draft', async () 
     g,
     'en',
     (v) => {
-      if (v.quote) done();
+      if (v.status === 'ready') done();
     },
     () => {},
     sdk,
@@ -437,12 +437,11 @@ test('the accepted door budget covers one paid repair and no invalid verdict', a
   ctx.after(() => gate.close());
   gate.edit('promise', true);
   const view = await planned;
-  assert.equal(view.quote.maxCharge, 56);
+  assert.equal(view.status, 'ready');
   await gate.accept();
   assert.deepEqual(
-    calls.filter(([name]) => name !== 'estimate'),
+    calls,
     [
-      ['open', 56],
       ['judge', 1],
       ['judge', 1],
     ],

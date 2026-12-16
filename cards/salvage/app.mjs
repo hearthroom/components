@@ -231,71 +231,36 @@ export async function play(sdk, manifest) {
     const form = div('panel'),
       evidence = div('row'),
       input = el('textarea', ''),
-      price = div('note');
+      status = div('note');
     const free = div('stack');
     free.append(div('note', t.finishNote), freeExit());
-    const buy = button(t.buyIdle, confirm, 'main'),
-      refresh = button(t.refresh, request);
-    price.setAttribute('role', 'status');
-    let quote;
+    const buy = button(t.buyAction, confirm, 'main');
+    status.setAttribute('role', 'status');
     if (!s.bag.includes(selected)) selected = s.bag[0];
     input.setAttribute('aria-label', t.inputAria);
     input.rows = 2;
     input.value = draft;
     input.placeholder = t.placeholder;
     const count = div('note');
-    function edit(initial = false) {
+    function edit() {
       resetForm();
-      quote = null;
-      buy.disabled = true;
-      refresh.hidden = true;
       draft = input.value;
       const size = [...draft.trim()].length;
       count.textContent = format(t.count, { n: size });
-      price.textContent = t.priceWait;
-      buy.textContent = !size ? t.buyEmpty : size > 50 ? t.buyLong : t.pricing;
-      if (size && size <= 50 && !busy) {
-        if (initial === true && receipt) {
-          refresh.hidden = false;
-          buy.textContent = t.noQuote;
-          price.textContent = '';
-        } else timer = setTimeout(request, 750);
-      }
-    }
-    async function request() {
-      resetForm();
-      const current = formVersion;
-      buy.disabled = true;
-      refresh.hidden = true;
-      buy.textContent = t.pricing;
-      try {
-        const q = await cash.price({ question: draft.trim(), evidence: selected });
-        if (!q || current !== formVersion) return;
-        quote = q;
-        buy.disabled = false;
-        if (q.unquoted || q.maxCharge == null) {
-          buy.textContent = t.buyOk.split(' · ')[0];
-          price.textContent = '';
-        } else {
-          buy.textContent = format(q.expectedCharge == null ? t.buyMax : t.buyOk, {
-            n: q.expectedCharge ?? q.maxCharge,
-          });
-          price.textContent = format(t.priceNote, { n: q.maxCharge });
-        }
-      } catch (error) {
-        if (current !== formVersion) return;
-        buy.textContent = t.noQuote;
-        refresh.hidden = false;
-        price.textContent = reason(error) ?? t.quoteFail;
-      }
+      const valid = size > 0 && size <= 50;
+      buy.disabled = busy || !valid;
+      buy.textContent = !size ? t.buyEmpty : size > 50 ? t.buyLong : t.buyAction;
+      status.textContent = '';
     }
     async function confirm() {
-      if (busy || !quote || buy.disabled) return;
-      if (!quote.unquoted && quote.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) return request();
+      if (busy || buy.disabled) return;
+      const trimmed = draft.trim();
+      const size = [...trimmed].length;
+      if (!size || size > 50) return;
       busy = true;
       for (const n of form.querySelectorAll('button,textarea')) n.disabled = true;
       buy.textContent = t.thinking;
-      await settle(() => cash.buy(quote));
+      await settle(() => cash.ask({ question: trimmed, evidence: selected }));
     }
     for (const name of s.bag) {
       if (s.bag.length === 1) {
@@ -319,10 +284,8 @@ export async function play(sdk, manifest) {
       input,
       count,
       ...(s.rounds.length === ROUNDS - 1 ? [div('kicker', t.lastNote)] : []),
-      div('note', t.retryHint),
-      price,
+      status,
       buy,
-      refresh,
       free,
     );
     panel.append(form);
@@ -330,7 +293,7 @@ export async function play(sdk, manifest) {
       form.prepend(div('kicker', receipt));
       say('');
     }
-    edit(true);
+    edit();
   }
   function report(s, c) {
     const card = div('verdict'),
@@ -419,23 +382,22 @@ export async function play(sdk, manifest) {
         const blocked = recovery();
         if (blocked === 'reload' || blocked === 'unverified') return;
         if (r.status === 'applied') saving.hidden = true;
-        const charge =
-          result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged)
-            ? format(t.charged, { n: result.charged })
-            : t.checkCharge;
+        const settled = result.rows.every((row) => row.settled === true) && Number.isFinite(result.charged);
         const hint = reason(r);
         if (blocked === 'check') {
-          receipt = hint ? sentences(hint, charge) : t.checkThen;
+          receipt = hint ? sentences(hint, t.checkCharge) : t.checkThen;
           return;
         }
         const noAnswer = r.status === 'fallback' || result.rows.some((row) => row.status === 'failed');
-        const message =
-          r.status === 'applied'
-            ? ''
-            : noAnswer
-              ? sentences(t.noValid, r.status === 'stopped' && hint)
-              : (hint ?? t.notDone);
-        receipt = sentences(message, charge);
+        if (r.status === 'applied') {
+          receipt = settled ? '' : t.checkCharge;
+        } else if (noAnswer) {
+          const base = settled && result.charged === 0 ? t.failedNoCharge : t.noValid;
+          receipt = sentences(base, r.status === 'stopped' && hint, settled ? '' : t.checkCharge);
+        } else {
+          const base = hint ?? (settled && result.charged === 0 ? t.failedNoCharge : t.notDone);
+          receipt = sentences(base, settled ? '' : t.checkCharge);
+        }
       }
     } catch (error) {
       if (token !== obsolete) return;

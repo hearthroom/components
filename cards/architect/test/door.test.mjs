@@ -1,26 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { doorQuotes } from '../src/door.mjs';
-const tick = () => new Promise((resolve) => setImmediate(resolve));
-const makeQuote = (cap = 30) => ({
-  steps: [{ ok: true }],
-  expectedCharge: 18,
-  maxCharge: cap,
-  expiresAt: new Date(Date.now() + 60000).toISOString(),
-});
-function setup(plan) {
+
+function setup() {
   const executions = [],
     views = [];
+  let planCalls = 0;
   const game = {
     state: { phase: 'door', index: 0 },
-    dispatch(_, a) {
-      game.state.next = a.text;
-      return { ok: true };
-    },
     turn: {
-      plan,
-      async run(q, opts) {
-        executions.push([q, opts]);
+      async plan() {
+        planCalls++;
+        throw new Error('plan should not be called');
+      },
+      async run(steps, opts) {
+        executions.push([steps, opts]);
+        return { rows: [{ status: 'applied', settled: true, charged: 10 }] };
       },
     },
   };
@@ -30,81 +25,37 @@ function setup(plan) {
     (v) => views.push(v),
     () => {},
   );
-  return { gate, executions, views, game };
+  return { gate, executions, views, game, getPlanCalls: () => planCalls };
 }
-test('new input invalidates instantly, stale response cannot win, one accepted cap only', async () => {
-  const pending = [];
-  const { gate, executions, views, game } = setup(() => new Promise((resolve) => pending.push(resolve)));
-  gate.edit('a', true);
-  await tick();
-  gate.edit('b');
-  gate.edit('c', true);
-  await tick();
-  assert.equal(pending.length, 1);
-  pending.shift()(makeQuote(45));
-  await tick();
-  assert.equal(game.state.next, undefined);
-  assert.equal(views.at(-1).quote, undefined);
-  const q = makeQuote();
-  pending.shift()(q);
-  await tick();
-  assert.equal(views.at(-1).quote.maxCharge, 30);
-  assert.equal(views.at(-1).quote.expectedCharge, 18);
+
+test('valid boast enables direct execution without pre-turn quote, and close/empty prevent spending', async () => {
+  const { gate, executions, views, getPlanCalls } = setup();
+  gate.edit('   ');
+  assert.equal(views.at(-1).status, 'empty');
+  await gate.accept();
+  assert.equal(executions.length, 0);
+
+  gate.edit('我不碰金幣');
+  assert.equal(views.at(-1).status, 'ready');
+  assert.equal(getPlanCalls(), 0, 'must not call turn.plan');
+
   await Promise.all([gate.accept(), gate.accept()]);
-  assert.deepEqual(executions, [[q, { maxCharge: 30 }]]);
+  assert.equal(executions.length, 1, 'duplicate clicks send only one direct run');
+  assert.equal(executions[0][1], undefined, 'no maxCharge batch option passed');
+  assert.deepEqual(executions[0][0], [{ step: 'design', input: { locale: 'zh-Hant', next: '我不碰金幣' } }]);
+
+  gate.edit('再來一次');
   gate.close();
+  await gate.accept();
+  assert.equal(executions.length, 1, 'closed door does not execute');
 });
-test('edits and close prevent a charge, while missing or expired estimates still run directly', async () => {
-  let next = makeQuote(),
-    count = 0;
-  const { gate, executions, views } = setup(async () => {
-    count++;
-    return next;
-  });
-  gate.edit('one', true);
-  await tick();
-  next.expiresAt = new Date(0).toISOString();
+
+test('final room door allows empty boast and runs report step directly', async () => {
+  const { gate, executions, views, game } = setup();
+  game.state.index = 3;
+  gate.edit('');
+  assert.equal(views.at(-1).status, 'ready');
   await gate.accept();
   assert.equal(executions.length, 1);
-  assert.equal(executions[0][1], undefined);
-  next = { ...makeQuote(), expectedCharge: null };
-  gate.edit('two', true);
-  await tick();
-  assert.equal(views.at(-1).status, 'ready');
-  assert.equal(views.at(-1).quote, null);
-  await gate.accept();
-  assert.equal(executions.length, 2);
-  assert.equal(executions[1][1], undefined);
-  next = makeQuote();
-  gate.edit('three', true);
-  await tick();
-  gate.edit('four');
-  await gate.accept();
-  gate.close();
-  await gate.accept();
-  assert.equal(executions.length, 2);
-  assert.ok(count >= 3);
-});
-test('a throttled estimate explains the delay without refreshing or opening a budget on its own', async (ctx) => {
-  ctx.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const step of [{ code: 'PAUSED', retryAfter: 12 }, { code: 'RATE_LIMITED' }]) {
-    let count = 0;
-    const { gate, views, executions } = setup(async () => {
-      count++;
-      return { steps: [{ ...step, ok: false }] };
-    });
-    gate.edit('next', true);
-    await tick();
-    assert.equal(views.at(-1).status, 'limited');
-    assert.equal(views.at(-1).retryAfter, step.retryAfter);
-    ctx.mock.timers.tick(60000);
-    await tick();
-    await gate.accept();
-    assert.equal(count, 1);
-    assert.equal(executions.length, 0);
-    gate.edit('next', true);
-    await tick();
-    assert.equal(count, 2);
-    gate.close();
-  }
+  assert.deepEqual(executions[0][0], [{ step: 'report', input: { locale: 'zh-Hant', next: '' } }]);
 });

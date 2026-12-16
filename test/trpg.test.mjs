@@ -399,8 +399,8 @@ test('five locales use the same scene in the estimate, prompt and on-screen fall
     assert.equal(input.language, language);
     assert.equal(input.scene, messages[language].card.scenes[0]);
     assert.deepEqual(duplicates, []);
-    assert.ok(t('declareExpected', { n: 23, max: 41 }).includes('23'));
-    assert.ok(t('declareExpected', { n: 23, max: 41 }).includes('41'));
+    assert.ok(t('declareAction').trim().length > 0);
+    assert.doesNotMatch(t('declareAction'), /積分|积分|credit|ポイント|포인트|免費|免费|free|無料|무료/i);
     const def = definition(locale),
       g = createGame(def, {});
     const f = def.steps.declare.fallback();

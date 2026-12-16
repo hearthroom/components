@@ -6,9 +6,6 @@ The code is intentionally short so you can read and adapt it quickly. It demonst
 
 **When to use it**: Start here for your first game card, see how an AI decision fits into a turn, or use it as a compact test card for engines, saves, restores, and paid steps. It is an example template, not a finished game to publish as-is.
 
-![Cost confirmation before asking the harbormaster, showing estimated and maximum credits.](media/quote.webp)
-
-*Cost confirmation before asking the harbormaster, showing estimated and maximum credits.*
 
 ![Harbormaster forecast applied, shifting the sea into storm weather.](media/forecast.webp)
 
@@ -79,7 +76,7 @@ The weather forecast asks `harbormaster` to call the `weather` tool. Because the
 ## FAQ
 
 **Does the weather forecast charge credits automatically?**
-No. It is a paid AI call, and the template never charges on its own. Show the cost and get the player's confirmation before running it.
+No. It runs only when the player triggers the forecast action, and actual usage is billed by the platform after settlement. Do not gate play with a pre-turn credit-cap confirmation prompt.
 
 **Will the game freeze if the AI returns an invalid response?**
 No. When the model fails to return a valid answer, the rules cycle the weather based on the current coin count so play continues smoothly.

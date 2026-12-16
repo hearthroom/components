@@ -83,7 +83,7 @@ node my-game/demo-counter.mjs
 | `game.state` | 读取当前的游戏状态（JSON 对象） |
 | `game.on('state:change', fn)` | 状态变更或还原后触发回调，用来更新画面 |
 | `game.log()`、`game.replay(log)`、`hashState(state)` | 导出操作记录、从相同起点回放并比对状态哈希，方便排查 bug |
-| `game.turn.plan(steps)`、`game.turn.run(quote, { maxCharge })` | 先计算预估积分与上限（含格式修复重问），玩家确认后再执行付费 AI 回合 |
+| `game.turn.run(steps)` | 玩家按下行动后直接执行 AI 回合；不向玩家显示预估或上限积分，实际花费由平台卡片操作记录显示 |
 | `game.turn.resume({ manual: true })` | 付费回合发出结果不明时，等玩家点击核对后继续确认状态 |
 | `game.save.restore()`、`game.save.startNew()`、`game.save.checkpoint()` | 读取当前对话的存档、开新局，或主动存下一个检查点 |
 | `game.assets.url(key)`、`game.assets.preload(group)` | 从素材清单查询地址，或预先加载一整组素材 |

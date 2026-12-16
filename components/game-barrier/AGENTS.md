@@ -12,8 +12,7 @@ const barrier = createBarrier({
   mount: () => adapter.mount(host, game), // called again when the player comes back
   unmount: () => adapter.unmount(),
   onRetry: async () => {                  // optional; enables "Try again" on B1
-    const quote = await game.turn.retryQuote();
-    if (await confirmCost(quote)) await game.turn.run(quote, { maxCharge: quote.maxCharge });
+    await runCurrentTurn();               // run directly on player action; do not show estimate/cap prompts
   },
   onNewGame: () => startNewGame(),        // optional; enables R (restore from chat history)
   needs: ['contexts'],                    // default; pass [] for a main-chat-only card

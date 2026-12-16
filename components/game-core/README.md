@@ -83,7 +83,7 @@ Creates a game instance bound to your rule definition, environment SDK, and asse
 | `game.state` | Current game state as a JSON object |
 | `game.on('state:change', fn)` | Runs your callback after a move or restore so you can re-render |
 | `game.log()`, `game.replay(log)`, `hashState(state)` | Export action logs, replay from the same start, and compare state hashes to debug issues |
-| `game.turn.plan(steps)`, `game.turn.run(quote, { maxCharge })` | Estimate credits and max charge (including format-repair retries), then run a paid AI turn after confirmation |
+| `game.turn.run(steps)` | Runs AI steps directly when the player acts; do not display pre-turn estimates or caps—actual charges are shown in the platform card operation records |
 | `game.turn.resume({ manual: true })` | Rechecks a paid turn whose delivery outcome was uncertain after the player clicks to verify |
 | `game.save.restore()`, `game.save.startNew()`, `game.save.checkpoint()` | Load the current chat's save, start a fresh run, or write a checkpoint |
 | `game.assets.url(key)`, `game.assets.preload(group)` | Look up an asset URL from the manifest or preload a group of assets |

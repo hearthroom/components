@@ -273,23 +273,22 @@ export function interfaceFor({ root, sdk, game, adapter, scene, barrier }) {
     form.cost = add(sheet, 'div', 'receipt');
     form.cost.setAttribute('role', 'status');
     form.confirm = button(sheet, t(final ? 'inspect' : 'enter'), () => gate.accept(), 'primary');
-    form.retry = button(sheet, t('retry'), () => gate.edit(form.field?.value || '', true));
     form.local = button(sheet, t('finishLocal'), finishLocal);
     form.local.dataset.finish = 'local';
     form.alert = add(sheet, 'div', 'alert', failure);
     form.alert.hidden = !failure;
     if (failure) {
-      estimate({ status: 'error' });
-      form.cost.hidden = true;
       if (game.turn.pending()) {
-        form.retry.hidden = true;
+        form.cost.hidden = true;
         form.confirm.hidden = true;
         checkButton();
         for (const el of form.fields) el.disabled = true;
+      } else {
+        gate.edit(draft, true);
       }
     } else gate.edit(draft, true);
   }
-  function estimate({ status, quote, retryAfter }) {
+  function estimate({ status }) {
     if (mode !== 'door') return;
     if (status === 'reconciling') {
       if (form.reconcile) {
@@ -301,22 +300,13 @@ export function interfaceFor({ root, sdk, game, adapter, scene, barrier }) {
     const busy = status === 'running';
     form.local.hidden = busy || !!game.turn.pending();
     form.local.disabled = form.local.hidden;
-    form.cost.hidden = false;
-    if (status === 'waiting' || status === 'empty') {
+    const statusText = status === 'empty' ? t('empty') : busy ? t('running') : '';
+    form.cost.textContent = statusText;
+    form.cost.hidden = !statusText;
+    if (status === 'empty') {
       failure = '';
       form.alert.hidden = true;
     }
-    if (status === 'limited') {
-      failure = t('error') + ' ' + waitMessage(retryAfter);
-      form.cost.textContent = failure;
-    } else if (status === 'ready' && !quote) {
-      form.cost.textContent = '';
-    } else {
-      form.cost.textContent = quote
-        ? t('cost', { n: quote.expectedCharge, max: quote.maxCharge })
-        : t(status);
-    }
-    form.retry.hidden = !['error', 'insufficient', 'limited'].includes(status);
     form.confirm.disabled = status !== 'ready';
     for (const el of form.fields) el.disabled = busy;
     if (busy) {
@@ -332,26 +322,27 @@ export function interfaceFor({ root, sdk, game, adapter, scene, barrier }) {
     }
     const rows = result?.rows || [],
       known = rows.length && rows.every((r) => r.settled === true && Number.isSafeInteger(r.charged));
-    const note = known ? t('charged', { n: rows.reduce((n, r) => n + r.charged, 0) }) : t('unknown');
+    const totalCharged = known ? rows.reduce((n, r) => n + r.charged, 0) : null;
     const s = game.state;
     const atDoor = s.phase === 'door' || !!game.turn.pending();
     failure = '';
     if (atDoor) {
       if (result?.saveFailed) failure = t('saveError');
-      else if (result?.refused) failure = t('failed');
-      else failure = known ? t('failed') + note : t('unknown');
+      else if (result?.refused) failure = t('failedNoCharge');
+      else if (known) failure = totalCharged === 0 ? t('failedNoCharge') : t('failed');
+      else failure = t('unknown');
     }
     const lastRow = rows.at(-1);
-    if (atDoor && known && lastRow.error === 'INSUFFICIENT') failure = t('insufficient');
+    if (atDoor && known && lastRow?.error === 'INSUFFICIENT') failure = t('insufficient');
+    if (atDoor && lastRow?.error === 'MODEL_UNSUPPORTED') failure = t('modelUnsupported');
     if (atDoor && isLimited(lastRow?.error)) {
-      failure = [known ? t('failed') : t('unknown'), known ? note : '', waitMessage(lastRow.retryAfter)]
+      failure = [known ? (totalCharged === 0 ? t('failedNoCharge') : t('failed')) : t('unknown'), waitMessage(lastRow.retryAfter)]
         .filter(Boolean)
         .join(' ');
     }
     receipt = (
       (s.offline ? t('noAnswer') + ' ' + t('fallback') : s.replaced ? t('replaced') : '') +
-      ' ' +
-      note
+      (known ? '' : ' ' + t('unknown'))
     ).trim();
     if (active) {
       if (atDoor || s.phase !== 'play') modal('');

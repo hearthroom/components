@@ -55,6 +55,17 @@ export function cashier(turn, checkpoint) {
       active = { display, plan: q, unquoted: !hasCap };
       return display;
     },
+    ask(input) {
+      invalidate();
+      const ticket = revision;
+      const run = turn.run([{ step: 'question', input }]);
+      return Promise.resolve(run).catch(async (error) => {
+        if (ticket === revision && (error.code === 'INSUFFICIENT' || throttled(error.code)) && !turn.pending()) {
+          await checkpoint().catch(() => {});
+        }
+        throw error;
+      });
+    },
     buy(quote) {
       if (!active || quote !== active.display) throw Error('Quote no longer valid');
       const { plan, unquoted } = active;
@@ -92,11 +103,11 @@ export function recoveryAction(row, locked) {
 
 const issues = {
   INSUFFICIENT: [
-    '積分不足以預留這一問的上限。請換個模型或補足積分，再重新估價。',
-    '积分不足，请更换模型或补足积分后重新估价。',
-    'Not enough credits for this hold. Switch models or add credits, then get a new estimate.',
-    'ポイントが不足しています。モデルを変更するか、ポイントを追加して再見積もりしてください。',
-    '포인트가 부족해요. 모델을 바꾸거나 포인트를 충전한 후 다시 견적을 확인하세요.',
+    '積分不足，這一問還沒開始。請換個模型或補足積分後再試。',
+    '积分不足，这一问还没开始。请更换模型或补足积分后再试。',
+    'Not enough credits, so this question did not start. Switch models or add credits and try again.',
+    'ポイントが不足しているため、この質問は開始されませんでした。モデルを変更するか、ポイントを追加してもう一度お試しください。',
+    '포인트가 부족해서 이 질문은 시작되지 않았어요. 모델을 바꾸거나 포인트를 충전한 뒤 다시 시도해 주세요.',
   ],
   MODEL_UNSUPPORTED: [
     '這個模型無法讓勇者回話。請換個支援工具的模型再試。',
@@ -113,8 +124,8 @@ const issues = {
     '용사와 연결할 수 없어요. 잠시 후 게임을 다시 열어 주세요.',
   ],
   CHARGE_LIMIT: [
-    '報價超過這張卡的上限。請換個模型再估價。',
-    '费用超过上限，请换个模型重新估价。',
+    '超過這張卡的上限。請換個模型再試。',
+    '费用超过上限，请换个模型再试。',
     'Above this card’s limit. Try another model.',
     '上限を超えました。別のモデルでお試しください。',
     '한도를 초과했어요. 다른 모델을 선택해 주세요.',

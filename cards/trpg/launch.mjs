@@ -46,7 +46,6 @@ const markup = `
     </div>
     <button class="secondary" hidden>${ui.peek}</button>
     <div class="peek"></div>
-    <div class="pricing" hidden>${ui.retryHint}</div>
     <button class="primary" disabled>${ui.setup}</button>
     <div class="checkHint" hidden>${ui.reconcileHint}</div>
     <div class="ledger" role="status"></div>
@@ -73,7 +72,6 @@ async function open(root) {
     input = find('textarea');
   const primary = find('.primary'),
     finish = find('.finish'),
-    pricing = find('.pricing'),
     peek = find('.peek'),
     more = find('.secondary'),
     abandon = find('.abandon'),
@@ -93,13 +91,7 @@ async function open(root) {
     checking = false,
     recoveryText = ui.unconfirmed,
     review = false;
-  let ticket = null,
-    timer,
-    expiry,
-    checkPending = true,
-    reestimate = false,
-    revision = 0,
-    queued = Promise.resolve(),
+  let checkPending = true,
     notice = '',
     route = 0;
   const scene = tabletop({ move, roll, landed, canvasAria: ui.canvasAria });
@@ -134,18 +126,12 @@ async function open(root) {
   const blocked = () => stale() || !ready || busy || flying || restoring || missing || recovery || barrier.blocked;
 
   function invalidate() {
-    clearTimeout(timer);
-    clearTimeout(expiry);
-    revision++;
-    ticket = null;
-    pricing.hidden = true;
     primary.disabled = true;
   }
-  function quote() {
+  function syncAction() {
     invalidate();
     if (blocked() || game.state.phase !== 'plan') return;
-    const action = input.value.trim(),
-      version = revision;
+    const action = input.value.trim();
     if (!action) {
       primary.textContent = ui.needAction;
       return;
@@ -154,52 +140,8 @@ async function open(root) {
       primary.textContent = ui.noSave;
       return;
     }
-    if (reestimate) {
-      primary.textContent = ui.reestimate;
-      primary.disabled = false;
-      return;
-    }
-    primary.textContent = ui.estimating;
-    timer = setTimeout(() => {
-      // Core holds one proposed quote. Serialize plans so an old response
-      // cannot overwrite a newer, visible offer.
-      queued = queued.then(async () => {
-        if (version !== revision) return;
-        try {
-          const next = await offer(game, action);
-          if (version !== revision) return;
-          if (!next.valid(input.value.trim())) throw new Error('Expired');
-          ticket = next;
-          if (next.max == null) {
-            pricing.hidden = true;
-            primary.textContent = ui.declareExpected.split(' · ')[0];
-          } else {
-            pricing.hidden = false;
-            primary.textContent = t(next.expected == null ? 'declareMax' : 'declareExpected', {
-              n: next.expected,
-              max: next.max,
-            });
-          }
-          primary.disabled = false;
-          if (next.expires)
-            expiry = setTimeout(
-              () => {
-                if (version === revision) quote();
-              },
-              Math.min(2147483647, Math.max(1, Date.parse(next.expires) - Date.now())),
-            );
-        } catch (error) {
-          if (version !== revision) return;
-          const wait = waitMessage(error);
-          if (wait || error?.code === 'INSUFFICIENT') {
-            reestimate = true;
-            ledger.textContent = wait || ui.insufficient;
-          }
-          primary.textContent = reestimate ? ui.reestimate : ui.quoteFail;
-          primary.disabled = false;
-        }
-      });
-    }, 450);
+    primary.textContent = ui.declareAction;
+    primary.disabled = false;
   }
 
   function draw() {
@@ -293,7 +235,7 @@ async function open(root) {
       find('.strip').hidden = !s.stickers;
       find('.strip span').textContent = t('stickers', { n: s.stickers });
       stickers.forEach((b, i) => b.setAttribute('aria-pressed', String(s.sticker === skills[i])));
-      quote();
+      syncAction();
     } else if (s.phase === 'throw') {
       const c = check(s);
       hint.textContent = notice || ui.throwHint;
@@ -372,26 +314,19 @@ async function open(root) {
     const row = result.rows.at(-1);
     recovery = !row || row.settled !== true || result.charged == null || row.status === 'unknown';
     const wait = waitMessage(row);
-    reestimate = !recovery && row.status === 'stopped';
     if (recovery) {
       ledger.textContent = wait;
       return;
     }
     if (wait) {
-      ledger.textContent = wait + '\n' + t('receiptApplied', { n: result.charged });
+      ledger.textContent = wait;
       return;
     }
-    ledger.textContent =
-      row.error === 'INSUFFICIENT' && result.charged === 0
-        ? ui.insufficient
-        : t(
-            row.status === 'fallback'
-              ? 'receiptNoValid'
-              : row.status === 'applied'
-                ? 'receiptApplied'
-                : 'receiptNotDone',
-            { n: result.charged },
-          );
+    if (row.error === 'INSUFFICIENT' && result.charged === 0) ledger.textContent = ui.insufficient;
+    else if (row.error === 'MODEL_UNSUPPORTED') ledger.textContent = ui.modelUnsupported;
+    else if (row.status === 'fallback') ledger.textContent = ui.receiptNoValid;
+    else if (row.status === 'applied') ledger.textContent = '';
+    else ledger.textContent = result.charged === 0 ? ui.failedNoCharge : ui.receiptNotDone;
     if (game.state.phase === 'throw' || row?.status === 'fallback') input.value = '';
   }
   function afterRestore() {
@@ -418,14 +353,15 @@ async function open(root) {
     } catch (error) {
       const wait = waitMessage(error);
       if (at === route && (wait || error?.code === 'INSUFFICIENT')) {
-        reestimate = true;
         ledger.textContent = wait || ui.insufficient;
+      } else if (at === route && error?.code === 'MODEL_UNSUPPORTED') {
+        ledger.textContent = ui.modelUnsupported;
       } else if (
         at === route &&
         ['Quote changed', 'Turn quote is stale', 'Cannot store pending turn baseline',
           'A paid turn requires durable pending storage'].includes(error?.message)
       ) {
-        ledger.textContent = t('receiptNotDone', { n: 0 });
+        ledger.textContent = ui.failedNoCharge;
       } else if (at === route) {
         recovery = true;
         ledger.textContent = '';
@@ -467,15 +403,10 @@ async function open(root) {
     if (s.over) {
       if (!startFresh() && !stale()) barrier.offerRestore();
     } else if (s.phase === 'plan') {
-      if (reestimate) {
-        reestimate = false;
-        ledger.textContent = '';
-        return quote();
-      }
-      const confirmed = ticket;
-      if (!confirmed?.valid(input.value.trim())) return quote();
+      const action = input.value.trim();
+      if (!action || !game.capabilities.saves) return syncAction();
       notice = '';
-      return run(() => confirmed.run(input.value.trim()));
+      return run(() => game.turn.run([{ step: 'declare', input: action }]));
     } else if (s.phase === 'throw') roll(false);
     else {
       review = false;
@@ -483,7 +414,7 @@ async function open(root) {
       game.dispatch('next', {});
     }
   };
-  input.oninput = quote;
+  input.oninput = syncAction;
   stickers.forEach(
     (b, i) =>
       (b.onclick = () => {
@@ -519,7 +450,6 @@ async function open(root) {
       }
       restoring = false;
       missing = false;
-      reestimate = false;
       notice = '';
       review = false;
       flying = false;
@@ -531,7 +461,6 @@ async function open(root) {
   for (const event of ['conversation:switch', 'back'])
     sdk.on(event, () => {
       route++;
-      reestimate = false;
       checkPending = false;
       invalidate();
       flying = false;

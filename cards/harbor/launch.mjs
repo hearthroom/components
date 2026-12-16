@@ -13,12 +13,13 @@ const TEXT = {
     status: (s) => `金幣 ${s.coins}/10 · 貨 ${s.cargo} · 油 ${s.fuel} · ${TEXT['zh-Hant'].weather[s.weather]}`,
     won: '滿載而歸，這一局贏了。', lost: '油用完了，這一局輸了。',
     ask: '問港務長', newGame: '新的一局', mute: '靜音', unmute: '取消靜音',
-    quote: (n, max) => `港務長會決定下一段的天氣。預估 ${n} 點，最多 ${max} 點。`,
-    confirm: '確定', cancel: '取消', asking: '港務長正在看天色…',
-    applied: (c) => `港務長的預報已生效${c == null ? '' : `，扣了 ${c} 點`}。`,
-    fallback: (c) => `港務長沒給出有效的預報，改照航海規則換天氣${c == null ? '' : `，扣了 ${c} 點`}。`,
+    asking: '港務長正在看天色…',
+    applied: '港務長的預報已生效。',
+    fallback: '港務長沒給出有效的預報，改照航海規則換天氣。',
     failed: '這一步沒有完成，沒有扣點。', stopped: '已停止。',
-    failedCharged: (c) => `這一步沒有完成，已用掉的部分扣了 ${c} 點。`,
+    failedCharged: '這一步沒有完成，請到港務長分頁的紀錄查看。',
+    insufficient: '積分不足，這一步沒有開始。',
+    modelUnsupported: '這一步需要支援工具的模型，請更換模型後再試。',
     unknown: '這一步沒有完成，是否扣點以港務長分頁的紀錄為準。',
     loadFailed: '遊戲沒有載入成功，重新整理頁面再試一次。',
     newer: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。',
@@ -29,12 +30,13 @@ const TEXT = {
     status: (s) => `Coins ${s.coins}/10 · Cargo ${s.cargo} · Fuel ${s.fuel} · ${TEXT.en.weather[s.weather]}`,
     won: 'Full hold, you won this round.', lost: 'Out of fuel, you lost this round.',
     ask: 'Ask the harbormaster', newGame: 'New game', mute: 'Mute', unmute: 'Unmute',
-    quote: (n, max) => `The harbormaster sets the next leg's weather. About ${n} credits, at most ${max}.`,
-    confirm: 'OK', cancel: 'Cancel', asking: 'The harbormaster is reading the sky…',
-    applied: (c) => `The forecast is in${c == null ? '' : `, ${c} credits charged`}.`,
-    fallback: (c) => `No valid forecast came back, so the sailing rules set the weather${c == null ? '' : `; ${c} credits charged`}.`,
+    asking: 'The harbormaster is reading the sky…',
+    applied: 'The forecast is in.',
+    fallback: 'No valid forecast came back, so the sailing rules set the weather.',
     failed: 'This step did not finish. No credits were charged.', stopped: 'Stopped.',
-    failedCharged: (c) => `This step did not finish. ${c} credits were charged for what it used.`,
+    failedCharged: 'This step did not finish. Check the harbormaster tab for the record.',
+    insufficient: 'Not enough credits, so this step did not start.',
+    modelUnsupported: 'This step requires a model with tool support. Switch models and try again.',
     unknown: 'This step did not finish. Check the harbormaster tab for whether credits were charged.',
     loadFailed: 'The game did not load. Reload the page and try again.',
     newer: "There's newer game progress. Reload the page, or leave and reopen this card.",
@@ -173,9 +175,17 @@ async function start() {
     const locked = result.rows.find((r) => LOCKS[r.error]);
     if (locked) { say(t[LOCKS[locked.error]]); line = ''; return; }
     // Only a settled zero charge may be described as free; settled is true or null.
-    const unfinished = row.charged === 0 && row.settled === true ? t.failed
-      : Number.isFinite(row.charged) && row.settled === true ? t.failedCharged(row.charged) : t.unknown;
-    const text = { applied: t.applied(row.charged), fallback: t.fallback(row.charged), failed: unfinished, stopped: row.status === 'stopped' && row.charged === 0 ? t.stopped : unfinished, unknown: t.unknown }[row.status];
+    const unfinished = row.error === 'INSUFFICIENT' && row.charged === 0 && row.settled === true ? t.insufficient
+      : row.error === 'MODEL_UNSUPPORTED' ? t.modelUnsupported
+      : row.charged === 0 && row.settled === true ? t.failed
+      : Number.isFinite(row.charged) && row.settled === true ? t.failedCharged : t.unknown;
+    const text = {
+      applied: t.applied,
+      fallback: t.fallback,
+      failed: unfinished,
+      stopped: row.error === 'INSUFFICIENT' || row.error === 'MODEL_UNSUPPORTED' ? unfinished : (row.charged === 0 ? t.stopped : unfinished),
+      unknown: t.unknown,
+    }[row.status];
     if (text) say(row.status === 'applied' && line ? line + '\n' + text : text);
     line = '';
   }
@@ -183,33 +193,20 @@ async function start() {
   ask.addEventListener('click', async () => {
     if (busy) return;
     busy = true; draw();
-    // Planning never spends. Once run starts, an error says nothing about the charge,
-    // so the player is sent to the context record instead of being told it was free.
     let running = false;
     try {
-      const steps = [{ step: 'forecast' }];
-      let quote = null;
-      try {
-        quote = await game.turn.plan(steps);
-      } catch {
-        quote = null;
-      }
-      if (quote?.steps.some((s) => s.code === 'capability_missing')) {
+      if (!game.capabilities.contexts) {
         say(t.failed);
         return;
       }
-      const hasCap = Boolean(quote && quote.steps.every((s) => s.ok) && Number.isSafeInteger(quote.maxCharge) && quote.maxCharge >= 1);
-      if (hasCap) {
-        const proceed = await new Promise((resolve) => say(t.quote(quote.expectedCharge ?? quote.maxCharge, quote.maxCharge), [[t.cancel, () => resolve(false)], [t.confirm, () => resolve(true)]]));
-        if (!proceed) { say(''); return; }
-      }
-      const validBatch = hasCap && (!quote.expiresAt || Date.parse(quote.expiresAt) > Date.now());
       say(t.asking);
       running = true;
-      report(validBatch ? await game.turn.run(quote, { maxCharge: quote.maxCharge }) : await game.turn.run(steps));
+      report(await game.turn.run([{ step: 'forecast' }]));
     } catch (error) {
       console.warn('[harbor] turn', error);
-      say(running ? t.unknown : t.failed);
+      if (error?.code === 'INSUFFICIENT') say(t.insufficient);
+      else if (error?.code === 'MODEL_UNSUPPORTED') say(t.modelUnsupported);
+      else say(running ? t.unknown : t.failed);
     } finally {
       busy = false; draw();
     }

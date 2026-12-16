@@ -1,7 +1,7 @@
 // Native tests for cards/harbor/launch.mjs exercising the real launch module against
-// real game-core + engine-three harbor template: quote failure, unpriced quote,
-// expired quote fallback to direct turn.run(steps), capability_missing handling,
-// and valid quote confirm/cancel.
+// real game-core + engine-three harbor template: 1-click direct turn.run(steps) with
+// zero quote/batch/cost copy, clean capability_missing / INSUFFICIENT / MODEL_UNSUPPORTED
+// handling, and settled zero vs charged failure messages without dollar/credit amounts.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -92,31 +92,28 @@ async function flush(times = 20) {
   for (let i = 0; i < times; i++) await new Promise((r) => setImmediate(r));
 }
 
-async function mountHarbor(t, { quoteManyImpl, quoteImpl, runImpl } = {}) {
+async function mountHarbor(t, { runImpl } = {}) {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const { doc, stageEl, findButtons } = makeDom();
   const f = fixture();
   let contextsCap = true;
 
-  const defaultQuote = () => ({ expectedCharge: 12, maxCharge: 50, expiresAt: new Date(Date.now() + 60_000).toISOString() });
   f.sdk.capabilities = () => ({ contexts: contextsCap });
   f.sdk.user = { get: () => ({ locale: 'zh-Hant' }) };
   f.sdk.stage = { open: () => {}, el: () => stageEl };
   f.sdk.context.instances = async () => [{ context: 'harbormaster', instance: '', source: 'card' }];
-  f.sdk.context.quoteMany = async (items) => {
-    f.calls.push(['plan', items]);
-    if (quoteManyImpl) return quoteManyImpl(items);
-    return items.map(() => ({ ok: true, quote: defaultQuote() }));
+  f.sdk.context.quoteMany = async () => {
+    f.calls.push(['plan']);
+    throw new Error('quoteMany should not be called');
   };
-  f.sdk.context.quote = async (id, vars, opts) => {
-    f.calls.push(['quote', id, vars, opts]);
-    if (quoteImpl) return quoteImpl(id, vars, opts);
-    return defaultQuote();
+  f.sdk.context.quote = async () => {
+    f.calls.push(['quote']);
+    throw new Error('quote should not be called');
   };
   f.sdk.context.run = async (id, vars, opts) => {
     f.calls.push(['run', id, vars, opts]);
-    if (runImpl) return runImpl(id, vars, opts);
+    if (runImpl) return runImpl(id, vars, opts, f);
     const callId = f.admit(vars);
     return {
       callId,
@@ -168,10 +165,8 @@ async function mountHarbor(t, { quoteManyImpl, quoteImpl, runImpl } = {}) {
   };
 }
 
-test('harbor launch: quote failure skips confirmation and executes turn.run(steps) directly without batch', async (t) => {
-  const h = await mountHarbor(t, {
-    quoteManyImpl: async () => { throw Object.assign(new Error('no estimate'), { code: 'UNSUPPORTED' }); },
-  });
+test('harbor launch: clicking ask runs directly without quote, confirmation dialog, batch, or credit amount', async (t) => {
+  const h = await mountHarbor(t);
   const ask = h.buttonByText('問港務長');
   assert.ok(ask, 'ask button rendered');
   assert.equal(ask.disabled, false, 'ask button enabled');
@@ -179,59 +174,22 @@ test('harbor launch: quote failure skips confirmation and executes turn.run(step
   ask.click();
   await flush();
 
-  assert.equal(h.callsOf('open').length, 0, 'no batch.open when quote fails');
+  assert.equal(h.callsOf('plan').length, 0, 'no quoteMany called');
+  assert.equal(h.callsOf('quote').length, 0, 'no quote called');
+  assert.equal(h.callsOf('open').length, 0, 'no batch.open called');
   assert.equal(h.callsOf('run').length, 1, 'sdk.context.run executed directly');
-  assert.equal(h.callsOf('run')[0][3]?.batchId, undefined, 'no batchId attached');
+  assert.equal(h.callsOf('run')[0][3]?.batchId, undefined);
+  assert.equal(h.buttonByText('確定'), undefined, 'no confirmation dialog shown');
   assert.match(h.note.textContent, /港邊起霧。/);
-  assert.match(h.note.textContent, /扣了 14 點/);
+  assert.match(h.note.textContent, /港務長的預報已生效。/);
+  assert.doesNotMatch(h.note.textContent, /14|點|積分|預估|最多/);
 });
 
-test('harbor launch: unpriced quote (null maxCharge) executes directly without batch', async (t) => {
-  const h = await mountHarbor(t, {
-    quoteManyImpl: async (items) => items.map(() => ({ ok: true, quote: { expectedCharge: null, maxCharge: null, expiresAt: null } })),
-  });
-  const ask = h.buttonByText('問港務長');
-  assert.equal(ask.disabled, false);
-
-  ask.click();
-  await flush();
-
-  assert.equal(h.callsOf('open').length, 0);
-  assert.equal(h.callsOf('run').length, 1);
-  assert.match(h.note.textContent, /港務長的預報已生效，扣了 14 點/);
-});
-
-test('harbor launch: expired quote at confirm time falls back to direct turn.run(steps) without batch or unknown error', async (t) => {
-  const h = await mountHarbor(t, {
-    quoteManyImpl: async (items) => items.map(() => ({
-      ok: true,
-      quote: { expectedCharge: 12, maxCharge: 50, expiresAt: new Date(Date.now() + 30).toISOString() },
-    })),
-  });
-  const ask = h.buttonByText('問港務長');
-  assert.equal(ask.disabled, false);
-
-  ask.click();
-  await flush();
-
-  const okBtn = h.buttonByText('確定');
-  assert.ok(okBtn, 'confirmation prompt shown while quote is still valid');
-  await new Promise((r) => setTimeout(r, 60));
-  okBtn.click();
-  await flush();
-
-  assert.equal(h.callsOf('open').length, 0, 'expired quote must not open a batch');
-  assert.equal(h.callsOf('run').length, 1, 'expired quote falls back to direct turn.run(steps)');
-  assert.doesNotMatch(h.note.textContent, /以港務長分頁的紀錄為準/);
-  assert.match(h.note.textContent, /扣了 14 點/);
-});
-
-test('harbor launch: capability_missing from plan shows clean failed notice without spending or unknown wording', async (t) => {
+test('harbor launch: capability_missing shows clean zero-charge notice without spending', async (t) => {
   const h = await mountHarbor(t);
   const ask = h.buttonByText('問港務長');
   assert.equal(ask.disabled, false);
 
-  // Drop contexts capability right before click so game.turn.plan returns capability_missing.
   h.setContextsCap(false);
   ask.click();
   await flush();
@@ -241,28 +199,18 @@ test('harbor launch: capability_missing from plan shows clean failed notice with
   assert.equal(h.note.textContent, '這一步沒有完成，沒有扣點。');
 });
 
-test('harbor launch: valid unexpired quote honors cancel (no spend) and confirm (batched run)', async (t) => {
-  const h = await mountHarbor(t);
-  const ask = h.buttonByText('問港務長');
-  assert.equal(ask.disabled, false);
+test('harbor launch: INSUFFICIENT and MODEL_UNSUPPORTED show specific refusal messages without credit figures', async (t) => {
+  const h1 = await mountHarbor(t, {
+    runImpl: async () => { throw Object.assign(new Error('low'), { code: 'INSUFFICIENT' }); },
+  });
+  h1.buttonByText('問港務長').click();
+  await flush();
+  assert.equal(h1.note.textContent, '積分不足，這一步沒有開始。');
 
-  ask.click();
+  const h2 = await mountHarbor(t, {
+    runImpl: async () => { throw Object.assign(new Error('no tools'), { code: 'MODEL_UNSUPPORTED' }); },
+  });
+  h2.buttonByText('問港務長').click();
   await flush();
-  const cancelBtn = h.buttonByText('取消');
-  assert.ok(cancelBtn);
-  cancelBtn.click();
-  await flush();
-  assert.equal(h.callsOf('open').length, 0);
-  assert.equal(h.callsOf('run').length, 0);
-
-  ask.click();
-  await flush();
-  const okBtn = h.buttonByText('確定');
-  assert.ok(okBtn);
-  okBtn.click();
-  await flush();
-  assert.equal(h.callsOf('open').length, 1);
-  assert.equal(h.callsOf('open')[0][1].maxCharge, 100);
-  assert.equal(h.callsOf('run').length, 1);
-  assert.match(h.note.textContent, /扣了 14 點/);
+  assert.equal(h2.note.textContent, '這一步需要支援工具的模型，請更換模型後再試。');
 });
