@@ -52,7 +52,8 @@ export async function indexOfficial({ ref, commit, key, languages = [] }, reques
   }
 
   let response;
-  for (const pause of [0, 5000, 20000]) {
+  const pauses = [0, 5000, 20000];
+  for (const [attempt, pause] of pauses.entries()) {
     if (pause) await wait(pause);
     try {
       response = await request(origin + path, {
@@ -66,19 +67,21 @@ export async function indexOfficial({ ref, commit, key, languages = [] }, reques
       response = undefined;
     }
     if (response && response.status < 500 && response.status !== 429) break;
-    await response?.body?.cancel().catch(() => {});
+    if (attempt < pauses.length - 1) await response?.body?.cancel().catch(() => {});
   }
   if (!response) throw new Error('catalog request failed');
 
+  const result = await response.json().catch(() => null);
   if (snapshot && response.status === 409) {
-    const result = await response.json().catch(() => null);
     if (result?.error === 'source_commit_changed') return 'source snapshot superseded';
   }
   if (response.status !== 200 && (snapshot || response.status !== 201)) {
-    throw new Error(`Catalog returned HTTP ${response.status}`);
+    const known = ['github_rate_limited', 'source_unreachable', 'component_source_unreachable',
+      'component_version_conflict', 'component_manifest_invalid', 'source_blocked'];
+    const reason = known.includes(result?.error) ? ` (${result.error})` : '';
+    throw new Error(`Catalog returned HTTP ${response.status}${reason}`);
   }
 
-  const result = await response.json().catch(() => null);
   if (snapshot) {
     if (result?.name !== 'official' || result.commit !== commit) throw new Error('unexpected catalog response');
     return 'source indexed';

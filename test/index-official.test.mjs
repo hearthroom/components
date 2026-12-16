@@ -141,3 +141,11 @@ test('bounded retry for transient failures only', async () => {
   await assert.rejects(indexOfficial(target, reply(() => new Response(null, {status: 401}), calls)), /401/);
   assert.equal(calls.length, 1);
 });
+
+test('a 503 reports only the allowlisted Worker reason, never the upstream payload', async () => {
+  for (const [error, expected] of [['github_rate_limited', ' (github_rate_limited)'], [key, '']]) {
+    const request = reply(() => Response.json({ error, detail: key }, { status: 503 }));
+    await assert.rejects(indexOfficial(input('refs/heads/main'), request, async () => {}),
+      { message: 'Catalog returned HTTP 503' + expected });
+  }
+});
