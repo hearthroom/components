@@ -34,8 +34,8 @@ test('gallery ignores events from another page, generation or actor', () => {
   assert.equal(c.recordPerformed(event(), { ...context, page: { ...context.page, done: false } }).status, 'ignored');
 });
 
-test('gallery refuses unknown stored ids, oversized data and bad catalogs', () => {
-  const bad = createGallery(memoryStore({ gallery: { schemaVersion: 1, items: ['item-a', 'other'] } }), ALLOWED, { key: 'gallery' });
+test('gallery refuses malformed stored ids, oversized data and bad catalogs', () => {
+  const bad = createGallery(memoryStore({ gallery: { schemaVersion: 1, items: ['item-a', 'Not An Id'] } }), ALLOWED, { key: 'gallery' });
   assert.deepEqual(bad.read(), { status: 'invalid', ids: ['item-a'], storage: 'unconfirmed', durability: 'unknown' });
   assert.equal(bad.recordPerformed(event({ itemId: 'item-b', actor: 'actor-2', replayKey: 'x' }), context).status, 'invalid');
   const tiny = createGallery(memoryStore(), ALLOWED, { key: 'gallery', maxBytes: 20 });
@@ -80,4 +80,19 @@ test('switch: a failed load clears and keeps the error', async () => {
   assert.equal(cleared, 1);
   assert.equal(sw.state().error, 'switch:load');
   assert.equal(sw.state().current, null);
+});
+
+test('gallery awaits an async store and skips ids no longer in the catalog', async () => {
+  const store = memoryStore({ g: { schemaVersion: 1, items: ['retired'] } });
+  const set = store.set;
+  store.set = (k, v) => { set(k, v); return Promise.resolve(); };
+  const gallery = createGallery(store, ALLOWED, { key: 'g' });
+  assert.equal(gallery.read().status, 'ok');
+  assert.deepEqual(gallery.read().ids, []);
+  const recorded = await gallery.recordPerformed(event(), context);
+  assert.equal(recorded.status, 'recorded');
+  assert.deepEqual(recorded.ids, ['item-a']);
+  assert.deepEqual(store.data.g.items, ['retired', 'item-a']);
+  store.set = () => Promise.reject(Error('quota'));
+  assert.equal((await gallery.recordPerformed(event({ itemId: 'item-b', actor: 'actor-2', replayKey: 'k:3:actor-2:item-b' }), context)).status, 'write-error');
 });

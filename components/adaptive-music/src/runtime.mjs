@@ -171,7 +171,8 @@ export class SoundEngine {
     document.removeEventListener('visibilitychange', this.visibility); this.ctx.removeEventListener('statechange', this.contextState);
     for (const source of this.active) { try { source.stop(); } catch {} }
     this.active.clear(); this.node?.port.postMessage({ type: 'stop' }); this.node?.port.close(); this.node?.disconnect();
-    if (this.ctx.state !== 'closed') await this.ctx.close();
+    // The AudioContext belongs to the card, which may use it for other sound; it stays open.
+    this.g.compressor.disconnect();
   }
 
   state() { return { synth: this.synth, phase: this.phase, layer: this.conductor.scene.layer, settings: { ...this.g.state }, error: this.error || null }; }

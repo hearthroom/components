@@ -59,10 +59,11 @@ export function createGallery(store, allowedEntries, options) {
     if (data.schemaVersion !== 1) return { status: 'unsupported', ids: [] };
     if (!Array.isArray(data[field]) || data[field].length > maxItems) return { status: 'invalid', ids: [] };
     const ids = [];
+    // Ids dropped from the catalog are skipped but kept stored, so adding one back restores it.
     let invalid = false;
     data[field].forEach((id) => {
-      if (typeof id !== 'string' || !permitted[id]) invalid = true;
-      else if (ids.indexOf(id) < 0) ids.push(id);
+      if (typeof id !== 'string' || !ID.test(id)) invalid = true;
+      else if (permitted[id] && ids.indexOf(id) < 0) ids.push(id);
     });
     if (invalid) return { status: 'invalid', ids };
     return { status: 'ok', ids, data };
@@ -87,11 +88,14 @@ export function createGallery(store, allowedEntries, options) {
       if (state.status !== 'ok' && state.status !== 'empty') return result(state.status, state.ids);
       if (state.ids.indexOf(event.itemId) >= 0) return result('duplicate', state.ids);
       const next = state.data, ids = state.ids.concat(event.itemId);
-      next[field] = ids;
+      next[field] = next[field].concat(event.itemId);
       try {
         if (utf8Bytes(JSON.stringify(next)) > limit) return result('oversized', state.ids);
         const pending = store.set(key, next);
-        if (pending && typeof pending.then === 'function') pending.then(null, () => {});
+        // An async store is awaited; recordPerformed then returns a promise of the same result.
+        if (pending && typeof pending.then === 'function') {
+          return Promise.resolve(pending).then(() => result('recorded', ids), () => result('write-error', state.ids));
+        }
       } catch (e) { return result('write-error', state.ids); }
       return result('recorded', ids);
     }

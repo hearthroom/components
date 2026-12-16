@@ -74,10 +74,10 @@ export function createNewsGate({ currentVersion }) {
     current = next;
   }
 
-  // seenVersion: null for a first run; anything invalid fails closed.
+  // seenVersion: null or undefined for a first run; anything invalid fails closed.
   function offer(seenVersion) {
     if (!live || !current?.eligible || pending || presented.has(current.key)) return null;
-    if (seenVersion !== null) {
+    if (seenVersion != null) {
       try { if (compareVersion(currentVersion, seenVersion) <= 0) return null; } catch { return null; }
     }
     const token = Object.freeze({ version: currentVersion, serial: ++serial });
@@ -97,22 +97,22 @@ export function createNewsGate({ currentVersion }) {
 
   function cancel(token) { if (pending?.token === token) pending = null; }
 
-  // writeSeen must be synchronous; a returned promise is reported as unknown.
+  // A promise from writeSeen is awaited; ack() then returns a promise of the same result.
   function ack(token, writeSeen) {
     if (!valid(token) || !pending.shown || typeof writeSeen !== 'function') return { status: 'ignored' };
     const entry = pending;
     pending = null;
-    try {
-      const result = writeSeen(currentVersion);
-      if (result && typeof result.then === 'function') {
-        Promise.resolve(result).catch(() => {});
-        return { status: 'unknown', durability: 'UNKNOWN', reason: 'async-writer-not-supported' };
-      }
-    } catch (error) {
+    const done = { status: 'requested', durability: 'UNKNOWN' };
+    // A failed write leaves the shown panel acknowledgeable again, unless the visit moved on.
+    const failed = (error) => {
       if (live && current?.key === entry.key && !current.busy && !pending) pending = entry;
       return { status: 'error', error };
-    }
-    return { status: 'requested', durability: 'UNKNOWN' };
+    };
+    try {
+      const result = writeSeen(currentVersion);
+      if (result && typeof result.then === 'function') return Promise.resolve(result).then(() => done, failed);
+    } catch (error) { return failed(error); }
+    return done;
   }
 
   function dispose() { live = false; pending = null; current = null; presented.clear(); }

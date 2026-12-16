@@ -38,7 +38,7 @@ test('replays and forks of the same ID are duplicates and store no event history
 
 test('invalid, future and oversize stored values block writes and stay untouched', () => {
   const big = '\u20ac'.repeat(30000); // 3 UTF-8 bytes each
-  for (const raw of [{ schemaVersion: 2, ids: [] }, { schemaVersion: 1, ids: ['unknown'] }, { schemaVersion: 1, ids: ['item-a', 'item-a'] }, 'bad',
+  for (const raw of [{ schemaVersion: 2, ids: [] }, { schemaVersion: 1, ids: ['Not An Id'] }, { schemaVersion: 1, ids: ['item-a', 'item-a'] }, 'bad',
     { schemaVersion: 1, ids: [], extra: big }]) {
     const a = env(raw);
     const before = JSON.stringify(a.raw);
@@ -110,9 +110,26 @@ test('separate keys keep separate sets and read results are frozen', () => {
   assert.ok(Object.isFrozen(a.read().ids));
 });
 
-test('async storage is reported as unknown and its rejection is absorbed', async () => {
+test('async storage is awaited and reports the same statuses as sync storage', async () => {
   const a = env();
-  a.storage.set = () => Promise.reject(Error('late failure'));
-  assert.equal(a.core.record(event()).status, 'unknown');
-  await new Promise((resolve) => setImmediate(resolve));
+  a.storage.set = () => Promise.resolve();
+  assert.equal((await a.core.record(event())).status, 'requested');
+  const b = env();
+  b.storage.set = () => Promise.reject(Error('quota'));
+  const failed = await b.core.record(event());
+  assert.equal(failed.status, 'unknown');
+  assert.equal(failed.durability, 'UNKNOWN');
+  const c = env();
+  c.storage.flush = () => Promise.resolve();
+  assert.equal((await c.core.record(event())).status, 'requested');
+});
+
+test('an id removed from the catalog is skipped on read and kept in storage', () => {
+  const a = env({ schemaVersion: 1, ids: ['item-a', 'retired'] });
+  assert.equal(a.core.read().status, 'ok');
+  assert.deepEqual(a.core.read().ids, ['item-a']);
+  assert.equal(a.core.record(event({ id: 'item-b', actor: 'actor-b' })).status, 'requested');
+  assert.deepEqual(a.raw.ids, ['item-a', 'item-b', 'retired']);
+  const back = createCollection({ catalog: [...catalog, { id: 'retired', actor: 'actor-a' }], storage: a.storage, key: 'demo' });
+  assert.deepEqual(back.read().ids, ['item-a', 'item-b', 'retired']);
 });

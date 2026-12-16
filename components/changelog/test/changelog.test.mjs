@@ -134,7 +134,7 @@ test('a throwing writer keeps the ack retryable; dispose is idempotent and final
   assert.equal(gate.offer(null), null);
 });
 
-test('writer re-entry cannot clear a newer token; async writers stay unknown', async () => {
+test('writer re-entry cannot clear a newer token; a late async failure is reported', async () => {
   const gate = createNewsGate({ currentVersion: '2.0.0' });
   gate.observe(ctx());
   const old = gate.offer(null);
@@ -142,6 +142,26 @@ test('writer re-entry cannot clear a newer token; async writers stay unknown', a
   let next;
   gate.ack(old, () => { gate.observe(ctx({ generation: 2 })); next = gate.offer(null); });
   assert.equal(gate.present(next), true);
-  assert.equal(gate.ack(next, () => Promise.reject(Error('late failure'))).status, 'unknown');
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await gate.ack(next, () => Promise.reject(Error('late failure')))).status, 'error');
+});
+
+test('an undefined seen version is a first run, like null', () => {
+  const gate = createNewsGate({ currentVersion: '2.0.0' });
+  gate.observe(ctx());
+  assert.notEqual(gate.offer(undefined), null);
+});
+
+test('an async writer is awaited and reports the same statuses as a sync one', async () => {
+  const gate = createNewsGate({ currentVersion: '2.0.0' });
+  gate.observe(ctx());
+  const token = gate.offer(null);
+  gate.present(token);
+  assert.equal((await gate.ack(token, () => Promise.resolve())).status, 'requested');
+  const retry = createNewsGate({ currentVersion: '2.0.0' });
+  retry.observe(ctx());
+  const first = retry.offer(null);
+  retry.present(first);
+  const failed = await retry.ack(first, () => Promise.reject(Error('quota')));
+  assert.equal(failed.status, 'error');
+  assert.equal(retry.ack(first, () => {}).status, 'requested', 'a failed write leaves the shown panel acknowledgeable');
 });

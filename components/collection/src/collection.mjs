@@ -1,9 +1,10 @@
-// Bounded ID collection over an injected synchronous storage.
+// Bounded ID collection over an injected storage; an async set or flush is awaited.
 // The caller is the trusted producer of performed events and owns storage
 // scheduling, quotas and cross-device durability.
 
 const need = (ok, msg) => { if (!ok) throw Error('collection:' + msg); };
 const idOK = (x) => typeof x === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(x);
+const thenable = (x) => !!x && typeof x.then === 'function';
 const object = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const byteLength = (text) => new TextEncoder().encode(text).length;
 
@@ -43,14 +44,14 @@ export function createCollection({ catalog, storage, key, maxIds = 256, maxBytes
     if (!object(value)) return { status: 'invalid' };
     if (Number.isSafeInteger(value.schemaVersion) && value.schemaVersion > 1) return { status: 'future' };
     if (value.schemaVersion !== 1 || !Array.isArray(value.ids) || value.ids.length > maxIds || new Set(value.ids).size !== value.ids.length ||
-      !value.ids.every((id) => idOK(id) && legal.has(id))) return { status: 'invalid' };
+      !value.ids.every(idOK)) return { status: 'invalid' };
     if (byteLength(json) > maxBytes) return { status: 'oversize' };
     return { status: 'ok', value };
   }
 
   function read() {
     const result = decode();
-    return Object.freeze({ status: result.status, ids: Object.freeze(result.status === 'ok' ? [...result.value.ids].sort() : []), durability: 'UNKNOWN' });
+    return Object.freeze({ status: result.status, ids: Object.freeze(result.status === 'ok' ? result.value.ids.filter((id) => legal.has(id)).sort() : []), durability: 'UNKNOWN' });
   }
 
   // Records only a completed, presented event from the catalogued actor in the
@@ -63,21 +64,17 @@ export function createCollection({ catalog, storage, key, maxIds = 256, maxBytes
     if (decoded.value.ids.includes(event.id)) return { status: 'duplicate' };
     const next = { ...decoded.value, ids: [...decoded.value.ids, event.id].sort() };
     if (next.ids.length > maxIds || byteLength(JSON.stringify(next)) > maxBytes) return { status: 'blocked', reason: 'limits' };
+    // Ids dropped from the catalog stay stored (read() skips them), so adding one back restores it.
+    const done = { status: 'requested', durability: 'UNKNOWN' };
+    const failed = (error) => ({ status: 'unknown', durability: 'UNKNOWN', error });
+    const flush = () => (typeof storage.flush === 'function' ? storage.flush() : undefined);
     try {
-      const result = storage.set(key, next);
-      if (result && typeof result.then === 'function') {
-        Promise.resolve(result).catch(() => {});
-        return { status: 'unknown', durability: 'UNKNOWN', reason: 'async-storage-not-supported' };
-      }
-      if (typeof storage.flush === 'function') {
-        const flush = storage.flush();
-        if (flush && typeof flush.then === 'function') {
-          Promise.resolve(flush).catch(() => {});
-          return { status: 'unknown', durability: 'UNKNOWN', reason: 'async-storage-not-supported' };
-        }
-      }
-    } catch (error) { return { status: 'unknown', durability: 'UNKNOWN', error }; }
-    return { status: 'requested', durability: 'UNKNOWN' };
+      const written = storage.set(key, next);
+      if (thenable(written)) return Promise.resolve(written).then(flush).then(() => done, failed);
+      const flushed = flush();
+      if (thenable(flushed)) return Promise.resolve(flushed).then(() => done, failed);
+    } catch (error) { return failed(error); }
+    return done;
   }
 
   function dispose() { live = false; context = null; }

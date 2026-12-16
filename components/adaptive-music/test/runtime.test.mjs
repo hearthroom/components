@@ -93,3 +93,17 @@ test('the worklet registers the processor name the runtime asks for', async () =
   const { PROCESSOR_NAME } = await import('../src/runtime.mjs');
   assert.deepEqual(names, [PROCESSOR_NAME]);
 });
+
+test('dispose leaves the card-owned AudioContext open', async () => {
+  const ctx = fakeContext();
+  let closed = 0;
+  Object.assign(ctx, { close: async () => { closed++; }, removeEventListener() {} });
+  const saved = globalThis.document;
+  globalThis.document = { removeEventListener() {} };
+  try {
+    const engine = new SoundEngine(ctx, score(), { forceFallback: true });
+    await engine.dispose();
+    assert.equal(closed, 0);
+    assert.equal(engine.state().synth, 'webaudio');
+  } finally { globalThis.document = saved; }
+});
