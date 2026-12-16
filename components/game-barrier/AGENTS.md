@@ -18,12 +18,19 @@ const barrier = createBarrier({
   onNewGame: () => startNewGame(),        // optional; enables R (restore from chat history)
   needs: ['contexts'],                    // default; pass [] for a main-chat-only card
 });
+header.prepend(barrier.closeButton({ onClose: saveDraft })); // the way back to the chat
 await barrier.whenPlayable();             // waits while A is showing
 await game.save.restore();
 await adapter.mount(host, game);
 barrier.mounted();
 ```
 
+- The full stage covers the host's back button, so give the player
+  `barrier.closeButton({ className, onClose })` in your header. A click runs `onClose`
+  (save a draft, clear a half-filled form), closes the stage, unmounts the engine and
+  shows the return entry. `sdk.stage.close()` from the card sends no `stage:close`, so
+  do not close the stage yourself. The button is icon-only with the signed label
+  (zh-Hant「回到對話」); style it through `className`.
 - Create the barrier before `game.save.restore()` and `game.turn.resume()`: a reload
   with a main-chat step in flight raises B2 during boot.
 - `root` must be positioned (`position: relative` or absolute); panels cover it. The
@@ -83,15 +90,15 @@ barrier.mounted();
   `game.save.startNew()` returns false (the core keeps older progress it cannot verify
   yet): the barrier shows R instead of leaving a game that cannot be played, and once a
   restore in this chat has failed it shows the reload line instead (zh-Hant「暫時無法確認
-  遊戲進度，請重新整理網頁，或離開後再進入這張卡片。」, text only, no loop back to R);
-  use this line rather than your own. On the
+  遊戲進度，請重新整理網頁，或回到對話後再進入這張卡片。」, with Back to chat, no loop back
+  to R); use this line rather than your own. On the
   first load, if your own `startNew()` returns false, call `barrier.offerRestore()`.
 
 ## What it shows
 
 | Case | When | Shows |
 |---|---|---|
-| A | a capability in `needs` is missing at creation, or `capability:missing` names it | Full panel, `role="alert"`, no buttons. The host's back button is the way out. |
+| A | a capability in `needs` is missing at creation, or `capability:missing` names it | Full panel, `role="alert"`: the reason and a primary Back to chat button (focused); the same back button sits top left. |
 | B1 | `turn:step` on `channel: 'main'` with `delivery: 'not_sent'`, shown after `turn:done` | Dialog: not charged, Agent hint, Try again (when `onRetry`), Back to game |
 | B2 | `turn:needs-attention` on `channel: 'main'`, or a retry that throws | Dialog: check chat history for the charge, Agent hint, Back to game |
 | Newer progress | `turn:needs-attention` with `error: 'newer_progress'` (or `'progress_unverified'`, the saved progress cannot be verified), any channel | Takes R and the strip away; the rest is the card's. Another page went further in this game and this one stopped, so the card shows the finalised line (zh-Hant「已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。」, en "There's newer game progress. Reload the page, or leave and reopen this card.") and disables anything that would start or overwrite the game while `game.locked === 'newer_progress'` (it stays set across chat switches, back and restore until a fresh page). Show text only: no reload button, no `location.reload()` and no `save.restore()` in the card. Inside the sandbox frame a frame reload waits on the host and a restore reads the old cache; the player reloads the browser page or leaves the card and comes back. |
@@ -102,8 +109,13 @@ barrier.mounted();
 Context steps never raise a barrier. Show their outcome in the card's own status
 line: only a settled zero charge may be called free.
 
+R and the stuck line (a refused new game after a failed restore) also carry the top-left
+back button; the stuck line adds a primary Back to chat button. While any panel covers
+the card, the card's own close button is hidden (visibility only, layout kept).
+
 Escape closes B1 and B2. A cannot be closed. Focus moves to the primary button of a
-dialog, to the A panel, and to the return button after the stage closes.
+dialog or panel, and to the return button after the stage closes; reopening onto a
+panel that stayed up focuses that panel's way out.
 
 ## Language and colour
 
