@@ -48,6 +48,7 @@ export async function indexOfficial({ ref, commit, key, languages = [] }, reques
   if (tag) {
     body.component = tag[1];
     body.version = tag[2];
+    if (languages.length) body.expectedReadmes = languages;
   }
 
   let response;

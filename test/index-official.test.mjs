@@ -123,7 +123,9 @@ test('checks durable approved release, pinned commit and README languages on ins
   for (const change of [{ commit: '2'.repeat(40) }, { status: 'delisted' }, { readmeLanguages: ['default'] }]) {
     await assert.rejects(indexOfficial(target, reply(() => Response.json({ ...item, ...change }))), /readback/);
   }
-  assert.match(await indexOfficial(target, reply(() => Response.json(item))), /indexed/);
+  const calls = [];
+  assert.match(await indexOfficial(target, reply(() => Response.json(item), calls)), /indexed/);
+  assert.deepEqual(calls[0].body.expectedReadmes, ['default', 'ko']);
 });
 
 test('bounded retry for transient failures only', async () => {
