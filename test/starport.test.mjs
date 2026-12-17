@@ -144,3 +144,23 @@ test('state stays small enough for a checkpoint', () => {
   while (g.state.phase === 'playing') assertOk(g.dispatch('step', { inputs: idle(8) }));
   assert.ok(JSON.stringify(g.state).length < 8000);
 });
+
+test('arena fits the field to the screen before the run and stays fixed after', () => {
+  const g = fresh('arena');
+  assertOk(g.dispatch('arena', { w: 1440, h: 780 }));
+  const s = g.state;
+  assert.deepEqual(s.arena, { w: 1440, h: 780 });
+  assert.equal(s.ship.x, 720);
+  assert.equal(s.ship.y - s.cores[0].y, RULES.firstCoreAhead);
+  assert.equal(g.dispatch('arena', { w: 200, h: 780 }).ok, false, 'below the minimum');
+  assertOk(g.dispatch('step', { inputs: idle(1) }));
+  assert.equal(g.dispatch('arena', { w: 390, h: 640 }).ok, false, 'fixed once the field moves');
+  steer(g, s.cores[0].x, s.cores[0].y, 80);
+  assert.equal(g.state.phase, 'playing');
+  for (const p of [...g.state.cores, g.state.pulse, ...g.state.buoys]) {
+    assert.ok(p.x >= 0 && p.x <= 1440 && p.y >= 0 && p.y <= 780, 'spawned inside the field');
+  }
+  while (g.state.phase === 'playing') assertOk(g.dispatch('step', { inputs: idle(8) }));
+  assertOk(g.dispatch('again', {}));
+  assert.deepEqual(g.state.arena, { w: 1440, h: 780 }, 'again keeps the field');
+});

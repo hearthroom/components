@@ -55,7 +55,7 @@ const CSS = `@layer hr-comp{
 .hr-hud-item__id{display:block;margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--chat-modal-text-muted,var(--chat-text-muted,#c5c5c5));overflow-wrap:anywhere}
 .hr-hud-item__role{margin:6px 0 8px;font-size:14px;line-height:1.45}
 .hr-hud-item__actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.hr-hud-item__copy{position:relative;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--chat-modal-btn-border,var(--chat-border,#333));background:var(--chat-modal-btn-bg,transparent);color:var(--chat-modal-text,#fff);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.hr-hud-item__copy{position:relative;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--chat-modal-btn-border,var(--chat-border,#333));background:var(--chat-modal-surface,var(--chat-surface,#2c2e32));color:var(--chat-modal-text,#fff);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .hr-hud-item__copy::before{content:'';position:absolute;inset:-4px 0}
 .hr-hud-link{display:inline-flex;align-items:center;min-height:44px;color:var(--chat-modal-accent,var(--chat-accent,#ff6d97));font-size:14px;font-weight:600;text-decoration:none}
 .hr-hud-link:hover{text-decoration:underline}

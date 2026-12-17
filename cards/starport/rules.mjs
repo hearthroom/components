@@ -1,29 +1,32 @@
 // Starport drill: the rules core for the virtual-input demo card.
 // Everything here is integer math on a fixed 30 Hz tick, so the same seed and the same
 // step log give the same state in Node, in the browser and on replay.
+// One unit is one CSS pixel at scale 1. The field takes the player's screen size when a
+// run is set up (the arena command) and keeps it for the whole run.
 export const TICK_HZ = 30;
-export const ARENA = { w: 1000, h: 1000 };
+export const ARENA = { minW: 320, maxW: 1600, minH: 360, maxH: 1000, w: 390, h: 640 };
 export const RULES = {
   seconds: 45,
-  shipRadius: 22,
-  coreRadius: 18,
-  ringRadius: 64,
-  buoyRadius: 26,
-  maxSpeed: 12, // units per tick at full stick
+  shipRadius: 20,
+  coreRadius: 17,
+  ringRadius: 35,
+  buoyRadius: 19,
+  maxSpeed: 11, // units per tick at full stick
   accel: 25, // percent of the gap to target velocity closed each tick
-  dashSpeed: 30,
+  dashSpeed: 26,
   dashTicks: 10, // about 0.33 s
   dashCooldown: 45, // 1.5 s
   bumpTicks: 12, // 0.4 s
-  bumpSpeed: 16,
+  bumpSpeed: 14,
   corePoints: 10,
   pulsePoints: 30,
   normalCores: 3,
   buoysStart: 2,
   buoysMax: 4,
   buoySpeed: 3,
-  spawnClear: 200, // new pickups keep this far from the ship
-  margin: 60,
+  spawnClear: 140, // new pickups keep this far from the ship
+  margin: 36,
+  firstCoreAhead: 120,
   trailEvery: 6, // one trail point every 0.2 s
   maxStepTicks: 8,
 };
@@ -57,13 +60,15 @@ export function quantize(axis, dash) {
 
 const multiplier = (combo) => 1 + Math.min(4, Math.floor(combo / 2));
 
-function readyState(best = 0) {
+function readyState(best = 0, arena = { w: ARENA.w, h: ARENA.h }) {
+  const x = Math.floor(arena.w / 2), y = Math.floor(arena.h / 2) + Math.floor(RULES.firstCoreAhead / 2);
   return {
     phase: 'ready',
+    arena: { w: arena.w, h: arena.h },
     left: RUN_TICKS,
     tick: 0,
-    ship: { x: 500, y: 560, vx: 0, vy: 0, dash: 0, cool: 0, inv: 0 },
-    cores: [{ x: 500, y: 420 }],
+    ship: { x, y, vx: 0, vy: 0, dash: 0, cool: 0, inv: 0 },
+    cores: [{ x, y: y - RULES.firstCoreAhead }],
     pulse: null,
     buoys: [],
     score: 0,
@@ -74,21 +79,21 @@ function readyState(best = 0) {
     bumps: 0,
     best,
     schemes: [],
-    trail: [[500, 560]],
+    trail: [[x, y]],
   };
 }
 
 function spot(s, rng, r) {
   const { margin } = RULES;
   for (let i = 0; i < 12; i++) {
-    const p = { x: margin + rng.int(ARENA.w - 2 * margin), y: margin + rng.int(ARENA.h - 2 * margin) };
+    const p = { x: margin + rng.int(s.arena.w - 2 * margin), y: margin + rng.int(s.arena.h - 2 * margin) };
     if (dist2(p, s.ship) < RULES.spawnClear ** 2) continue;
     const others = [...s.cores, ...(s.pulse ? [s.pulse] : []), ...s.buoys];
     if (others.some((o) => dist2(o, p) < (r + 120) ** 2)) continue;
     return p;
   }
   // Fall back to the corner farthest from the ship.
-  return { x: s.ship.x < 500 ? ARENA.w - margin : margin, y: s.ship.y < 500 ? ARENA.h - margin : margin };
+  return { x: s.ship.x < s.arena.w / 2 ? s.arena.w - margin : margin, y: s.ship.y < s.arena.h / 2 ? s.arena.h - margin : margin };
 }
 function buoy(s, rng) {
   const p = spot(s, rng, RULES.buoyRadius);
@@ -125,16 +130,16 @@ function tick(s, [ax, ay, dash], rng, events) {
     ship.vy += Math.trunc(((ty - ship.vy) * RULES.accel) / 100) || Math.sign(ty - ship.vy);
   }
   const r = RULES.shipRadius;
-  ship.x = clamp(ship.x + ship.vx, r, ARENA.w - r);
-  ship.y = clamp(ship.y + ship.vy, r, ARENA.h - r);
+  ship.x = clamp(ship.x + ship.vx, r, s.arena.w - r);
+  ship.y = clamp(ship.y + ship.vy, r, s.arena.h - r);
 
   for (const b of s.buoys) {
     b.x += b.vx;
     b.y += b.vy;
-    if (b.x < RULES.buoyRadius || b.x > ARENA.w - RULES.buoyRadius) b.vx = -b.vx;
-    if (b.y < RULES.buoyRadius || b.y > ARENA.h - RULES.buoyRadius) b.vy = -b.vy;
-    b.x = clamp(b.x, RULES.buoyRadius, ARENA.w - RULES.buoyRadius);
-    b.y = clamp(b.y, RULES.buoyRadius, ARENA.h - RULES.buoyRadius);
+    if (b.x < RULES.buoyRadius || b.x > s.arena.w - RULES.buoyRadius) b.vx = -b.vx;
+    if (b.y < RULES.buoyRadius || b.y > s.arena.h - RULES.buoyRadius) b.vy = -b.vy;
+    b.x = clamp(b.x, RULES.buoyRadius, s.arena.w - RULES.buoyRadius);
+    b.y = clamp(b.y, RULES.buoyRadius, s.arena.h - RULES.buoyRadius);
     if (!ship.dash && !ship.inv && dist2(b, ship) < (RULES.buoyRadius + r) ** 2) {
       const away = aim(ship.x - b.x, ship.y - b.y, RULES.bumpSpeed);
       ship.vx = away.x;
@@ -176,8 +181,8 @@ function tick(s, [ax, ay, dash], rng, events) {
     } else if (!ship.dash && d2 < (RULES.ringRadius + r) ** 2) {
       // The ring keeps a plain approach out: put the ship back on its edge, moving away.
       const edge = aim(ship.x - p.x, ship.y - p.y, RULES.ringRadius + r);
-      ship.x = clamp(p.x + edge.x, r, ARENA.w - r);
-      ship.y = clamp(p.y + edge.y, r, ARENA.h - r);
+      ship.x = clamp(p.x + edge.x, r, s.arena.w - r);
+      ship.y = clamp(p.y + edge.y, r, s.arena.h - r);
       const out = aim(edge.x, edge.y, 6);
       ship.vx = out.x;
       ship.vy = out.y;
@@ -242,13 +247,26 @@ export const starport = {
         return [{ type: 'scheme' }];
       },
     },
+    arena: {
+      description: 'Fit the field to the player\'s screen before the run starts',
+      sources: ['player'],
+      schema: {
+        type: 'object', additionalProperties: false, required: ['w', 'h'],
+        properties: { w: { type: 'integer', minimum: ARENA.minW, maximum: ARENA.maxW }, h: { type: 'integer', minimum: ARENA.minH, maximum: ARENA.maxH } },
+      },
+      validate: (s) => (s.phase === 'ready' && s.tick === 0 ? null : 'The field is set for this run'),
+      apply(s, arena) {
+        Object.assign(s, readyState(s.best, arena), { schemes: s.schemes });
+        return [{ type: 'arena' }];
+      },
+    },
     again: {
       description: 'Start another run from the safe opening',
       sources: ['player'],
       schema: { type: 'object', additionalProperties: false },
       validate: (s) => (s.phase === 'result' ? null : 'Finish the run first'),
       apply(s) {
-        Object.assign(s, readyState(s.best));
+        Object.assign(s, readyState(s.best, s.arena));
         return [{ type: 'again' }];
       },
     },
