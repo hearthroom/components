@@ -7,7 +7,24 @@ const MAX_VALUE = 64 * 1024;
 const MAX_HG = 8 * 1024;
 const PAGE_LIMIT = 100;
 
+// The play page runs at most two history reads at a time per card and refuses
+// the next with HISTORY_LIMIT; a revision change during paging gives HISTORY_STALE.
+// Other components read history while the card loads, so both are retried briefly.
+const HISTORY_RETRY_MS = [150, 300, 600];
+
 export async function readHistory(sdk, content = false) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readHistoryOnce(sdk, content);
+    } catch (error) {
+      const busy = error?.code === 'HISTORY_LIMIT' || error?.code === 'HISTORY_STALE';
+      if (!busy || attempt >= HISTORY_RETRY_MS.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, HISTORY_RETRY_MS[attempt]));
+    }
+  }
+}
+
+async function readHistoryOnce(sdk, content) {
   if (!sdk.history?.capabilities().available) return null;
   const items = [];
   let revision;

@@ -111,3 +111,26 @@ test('a host that never reports history keeps the old answer after a bounded wai
   assert.equal(await game.save.restore(), false);
   assert.ok(Date.now() - started < 4500);
 });
+
+test('a history read refused because other readers are busy is retried', async () => {
+  const first = host();
+  const game = createGame(definition(), first.f.sdk, { seed: 'seed' });
+  await game.save.restore();
+  game.save.startNew();
+  game.dispatch('move', { by: 5 });
+  await game.save.checkpoint();
+
+  // The play page allows two history reads at a time per card; another component
+  // reading at load makes the third fail with HISTORY_LIMIT.
+  const h = host();
+  for (const [key, value] of first.f.stored) h.f.stored.set(key, value);
+  const list = h.f.sdk.history.list;
+  let refused = 0;
+  h.f.sdk.history.list = async (options) => {
+    if (refused < 2) { refused++; throw Object.assign(new Error('HISTORY_LIMIT'), { code: 'HISTORY_LIMIT' }); }
+    return list(options);
+  };
+  const reopened = createGame(definition(), h.f.sdk, { seed: 'other' });
+  assert.equal(await reopened.save.restore(), true);
+  assert.equal(reopened.state.value, 5);
+});
