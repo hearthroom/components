@@ -1,6 +1,6 @@
 {
   "id": "official/template-harbor",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "kind": "template",
   "engine": "none",
   "license": "MIT",
@@ -24,8 +24,7 @@
   "rating": "G",
   "cover": "media/forecast.webp",
   "screenshots": [
-    "media/forecast.webp",
-    "media/quote.webp"
+    "media/forecast.webp"
   ],
   "requires": {
     "protocol": 1,
