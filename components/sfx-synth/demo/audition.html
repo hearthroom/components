@@ -570,6 +570,7 @@
       };
       bgmEngine = new SoundEngine(sharedCtx, demoScore, { forceFallback: true, settings: { master: 0.75, music: 0.38, sfx: 0.85 } });
       await bgmEngine.init();
+      bgmEngine.g.compressor.disconnect();
       bgmEngine.g.compressor.connect(analyser);
       await bgmEngine.start();
       bgmSfx = createSfxSynth({
