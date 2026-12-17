@@ -97,6 +97,7 @@ test('a DOM card with extra official components gets them in the lock and as boo
   assert.deepEqual(ids, ['official/ai-player-roster', 'official/game-barrier', 'official/game-core', 'official/virtual-input']);
   assert.ok(read(join(dir, 'rules.json')).rules[0].replace.includes('/*hr:engine*/"dom"/*/hr:engine*/'));
   assert.ok(!existsSync(join(dir, 'build.json')), 'build settings stay out of the card');
+  assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'), readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8'), 'card page intro copied');
 });
 
 test('build.json may only name official components that exist', (t) => {

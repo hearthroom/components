@@ -198,7 +198,7 @@ const contextFiles = HARBOR ? ['harbormaster.json', 'harbormaster.preset.json']
 if (contextFiles.length) await mkdir(path.join(out, 'contexts'), { recursive: true });
 for (const file of contextFiles) await cp(at(contextDir, file), path.join(out, 'contexts', file));
 // cards/harbor/README.md documents the repository card, not the card itself.
-for (const file of ['definition.md', 'welcome.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
+for (const file of ['definition.md', 'welcome.md', 'intro.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
 for (const file of card.game.promoImages || []) {
   await mkdir(path.dirname(path.join(out, file)), { recursive: true });
   await cp(at(CARD, file), path.join(out, file));
