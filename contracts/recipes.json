@@ -4,7 +4,6 @@
     "official/game-core": ["規則引擎", "存檔", "重播", "回合制", "AI呼叫", "狀態機", "確定性", "隨機數", "核心", "game rules", "save", "replay", "turn", "state", "deterministic"],
     "official/engine-phaser": ["2D遊戲", "Phaser", "像素", "動作", "割草", "地牢", "彈幕", "物理碰撞", "鏡頭震動", "震動", "打擊感", "橫版", "戰棋", "2d", "arcade", "physics", "shake", "canvas"],
     "official/engine-three": ["3D遊戲", "Three.js", "3D場景", "鏡頭", "點擊拾取", "立體", "拍賣桌", "模型", "WebGL", "3d", "scene", "camera", "raycast", "picking"],
-    "official/template-harbor": ["港口", "小遊戲範本", "入門", "範本", "示範", "航海", "賣貨", "送貨", "starter", "template", "example", "harbor", "cargo"],
     "official/game-barrier": ["返回對話", "退出遊戲", "回到遊戲", "存檔遺失", "還原提示", "全頁遊戲", "邊界", "back button", "return", "barrier", "restore notice", "full-page"],
     "official/virtual-input": ["手機搖桿", "虛擬搖桿", "搖桿", "觸控", "動作鍵", "方向鍵", "左右滑卡", "滑動", "改鍵", "鍵盤提示", "手把", "joystick", "touch", "swipe", "gamepad", "keybind"],
     "official/ai-player-roster": ["AI席位", "多人AI", "觀戰", "開局大廳", "選模型", "狼人殺", "桌遊", "拍賣", "對戰", "人格", "lobby", "seats", "multi-ai", "spectate", "roster", "bots"],
@@ -344,28 +343,27 @@
       }
     },
     {
-      "id": "harbor-starter",
+      "id": "first-game-starter",
       "title": {
-        "zh-Hant": "最小完整小遊戲起點（港口送貨＋AI 天氣）",
-        "en": "Minimal complete game starter (harbor sailing + AI weather)"
+        "zh-Hant": "最小完整小遊戲起點（規則、存檔與 AI 天氣示範）",
+        "en": "Minimal complete game starter (rules, saves & AI step)"
       },
       "wish": {
         "zh-Hant": "第一次做遊戲卡，想要一個跑得起來、包含存檔、規則和 AI 工具呼叫的最小完整示範當起點。",
         "en": "First game card: a minimal working starter showing deterministic rules, saves, and one AI tool step."
       },
       "engine": "dom",
-      "keywords": ["入門", "新手", "範本", "第一張遊戲卡", "港口", "示範", "最小範例", "starter", "template", "harbor", "beginner", "hello world"],
+      "keywords": ["入門", "新手", "範本", "第一張遊戲卡", "港口", "送貨", "示範", "最小範例", "starter", "template", "beginner", "hello world"],
       "components": [
         { "id": "official/game-core", "role": { "zh-Hant": "規則、存檔與重播核心", "en": "Deterministic rules, saves and replay core" } },
-        { "id": "official/template-harbor", "role": { "zh-Hant": "6x6 港口送貨完整規則、AI 天氣工具與備援範例", "en": "6x6 harbor game definition, AI weather tool and fallback" } },
         { "id": "official/game-barrier", "role": { "zh-Hant": "全頁返回對話與存檔異常擋板", "en": "Return button and restore notices" } },
         { "id": "official/game-hud-kit", "role": { "zh-Hant": "標準遊玩頂欄與組件抽屜", "en": "Standard game header and components drawer" } },
-        { "id": "official/engine-phaser", "role": { "zh-Hant": "想升級 2D 畫面時接內建 harbor.mjs 場景", "en": "Optional 2D Phaser harbor scene" }, "optional": true },
-        { "id": "official/engine-three", "role": { "zh-Hant": "想升級 3D 畫面時接內建 harbor.mjs 場景", "en": "Optional 3D Three.js harbor scene" }, "optional": true }
+        { "id": "official/engine-phaser", "role": { "zh-Hant": "想升級 2D 畫面時掛載 Phaser 4 場景", "en": "Optional 2D Phaser 4 scene adapter" }, "optional": true },
+        { "id": "official/engine-three", "role": { "zh-Hant": "想升級 3D 畫面時掛載 Three.js 場景", "en": "Optional 3D Three.js scene adapter" }, "optional": true }
       ],
       "wiring": {
-        "zh-Hant": "先用 hearthroom game init 建目錄，再裝 official/template-harbor 取得完整的 start／move／dock／weather 指令、context 與 fallback 示範；預設 DOM 即可跑，或選裝 engine-phaser／engine-three 直接套用其 dist/templates/harbor.mjs 場景。",
-        "en": "Scaffold with hearthroom game init, add official/template-harbor for a complete start/move/dock/weather definition with AI tool fallback, and optionally attach engine-phaser or engine-three using their built-in dist/templates/harbor.mjs scene."
+        "zh-Hant": "先用 hearthroom game init 建目錄取得最小可跑骨架（含 game-core 指令、存檔與一個 AI 工具步驟），再補裝 game-barrier 與 game-hud-kit；預設 DOM 即可跑，想升級 2D／3D 畫面再選裝 engine-phaser 或 engine-three。",
+        "en": "Scaffold with hearthroom game init for a runnable minimal starter with game-core rules, saves, and one AI tool step, add game-barrier and game-hud-kit, and optionally attach engine-phaser or engine-three for 2D/3D visuals."
       }
     }
   ]
