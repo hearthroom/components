@@ -99,3 +99,6 @@ host.on('performed', (e) => gallery.recordPerformed(e, host.getContext()));
 
 **图鉴、历史扫描或分片存档出错时会中断游戏吗？**
 不会。`createGallery` 和 `createHistoryReader.refresh()` 都不会抛出异常，而是返回状态供卡片处理；`createShardStore` 遇到容量上限会自动缩减每片上限（最低 20,000 字节）并重试，遇到频率限制会于 5 秒后重试，并通过 `onWarn` 提醒一次。
+
+**存档、读档、开新档或分叉之后，画面会怎样？**
+这四个动作都会把玩家切换到另一段对话：`save` 把当前这段以标题存起来，再在副本里接着玩，所以 `confirm` 返回的是 `status: 'stale'` 加上平台的返回值，不是 `'ok'`。平台每次切换也会关闭卡片舞台并发出 `stage:close`，请在 `conversation:switch` 的处理里再调用一次 `sdk.stage.open()`。存档动作一次只能进行一个，其余会收到 `BUSY`，而被 `BUSY` 拦下的调用也计入每分钟 10 次。

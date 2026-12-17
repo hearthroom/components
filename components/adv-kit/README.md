@@ -99,3 +99,6 @@ No. `createGallery` only records an entry once the page finishes rendering and t
 
 **Do gallery, history, or shard-store errors crash the card?**
 No. `createGallery` and `createHistoryReader.refresh()` return status values instead of throwing. `createShardStore` shrinks its byte limit (down to 20,000 bytes) and retries on size errors, retries after 5 s on rate limits, and notifies your card once via `onWarn`.
+
+**What happens on screen after a save, open, start, or fork?**
+Each of these switches the player to another conversation: `save` stores the current one under its title and continues in a copy, so `confirm` resolves with `status: 'stale'` and the platform's return value, not `'ok'`. The platform also closes your card's stage on every switch and emits `stage:close`; call `sdk.stage.open()` again from your `conversation:switch` handler. Only one archive action can run at a time (others fail with `BUSY`), and calls refused as `BUSY` still count toward the 10 writes a minute.

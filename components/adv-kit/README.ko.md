@@ -99,3 +99,6 @@ host.on('performed', (e) => gallery.recordPerformed(e, host.getContext()));
 
 **도감, 기록 조회, 분할 저장에서 오류가 나면 게임이 멈추나요?**
 멈추지 않아요. `createGallery`와 `createHistoryReader.refresh()`는 예외 대신 상태를 반환해요. `createShardStore`는 용량 오류 시 상한을 줄여(최소 20,000바이트) 재시도하고, 호출 제한 시 5초 뒤 재시도하며 `onWarn`으로 한 번 알려 줘요.
+
+**저장, 불러오기, 새로 시작, 분기 후에는 화면이 어떻게 되나요?**
+네 동작 모두 플레이어를 다른 대화로 전환해요. `save`는 지금 대화를 제목과 함께 저장하고 복사본에서 이어서 진행하므로, `confirm`은 `'ok'`가 아니라 `status: 'stale'`과 플랫폼의 반환값을 돌려줘요. 플랫폼은 전환할 때마다 카드 스테이지를 닫고 `stage:close`를 보내니, `conversation:switch` 처리에서 `sdk.stage.open()`을 다시 호출하세요. 저장 동작은 한 번에 하나만 실행되고 나머지는 `BUSY`로 실패하며, `BUSY`로 거절된 호출도 분당 10회에 포함돼요.

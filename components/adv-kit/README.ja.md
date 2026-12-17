@@ -99,3 +99,6 @@ host.on('performed', (e) => gallery.recordPerformed(e, host.getContext()));
 
 **ギャラリーや履歴読み込み、分割保存でエラーが起きたら止まりますか？**
 止まりません。`createGallery` と `createHistoryReader.refresh()` は例外を投げず状態を返します。`createShardStore` は容量超過時に上限を段階的に下げて（下限 20,000 バイト）再試行し、レート制限時は 5 秒後に再試行して `onWarn` で 1 度通知します。
+
+**セーブ・ロード・新規開始・分岐のあと、画面はどうなりますか？**
+この 4 つはどれもプレイヤーを別の会話へ切り替えます。`save` は今の会話をタイトル付きで保存し、そのコピーで続きを遊ぶため、`confirm` は `'ok'` ではなく `status: 'stale'` とプラットフォームの戻り値を返します。切り替えのたびにプラットフォームはカードのステージを閉じて `stage:close` を出すので、`conversation:switch` の処理で `sdk.stage.open()` をもう一度呼んでください。セーブ操作は同時に 1 つだけで、ほかは `BUSY` になります。`BUSY` で断られた呼び出しも 1 分 10 回の枠に数えられます。
