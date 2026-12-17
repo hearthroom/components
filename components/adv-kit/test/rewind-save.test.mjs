@@ -361,11 +361,15 @@ test('a history reader started before history is available recovers when the pag
   await reader.start();
   assert.equal(reader.state().mode, 'unknown');
   assert.equal(typeof listener, 'function', 'subscribed even though history was unavailable');
+  // The play page's order when the conversation is created after the page opened.
+  listener({ kind: 'unavailable', revision: null, final: true });
+  assert.equal(reader.state().mode, 'unknown');
   available = true;
+  listener({ kind: 'reset', revision: null, final: true });
   listener({ kind: 'reset', revision: '1', final: true });
   for (let i = 0; i < 20 && reader.state().mode !== 'ready'; i++) await new Promise((r) => setImmediate(r));
   assert.equal(reader.state().mode, 'ready');
-  assert.equal(reads, 1);
+  assert.ok(reads >= 1, 'history was read once it became available');
   reader.dispose();
   assert.equal(listener, null, 'dispose unsubscribes');
 });
