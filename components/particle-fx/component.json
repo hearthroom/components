@@ -21,6 +21,28 @@
     "zh-Hans": "零贴图 2D 覆盖层粒子画布，内置火花、爆炸、彩带、金币雨、冲击波环、刀光、治疗光点与环境雪花余烬，支持 DOM、Canvas、Phaser 与 Three.js 稳跑 60fps。",
     "zh-Hant": "免貼圖 2D 覆蓋層粒子畫布，內建火花、爆炸、彩帶、金幣雨、衝擊波環、刀光、治療光點與環境雪花餘燼，支援 DOM、Canvas、Phaser 與 Three.js 穩跑 60fps。"
   },
+  "keywords": [
+    "粒子",
+    "特效",
+    "爆炸",
+    "火花",
+    "彩帶",
+    "煙火",
+    "金幣雨",
+    "衝擊波",
+    "衝擊環",
+    "刀光",
+    "治療",
+    "尾跡",
+    "殘影",
+    "雪花",
+    "餘燼",
+    "particles",
+    "explosion",
+    "confetti",
+    "spark",
+    "trail"
+  ],
   "rating": "G",
   "cover": "media/cover.webp",
   "requires": {

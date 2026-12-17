@@ -25,6 +25,8 @@
     "components/ai-judge",
     "components/sfx-synth",
     "components/game-rng-kit",
-    "components/chat-check-roll"
+    "components/chat-check-roll",
+    "components/game-juice",
+    "components/particle-fx"
   ]
 }

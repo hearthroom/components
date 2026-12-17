@@ -21,6 +21,28 @@
     "zh-Hans": "为 DOM、Canvas、Phaser 与 Three.js 游戏提供画面震动、防死锁顿帧、受击闪白、飘字池、弹性缩放补间与同帧音效联动，零素材即可做出扎实打击感。",
     "zh-Hant": "為 DOM、Canvas、Phaser 與 Three.js 遊戲提供畫面震動、防死鎖頓幀、受擊閃白、飄字池、彈性縮放補間與同幀音效聯動，免素材即可做出扎實打擊感。"
   },
+  "keywords": [
+    "震動",
+    "螢幕震動",
+    "頓幀",
+    "打擊感",
+    "手感",
+    "打到怪",
+    "受擊",
+    "閃白",
+    "飄字",
+    "傷害數字",
+    "連擊",
+    "暴擊",
+    "彈跳",
+    "金幣",
+    "爆炸",
+    "補間",
+    "shake",
+    "hitstop",
+    "juice",
+    "floating-text"
+  ],
   "rating": "G",
   "cover": "media/cover.webp",
   "requires": {
