@@ -9,7 +9,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { createGame } from '../components/game-core/src/index.mjs';
 import { definition, fixture } from '../components/game-core/conformance/fixture.mjs';
 
-function host({ lag = 40, ready = true } = {}) {
+function host({ lag = 40, ready = true, unavailableFirst = false } = {}) {
   const f = fixture();
   const chats = { a: [{ id: 'a1', role: 'ai', complete: true }], b: [{ id: 'b1', role: 'ai', complete: true }] };
   let shown = 'a';
@@ -30,6 +30,12 @@ function host({ lag = 40, ready = true } = {}) {
     onChange(fn) {
       subscribers.add(fn);
       // A new subscription receives the current conversation once the host has it.
+      // Without a conversation the play page first reports unavailable, then a reset
+      // without a revision once the conversation exists, then one with its revision.
+      if (!caps.available && unavailableFirst) {
+        queueMicrotask(() => fn({ conversationKey: null, previousRevision: null, revision: null, kind: 'unavailable', changes: [], part: 0, final: true }));
+        setTimeout(() => notify({ conversationKey: null, previousRevision: null, revision: null, kind: 'reset', changes: [], part: 0, final: true }), lag / 2);
+      }
       if (!caps.available) setTimeout(settle, lag);
       return () => subscribers.delete(fn);
     },
@@ -133,4 +139,21 @@ test('a history read refused because other readers are busy is retried', async (
   const reopened = createGame(definition(), h.f.sdk, { seed: 'other' });
   assert.equal(await reopened.save.restore(), true);
   assert.equal(reopened.state.value, 5);
+});
+
+test('a page opened before its conversation exists waits past the first unavailable notice', async () => {
+  const first = host();
+  const game = createGame(definition(), first.f.sdk, { seed: 'seed' });
+  await game.save.restore();
+  game.save.startNew();
+  game.dispatch('move', { by: 21 });
+  await game.save.checkpoint();
+
+  const h = host({ ready: false, unavailableFirst: true, lag: 60 });
+  for (const [key, value] of first.f.stored) h.f.stored.set(key, value);
+  const reopened = createGame(definition(), h.f.sdk, { seed: 'other' });
+  const missing = events(reopened, 'save:missing');
+  assert.equal(await reopened.save.restore(), true);
+  assert.equal(reopened.state.value, 21);
+  assert.deepEqual(missing, []);
 });

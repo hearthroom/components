@@ -126,7 +126,10 @@ function hostSettle(sdk) {
   let stop;
   try {
     stop = history.onChange((event) => {
-      if (event?.kind === 'unavailable') { switching = false; release(); return; }
+      // Before a conversation exists the play page reports unavailable first and the
+      // resets follow once it does, so unavailable never ends a wait; the bounded wait
+      // covers history that stays unavailable.
+      if (event?.kind === 'unavailable') return;
       if (event?.final !== true) return;
       if (event.revision === null) { settled = false; switching = true; return; }
       if (typeof event.revision === 'string') { switching = false; release(); }
