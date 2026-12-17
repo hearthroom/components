@@ -179,3 +179,6 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 
 **새 판을 시작하거나 저장을 되돌릴 때 이전 AI 기억이 섞이지 않게 하려면 어떻게 하나요?**
 매 판 `deriveRunId(seed, matchNo)`로 `runId`를 만들고 새 판에서 `resetRun(nextRunId)`를 호출하면 모든 AI 좌석에 겹치지 않는 새 `instanceKey`가 붙어요. `official/game-core`는 저장 되돌리기 시 `history: "append"` 기록을 자르지 않으므로, 되돌리기를 지원하는 카드는 각 AI 좌석에 `sdk.context.truncate`를 호출하거나 `resetRun`으로 새 `runId`를 써야 해요(선언 하나당 최대 64개 인스턴스까지 쓸 수 있어요).
+
+**AI 좌석에 `history: "append"`를 쓰면 가입 포인트만 있는 신규 플레이어도 잔액 확인에서 막히나요?**
+막히지 않아요. 좌석의 첫 호출과 기록이 기억 정리 기준에 도달하기 전 턴에서는 플랫폼이 해당 요청 자체의 비용만 확인하고 기억 정리 여유분을 덧붙이지 않아요. 기록이 정리 기준에 가까워졌을 때만 모델 전체 창이 아니라 해당 좌석이 선언한 `contextBudget`과 현재 기록 길이에 맞춘 정리 비용을 포함하며, 최종 정산은 언제나 실제 사용량 기준으로 처리해요. 짧은 테이블 게임이라면 좌석별 `contextBudget`을 기본값 `64000` 대신 실제 분량에 맞춰(예: `12000`–`16000`) 설정해 두면 정리 턴의 잔액 부담도 가볍게 유지할 수 있어요.

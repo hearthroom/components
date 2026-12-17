@@ -179,3 +179,6 @@ No, provided you keep secrets inside the table: expose only `publicView()` to UI
 
 **How do I keep a new match or checkpoint rewind from inheriting old AI memory?**
 Derive each match's `runId` with `deriveRunId(seed, matchNo)` and call `resetRun(nextRunId)` on a new match so every AI seat gets a fresh collision-free `instanceKey`. `official/game-core` does not call `sdk.context.truncate` on checkpoint rewind, so cards that rewind with `history: "append"` should call `sdk.context.truncate` per AI seat or rotate `runId` with `resetRun` (up to 64 instances per context declaration).
+
+**Does `history: "append"` block new players with starter credits at admission?**
+No. On fresh seats and turns whose history is still below the memory compaction threshold, platform admission only checks the current request itself and adds no compaction allowance, so new players with only starter credits can take AI turns normally. Once a seat's history approaches the compaction threshold, admission includes a compaction allowance scaled to that context's declared `contextBudget` and current history length rather than the model's full window, and final billing always settles on actual usage. For short tabletop matches, setting a right-sized `contextBudget` per seat (such as `12000`–`16000` instead of the `64000` default) keeps compaction turns light on player balances.

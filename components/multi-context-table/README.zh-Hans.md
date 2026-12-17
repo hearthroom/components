@@ -179,3 +179,6 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 
 **开新局或回退存档时怎么避免 AI 残留旧记忆？**
 开局用 `deriveRunId(seed, matchNo)` 生成 `runId`，开新局调用 `resetRun(nextRunId)` 即可让所有 AI 席换上防碰撞的新 `instanceKey`。如果卡片支持回退已有存档，`official/game-core` 不会在回退时自动截断 `history: "append"` 的对话历史，请为各 AI 席调用 `sdk.context.truncate`，或通过 `resetRun` 换新 `runId`（单个 context 声明最多 64 个实例）。
+
+**AI 座位用 `history: "append"` 会不会一开局就卡住新手玩家的余额？**
+不会。每个座位开局以及历史尚未接近整理记忆门槛前，平台准入只看该次请求本身的花费，不会多留整理记忆的额度，只有注册赠点的新玩家也能正常进行 AI 回合。历史累积到接近整理门槛时，准入才会按该座位声明的 `contextBudget` 与当前历史长度计入相应的整理成本，结算一律按实际用量扣费。短局桌游建议为各座位设置贴合需求的 `contextBudget`（例如 `12000`–`16000`，不必沿用默认 `64000`），能让整理回合的准入门槛更轻。
