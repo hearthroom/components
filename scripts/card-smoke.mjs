@@ -87,7 +87,7 @@ try {
     const steps = out ? out.steps.map((s) => s.step).join(',') : '';
     const forecast = out?.steps.find((s) => s.step === 'forecast');
     const runs = out ? out.calls.filter((c) => c.startsWith('run:')) : [];
-    const ok = out && out.errors.length === 0 && steps === 'loaded,quote,forecast,left,resume-failed,resumed,closed-by-button,checkpoint,reload,race-reopen,race-boot' &&
+    const ok = out && out.errors.length === 0 && steps === 'loaded,forecast,left,resume-failed,resumed,closed-by-button,checkpoint,reload,race-reopen,race-boot' &&
       forecast && !forecast.htmlInjected && runs.length === 1 && runs[0] === 'run:harbormaster:weather' && !out.calls.includes('send');
     if (!ok) failed = true;
     // decodes=started/done/failed: whether this browser finished decoding the card's audio.

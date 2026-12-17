@@ -133,11 +133,11 @@ try {
   if (buttons().length !== 3 || noteText()) throw new Error('unexpected prompt on first load: ' + noteText());
   out.steps.push({ step: 'loaded', status: status() });
 
+  // The turn runs straight from the click: no quote and no confirmation step.
   buttons()[0].click();
-  await until('quote prompt', () => buttons().length >= 5);
-  out.steps.push({ step: 'quote', note: noteText() });
-  buttons().at(-1).click();
-  await until('forecast applied', () => /storm|暴風/.test(status()) && /2/.test(noteText()) && noteText().includes(LINE));
+  await until('forecast applied', () => /storm|暴風/.test(status()) && noteText().includes(LINE));
+  if (buttons().length !== 3) throw new Error('a confirmation step appeared: ' + buttons().length + ' buttons');
+  if (/積分|點數|credit/i.test(noteText())) throw new Error('the note shows a credit figure: ' + noteText());
   out.steps.push({ step: 'forecast', status: status(), note: noteText(), htmlInjected: !!stage.querySelector('b') });
 
   // Back with the stage open: the shell closes the stage and emits stage:close.
