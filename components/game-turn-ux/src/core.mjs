@@ -58,6 +58,18 @@ export function createTurnUxCore({ game, onStatusChange, barrier = false, setTim
   }
   function stopTimer() { if (timer !== null) { clearTimer(timer); timer = null; } }
 
+  // The platform gave no wait time: show rate_limited without a number and return to
+  // ready after a fixed pause, so a card that disables its button there never sticks.
+  const QUIET_WAIT_MS = 15000;
+  function quietWait(code) {
+    stopTimer();
+    set({ status: 'rate_limited', code });
+    timer = setTimer(() => {
+      timer = null;
+      if (live && state.status === 'rate_limited') set({ status: 'ready' });
+    }, QUIET_WAIT_MS);
+  }
+
   function countdown(seconds, code) {
     stopTimer();
     let left = seconds;
@@ -94,7 +106,7 @@ export function createTurnUxCore({ game, onStatusChange, barrier = false, setTim
     if (TOOL_CODES.has(code)) return set({ status: 'tool_unsupported', code });
     if (WAIT_CODES.has(code)) {
       const s = Number(row.retryAfter);
-      return Number.isSafeInteger(s) && s > 0 ? countdown(s, code) : set({ status: 'rate_limited', code });
+      return Number.isSafeInteger(s) && s > 0 ? countdown(s, code) : quietWait(code);
     }
     // An unresolved step: the outcome must be checked before another turn can start.
     if (row.status === 'unknown' && hasPending()) return set({ status: 'needs_reconcile', code });

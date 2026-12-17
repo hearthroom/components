@@ -82,8 +82,14 @@ test('retryAfter counts down each second and returns to ready at zero', async ()
   assert.deepEqual(seen.filter((s) => s.status === 'rate_limited').map((s) => s.retryAfterSec), [3, 2, 1]);
   const plain = make({ result: stopped('PAUSED') });
   await plain.core.execute([{ step: 'think' }]);
-  assert.equal(plain.core.getState().retryAfterSec, undefined);
-  assert.equal(plain.t.q.length, 0, 'no countdown without retryAfter');
+  assert.equal(plain.core.getState().retryAfterSec, undefined, 'no number when the platform gave none');
+  // Without a wait time the bar must not stay rate_limited (the card disables its
+  // button there): one quiet 15 s timer, then ready.
+  assert.deepEqual(plain.t.q.map((x) => x.ms), [15000]);
+  plain.t.tick();
+  assert.equal(plain.core.getState().status, 'ready');
+  assert.equal(plain.t.q.length, 0);
+  assert.equal(plain.seen.filter((s) => s.status === 'rate_limited').length, 1, 'no countdown updates');
 });
 
 test('a failure tells charged, not charged and unknown apart', async () => {
