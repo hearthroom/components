@@ -12,4 +12,5 @@ export const LIBRARIES = {
   'game-hud-kit': { entry: 'src/index.mjs' },
   'multi-context-table': { entry: 'src/index.mjs' },
   'ai-judge': { entry: 'src/index.mjs' },
+  'sfx-synth': { entry: 'src/index.mjs' },
 };
