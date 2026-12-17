@@ -73,11 +73,14 @@ const CSS = `
 @media (min-width:700px){.hr-game-resume__btn{width:auto}}
 @media (prefers-reduced-motion:reduce){.hr-game-resume__btn[aria-busy="true"] svg{animation:none}}
 @keyframes hr-game-resume-spin{to{transform:rotate(360deg)}}
-/* Close button: the card's own class sets its shape (size, border, background), so these stay at zero specificity. */
+/* Close button: the card's own class sets its shape (size, border, background), so these stay at zero specificity,
+   in the shared component layer: a component that styles the button (the game HUD) or any unlayered card rule wins. */
+@layer hr-comp{
 :where(.hr-game-close){position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-width:36px;min-height:36px;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 :where(.hr-game-close) svg{flex:none;width:20px;height:20px}
 :where(.hr-game-close)::before{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 :where(.hr-game-close):focus-visible{outline:2px solid var(--chat-accent,currentColor);outline-offset:2px}
+}
 /* Two classes: card-wide button rules (.card button) must not reshape the panel's button. */
 :has(> .hr-game-barrier) .hr-game-close:not(.hr-game-barrier__close){visibility:hidden}
 .hr-game-barrier .hr-game-barrier__close{position:absolute;top:12px;left:12px;width:36px;height:36px;min-width:0;min-height:0;margin:0;padding:0;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:10px;background:none;color:inherit;box-shadow:none}

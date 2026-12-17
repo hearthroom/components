@@ -71,13 +71,13 @@ const CSS = `@layer hr-comp{
 .hr-hud-item__fail input{box-sizing:border-box;width:100%;min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--chat-border,#333);background:var(--chat-modal-surface,#2c2e32);color:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 .hr-hud-drawer__close{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
 .hr-hud-drawer__close svg{width:18px;height:18px}
-.hr-hud:lang(ja) .hr-hud__title,.hr-hud-drawer:lang(ja) p{word-break:auto-phrase;line-break:strict}
-.hr-hud:lang(ko) .hr-hud__title,.hr-hud-drawer:lang(ko) p{word-break:keep-all}
+.hr-hud:lang(ja) .hr-hud__title,.hr-hud-drawer:lang(ja) p,.hr-hud-tip:lang(ja) .hr-hud-tip__text{word-break:auto-phrase;line-break:strict}
+.hr-hud:lang(ko) .hr-hud__title,.hr-hud-drawer:lang(ko) p,.hr-hud-tip:lang(ko) .hr-hud-tip__text{word-break:keep-all}
 }`;
 
 const svg = (path, box = 18) => `<svg viewBox="0 0 ${box} ${box}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
 const ICON = {
-  gear: svg('<circle cx="9" cy="9" r="2.4"/><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2M3.9 3.9l1.4 1.4M12.7 12.7l1.4 1.4M3.9 14.1l1.4-1.4M12.7 5.3l1.4-1.4"/>'),
+  gear: svg('<path d="M7.6 1.9h2.8l.4 2a5.2 5.2 0 0 1 1.5.9l1.9-.7 1.4 2.4-1.5 1.3a5.2 5.2 0 0 1 0 1.8l1.5 1.3-1.4 2.4-1.9-.7a5.2 5.2 0 0 1-1.5.9l-.4 2H7.6l-.4-2a5.2 5.2 0 0 1-1.5-.9l-1.9.7-1.4-2.4 1.5-1.3a5.2 5.2 0 0 1 0-1.8L2.4 6.5l1.4-2.4 1.9.7a5.2 5.2 0 0 1 1.5-.9z"/><circle cx="9" cy="9" r="2.3"/>'),
   sound: svg('<path d="M3 7v4h3l4 3V4L6 7H3z"/><path d="M12.5 6.5a3.5 3.5 0 0 1 0 5"/>'),
   muted: svg('<path d="M3 7v4h3l4 3V4L6 7H3z"/><path d="M12.5 7l3.5 4M16 7l-3.5 4"/>'),
   blocks: svg('<rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.2"/><rect x="10" y="2.5" width="5.5" height="5.5" rx="1.2"/><rect x="2.5" y="10" width="5.5" height="5.5" rx="1.2"/><rect x="10" y="10" width="5.5" height="5.5" rx="1.2"/>'),
@@ -193,6 +193,7 @@ export function createGameHud(options) {
   const field = options.field || container;
   field.classList.add('hr-hud-field');
   const tip = el('div', 'hr-hud-tip');
+  tip.lang = lang; // the tip may be placed in a host outside the container
   tip.setAttribute('role', 'status');
   tip.hidden = true;
   const tipText = el('span', 'hr-hud-tip__text');
