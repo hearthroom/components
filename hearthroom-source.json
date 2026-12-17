@@ -20,6 +20,7 @@
     "components/virtual-input",
     "components/ai-player-roster",
     "components/game-hud-kit",
-    "components/multi-context-table"
+    "components/multi-context-table",
+    "components/game-turn-ux"
   ]
 }
