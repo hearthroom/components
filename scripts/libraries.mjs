@@ -11,4 +11,5 @@ export const LIBRARIES = {
   'game-turn-ux': { entry: 'src/index.mjs' },
   'game-hud-kit': { entry: 'src/index.mjs' },
   'multi-context-table': { entry: 'src/index.mjs' },
+  'ai-judge': { entry: 'src/index.mjs' },
 };

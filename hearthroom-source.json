@@ -21,6 +21,7 @@
     "components/ai-player-roster",
     "components/game-hud-kit",
     "components/multi-context-table",
-    "components/game-turn-ux"
+    "components/game-turn-ux",
+    "components/ai-judge"
   ]
 }
