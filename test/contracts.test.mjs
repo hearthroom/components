@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
 
-const names = ['shared', 'hearthroom-source', 'hearthroom-index', 'component', 'hearthroom.lock', 'assets-manifest', 'card'];
+const names = ['shared', 'hearthroom-source', 'hearthroom-index', 'component', 'hearthroom.lock', 'assets-manifest', 'card', 'recipes'];
 const schemas = new Ajv({ allErrors: true });
 const validators = Object.fromEntries(names.map((name) => {
   const schema = JSON.parse(readFileSync(new URL(`../contracts/schemas/${name}.schema.json`, import.meta.url)));
@@ -188,4 +188,45 @@ test('source indexes are bounded text projections with normalized component path
     index([{ ...row, license: undefined }]),
     index(Array.from({ length: 201 }, (_, n) => ({ ...row, id: 'third-party/demo-' + n }))),
   ]);
+});
+
+test('component manifests and source indexes accept optional bounded keywords', () => {
+  const row = {
+    id: 'official/virtual-input', version: '1.0.0', kind: 'ui', engine: 'none', title: labels,
+    summary: labels, rating: 'G', license: 'MIT', dir: 'components/virtual-input',
+  };
+  const validKeywords = ['搖桿', '手機搖桿', 'joystick', 'touch controls'];
+  checks('component', [
+    component,
+    { ...component, keywords: validKeywords },
+    { ...component, keywords: [] },
+    { ...component, keywords: Array.from({ length: 20 }, (_, n) => `kw-${n}`) },
+  ], [
+    { ...component, keywords: [''] },
+    { ...component, keywords: ['a'.repeat(41)] },
+    { ...component, keywords: ['line1\nline2'] },
+    { ...component, keywords: ['dup', 'dup'] },
+    { ...component, keywords: Array.from({ length: 21 }, (_, n) => `kw-${n}`) },
+    { ...component, keywords: 'joystick' },
+  ]);
+  checks('hearthroom-index', [
+    { protocol: 1, components: [{ ...row, keywords: validKeywords }] },
+  ], [
+    { protocol: 1, components: [{ ...row, keywords: [''] }] },
+    { protocol: 1, components: [{ ...row, keywords: ['dup', 'dup'] }] },
+    { protocol: 1, components: [{ ...row, keywords: Array.from({ length: 21 }, (_, n) => `kw-${n}`) }] },
+  ]);
+});
+
+test('canonical recipes catalog passes its contract and covers plan §2 recipes', () => {
+  const recipes = JSON.parse(readFileSync(new URL('../contracts/recipes.json', import.meta.url)));
+  checks('recipes', [recipes], [
+    { ...recipes, version: 2 },
+    { ...recipes, recipes: [] },
+  ]);
+  const ids = new Set(recipes.recipes.map((r) => r.id));
+  assert.equal(ids.size, recipes.recipes.length, 'recipe IDs are unique');
+  for (const required of ['customs-persuasion', 'keyword-dungeon', 'spell-duel', 'doomsday-reigns', 'neon-survivor', 'turtle-soup', 'black-market-auction', 'hex-tactics', 'werewolf-table', 'visual-novel', 'region-map']) {
+    assert.ok(ids.has(required), `missing recipe ${required}`);
+  }
 });

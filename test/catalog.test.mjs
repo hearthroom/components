@@ -98,8 +98,12 @@ test('the source index matches the manifests it lists', () => {
   assert.equal(validate(index), true, JSON.stringify(validate.errors));
   assert.deepEqual(index.components, [...manifests].map(([dir, { manifest: m }]) => ({
     id: m.id, version: m.version, kind: m.kind, engine: m.engine, title: m.title, summary: m.summary,
+    ...(m.keywords?.length ? { keywords: m.keywords } : {}),
     rating: m.rating, license: m.license || source.license, dir,
   })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), 'rows match the manifests, sorted by id as the CLI writes them');
+  for (const [dir, { manifest: m }] of manifests) {
+    assert.ok(Array.isArray(m.keywords) && m.keywords.length >= 4, `${dir} has discovery keywords`);
+  }
   // The CLI compares the compacted bytes, so language maps keep their keys sorted as it writes them.
   for (const r of index.components) {
     for (const map of [r.title, r.summary]) assert.deepEqual(Object.keys(map), Object.keys(map).sort(), r.id + ' language keys sorted');

@@ -15,6 +15,7 @@ for (const dir of source.components) {
   const m = JSON.parse(await readFile(new URL(`${dir}/component.json`, root), 'utf8'));
   components.push({
     id: m.id, version: m.version, kind: m.kind, engine: m.engine, title: byKey(m.title), summary: byKey(m.summary),
+    ...(Array.isArray(m.keywords) && m.keywords.length ? { keywords: m.keywords } : {}),
     rating: m.rating, license: m.license || source.license, dir,
   });
 }

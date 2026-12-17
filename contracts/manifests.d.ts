@@ -53,6 +53,7 @@ export interface ComponentManifest {
   authors: string[];
   title: LocalizedText;
   summary: LocalizedText;
+  keywords?: string[];
   rating: Rating;
   cover: string;
   screenshots?: string[];
@@ -80,7 +81,7 @@ export interface SourceIndex {
   components: SourceIndexEntry[];
 }
 
-export interface SourceIndexEntry extends Pick<ComponentManifest, 'id' | 'version' | 'kind' | 'engine' | 'title' | 'summary' | 'rating'> {
+export interface SourceIndexEntry extends Pick<ComponentManifest, 'id' | 'version' | 'kind' | 'engine' | 'title' | 'summary' | 'keywords' | 'rating'> {
   license: string;
   dir: string;
 }

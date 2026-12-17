@@ -20,6 +20,24 @@
         "zh-Hans": "开局前让玩家安排座位、增减 AI、开纯观战，并为每位 AI 挑选模型和风格，内置五种语言。",
         "zh-Hant": "開局前讓玩家安排座位、增減 AI、開純觀戰，並為每位 AI 挑選模型與風格，五語內建。"
       },
+      "keywords": [
+        "AI席位",
+        "多人AI",
+        "觀戰",
+        "開局大廳",
+        "選模型",
+        "狼人殺",
+        "桌遊",
+        "拍賣",
+        "對戰",
+        "人格",
+        "lobby",
+        "seats",
+        "multi-ai",
+        "spectate",
+        "roster",
+        "bots"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/ai-player-roster"
@@ -43,6 +61,26 @@
         "zh-Hans": "用 Phaser 4 做全页 2D 画面，自动处理缩放、暂停和音效解锁，附带港口示例。",
         "zh-Hant": "用 Phaser 4 做全頁 2D 畫面，自動處理縮放、暫停與音效解鎖，附港口範例。"
       },
+      "keywords": [
+        "2D遊戲",
+        "Phaser",
+        "像素",
+        "動作",
+        "割草",
+        "地牢",
+        "彈幕",
+        "物理碰撞",
+        "鏡頭震動",
+        "震動",
+        "打擊感",
+        "橫版",
+        "戰棋",
+        "2d",
+        "arcade",
+        "physics",
+        "shake",
+        "canvas"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/engine-phaser"
@@ -66,6 +104,22 @@
         "zh-Hans": "用 Three.js 做全页 3D 场景，自动处理镜头、点击选取和资源释放，附带港口示例。",
         "zh-Hant": "用 Three.js 做全頁 3D 場景，自動處理鏡頭、點擊選取與資源釋放，附港口範例。"
       },
+      "keywords": [
+        "3D遊戲",
+        "Three.js",
+        "3D場景",
+        "鏡頭",
+        "點擊拾取",
+        "立體",
+        "拍賣桌",
+        "模型",
+        "WebGL",
+        "3d",
+        "scene",
+        "camera",
+        "raycast",
+        "picking"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/engine-three"
@@ -89,6 +143,20 @@
         "zh-Hans": "全页游戏的返回按钮、“回到游戏”入口和出错还原提示，装上就能用，内置五种语言。",
         "zh-Hant": "全頁遊戲的返回鍵、「回到遊戲」入口和出錯還原提示，裝上就有，五語內建。"
       },
+      "keywords": [
+        "返回對話",
+        "退出遊戲",
+        "回到遊戲",
+        "存檔遺失",
+        "還原提示",
+        "全頁遊戲",
+        "邊界",
+        "back button",
+        "return",
+        "barrier",
+        "restore notice",
+        "full-page"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/game-barrier"
@@ -112,6 +180,23 @@
         "zh-Hans": "帮游戏管规则、存档和回放，AI 操作也走同一套校验，刷新不丢进度。",
         "zh-Hant": "替遊戲管規則、存檔與重播，AI 操作也走同一套檢查，重整不怕掉進度。"
       },
+      "keywords": [
+        "規則引擎",
+        "存檔",
+        "重播",
+        "回合制",
+        "AI呼叫",
+        "狀態機",
+        "確定性",
+        "隨機數",
+        "核心",
+        "game rules",
+        "save",
+        "replay",
+        "turn",
+        "state",
+        "deterministic"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/game-core"
@@ -135,6 +220,20 @@
         "zh-Hans": "游戏顶栏、阶段横幅、轻量引导条和组件抽屉一次备齐，让玩家和作者随时查看本卡使用的官方组件，内置五种语言。",
         "zh-Hant": "遊戲頂欄、階段橫幅、輕量引導條與組件抽屜一次備齊，讓玩家與作者隨時查看本卡使用的官方組件，五語內建。"
       },
+      "keywords": [
+        "頂欄",
+        "遊戲頂欄",
+        "階段橫幅",
+        "引導條",
+        "組件抽屜",
+        "暫停",
+        "HUD",
+        "header",
+        "banner",
+        "tip",
+        "drawer",
+        "overlay"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/game-hud-kit"
@@ -158,6 +257,18 @@
         "zh-Hans": "自动把 AI 思考中、冷却倒计时、进度核对和失败结果转成单行状态条，内置五种语言。",
         "zh-Hant": "自動把 AI 思考中、冷卻倒數、進度核對與失敗結果轉成單行狀態條，五語內建。"
       },
+      "keywords": [
+        "AI思考中",
+        "狀態條",
+        "冷卻倒數",
+        "積分不足",
+        "等待回饋",
+        "核對進度",
+        "turn status",
+        "thinking",
+        "cooldown",
+        "status bar"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/game-turn-ux"
@@ -181,6 +292,22 @@
         "zh-Hans": "让好几位 AI 角色同桌轮流行动，每个人只知道自己该知道的事，狼人杀、拍卖、谈判、宫斗暗线都用得上。",
         "zh-Hant": "讓好幾位 AI 角色同桌輪流行動，每個人只知道自己該知道的事，狼人殺、拍賣、談判、宮鬥暗線都用得上。"
       },
+      "keywords": [
+        "狼人殺",
+        "圓桌",
+        "私密頻道",
+        "隱藏身分",
+        "多人桌遊",
+        "秘密資訊",
+        "拍賣",
+        "投票",
+        "發言輪次",
+        "werewolf",
+        "hidden role",
+        "tabletop",
+        "private channel",
+        "mafia"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/multi-context-table"
@@ -204,6 +331,21 @@
         "zh-Hans": "开船卖货的完整小游戏，演示规则、存档和 AI 决定天气，适合作为第一张游戏卡的起点。",
         "zh-Hant": "開船賣貨的完整小遊戲，示範規則、存檔與 AI 決定天氣，適合當第一張遊戲卡的起點。"
       },
+      "keywords": [
+        "港口",
+        "小遊戲範本",
+        "入門",
+        "範本",
+        "示範",
+        "航海",
+        "賣貨",
+        "送貨",
+        "starter",
+        "template",
+        "example",
+        "harbor",
+        "cargo"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/template-harbor"
@@ -227,6 +369,24 @@
         "zh-Hans": "一套动作表同时驱动手机虚拟摇杆动作键、电脑键鼠提示卡和改键设置，内置五种语言。",
         "zh-Hant": "一套動作表同時驅動手機虛擬搖桿動作鍵、電腦鍵鼠提示卡與改鍵設定，五語內建。"
       },
+      "keywords": [
+        "手機搖桿",
+        "虛擬搖桿",
+        "搖桿",
+        "觸控",
+        "動作鍵",
+        "方向鍵",
+        "左右滑卡",
+        "滑動",
+        "改鍵",
+        "鍵盤提示",
+        "手把",
+        "joystick",
+        "touch",
+        "swipe",
+        "gamepad",
+        "keybind"
+      ],
       "rating": "G",
       "license": "MIT",
       "dir": "components/virtual-input"
