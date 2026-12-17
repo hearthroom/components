@@ -9,4 +9,5 @@ export const LIBRARIES = {
   'virtual-input': { entry: 'src/index.mjs' },
   'ai-player-roster': { entry: 'src/index.mjs' },
   'game-turn-ux': { entry: 'src/index.mjs' },
+  'game-hud-kit': { entry: 'src/index.mjs' },
 };
