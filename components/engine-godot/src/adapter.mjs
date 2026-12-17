@@ -9,6 +9,11 @@ const MAX_DPR = 2;
 const MAX_PIXELS = 2_400_000;
 const DEFAULT_LOAD_TIMEOUT_MS = 120_000;
 const BRIDGE_GLOBAL = '__hearthroomGodot';
+let nextCanvasId = 0;
+
+function nextCanvasDomId() {
+  return `hearthroom-godot-canvas-${++nextCanvasId}`;
+}
 
 function adapterError(code, message, cause) {
   const err = new Error(message);
@@ -152,6 +157,7 @@ export function createGodotAdapter({ sdk, files, engineFactory, options = {} }) 
       }
 
       canvas = doc.createElement('canvas');
+      canvas.id = nextCanvasDomId();
       canvas.style.display = 'block';
       canvas.style.touchAction = 'none';
       canvas.style.width = '100%';
@@ -303,16 +309,19 @@ export function createGodotAdapter({ sdk, files, engineFactory, options = {} }) 
           },
           ...(options.engineConfig || {}),
         };
+        if (engineConfig.canvas && !engineConfig.canvas.id) {
+          engineConfig.canvas.id = nextCanvasDomId();
+        }
 
         instance = new EngineClass(engineConfig);
         if (typeof instance.startGame === 'function') {
           await instance.startGame({
             executable: executableName,
             mainPack: router.pckUrl,
-            canvas,
+            canvas: engineConfig.canvas,
           });
         } else if (typeof instance.start === 'function') {
-          await instance.start({ canvas });
+          await instance.start({ canvas: engineConfig.canvas });
         }
       } catch (error) {
         if (instance) {

@@ -14,6 +14,7 @@ function makeDomFixture({ webgl2 = true, width = 1280, height = 720, dpr = 2 } =
   function createMockCanvas() {
     const canvasListeners = new Map();
     const c = {
+      id: '',
       style: {},
       width: 0,
       height: 0,
@@ -171,18 +172,29 @@ test('bridge enforces SOP §4 content protection and runs unquoted P0 turns with
     assert.equal(forbidden in exposed, false, `must not expose ${forbidden}`);
   }
 
-  let completedPayload = null;
-  let savePayload = null;
+  const turnQueue = [];
+  const saveQueue = [];
+  const nextFrom = (queue, label) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), 2000);
+    queue.push((val) => { clearTimeout(timer); resolve(val); });
+  });
   exposed.registerCallbacks({
-    onTurnCompleted(reqId, json) { completedPayload = { reqId, data: JSON.parse(json) }; },
-    onSaveResult(reqId, json) { savePayload = { reqId, data: JSON.parse(json) }; },
+    onTurnCompleted(reqId, json) {
+      const payload = { reqId, data: JSON.parse(json) };
+      turnQueue.shift()?.(payload);
+    },
+    onSaveResult(reqId, json) {
+      const payload = { reqId, data: JSON.parse(json) };
+      saveQueue.shift()?.(payload);
+    },
   });
 
+  const turnDone = nextFrom(turnQueue, 'onTurnCompleted');
   const ack = JSON.parse(exposed.runTurnJson('turn_1', JSON.stringify([
     { step: 'ask_oracle', input: { prompt: 'listen' }, maxCharge: 999, extra: 'ignored' },
   ])));
   assert.equal(ack.accepted, true);
-  await new Promise((r) => setTimeout(r, 10));
+  const completedPayload = await turnDone;
 
   assert.equal(turnCalls.length, 1);
   assert.deepEqual(turnCalls[0].steps, [{ step: 'ask_oracle', input: { prompt: 'listen' } }]);
@@ -195,8 +207,9 @@ test('bridge enforces SOP §4 content protection and runs unquoted P0 turns with
   assert.equal('charged' in completedPayload.data.rows[0], false);
 
   // Boolean `false` from game.save.restore() must report ok: false (never true).
+  const saveDone = nextFrom(saveQueue, 'onSaveResult');
   exposed.restoreJson('restore_fail');
-  await new Promise((r) => setTimeout(r, 10));
+  const savePayload = await saveDone;
   assert.equal(savePayload.reqId, 'restore_fail');
   assert.equal(savePayload.data.ok, false);
 
@@ -397,23 +410,39 @@ test('real official/game-core@1.0.4 integration: unquoted AI turn, checkpoint/re
   const bridge = createGodotBridge({ game, mountGen: 1, isActive: () => true });
   const saveEvents = [];
   const turnEvents = [];
+  const saveWaiters = [];
+  const turnWaiters = [];
+  const waitEvent = (waiters, label) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), 2000);
+    waiters.push((val) => { clearTimeout(timer); resolve(val); });
+  });
   bridge.exposed.registerCallbacks({
-    onSaveResult(reqId, json) { saveEvents.push({ reqId, data: JSON.parse(json) }); },
-    onTurnCompleted(reqId, json) { turnEvents.push({ reqId, data: JSON.parse(json) }); },
+    onSaveResult(reqId, json) {
+      const ev = { reqId, data: JSON.parse(json) };
+      saveEvents.push(ev);
+      saveWaiters.shift()?.(ev);
+    },
+    onTurnCompleted(reqId, json) {
+      const ev = { reqId, data: JSON.parse(json) };
+      turnEvents.push(ev);
+      turnWaiters.shift()?.(ev);
+    },
   });
 
   // 1. Restore before any checkpoint must report ok: false (real game.save.restore returns false).
+  const emptyRestore = waitEvent(saveWaiters, 'r_empty');
   bridge.exposed.restoreJson('r_empty');
-  await new Promise((r) => setTimeout(r, 15));
+  await emptyRestore;
   assert.equal(saveEvents.at(-1).reqId, 'r_empty');
   assert.equal(saveEvents.at(-1).data.ok, false);
 
-  // 2. Player dispatch + real unquoted AI turn via game-core@1.0.4.
+  // 2. Player dispatch + real unquoted AI turn via game-core@1.0.5+.
   assert.equal(JSON.parse(bridge.exposed.dispatchJson('step', JSON.stringify({ direction: 'north' }))).ok, true);
+  const aiTurn = waitEvent(turnWaiters, 't_ai');
   assert.equal(JSON.parse(bridge.exposed.runTurnJson('t_ai', JSON.stringify([
     { step: 'ask_oracle', input: { prompt: 'listen' } },
   ]))).accepted, true);
-  await new Promise((r) => setTimeout(r, 30));
+  await aiTurn;
 
   assert.equal(contextRuns.length, 1);
   assert.equal(contextRuns[0].id, 'oracle');
@@ -425,8 +454,9 @@ test('real official/game-core@1.0.4 integration: unquoted AI turn, checkpoint/re
   assert.equal('charged' in turnEvents[0].data.rows[0], false);
 
   // 3. Checkpoint with string label + local transient, then mutate, then restore back.
+  const cpDone = waitEvent(saveWaiters, 'cp_1');
   bridge.exposed.checkpointJson('cp_1', JSON.stringify({ label: 'Pier Gate', transient: { camX: 42 } }));
-  await new Promise((r) => setTimeout(r, 20));
+  await cpDone;
   assert.equal(saveEvents.at(-1).reqId, 'cp_1');
   assert.equal(saveEvents.at(-1).data.ok, true);
   assert.deepEqual(bridge.getTransient(), { camX: 42 });
@@ -438,8 +468,9 @@ test('real official/game-core@1.0.4 integration: unquoted AI turn, checkpoint/re
   assert.equal(JSON.parse(bridge.exposed.dispatchJson('finish', '{}')).ok, true);
   assert.equal(game.state.ended, true);
 
+  const okRestore = waitEvent(saveWaiters, 'r_ok');
   bridge.exposed.restoreJson('r_ok');
-  await new Promise((r) => setTimeout(r, 20));
+  await okRestore;
   assert.equal(saveEvents.at(-1).reqId, 'r_ok');
   assert.equal(saveEvents.at(-1).data.ok, true);
   assert.equal(game.state.ended, false);
@@ -478,4 +509,87 @@ test('mountGodotStarter skips absent optional audio worklets without throwing', 
   assert.equal(opened, 'full');
   assert.equal(started, true);
   adapter.unmount();
+});
+
+test('createGodotAdapter assigns a unique valid DOM id to canvas for Godot 4.8 _godot_js_config_canvas_id_get', async () => {
+  const dom = makeDomFixture({ webgl2: true });
+  const sdk = { on: () => () => {} };
+  const assets = makeAssets('github', { includeWorklets: false });
+  const game = {
+    state: { day: 1 },
+    turnNo: 0,
+    locked: null,
+    capabilities: {},
+    assets,
+    dispatch: () => ({ ok: true, events: [] }),
+    on: () => () => {},
+    turn: { run: async () => ({ rows: [] }), pending: () => null, resume: async () => null, cancel: async () => {} },
+    save: { checkpoint: async () => ({ ok: true }), restore: async () => true },
+  };
+
+  const seenConfigs = [];
+  const seenStartArgs = [];
+  const engineFactory = () => class StrictGodot48Engine {
+    constructor(cfg) {
+      // Mirrors Godot 4.8 _godot_js_config_canvas_id_get: returns "#" + canvas.id,
+      // which Emscripten passes to document.querySelector(). Empty id -> "#" -> SyntaxError.
+      const id = cfg?.canvas?.id;
+      if (typeof id !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id)) {
+        throw new SyntaxError(`Failed to execute 'querySelector' on 'Document': '#${id ?? ''}' is not a valid selector.`);
+      }
+      seenConfigs.push(cfg);
+    }
+    async startGame(args) {
+      seenStartArgs.push(args);
+    }
+    requestQuit() {}
+  };
+
+  const adapter1 = createGodotAdapter({
+    sdk,
+    files: { loader: 'godot/game.js', wasm: 'godot/game.wasm', pck: 'godot/game.pck' },
+    engineFactory,
+    options: { global: dom.env },
+  });
+  await adapter1.mount(dom.container, game);
+  const firstId = seenConfigs[0].canvas.id;
+  assert.match(firstId, /^hearthroom-godot-canvas-\d+$/);
+  assert.equal(seenStartArgs[0].canvas.id, firstId);
+  assert.equal(adapter1.canvas.id, firstId);
+
+  // Remount produces a new unique id.
+  await adapter1.mount(dom.container, game);
+  const secondId = seenConfigs[1].canvas.id;
+  assert.match(secondId, /^hearthroom-godot-canvas-\d+$/);
+  assert.notEqual(secondId, firstId);
+
+  // Second independent adapter instance in the same document also gets a distinct id.
+  const adapter2 = createGodotAdapter({
+    sdk,
+    files: { loader: 'godot/game.js', wasm: 'godot/game.wasm', pck: 'godot/game.pck' },
+    engineFactory,
+    options: { global: dom.env },
+  });
+  await adapter2.mount(dom.container, game);
+  const thirdId = seenConfigs[2].canvas.id;
+  assert.match(thirdId, /^hearthroom-godot-canvas-\d+$/);
+  assert.notEqual(thirdId, firstId);
+  assert.notEqual(thirdId, secondId);
+
+  // Custom canvas in options.engineConfig with empty id also gets assigned a valid id.
+  const customCanvas = { id: '', style: {}, width: 320, height: 240 };
+  const adapter3 = createGodotAdapter({
+    sdk,
+    files: { loader: 'godot/game.js', wasm: 'godot/game.wasm', pck: 'godot/game.pck' },
+    engineFactory,
+    options: { global: dom.env, engineConfig: { canvas: customCanvas } },
+  });
+  await adapter3.mount(dom.container, game);
+  assert.match(customCanvas.id, /^hearthroom-godot-canvas-\d+$/);
+  assert.equal(seenConfigs[3].canvas, customCanvas);
+  assert.equal(seenStartArgs[3].canvas, customCanvas);
+
+  adapter1.unmount();
+  adapter2.unmount();
+  adapter3.unmount();
 });
