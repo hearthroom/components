@@ -107,3 +107,6 @@ node my-game/demo-counter.mjs
 
 **이 컴포넌트 안에 화면 렌더링 기능도 들어 있나요?**
 아니요. 화면은 일반 HTML/DOM으로 만들거나 `official/engine-phaser`(2D), `official/engine-three`(3D)와 함께 구성하세요.
+
+**카드의 게임을 다른 게임으로 바꾸면 이전 저장은 어떻게 되나요?**
+저장은 정의의 게임 `id`에 묶여 있어요. `id`가 다른 게임으로 바꾸면 이전 게임의 저장은 무시되고, 새 게임의 첫 저장이 그 자리를 덮어써요. 플레이어 진행을 이어가려면 같은 `id`를 유지하고 `saveVersion`을 올린 뒤 `migrate`를 제공하세요.

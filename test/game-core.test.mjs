@@ -1237,6 +1237,8 @@ test('a card that replaced its game starts fresh over the old game\'s saves', as
   assert.equal((await before.save.checkpoint('old run')).ok, true);
   assert.equal(f.stored.get('hg-meta').game, 'replaced-game');
 
+  // The old game also left a turn journal for this chat.
+  f.stored.set('hg-pending', { position: { conversation: 'opaque', historyKey: 'opaque', paid: [] }, game: 'replaced-game', operation: 'hg:replaced-game:x', steps: [], offset: 0 });
   const game = createGame(definition(), f.sdk, { seed: 'new' });
   assert.equal(await game.save.restore(), false, 'the old game is never restored');
   assert.equal(game.save.startNew('fresh'), true);

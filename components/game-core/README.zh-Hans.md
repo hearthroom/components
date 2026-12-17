@@ -107,3 +107,6 @@ node my-game/demo-counter.mjs
 
 **组件本身包含游戏画面吗？**
 不包含。画面可以直接用普通网页元素（HTML/DOM）写，也可以搭配 `official/engine-phaser`（2D）或 `official/engine-three`（3D）。
+
+**卡片换成另一个游戏，旧存档会怎样？**
+存档跟着定义里的游戏 `id`。换成 `id` 不同的游戏后，旧游戏的存档会被跳过，新游戏第一次存档时覆盖。想让玩家保留进度，请沿用同一个 `id`，并提高 `saveVersion`、提供 `migrate`。

@@ -107,3 +107,6 @@ This means the core detected newer progress or could not verify the save. Ask th
 
 **Does this component render any visuals?**
 No. Build your UI with plain HTML/DOM, or pair it with `official/engine-phaser` (2D) or `official/engine-three` (3D).
+
+**What happens to old saves if I replace my card's game?**
+Saves belong to the game `id` in your definition. If you give the card a game with a different `id`, saves from the old game are ignored and the new game's first save overwrites them. Keep the same `id` (and raise `saveVersion` with `migrate`) when you want players to keep their progress.
