@@ -1,4 +1,4 @@
-# Multi-AI table with secrets
+# Multi-AI Independent Memory
 
 Load the bundle from the card's asset manifest and keep its plain-JSON state inside `official/game-core`:
 

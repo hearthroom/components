@@ -1,4 +1,4 @@
-# Multi-AI table with secrets
+# Multi-AI Independent Memory
 
 This component (`official/multi-context-table`) puts several AI characters at one table to speak and act in turns while each knows only what it is supposed to know. Whether you are building Werewolf night chat, hidden auction bids, backroom negotiations, or palace intrigue, roles stay in character without leaking secrets across seats, and players can review each AI's private memory and reasoning after the match.
 

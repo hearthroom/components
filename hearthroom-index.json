@@ -145,11 +145,11 @@
       "kind": "core",
       "engine": "none",
       "title": {
-        "en": "Multi-AI table with secrets",
-        "ja": "秘密を持てる複数 AI テーブル",
-        "ko": "각자 비밀을 가진 여러 AI 테이블",
-        "zh-Hans": "多 AI 同桌各藏秘密",
-        "zh-Hant": "多 AI 同桌各藏秘密"
+        "en": "Multi-AI Independent Memory",
+        "ja": "マルチAI 独立記憶",
+        "ko": "멀티 AI 독립 기억",
+        "zh-Hans": "多 AI 独立记忆",
+        "zh-Hant": "多 AI 獨立記憶"
       },
       "summary": {
         "en": "Lets several AI characters take turns at one table while keeping their own secrets, for Werewolf, auctions, negotiations, and palace intrigue.",
