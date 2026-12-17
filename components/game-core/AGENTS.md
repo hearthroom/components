@@ -17,6 +17,15 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   The quoted limit already includes configured repairs. Expected charge counts
   the initial calls. If a repair quote exceeds the remaining confirmed budget,
   use the step's free fallback with a budget_exceeded result when available.
+- Step `fallback` is optional: omit it by default so AI failures (upstream 5xx,
+  network, or exhausted repair) do not silently substitute deterministic rules.
+  Inspect `game.turn.retryable()` and call `game.turn.retry()` on a player click
+  to safely re-run only the unapplied tail of the same turn with a fresh
+  idempotency key (never double-applying or double-charging earlier steps). When
+  `turn.pending()` is non-null, call `turn.resume({ manual: true })` first; if
+  reconcile proves the call was not admitted or settled as failed, `turn.retry()`
+  becomes available. Route invalidation, dispatch, cancel, or a new turn clears
+  the retryable tail synchronously.
 - Use turn.pending() to read the local step and its not-sent, in-flight or
   finished state after game.save.restore identifies the current conversation.
   On page load, turn.resume() also reads the local journal and makes no Context

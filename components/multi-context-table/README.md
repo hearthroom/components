@@ -6,6 +6,10 @@ Under the hood, each AI seat runs on its own declared context (`history: "append
 
 **When to use it**: Use it whenever two or more AI characters need separate secrets, team-only chat, turn-by-turn decisions, or post-game memory review. Pairs with `official/game-core`, `official/game-turn-ux`, and optionally `official/ai-player-roster`. Skip it if all game information is public or your card uses a single shared AI context.
 
+![Four AI seats receiving shared broadcasts while keeping separate private memories with official/multi-context-table.](media/cover.webp)
+
+*Four AI seats receiving shared broadcasts while keeping separate private memories with `official/multi-context-table`.*
+
 ## Install
 
 ```sh
@@ -153,7 +157,7 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 | `assertContextConfig(contextDecl, stepDef?)`, `assertAllStepsIsolated(steps)` | Asserts in tests that `contextDecl.history === 'append'` and every step in `def.steps` sets `replay: 'none'` |
 | `makeInstanceKey(runId, seatId)`, `DEFAULT_LIMITS`, `FORBIDDEN_VAR_KEYS`, `TABLE_STATE_VERSION` | Collision-free server-safe `instanceKey` builder (`^[A-Za-z0-9_-]{1,64}$`) and constants |
 
-## State size bounds
+### State size bounds
 
 To fit reliably within `official/game-core`'s 64 KiB save storage, `TableState` applies deterministic count and byte limits by default (configurable via `limits` in `createTableState`):
 

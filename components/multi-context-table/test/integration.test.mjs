@@ -491,3 +491,76 @@ test('multi-step game.turn.plan([stepA, stepB]) with explicit seatId and self-el
   assert.equal(attachTable(game.state.table).getSeat('seat_2').alive, false);
   assert.equal(attachTable(game.state.table).getActiveSeat(), null);
 });
+
+test('defineTableStep without fallback keeps activeSeat and cursor untouched on AI failure, and game.turn.retry recovers cleanly', async () => {
+  const seats = [
+    { seatId: 'seat_1', isHuman: true, channels: ['public'], label: '你' },
+    { seatId: 'seat_2', isHuman: false, contextId: 'ai_1', channels: ['public', 'private:seat_2'], label: '2 號' },
+  ];
+  const def = {
+    id: 'table-retry-opt-in',
+    saveVersion: 1,
+    requires: ['contexts', 'cardTools', 'saves'],
+    initial(seed) {
+      const table = createTableState({ runId: deriveRunId(seed, 1), seats });
+      attachTable(table).pushEvent({ round: 1, phase: 'day', channel: 'public', speaker: 'system', kind: 'intel', text: '開局' });
+      return { table };
+    },
+    project: (s) => attachTable(s.table).publicView(),
+    commands: {
+      begin_turn: {
+        description: 'Bind acting seat',
+        schema: { type: 'object', required: ['seatId'], additionalProperties: false, properties: { seatId: { type: 'string' } } },
+        sources: ['system'],
+        apply(draft, { seatId }) { attachTable(draft.table).beginSeatTurn(seatId); return [{ type: 'bound' }]; },
+      },
+      speak: {
+        description: 'Speak',
+        schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' } } },
+        sources: ['model'],
+        apply(draft, { text }) {
+          const t = attachTable(draft.table);
+          const actor = t.requireActiveSeat();
+          t.pushEvent({ round: 1, phase: 'day', channel: 'public', speaker: actor, kind: 'speech', text });
+          t.endSeatTurn({ advanceCursor: true });
+          return [{ type: 'spoke', actor }];
+        },
+      },
+    },
+    steps: {
+      day_speak: defineTableStep({
+        context: 'ai_1',
+        tool: 'speak',
+        purpose: 'day_speak',
+        // No fallback provided: default is player retry, never silent rule substitution.
+      }),
+    },
+  };
+  assert.equal(def.steps.day_speak.fallback, undefined);
+  assertAllStepsIsolated(def.steps);
+
+  let failOnce = true;
+  const sdk = makeFakeSdk((_id, _vars, _opts) => {
+    if (failOnce) {
+      failOnce = false;
+      return { status: 'failed', text: '', charged: 0, settled: true, toolCall: null };
+    }
+    return { status: 'complete', text: '', charged: 1, settled: true, toolCall: { name: 'speak', valid: true, args: { text: '我不是狼' } } };
+  });
+  const game = createGame(def, sdk, { seed: 'retry-table-seed' });
+  await game.save.restore();
+  assert.equal(game.dispatch('begin_turn', { seatId: 'seat_2' }, { source: 'system' }).ok, true);
+
+  const step = attachTable(game.state.table).buildTurnStep('seat_2', { step: 'day_speak' });
+  const first = await game.turn.run([{ step: step.step, input: step.input, instance: step.instance }]);
+  assert.equal(first.rows[0].status, 'failed');
+  assert.ok(game.turn.retryable());
+  assert.equal(attachTable(game.state.table).getActiveSeat(), 'seat_2', 'seat stays bound for retry');
+  assert.equal(attachTable(game.state.table).getCursor('seat_2'), 0, 'cursor does not advance on failure');
+
+  const retried = await game.turn.retry();
+  assert.equal(retried.rows[0].status, 'applied');
+  assert.equal(game.turn.retryable(), null);
+  assert.equal(attachTable(game.state.table).getActiveSeat(), null);
+  assert.equal(attachTable(game.state.table).getCursor('seat_2'), 2);
+});

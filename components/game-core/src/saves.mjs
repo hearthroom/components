@@ -32,6 +32,9 @@ async function readHistoryOnce(sdk, content) {
   let cursor;
   do {
     const page = await sdk.history.list({ limit: PAGE_LIMIT, content, ...(cursor ? { cursor, revision } : {}) });
+    if (!Array.isArray(page?.items)) {
+      throw Object.assign(new Error('Invalid history page'), { code: 'INVALID_RESPONSE' });
+    }
     if (revision !== undefined && (page.revision !== revision || page.conversationKey !== conversationKey)) return null;
     ({ revision, conversationKey } = page);
     items.push(...page.items);
@@ -80,10 +83,13 @@ async function readContextEntries(sdk, { context, instance, source }, optional) 
       if (optional && afterSeq === 0 && error?.code === 'CONTEXT_UNAVAILABLE') return null;
       throw error;
     }
+    if (!Array.isArray(page?.entries)) {
+      throw Object.assign(new Error('Invalid context history page'), { code: 'INVALID_RESPONSE' });
+    }
     entries.push(...page.entries);
     if (page.entries.length < PAGE_LIMIT) break;
     if (!Number.isSafeInteger(page.nextAfterSeq) || page.nextAfterSeq <= afterSeq) {
-      throw new Error('Context history pagination stalled');
+      throw Object.assign(new Error('Context history pagination stalled'), { code: 'PAGINATION_STALLED' });
     }
     afterSeq = page.nextAfterSeq;
   }
@@ -95,6 +101,9 @@ async function readContexts(sdk, extraScopes = []) {
   if (!sdk.capabilities?.().contexts) return [];
   if (!sdk.context?.instances || !sdk.context.list) return null;
   const visible = await sdk.context.instances();
+  if (!Array.isArray(visible)) {
+    throw Object.assign(new Error('Invalid context instances response'), { code: 'INVALID_RESPONSE' });
+  }
   const seen = new Set();
   const targets = [];
   for (const scope of visible) {
@@ -252,6 +261,38 @@ export function saveSystem(runtime) {
     for (const row of position.paid ?? []) rememberScope(position.conversation, parseScopeKey(row?.key));
   }
 
+  function stepsScopes(steps) {
+    const scopes = [];
+    for (const item of steps ?? []) {
+      const step = def.steps && Object.hasOwn(def.steps, item?.step) ? def.steps[item.step] : undefined;
+      if (step?.channel === 'context') {
+        const normalized = normalizeScope({ context: step.context, instance: item?.instance ?? '', source: 'card' });
+        if (normalized) scopes.push(normalized);
+      }
+    }
+    return scopes;
+  }
+
+  function retryableStepScopes(retryable) {
+    const raw = stepsScopes(retryable?.steps);
+    if (!raw.length) return [];
+    const seen = new Set();
+    const unique = [];
+    for (const scope of raw) {
+      const key = contextKey(scope);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(scope);
+    }
+    return unique;
+  }
+
+  function restoreRetryableMeta(conversation, meta) {
+    if (!meta) return;
+    runtime.restoreRetryable?.(meta);
+    for (const scope of stepsScopes(meta.steps)) rememberScope(conversation, scope);
+  }
+
   async function collectKnownScopes(conversation, extraScopes = []) {
     const scopes = [...(observedScopesByConversation.get(conversation)?.values() ?? [])];
     for (const scope of extraScopes) {
@@ -262,6 +303,9 @@ export function saveSystem(runtime) {
       if (pos?.conversation !== conversation) continue;
       for (const row of pos.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
       for (const row of pos.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+    }
+    if (currentPosition?.conversation === conversation || statePosition?.conversation === conversation) {
+      scopes.push(...stepsScopes(runtime.exportRetryable?.()?.steps));
     }
     for (const cursor of paidByConversation.get(conversation)?.values() ?? []) {
       const s = parseScopeKey(cursor?.key);
@@ -274,12 +318,8 @@ export function saveSystem(runtime) {
           if (task.inFlight?.channel === 'context') {
             scopes.push({ context: task.inFlight.context, instance: task.inFlight.instance ?? '', source: 'card' });
           }
-          for (const item of task.steps ?? []) {
-            const step = def.steps && Object.hasOwn(def.steps, item?.step) ? def.steps[item.step] : undefined;
-            if (step?.channel === 'context') {
-              scopes.push({ context: step.context, instance: item.instance ?? '', source: 'card' });
-            }
-          }
+          scopes.push(...stepsScopes(task.steps));
+          scopes.push(...stepsScopes(task.retryable?.steps));
           for (const pos of [task.position, task.frame?.position]) {
             if (pos?.conversation !== conversation) continue;
             for (const row of pos.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
@@ -290,6 +330,12 @@ export function saveSystem(runtime) {
       try {
         for (const entry of index().entries) {
           if (entry?.conversation !== conversation) continue;
+          if (Array.isArray(entry.retryScopes)) {
+            for (const scope of entry.retryScopes) {
+              const normalized = normalizeScope(scope);
+              if (normalized) scopes.push(normalized);
+            }
+          }
           if (entry.position) {
             for (const row of entry.position.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
           } else {
@@ -298,6 +344,7 @@ export function saveSystem(runtime) {
             if (pos?.conversation === conversation) {
               for (const row of pos.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
               for (const row of pos.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+              scopes.push(...stepsScopes(snap?.record?.retryable?.steps));
             }
           }
         }
@@ -641,13 +688,14 @@ export function saveSystem(runtime) {
   }
 
   async function readArchive() {
-    if (!sdk.archive?.list) return { unavailable: true };
+    if (!sdk.archive?.list) return { unavailable: true, networkError: false };
     try {
       const result = await sdk.archive.list();
       const current = result?.items?.filter(item => item.isCurrent) ?? [];
-      return { current: current.length === 1 ? current[0] : null, ambiguous: current.length > 1 };
+      return { current: current.length === 1 ? current[0] : null, ambiguous: current.length > 1, networkError: false };
     } catch (error) {
-      return { unavailable: error?.code === 'HOST_DENIED' || error?.code === 'NOT_SUPPORTED' };
+      const unavailable = error?.code === 'HOST_DENIED' || error?.code === 'NOT_SUPPORTED';
+      return { unavailable, networkError: !unavailable && (error?.code ?? 'NETWORK') === 'NETWORK' };
     }
   }
 
@@ -707,50 +755,83 @@ export function saveSystem(runtime) {
   async function conversationIdentity(history, archive) {
     const id = archive.current?.id;
     const archiveId = typeof id === 'string' && id ? id : null;
-    if (archive.ambiguous || (positionConversation && archiveId && positionConversation !== archiveId)) return null;
+    if (archive.ambiguous || (positionConversation && archiveId && positionConversation !== archiveId)) {
+      return { identity: null, conflict: true };
+    }
     const previousArchive = previousPosition ? archiveIdentity(previousPosition) : null;
-    if (!positionConversation && archiveId && archiveId === previousArchive) return null;
+    if (!positionConversation && archiveId && archiveId === previousArchive) {
+      return { identity: null, conflict: true };
+    }
     const historyKey = typeof history?.conversationKey === 'string' && history.conversationKey ? history.conversationKey : null;
     if (!historyKey) {
-      if (!archiveId || archive.current?.messageCount !== 0 || history) return null;
+      if (!archiveId || archive.current?.messageCount !== 0 || history) return { identity: null, conflict: false };
       // An archive without messages can still have a local game. A history-only
       // save might belong to this archive until both identities can be verified.
       const known = [...identities.values(), ...await storedPositions({ requireReadable: true })];
       if (known.some(position => {
         const knownArchive = archiveIdentity(position);
         return position.historyKey && (!knownArchive || knownArchive === archiveId);
-      })) return null;
-      return { conversation: archiveId, historyKey: null };
+      })) {
+        return { identity: null, conflict: true };
+      }
+      return { identity: { conversation: archiveId, historyKey: null }, conflict: false };
     }
 
     const fixed = await storedIdentity(historyKey);
-    if (fixed.ambiguous || (archiveId && fixed.archiveId && archiveId !== fixed.archiveId)) return null;
+    if (fixed.ambiguous || (archiveId && fixed.archiveId && archiveId !== fixed.archiveId)) {
+      return { identity: null, conflict: true };
+    }
     // A known history-only save does not prove the UUID of a target entered during a switch.
-    if (previousPosition && archiveId && fixed.conversation === historyKey && !fixed.archiveId) return null;
+    if (previousPosition && archiveId && fixed.conversation === historyKey && !fixed.archiveId) {
+      return { identity: null, conflict: true };
+    }
     const boundArchive = archiveId ?? fixed.archiveId;
-    if (positionConversation && boundArchive && positionConversation !== boundArchive) return null;
+    if (positionConversation && boundArchive && positionConversation !== boundArchive) {
+      return { identity: null, conflict: true };
+    }
     if (previousPosition?.historyKey === historyKey &&
-        (!archiveId || positionConversation !== archiveId || archiveId !== previousArchive)) return null;
+        (!archiveId || positionConversation !== archiveId || archiveId !== previousArchive)) {
+      return { identity: null, conflict: true };
+    }
     // The history key is the stable identity only on hosts that do not offer archives.
     // A transient archive error must never create a second identity for the same conversation.
     const conversation = fixed.conversation ?? archiveId ?? (archive.unavailable ? historyKey : null);
-    if (!conversation) return null;
-    return { conversation, historyKey, ...(boundArchive && boundArchive !== conversation ? { archiveId: boundArchive } : {}) };
+    if (!conversation) return { identity: null, conflict: false };
+    return {
+      identity: { conversation, historyKey, ...(boundArchive && boundArchive !== conversation ? { archiveId: boundArchive } : {}) },
+      conflict: false,
+    };
   }
 
-  async function capture({ context = true, scopes = [] } = {}) {
+  async function captureOutcome({ context = true, scopes = [] } = {}) {
     const epoch = runtime.epoch;
+    let historyNetworkError = false;
+    let contextNetworkError = false;
     const [history, archive] = await Promise.all([
-      readHistory(sdk).catch(() => null),
+      readHistory(sdk).catch((err) => {
+        if ((err?.code ?? 'NETWORK') === 'NETWORK') historyNetworkError = true;
+        return null;
+      }),
       readArchive(),
     ]);
-    if (epoch !== runtime.epoch) return null;
-    const identity = await conversationIdentity(history, archive).catch(() => null);
-    if (!identity || epoch !== runtime.epoch) return null;
+    if (epoch !== runtime.epoch) return { observed: null, transientNetwork: false };
+    const { identity, conflict } = await conversationIdentity(history, archive).catch(() => ({ identity: null, conflict: true }));
+    if (!identity || epoch !== runtime.epoch) {
+      const transientNetwork = epoch === runtime.epoch && Boolean(currentPosition) && !identityBlocked &&
+        !conflict && (archive.networkError || historyNetworkError);
+      return { observed: null, transientNetwork };
+    }
     const extraScopes = context ? await collectKnownScopes(identity.conversation, scopes) : [];
-    if (epoch !== runtime.epoch) return null;
-    const contexts = context ? await readContexts(sdk, extraScopes).catch(() => null) : [];
-    if (!contexts || epoch !== runtime.epoch) return null;
+    if (epoch !== runtime.epoch) return { observed: null, transientNetwork: false };
+    const contexts = context ? await readContexts(sdk, extraScopes).catch((err) => {
+      if ((err?.code ?? 'NETWORK') === 'NETWORK') contextNetworkError = true;
+      return null;
+    }) : [];
+    if (!contexts || epoch !== runtime.epoch) {
+      const transientNetwork = epoch === runtime.epoch && !contexts && contextNetworkError &&
+        Boolean(currentPosition) && !identityBlocked;
+      return { observed: null, transientNetwork };
+    }
     if (context) {
       for (const scope of scopes) rememberScope(identity.conversation, scope);
       for (const scope of contexts) rememberScope(identity.conversation, scope);
@@ -778,7 +859,11 @@ export function saveSystem(runtime) {
       currentPosition = position;
       rememberMain(position, history);
     }
-    return observed;
+    return { observed, transientNetwork: false };
+  }
+
+  async function capture(options) {
+    return (await captureOutcome(options)).observed;
   }
 
   function contextAnchorsMatch(old, now) {
@@ -840,9 +925,10 @@ export function saveSystem(runtime) {
     }
   }
 
-  async function writeCheckpoint(label, frame, framePosition, epoch, completion, signal) {
+  async function writeCheckpoint(label, frame, framePosition, epoch, completion, signal, retryable = null) {
     if (signal?.aborted || !runtime.routeReady || !runtime.capabilities().saves) return { ok: false, reason: 'denied' };
-    const now = await capture();
+    const retryScopes = retryableStepScopes(retryable);
+    const now = await capture({ scopes: retryScopes });
     if (signal?.aborted || !now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
     const position = representedPosition(now.position, framePosition);
     if (paidConflict(position)) {
@@ -857,7 +943,7 @@ export function saveSystem(runtime) {
     }
     const stateHash = await hashState(frame.machine.state);
     if (signal?.aborted || runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-    const record = { ...frame, stateHash, position, ...(completion ? { completion } : {}) };
+    const record = { ...frame, stateHash, position, ...(completion ? { completion } : {}), ...(retryable ? { retryable } : {}) };
     const text = canonical(record);
     const chunks = splitSnapshot(text);
     if (!chunks) {
@@ -902,6 +988,7 @@ export function saveSystem(runtime) {
         position: { conversation: position.conversation, historyKey: position.historyKey, paid: position.paid,
           ...(position.archiveId ? { archiveId: position.archiveId } : {}),
           mainReceipt: position.mainReceipt, mainReceiptRevision: position.mainReceiptRevision },
+        ...(retryScopes.length ? { retryScopes } : {}),
         turn: frame.machine.turn, integrity: await hashState(record),
         ...(label === undefined ? {} : { label: String(label).slice(0, 100) }),
       };
@@ -927,11 +1014,11 @@ export function saveSystem(runtime) {
     }
   }
 
-  function checkpoint(label, completion, signal) {
+  function checkpoint(label, completion, signal, retryable = runtime.exportRetryable?.() ?? null) {
     const frame = snapshot();
     const framePosition = statePosition ?? null;
     const epoch = runtime.epoch;
-    const started = writer.then(() => writeCheckpoint(label, frame, framePosition, epoch, completion, signal));
+    const started = writer.then(() => writeCheckpoint(label, frame, framePosition, epoch, completion, signal, retryable));
     writer = started.catch(() => {});
     return started;
   }
@@ -1020,6 +1107,7 @@ export function saveSystem(runtime) {
     runtime.restoreEpoch = epoch;
     const stale = () => epoch !== runtime.epoch || runtime.busy || Boolean(runtime.progressLock);
     const finishRestore = () => { if (runtime.restoreEpoch === epoch) runtime.restoreEpoch = null; };
+    runtime.clearRetryable?.();
     runtime.abortNarration?.('conversation_changed');
     emit('route:invalidate', { reason: 'restore' });
     let hasLocal = false;
@@ -1058,7 +1146,9 @@ export function saveSystem(runtime) {
         if (paidConflict(found.record.position)) continue;
         finishRestore();
         adoptPosition(found.record.position);
-        runtime.adopt(found.machine, baseline(found.record));
+        runtime.adopt(found.machine, baseline(found.record), [], found.machine, executionId(), found.machine.g, false);
+        if (found.record.retryable) restoreRetryableMeta(found.record.position.conversation, found.record.retryable);
+        emit('state:change', { reason: 'restore', events: [] });
         return true;
       }
       if (!slot && manual === true && now) {
@@ -1151,7 +1241,9 @@ export function saveSystem(runtime) {
       if (found?.record.completion?.execution === task.execution && found.record.completion.turn === task.turn &&
           positionMatches(found.record.position, now) && epoch === runtime.epoch && !paidConflict(found.record.position)) {
         adoptPosition(found.record.position);
-        runtime.adopt(found.machine, baseline(found.record));
+        runtime.adopt(found.machine, baseline(found.record), [], found.machine, executionId(), found.machine.g, false);
+        if (found.record.retryable) restoreRetryableMeta(found.record.position.conversation, found.record.retryable);
+        emit('state:change', { reason: 'restore', events: [] });
         return true;
       }
     }
@@ -1168,15 +1260,26 @@ export function saveSystem(runtime) {
     const machine = runtime.engine.replay(found.machine, task.commands);
     machine.turn = Math.max(machine.turn, task.turn);
     runtime.adopt(machine, task.replayBaseline, task.commands.slice(), found.machine,
-      task.completed ? executionId() : task.execution, task.sentThrough);
+      task.completed ? executionId() : task.execution, task.sentThrough, false);
     runtime.carry = task.carry ?? [];
+    if (task.completed && task.retryable && !recovery) {
+      const meta = Array.isArray(task.retryable.steps)
+        ? task.retryable
+        : Number.isSafeInteger(task.retryable.failedOffset) && task.retryable.failedOffset >= 0 &&
+            Array.isArray(task.steps) && task.retryable.failedOffset < task.steps.length
+          ? { ...task.retryable, steps: task.steps.slice(task.retryable.failedOffset) }
+          : null;
+      if (meta) restoreRetryableMeta(task.position.conversation, meta);
+    }
+    emit('state:change', { reason: 'restore', events: [] });
     return true;
   }
 
-  async function writePending(task) {
+  async function writePending(task, { reserve = 0 } = {}) {
     const packed = packJournals(journalsWith(task));
     const bytes = byteLength(canonical(packed));
-    if (bytes > MAX_VALUE) {
+    const limit = reserve > 0 ? Math.max(0, MAX_VALUE - reserve) : MAX_VALUE;
+    if (bytes > limit) {
       emit('save:over-budget', { bytes });
       throw new Error('Pending turn exceeds the storage budget');
     }
@@ -1194,9 +1297,9 @@ export function saveSystem(runtime) {
     else await set(PENDING, undefined, represented, undefined, { remove: true });
   }
 
-  async function packet(allowCheckpoint = true, operation, signal) {
+  async function packet(allowCheckpoint = true, operation, signal, execution = runtime.execution) {
     const epoch = runtime.epoch;
-    const identity = { execution: runtime.execution, ...(operation ? { operation } : {}) };
+    const identity = { execution, ...(operation ? { operation } : {}) };
     const build = () => ({
       ...identity,
       base: runtime.base,
@@ -1239,6 +1342,7 @@ export function saveSystem(runtime) {
       const position = currentPosition && { ...currentPosition, paid: [] };
       if (paidConflict(position)) return false;
       runtime.epoch++;
+      runtime.clearRetryable?.();
       runtime.abortNarration?.('cancelled');
       emit('route:invalidate', { reason: 'import' });
       adoptPosition(position);
@@ -1252,6 +1356,7 @@ export function saveSystem(runtime) {
   function startNew(seed = executionId()) {
     if (runtime.busy || runtime.progressLock || identityBlocked || stateBehind() || typeof seed !== 'string') return false;
     runtime.epoch++;
+    runtime.clearRetryable?.();
     runtime.abortNarration?.('conversation_changed');
     emit('route:invalidate', { reason: 'startNew' });
     runtime.adopt(initialMachine(def, seed), { kind: 'initial', seed, g: 0 });
@@ -1262,7 +1367,7 @@ export function saveSystem(runtime) {
     api: { checkpoint: guardedCheckpoint, restore, historyAvailable, slots, startNew,
       export: () => canonical(snapshot()),
       import: importSnapshot },
-    capture, positionMatches, pendingBase, completed, writePending, clearPending, packet, checkpoint, turnFrame, baseline,
+    capture, captureOutcome, positionMatches, pendingBase, completed, writePending, clearPending, packet, checkpoint, turnFrame, baseline,
     adoptPosition, settlePosition, representedPosition, paidConflict, ambiguousOperation, guardStateWrite, stateBehind,
     pending: (position) => {
       const task = currentJournal(position);

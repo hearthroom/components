@@ -6,6 +6,10 @@ Progress is saved automatically to the current chat, so reloading, switching cha
 
 **When to use it**: Add this component whenever your game card has programmatic rules, scores, saves, or needs buttons, keyboard controls, and AI moves to share the same validation. The other four official components install it automatically. Skip it for pure text adventures with no coded rules.
 
+![Rule validation, chat save sync, and deterministic replay managed by official/game-core.](media/cover.webp)
+
+*Rule validation, chat save sync, and deterministic replay managed by `official/game-core`.*
+
 ## Install
 
 Sign in with an account that can access the component catalog, then run these commands from the parent folder of your card (replace `my-game` with your folder name):

@@ -1,6 +1,6 @@
 {
   "id": "official/multi-context-table",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "core",
   "engine": "none",
   "license": "MIT",
@@ -23,6 +23,9 @@
   },
   "rating": "G",
   "cover": "media/cover.webp",
+  "screenshots": [
+    "media/cover.webp"
+  ],
   "requires": {
     "protocol": 2,
     "capabilities": [
@@ -30,7 +33,7 @@
       "cardTools"
     ],
     "components": {
-      "official/game-core": "^1.0.2"
+      "official/game-core": "^1.0.7"
     }
   },
   "entry": "dist/index.mjs",
@@ -46,8 +49,8 @@
   "files": [
     {
       "path": "dist/index.mjs",
-      "bytes": 20971,
-      "sha256": "c2bdd768e17d284439015b5ea2c2f8b76d6632d4ee3b0e229a0aeea6d9851836",
+      "bytes": 21002,
+      "sha256": "3d4eb9dffabcb764c156e316b245af77991238d323d4967939ff348826863a23",
       "license": "MIT"
     }
   ]

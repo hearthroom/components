@@ -2010,15 +2010,32 @@ test('1.0.6: hidden context fails closed on NETWORK error and detects cross-tab 
   assert.equal(tab1Result.rows.at(-1).error, 'newer_progress');
   assert.equal(tab1.locked, 'newer_progress');
 
-  // 2) NETWORK error on hidden context list must fail closed (not treated as absent)
+  // 2) NETWORK error on hidden context list must fail closed (not treated as absent):
+  // - Before route verification (no restore yet), locks progress_unverified.
+  // - On a verified route (after restore), 1.0.7 returns fail-closed retryable NETWORK without sending.
+  const { f: fUnverified, def: defUnverified } = hiddenContextFixture();
+  let unverifiedRuns = 0;
+  fUnverified.sdk.context.list = async () => { throw Object.assign(new Error('offline'), { code: 'NETWORK' }); };
+  fUnverified.sdk.context.run = async () => { unverifiedRuns += 1; return model(1); };
+  const unverifiedGame = createGame(defUnverified, fUnverified.sdk, { seed: 'net-unverified' });
+  const unverifiedRes = await unverifiedGame.turn.run([{ step: 'resolve' }]);
+  assert.equal(unverifiedRes.rows.at(-1).error, 'progress_unverified');
+  assert.equal(unverifiedGame.locked, 'progress_unverified');
+  assert.equal(unverifiedRuns, 0);
+
   const { f: fNet, def: defNet } = hiddenContextFixture();
+  let netRuns = 0;
   fNet.sdk.context.list = async () => { throw Object.assign(new Error('offline'), { code: 'NETWORK' }); };
+  fNet.sdk.context.run = async () => { netRuns += 1; return model(1); };
   const netGame = createGame(defNet, fNet.sdk, { seed: 'net-fail' });
   assert.equal(await netGame.save.restore(), false);
   assert.equal(await netGame.save.historyAvailable(), null);
   const netRes = await netGame.turn.run([{ step: 'resolve' }]);
-  assert.equal(netRes.rows.at(-1).error, 'progress_unverified');
-  assert.equal(netGame.locked, 'progress_unverified');
+  assert.equal(netRes.rows.at(-1).error, 'NETWORK');
+  assert.equal(netRes.rows.at(-1).status, 'stopped');
+  assert.equal(netGame.locked, null);
+  assert.equal(netGame.turn.retryable()?.error, 'NETWORK');
+  assert.equal(netRuns, 0);
 });
 
 test('1.0.6: hidden context detects cross-tab newer_progress on checkpoint after restore and across distinct declared steps', async () => {

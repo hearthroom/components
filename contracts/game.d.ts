@@ -60,10 +60,20 @@ export interface StepDef<S> {
   purpose: string;
   vars?(state: S, input: unknown): Record<string, unknown>;
   text?(state: S, input: unknown): string;
-  fallback(state: S, input: unknown): { name: string; args: unknown } | null;
+  fallback?(state: S, input: unknown): { name: string; args: unknown } | null;
   repair?: number;
   /** 'none' sends only the replay identity and a checkpoint reference with the declared model variables. */
   replay?: 'commands' | 'none';
+}
+
+export interface RetryableTurn {
+  turn: number;
+  steps: Array<{ step: string; version: number; input: unknown; instance?: string }>;
+  offset: number;
+  retryCount: number;
+  error: string | null;
+  channel: 'context' | 'main';
+  charge: 'none' | 'some' | 'unknown';
 }
 
 export interface TurnApi {
@@ -72,6 +82,10 @@ export interface TurnApi {
     quoteOrSteps: TurnQuote | Array<{ step: string; input?: unknown; instance?: string }>,
     opts?: { maxCharge?: number | null },
   ): Promise<TurnResult>;
+  /** Safely retry the unapplied tail of the last failed turn on the same turn number. */
+  retry(opts?: { maxCharge?: number | null }): Promise<TurnResult>;
+  /** Current retryable failed turn tail, or null if none or invalidated. */
+  retryable(): RetryableTurn | null;
   /** Without manual, reads the local pending turn. Set manual only on an explicit player settlement check. */
   resume(options?: { manual?: boolean }): Promise<TurnResult | null>;
   /** Read the current local journal without invoking the SDK's network operations. */

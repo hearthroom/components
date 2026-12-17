@@ -6,6 +6,10 @@
 
 **什么时候用**：只要卡片里有两位以上 AI 角色需要各自保有秘密、分阵营私聊、轮流决策或局末复盘，就安装这个组件；可搭配 `official/game-core`、`official/game-turn-ux` 与 `official/ai-player-roster` 使用。如果整张卡所有信息都公开、或只有单一共用 AI 对话，就不需要安装。
 
+![使用 official/multi-context-table 让各席 AI 接收公开事件并各自保留独立私密记忆](media/cover.webp)
+
+*使用 `official/multi-context-table` 让各席 AI 接收公开事件并各自保留独立私密记忆*
+
 ## 安装
 
 ```sh
@@ -153,7 +157,7 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 | `assertContextConfig(contextDecl, stepDef?)`、`assertAllStepsIsolated(steps)` | 在测试中校验 context 声明已设 `history: 'append'`，且 `def.steps` 每个步骤均设 `replay: 'none'` |
 | `makeInstanceKey(runId, seatId)`、`DEFAULT_LIMITS`、`FORBIDDEN_VAR_KEYS`、`TABLE_STATE_VERSION` | 防碰撞 `instanceKey` 生成器（符合 `^[A-Za-z0-9_-]{1,64}$`）与常量 |
 
-## 状态大小限制
+### 状态大小限制
 
 为了让存档稳定落在 `official/game-core` 的 64 KiB 空间内，`TableState` 内置条数与字节数限制（可在 `createTableState` 通过 `limits` 调整）：
 

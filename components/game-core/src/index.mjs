@@ -94,6 +94,7 @@ export function createGame(def, sdk, options = {}) {
         runtime.machine = result.machine;
         runtime.rows.push(row);
         runtime.revision++;
+        runtime.clearRetryable?.();
         for (const event of result.events) emit(event.type, event);
         emit('state:change', { reason: 'command', source, events: result.events });
         return { ok: true, events: result.events };
@@ -112,6 +113,7 @@ export function createGame(def, sdk, options = {}) {
     runtime.missingSave = null;
     runtime.epoch++;
     runtime.revision++;
+    runtime.clearRetryable?.();
     runtime.abortNarration?.('conversation_changed');
     emit('route:invalidate', { reason: 'navigation' });
     if (runtime.busy) {
@@ -135,6 +137,7 @@ export function createGame(def, sdk, options = {}) {
     runtime.disposed = true;
     runtime.routeReady = false;
     runtime.epoch++;
+    runtime.clearRetryable?.();
     runtime.abortNarration?.('disposed');
     void turn.cancel({ discardPending: false });
     emit('route:invalidate', { reason: 'dispose' });

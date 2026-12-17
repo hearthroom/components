@@ -1,6 +1,6 @@
 {
   "id": "official/game-core",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "kind": "core",
   "engine": "none",
   "license": "MIT",
@@ -24,6 +24,9 @@
   },
   "rating": "G",
   "cover": "media/cover.webp",
+  "screenshots": [
+    "media/cover.webp"
+  ],
   "requires": {
     "protocol": 1,
     "capabilities": [],
@@ -57,8 +60,8 @@
     },
     {
       "path": "dist/index.mjs",
-      "bytes": 195059,
-      "sha256": "91a0dd72005a7e5cb9f50971bf6041d0dd44f5894a5855fa525a8078cc42a0a5",
+      "bytes": 204895,
+      "sha256": "fd94f35019333c4e11de84cc9976f8c38cbd7e8868780097106e2ca48f2a7413",
       "license": "MIT"
     }
   ],

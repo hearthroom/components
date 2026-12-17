@@ -6,6 +6,10 @@
 
 **使いどころ**：2 人以上の AI キャラが各自の秘密や陣営チャットを持ち、順番に判断したり終局後に記憶を振り返ったりするカードに向いています。`official/game-core`、`official/game-turn-ux`、`official/ai-player-roster` と組み合わせて使えます。すべての情報が公開されているカードや、共有 AI コンテキスト 1 つだけのカードには不要です。
 
+![official/multi-context-table で公開イベントを共有しつつ各 AI 席の秘密記憶を分離する構成](media/cover.webp)
+
+*`official/multi-context-table` で公開イベントを共有しつつ各 AI 席の秘密記憶を分離する構成*
+
 ## インストール
 
 ```sh
@@ -153,7 +157,7 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 | `assertContextConfig(contextDecl, stepDef?)`、`assertAllStepsIsolated(steps)` | テストで `history: 'append'` と、`def.steps` 全ステップの `replay: 'none'` を検証します |
 | `makeInstanceKey(runId, seatId)`、`DEFAULT_LIMITS`、`FORBIDDEN_VAR_KEYS`、`TABLE_STATE_VERSION` | 衝突しない `instanceKey` 生成関数（`^[A-Za-z0-9_-]{1,64}$` 準拠）と定数です |
 
-## 状態サイズの制限
+### 状態サイズの制限
 
 `official/game-core` の 64 KiB セーブ領域に余裕をもって収めるため、`TableState` は既定の件数・バイト数制限を適用します（`createTableState` の `limits` で変更できます）：
 

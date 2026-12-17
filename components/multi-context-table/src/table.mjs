@@ -810,7 +810,9 @@ export function defineTableStep(options) {
   }
   assertId(context, 'defineTableStep.context');
   if (typeof purpose !== 'string' || !purpose.trim()) fail('defineTableStep needs a non-empty purpose');
-  if (typeof fallback !== 'function') fail('defineTableStep needs a fallback(state, input, helpers) function');
+  if (fallback !== undefined && fallback !== null && typeof fallback !== 'function') {
+    fail('defineTableStep fallback must be a function when provided');
+  }
 
   const resolveSeatForVars = (state, input, table) => {
     if (seatId === undefined) return table.requireActiveSeat();
@@ -836,11 +838,15 @@ export function defineTableStep(options) {
       const extra = typeof extraVars === 'function' ? extraVars(state, input, { table, seatId: id }) : undefined;
       return table.buildVars(id, extra);
     },
-    fallback(state, input) {
-      const table = tableOf(state);
-      const id = resolveSeatForFallback(state, input, table);
-      return fallback(state, input, { table, seatId: id, validateSeatTarget });
-    },
+    ...(typeof fallback === 'function'
+      ? {
+          fallback(state, input) {
+            const table = tableOf(state);
+            const id = resolveSeatForFallback(state, input, table);
+            return fallback(state, input, { table, seatId: id, validateSeatTarget });
+          },
+        }
+      : {}),
   };
   return Object.freeze(stepDef);
 }
