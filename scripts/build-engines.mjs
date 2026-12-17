@@ -18,6 +18,8 @@ const threeLicense = (await readFile(at('node_modules/three/LICENSE'), 'utf8')).
 await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs')], outfile: at('components/engine-three/dist/index.mjs'),
   banner: { js: '/*! three.js r187 (MIT)\n\n' + threeLicense + '\n*/' } });
 await build({ ...common, entryPoints: [at('components/engine-phaser/src/adapter.mjs')], outfile: at('components/engine-phaser/dist/index.mjs') });
+await build({ ...common, entryPoints: [at('components/engine-godot/src/entry.mjs')], outfile: at('components/engine-godot/dist/index.mjs') });
+await build({ ...common, entryPoints: [at('components/engine-godot/templates/starter/index.mjs')], outfile: at('components/engine-godot/dist/templates/starter.mjs') });
 await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor.mjs')], outfile: at('components/template-harbor/dist/harbor.mjs') });
 await build({ ...common, entryPoints: [at('components/game-barrier/src/index.mjs')], outfile: at('components/game-barrier/dist/index.mjs') });
 // Library components: one self-contained module each, because the media library gives
@@ -70,7 +72,7 @@ async function packedPaths(dir, manifest) {
   return [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-for (const name of ['engine-phaser', 'engine-three', 'template-harbor', 'game-barrier', ...Object.keys(LIBRARIES)]) {
+for (const name of ['engine-phaser', 'engine-three', 'engine-godot', 'template-harbor', 'game-barrier', ...Object.keys(LIBRARIES)]) {
   const dir = at('components', name);
   // A library gets its manifest when it is ready to publish; until then only its dist is built.
   if (!await stat(path.join(dir, 'component.json')).then(() => true, () => false)) continue;

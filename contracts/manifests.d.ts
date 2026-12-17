@@ -1,4 +1,4 @@
-export type Engine = 'phaser' | 'three' | 'dom' | 'none';
+export type Engine = 'phaser' | 'three' | 'godot' | 'dom' | 'none';
 export type ComponentKind = 'core' | 'engine-adapter' | 'ui' | 'template' | 'asset-pack' | 'library';
 export type ReservedSourceName = 'official' | 'community' | 'gh';
 export type Rating = 'G' | 'P' | 'PG12' | 'PG15' | 'R';
@@ -100,7 +100,7 @@ export interface ComponentLock {
   hosting: { assets: 'library'; github?: null } | { assets: 'github'; github: GitHubHosting & { commit?: string } };
 }
 
-export type AssetKind = 'image' | 'audio' | 'video' | 'font' | 'script' | 'wasm' | 'json';
+export type AssetKind = 'image' | 'audio' | 'video' | 'font' | 'script' | 'wasm' | 'pck' | 'json';
 export interface AssetEntry {
   path: string;
   bytes: number;

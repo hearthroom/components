@@ -79,6 +79,8 @@ test('lock pins sources and hashes, and card declarations omit play instructions
   ]);
   checks('card', [{ formatVersion: 1, name: 'Existing' }, {
     game: { engine: 'dom', tags: [19] }, hosting: { assets: 'github', github },
+  }, {
+    game: { engine: 'godot', tags: [19] }, hosting: { assets: 'library' },
   }], [
     { game: { engine: 'unity', tags: [19] } },
     { game: { engine: 'none', howToPlay: 'Review instructions', tags: [19] } },
@@ -90,6 +92,7 @@ test('manifest distinguishes local files, library URLs, and relative signed rela
   const manifest = (entry) => ({ version: 1, assets: { port: entry } });
   const relay = `/gh/example/assets/${commit}/assets/map.webp?h=${hash}&n=500&s=${'s'.repeat(43)}`;
   checks('assets-manifest', [manifest(asset), manifest({ ...asset, url: 'https://assets.example.test/port.webp' }),
+    manifest({ ...asset, path: 'godot/game.pck', kind: 'pck', url: relay.replace('map.webp', 'game.pck') }),
     manifest({ ...asset, url: relay })], [
     manifest({ ...asset, aiGenerated: 'false' }), manifest({ ...asset, bytes: 104857601 }),
     manifest({ ...asset, url: '//other.example.test/port.webp' }),

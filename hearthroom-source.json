@@ -15,6 +15,7 @@
     "components/game-core",
     "components/engine-phaser",
     "components/engine-three",
+    "components/engine-godot",
     "components/template-harbor",
     "components/game-barrier",
     "components/virtual-input",
