@@ -178,7 +178,7 @@
     },
     {
       "id": "official/game-core",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "kind": "core",
       "engine": "none",
       "title": {
