@@ -35,6 +35,7 @@ export default `
 .hr-card-replay button::before{content:'';position:absolute;inset:-4px 0}
 .hr-card-starport.replaying .hr-vi{display:none}
 .hr-card-starport.replaying .hr-card-readout{display:none}
+.hr-card-loading[hidden]{display:none}
 .hr-card-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--chat-text-muted,#c5c5c5)}
 .hr-card-starport:lang(ja) .hr-card-result{word-break:auto-phrase;line-break:strict}
 .hr-card-starport:lang(ko) .hr-card-result{word-break:keep-all}

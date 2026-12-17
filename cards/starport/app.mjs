@@ -114,7 +114,7 @@ export async function play(sdk, manifest) {
     tick(delta) {
       if (replay) { replay.upTo = Math.min(replay.points.length - 1, replay.upTo + (delta / 1000) * replay.speed); if (replay.upTo >= replay.points.length - 1) endReplay(); return; }
       const s = game.state;
-      if (paused || s.phase === 'result' || !input || barrier.blocked) { acc = 0; return; }
+      if (paused || hud.drawerOpen || s.phase === 'result' || !input || barrier.blocked) { acc = 0; return; }
       acc += Math.min(delta, 250);
       const n = Math.min(RULES.maxStepTicks, Math.floor(acc / TICK_MS));
       if (!n) return;
@@ -259,7 +259,7 @@ export async function play(sdk, manifest) {
     if (game.state.phase === 'ready' && !hud.drawerOpen) showTip();
   };
   input.on('scheme:change', (e) => noteScheme(e.scheme));
-  input.on('action', (e) => { if (e.action === 'pause' && e.pressed) input.openSettings(); });
+  input.on('action', (e) => { if (e.action === 'pause' && e.pressed && !hud.drawerOpen && !replay) input.openSettings(); });
   input.on('settings', (e) => {
     paused = e.open;
     if (e.open && game.state.phase === 'playing') hud.showBanner(t.pausedBanner);

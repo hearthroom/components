@@ -234,12 +234,15 @@ export function createGameHud(options) {
   const onKey = (e) => {
     if (e.key === 'Escape' && !layer.hidden) {
       e.preventDefault();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       closeComponentsDrawer();
     }
   };
   layer.addEventListener('click', (e) => { if (e.target === layer) closeComponentsDrawer(); });
-  doc.addEventListener('keydown', onKey, true);
+  // Window capture runs before the document and before input components listening there,
+  // so Esc closes the drawer and nothing else.
+  const win = doc.defaultView;
+  win.addEventListener('keydown', onKey, true);
 
   function renderDrawer() {
     const panel = el('div', 'hr-hud-drawer');
@@ -353,7 +356,7 @@ export function createGameHud(options) {
     destroy() {
       for (const id of timers) clearTimeout(id);
       timers.clear();
-      doc.removeEventListener('keydown', onKey, true);
+      win.removeEventListener('keydown', onKey, true);
       bar.remove();
       statusSlot.remove();
       tip.remove();
