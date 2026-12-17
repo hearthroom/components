@@ -10,4 +10,5 @@ export const LIBRARIES = {
   'ai-player-roster': { entry: 'src/index.mjs' },
   'game-turn-ux': { entry: 'src/index.mjs' },
   'game-hud-kit': { entry: 'src/index.mjs' },
+  'multi-context-table': { entry: 'src/index.mjs' },
 };

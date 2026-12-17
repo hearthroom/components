@@ -140,6 +140,29 @@
       "dir": "components/game-hud-kit"
     },
     {
+      "id": "official/multi-context-table",
+      "version": "1.0.0",
+      "kind": "core",
+      "engine": "none",
+      "title": {
+        "en": "Multi-AI table with secrets",
+        "ja": "秘密を持てる複数 AI テーブル",
+        "ko": "각자 비밀을 가진 여러 AI 테이블",
+        "zh-Hans": "多 AI 同桌各藏秘密",
+        "zh-Hant": "多 AI 同桌各藏秘密"
+      },
+      "summary": {
+        "en": "Lets several AI characters take turns at one table while keeping their own secrets, for Werewolf, auctions, negotiations, and palace intrigue.",
+        "ja": "複数の AI キャラが同じ卓で順番に行動し、それぞれ自分が知るべきことだけを把握します。人狼、オークション、交渉、宮廷の暗躍などにそのまま使えます。",
+        "ko": "여러 AI 캐릭터가 한 테이블에서 차례로 행동하고, 각자 알아야 할 정보만 따로 기억해요. 늑대인간·마피아, 경매, 협상, 궁중 암투 같은 카드에 두루 쓸 수 있어요.",
+        "zh-Hans": "让好几位 AI 角色同桌轮流行动，每个人只知道自己该知道的事，狼人杀、拍卖、谈判、宫斗暗线都用得上。",
+        "zh-Hant": "讓好幾位 AI 角色同桌輪流行動，每個人只知道自己該知道的事，狼人殺、拍賣、談判、宮鬥暗線都用得上。"
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/multi-context-table"
+    },
+    {
       "id": "official/template-harbor",
       "version": "1.0.2",
       "kind": "template",

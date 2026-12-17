@@ -19,6 +19,7 @@
     "components/game-barrier",
     "components/virtual-input",
     "components/ai-player-roster",
-    "components/game-hud-kit"
+    "components/game-hud-kit",
+    "components/multi-context-table"
   ]
 }
