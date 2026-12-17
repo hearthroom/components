@@ -10,7 +10,19 @@ import { clamp, clonePatch, createRng } from './rng.mjs';
 const noiseCache = new WeakMap();
 const pulseCache = new WeakMap();
 const crushCache = new Map();
+let limCurve;
 const isFn = (v) => typeof v === 'function';
+
+function getLimiterCurve() {
+  if (!limCurve) {
+    limCurve = new Float32Array(257);
+    for (let i = 0; i < 257; i++) {
+      const x = i / 128 - 1, a = Math.abs(x);
+      limCurve[i] = a <= 0.65 ? x : (x < 0 ? -1 : 1) * (0.65 + 0.21 * Math.tanh((a - 0.65) / 0.21));
+    }
+  }
+  return limCurve;
+}
 
 function getNoiseBuffer(ctx, kind) {
   let entry = noiseCache.get(ctx);
@@ -75,12 +87,12 @@ const canResume = (c) => (c.state === 'suspended' || c.state === 'interrupted') 
 export function createSfxSynth(options = {}) {
   const customDest = options.destination || null;
   const maxVoices = Math.max(1, Math.min(32, Math.floor(options.maxVoices ?? 8)));
-  let ctx = options.audioContext || null, ownedCtx = false, master = null, comp = null;
+  let ctx = options.audioContext || null, ownedCtx = false, master = null, comp = null, lim = null;
   let volume = clamp(options.volume ?? 0.8, 0, 1), muted = Boolean(options.muted), destroyed = false;
 
   const custom = new Map(), voices = [], fading = new Set(), lastMs = new Map(), patchIds = new WeakMap();
   let nextId = 1;
-  const playRng = createRng(`sfx:${Date.now()}:${Math.floor(Math.random() * 1e9)}`);
+  const playRng = createRng(Date.now() ^ (Math.random() * 1e9));
 
   function ensureGraph() {
     if (destroyed) return null;
@@ -96,11 +108,13 @@ export function createSfxSynth(options = {}) {
       const dest = customDest || ctx.destination;
       if (!customDest && isFn(ctx.createDynamicsCompressor)) {
         comp = ctx.createDynamicsCompressor();
-      for (const [k, v] of [['threshold', -10], ['knee', 10], ['ratio', 6], ['attack', 0.002], ['release', 0.12]]) if (comp[k]) comp[k].value = v;
-        master.connect(comp); comp.connect(dest);
-      } else {
-        master.connect(dest);
-      }
+        for (const [k, v] of [['threshold', -12], ['knee', 6], ['ratio', 12], ['attack', 0.001], ['release', 0.1]]) if (comp[k]) comp[k].value = v;
+        master.connect(comp);
+        if (isFn(ctx.createWaveShaper)) {
+          lim = ctx.createWaveShaper(); lim.curve = getLimiterCurve(); lim.oversample = '2x';
+          comp.connect(lim); lim.connect(dest);
+        } else comp.connect(dest);
+      } else master.connect(dest);
     }
     return ctx;
   }
@@ -222,7 +236,7 @@ export function createSfxSynth(options = {}) {
     v.nodes.push(src);
 
     if (l.bitcrush > 0 && isFn(c.createWaveShaper)) {
-      const sh = c.createWaveShaper(); sh.curve = getBitcrushCurve(l.bitcrush); sh.oversample = 'none';
+      const sh = c.createWaveShaper(); sh.curve = getBitcrushCurve(l.bitcrush);
       tail.connect(sh); tail = sh; v.nodes.push(sh);
     }
     if (l.hpCutoff && isFn(c.createBiquadFilter)) {
@@ -290,7 +304,7 @@ export function createSfxSynth(options = {}) {
       if (!voice.pending) cleanup(voice);
     },
     define(name, patch) {
-      if (typeof name !== 'string' || !name.trim()) throw new TypeError('Invalid sound name');
+      if (typeof name !== 'string' || !name.trim()) throw new TypeError('Bad name');
       custom.set(name, sanitizePatch(clonePatch(patch)));
     },
     preset, describe, mutate,
@@ -304,8 +318,8 @@ export function createSfxSynth(options = {}) {
       destroyed = true;
       while (voices.length) stopVoice(voices[0], false);
       for (const v of [...fading]) cleanup(v);
-      try { master?.disconnect(); comp?.disconnect(); } catch {}
-      master = comp = null;
+      try { master?.disconnect(); comp?.disconnect(); lim?.disconnect(); } catch {}
+      master = comp = lim = null;
       if (ownedCtx && ctx && ctx.state !== 'closed' && isFn(ctx.close)) ctx.close().catch(() => {});
       ctx = null; custom.clear(); lastMs.clear();
     },

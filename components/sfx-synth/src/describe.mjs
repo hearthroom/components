@@ -19,7 +19,7 @@ stamp:章 stamp seal
 cardFlip:牌 滑卡 卡牌 card flip swipe
 diceRoll:骰 dice roll
 typewriter:打字 键盘 typewriter typing
-levelUp:升级 levelup level-up
+levelUp:升级 levelup
 gameover:败 死亡 gameover defeat lose fail
 victory:胜 过关 通关 号角 赢 victory win fanfare horn
 powerup:强化 充能 增益 powerup buff boost
@@ -28,31 +28,31 @@ unlock:锁 线索 成就 钟 unlock clue chime ding
 coin:币 钱 coin gold gem
 door:门 宝箱 door gate chest
 pickup:拾取 道具 宝物 捡 pickup grab loot
-explosion:爆 炸 轰 explosion explode boom blast bomb
-laser:雷射 激光 光束 射 子弹 laser beam zap pew shoot
-slash:剑 刀 斩 slash sword blade slice
-shield:盾 挡 招架 shield block parry clang
-crit:暴击 要害 重击 破防 crit critical smash
+explosion:爆 炸 轰 explosion explode boom bomb
+laser:雷射 激光 光束 射 子弹 laser beam zap shoot
+slash:剑 刀 斩 slash sword blade
+shield:盾 挡 招架 shield block parry
+crit:暴击 要害 重击 破防 crit critical
 hurt:伤 扣血 痛 hurt damage pain
-magic:魔 咒 施法 咏 法术 magic spell cast arcane
-splash:水花 泼水 入水 滴水 溅 气泡 splash water bubble drip
+magic:魔 咒 施法 咏 法术 magic spell cast
+splash:水花 泼水 入水 滴水 溅 气泡 splash water bubble
 whoosh:闪避 冲刺 破风 转场 风 whoosh dash dodge wind
 alert:警 危 alert alarm warn siren
 error:错 拒 无效 error deny invalid buzz
-confirm:确 送出 confirm accept submit
+confirm:确 送出 confirm accept
 cancel:取消 返回 关闭 cancel back close
 hover:悬停 滑过 hover focus
-click:点 钮 键 click tap button press
-jump:跳 跃 jump hop leap bounce
+click:点 钮 键 click tap button
+jump:跳 跃 jump hop bounce
 step:脚 走 step footstep walk
-hit:击 打 撞 敲 拳 砍 hit punch strike smack thud impact knock
+hit:击 打 撞 敲 拳 砍 hit punch strike thud impact knock
 `);
 
 const MATERIALS = parseLines(`
 metal:金属 铁 钢 铃 metal metallic steel iron bell
 wood:木 wood wooden
-slime:史莱姆 湿 黏 液 slime wet squish goo
-retro:复古 像素 街机 电子 8-bit 8bit retro chiptune pixel arcade lofi
+slime:史莱姆 湿 黏 液 slime wet squish
+retro:复古 像素 街机 电子 8-bit 8bit retro chiptune pixel arcade
 soft:柔 温 梦 soft gentle warm dreamy
 glass:玻璃 水晶 冰 glass crystal ice
 stone:石 岩 stone rock
@@ -61,13 +61,13 @@ paper:纸 布 paper cloth
 
 const ADJECTIVES = parseLines(`
 high:脆 尖 亮 高 轻快 high crisp sharp bright
-heavy:重 沉 闷 巨 低 heavy deep low dark huge bassy
+heavy:重 沉 闷 巨 低 heavy deep low dark huge
 short:短 干脆 快 short quick fast snappy
-long:长 回响 余韵 慢 long slow echo reverb ring
+long:长 回响 余韵 慢 long slow echo reverb
 loud:猛 强 响亮 loud punchy fierce strong
 quiet:轻微 微弱 小声 quiet subtle faint whisper
-bouncy:可爱 活泼 q弹 弹跳 cute bouncy playful boing
-spooky:诡 阴 神秘 悬疑 spooky eerie creepy haunted
+bouncy:可爱 活泼 q弹 弹跳 cute bouncy playful
+spooky:诡 阴 神秘 悬疑 spooky eerie creepy
 `);
 
 const BOUNDS = 'freq:28:12000:2 attack:.0015:.8:4 sustain:0:1.5:4 decay:.012:2.5:4 slide:-96:96:2 deltaSlide:-120:120:2 vibratoDepth:0:4:3 vibratoSpeed:.5:40:2 duty:.08:.92:3 dutySweep:-2:2:3 lpCutoff:120:16000:1 lpEnd:100:16000:1 lpQ:.2:14:2 hpCutoff:20:8000:1 hpQ:.2:10:2 bitcrush:0:1:3 gain:.05:1.5:3 delayMs:0:1500:1'
@@ -92,14 +92,14 @@ function hasStem(text, stems) {
 }
 
 function sanitizeLayer(layer) {
-  if (!layer || typeof layer !== 'object' || !VALID_WAVES.has(layer.wave)) throw new TypeError('Invalid SfxLayer');
+  if (!layer || typeof layer !== 'object' || !VALID_WAVES.has(layer.wave)) throw new TypeError('Bad layer');
   const out = { freq: 440, attack: 0.005, sustain: 0, decay: 0.1, ...layer };
   for (const [k, min, max, d] of BOUNDS) if (out[k] !== undefined) out[k] = round(clamp(out[k], min, max), d);
   return out;
 }
 
 export function sanitizePatch(patch) {
-  if (!patch || !Array.isArray(patch.layers) || !patch.layers.length) throw new TypeError('Invalid SfxPatch');
+  if (!patch || !Array.isArray(patch.layers) || !patch.layers.length) throw new TypeError('Bad patch');
   return { volume: round(clamp(patch.volume ?? 1, 0.05, 1.5), 3), layers: patch.layers.map(sanitizeLayer) };
 }
 
