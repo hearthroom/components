@@ -21,9 +21,13 @@ your card parses the AI reply and draws every image and line itself.
   writes are limited to 10 a minute, save count has a limit (LIMIT_REACHED), and
   outside a click the platform asks the player first: run archive actions from a
   click handler through createArchiveSession's prepare then confirm.
-- save, open, start and fork switch to another conversation, so confirm resolves
-  'stale' with the platform's value. The platform closes the stage on every
-  switch (stage:close): reopen it with sdk.stage.open() on conversation:switch.
-  One archive action runs at a time; BUSY refusals count toward the 10 a minute.
+- save, open, start and fork switch to another conversation. Success is either
+  status 'ok' or 'stale' with settled 'resolved' (whichever of reply and switch
+  arrives first); both carry the platform's value. After a switch the old
+  archive session answers stale and the panel overlay is cleared: on
+  conversation:switch dispose it, set the overlay again if the panel stays open,
+  create a new session, and reopen the stage with sdk.stage.open() (the platform
+  closes it on every switch). One archive action runs at a time; BUSY refusals
+  count toward the 10 a minute.
 - createHistoryReader needs sdk.history; check history.capabilities().available
   before using it and keep the card playable without it.

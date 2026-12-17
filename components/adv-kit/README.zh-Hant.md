@@ -101,4 +101,4 @@ host.on('performed', (e) => gallery.recordPerformed(e, host.getContext()));
 不會。`createGallery` 與 `createHistoryReader.refresh()` 都不會拋出例外，而是回傳狀態供卡片處理；`createShardStore` 遇到容量上限會自動縮減每片上限（最低 20,000 位元組）並重試，遇到頻率限制會於 5 秒後重試，並透過 `onWarn` 提醒一次。
 
 **存檔、讀檔、開新檔或分叉之後，畫面會怎樣？**
-這四個動作都會把玩家切換到另一段對話：`save` 把目前這段以標題存起來，再在副本裡接著玩，所以 `confirm` 回的是 `status: 'stale'` 加上平台的回傳值，不是 `'ok'`。平台每次切換也會關閉卡片舞台並發出 `stage:close`，請在 `conversation:switch` 的處理裡再呼叫一次 `sdk.stage.open()`。存檔動作一次只能進行一個，其餘會收到 `BUSY`，而被 `BUSY` 擋下的呼叫也算進每分鐘 10 次。
+這四個動作都會把玩家切換到另一段對話：`save` 把目前這段以標題存起來，再在副本裡接著玩。`confirm` 回 `status: 'ok'`，或回 `status: 'stale'` 加 `settled: 'resolved'`，兩種都算成功；拿到哪一種，看平台的回傳和切換事件誰先到，兩種的 `value` 都是平台的回傳值。切換之後，原本的存檔工作階段仍屬於上一段對話，之後每個呼叫都回 `stale`，面板標記也已被清掉。請在 `conversation:switch` 的處理裡結束舊的工作階段；面板若還開著，就重新設定面板標記，再建立新的 `createArchiveSession`。平台每次切換也會關閉卡片舞台並發出 `stage:close`，請在同一個處理裡再呼叫一次 `sdk.stage.open()`。存檔動作一次只能進行一個，其餘會收到 `BUSY`，而被 `BUSY` 擋下的呼叫也算進每分鐘 10 次。

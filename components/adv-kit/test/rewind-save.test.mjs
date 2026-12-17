@@ -348,3 +348,24 @@ test('a view without an explicit null server id is not treated as an opening', a
   const sync = createViewSync({ read: () => shown, producer: core.producer, getContext: core.host.getContext, openingSHA256: await sha256Hex('opening') });
   assert.equal(await sync.captureBeat(), null);
 });
+
+test('a history reader started before history is available recovers when the page sends it', async () => {
+  let available = false, listener = null, reads = 0;
+  const history = {
+    capabilities: () => ({ available }),
+    list: async () => { reads++; return { conversationKey: 'k', revision: '1', items: [], complete: true, cursor: null }; },
+    onChange: (fn) => { listener = fn; return () => { listener = null; }; },
+  };
+  const states = [];
+  const reader = createHistoryReader({ history, reduce: () => ({ mode: 'ready' }), change: (s) => states.push(s.mode) });
+  await reader.start();
+  assert.equal(reader.state().mode, 'unknown');
+  assert.equal(typeof listener, 'function', 'subscribed even though history was unavailable');
+  available = true;
+  listener({ kind: 'reset', revision: '1', final: true });
+  for (let i = 0; i < 20 && reader.state().mode !== 'ready'; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(reader.state().mode, 'ready');
+  assert.equal(reads, 1);
+  reader.dispose();
+  assert.equal(listener, null, 'dispose unsubscribes');
+});

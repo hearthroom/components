@@ -610,8 +610,9 @@ export function createHistoryReader(config) {
     return { kind: 'pending' };
   }
   // While a reply is streaming the state is "changing"; a final event re-reads.
+  // Subscribe before checking availability: a page opened before its conversation
+  // exists reports unavailable first, and only the later reset brings history.
   function start() {
-    if (!available()) { invalidate('history'); return Promise.resolve(); }
     if (!off && history.onChange) {
       try {
         off = history.onChange((event) => {
@@ -623,6 +624,7 @@ export function createHistoryReader(config) {
         }) || true;
       } catch (e) { invalidate('history'); return Promise.resolve(); }
     }
+    if (!available()) { invalidate('history'); return Promise.resolve(); }
     return refresh();
   }
   return {
