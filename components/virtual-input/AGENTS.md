@@ -28,3 +28,7 @@ Load the bundle from the card's asset manifest and create one input layer over t
 - Keys typed into an input or textarea never trigger actions.
 - There is no pointer lock and no gamepad support in the card sandbox.
 - Call input.destroy() when the game view goes away; it removes every listener it added.
+- Local preview: run `hearthroom game preview <card-dir>` to inspect both touch
+  controls on phone (`390x844`, coarse touch emulated) and keyboard hints on desktop
+  (`1440x900`) locally with a synthetic SDK (zero credits) plus console errors
+  (add `--serve` for an interactive local URL).

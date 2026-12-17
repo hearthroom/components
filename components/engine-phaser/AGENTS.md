@@ -22,3 +22,7 @@ Load Phaser and the adapter from the card's asset manifest, then mount on the st
   and unmounts on stage:close and dispose. Call adapter.setMuted for a mute toggle.
 - dist/templates/harbor.mjs is a playable template: it exports harborScene and
   the harbor game definition in one module.
+- Local preview: run `hearthroom game preview <card-dir>` to render the Phaser
+  stage locally with a synthetic SDK (zero credits), save phone (`390x844`) and
+  desktop (`1440x900`) screenshots, and list console errors (`--serve` keeps an
+  interactive URL open).

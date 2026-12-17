@@ -43,3 +43,9 @@ dispose(ctx) hooks. Check ctx.active() after asynchronous loads. The template
 starts in solid colours. Give water, crate and pickup sound separate manifest
 groups so each can load independently. A failed preload leaves its entire group
 on the fallback. The first touch release can unlock audio without another move.
+
+## Local preview
+
+Run `hearthroom game preview <card-dir>` to render the 3D stage locally with a
+synthetic SDK (zero credits), save phone (`390x844`) and desktop (`1440x900`)
+screenshots, and list console errors (`--serve` keeps an interactive URL open).

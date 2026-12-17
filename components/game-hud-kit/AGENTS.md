@@ -34,3 +34,7 @@ Load the bundle from the card's asset manifest and create the header once the ba
   header: false draws no header: place barrier.closeButton() and a button that calls
   hud.openComponentsDrawer() yourself. The back button cannot be hidden otherwise.
 - Call hud.destroy() when the game view goes away.
+- Local preview: run `hearthroom game preview <card-dir>` to render the full-page
+  game locally with a synthetic SDK (zero credits), capture phone (`390x844`) and
+  desktop (`1440x900`) screenshots, and report console errors (add `--serve` for an
+  interactive URL or `--theme both` for dark and light shots).

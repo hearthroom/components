@@ -112,3 +112,10 @@ browser measurements the canvas check is skipped and `complete` is false.
 A static CLI check can reference the runner or read a local report. Run the
 official pinned runner explicitly, without loading executable checks from an
 arbitrary card or component source into a static inspection.
+
+## Local preview
+
+Run `hearthroom game preview <card-dir>` to render a full-page game card locally
+with a synthetic SDK (zero credits, offline), save phone (`390x844`) and desktop
+(`1440x900`) screenshots under `preview/game-shots/`, and list console, exception
+and asset-request errors. Pass `--serve` to keep a local preview URL open.

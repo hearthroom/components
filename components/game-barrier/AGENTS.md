@@ -127,3 +127,10 @@ variable exists).
 
 Global CSS is injected once into `document.head` as `#hr-game-barrier-css`, because
 the shell prefixes card `<style>` rules for the message layer.
+
+## Local preview
+
+Run `hearthroom game preview <card-dir>` to preview the full-page game locally
+with a synthetic SDK (zero credits), capture phone (`390x844`) and desktop
+(`1440x900`) screenshots, and inspect console errors (`--mode no-contexts`
+exercises panel A; `--serve` keeps an interactive URL open).

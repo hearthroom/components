@@ -13,3 +13,7 @@ sell them at the dock and reach 10 coins before the fuel runs out.
   rotates the weather by coins, so the game never waits on the model.
 - For a scene, use dist/templates/harbor.mjs from official/engine-phaser or
   official/engine-three. It includes this definition.
+- Local preview: run `hearthroom game preview <card-dir>` to render the full-page
+  game locally with a synthetic SDK (zero credits, mock AI weather reply), capture
+  phone (`390x844`) and desktop (`1440x900`) screenshots, and list console errors
+  (add `--serve` for an interactive local URL).
