@@ -2,9 +2,14 @@
 
 `official/rpg-sheet-kit` は、テキスト冒険・TRPG・ハイブリッドゲームカード向けのキャラクター帳キットです。数量管理や装備補正つきの持ち物、正確な数値のほかにネタバレを防ぐ段階帯（`band`）と曖昧範囲（`fuzzy`）を選べる多軸の人物関係メーター、手順・期限カウントダウン・横型スケジュール軸を備えた任務帳をまとめて組み込めます。
 
-持ち物や任務を押すと、編集できる行動文をチャット入力欄（`sdk.input`）へ入れてフォーカスします。自動で送信することはありません。データコアは DOM や外部ライブラリに依存せず、AI 呼び出しも行いません。5 言語とライト／ダークテーマに対応します。
+持ち物や任務を押すと、編集できる行動文をチャット入力欄（`sdk.input`）へ入れてフォーカスします。自動で送信することはありません。AI が「小刀を拾った」「信頼が上がった」と語ったら、`buildSheetToolSchema` と `sheet.applyOps` で「モデルが提案し、プログラムが検証して記帳する」流れを組めます。持っていない道具の消費や不明な ID は自動で弾かれます。データコアは DOM・外部ライブラリ非依存で、AI 呼び出しも行いません。
 
-**使いどころ**：持ち物や装備補正、人物の好感度、期限付き依頼を会話文だけで管理すると計算がずれやすいテキスト冒険や TRPG カードに向いています。
+## AI への頼み方
+
+- 「このミステリーカードに `official/rpg-sheet-kit` を入れて、サイドバーに持ち物・装備補正・期限つき任務を出して。道具を押したら入力欄に下書きを入れ、`buildSheetToolSchema` と `sheet.applyOps` で AI の返答から帳簿を更新し、持っていない道具の消費は弾いて。」
+- 「宮廷ドラマのカードに `official/rpg-sheet-kit` で人物関係メーターを追加して。信頼は `band`、好意は `fuzzy` にして正確な数値を隠し、4 日間の日程タイムラインも載せて。」
+
+**使いどころ**：持ち物や装備補正、人物の好感度、期限付き依頼を会話文だけで管理すると計算がずれやすいテキスト冒険や TRPG カードに向いています。会話の巻き戻しや分岐をまたぐ同期は `official/chat-state-sync` の担当で、本キットは `applyOps` と `buildSheetToolSchema` までを担います。
 
 ## インストール
 
@@ -84,7 +89,59 @@ const sheet = createRpgSheet({
   },
 }, { locale: sdk?.user?.get?.()?.locale });
 
-const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
+const panel = createRpgSheetPanel({
+  container: sheetHost,
+  sheet,
+  sdk,
+  slotLabels: { armor: '防具', weapon: '武器' },
+});
+```
+
+## AI からシートを更新する（モデルが提案、プログラムが記帳）
+
+作成・ビルド時に `buildSheetToolSchema(sheet)` の結果を静的 JSON として `card.json` の `tools[]` に入れます（既定名 `update_rpg_sheet`）。実行時は AI 発話のみを対象にし、`msg.serverId ?? msg.id` で再送重複を防ぎつつ `toolCall.args.ops`（非対応モデルは `parseSheetOpsBlock`）を `sheet.applyOps` に渡します。
+
+```js
+const { buildSheetToolSchema, parseSheetOpsBlock } = await import(url('rpg-sheet-kit'));
+
+// 作成・ビルド時：toolDecl を card.json -> tools[] へ静的登録
+const toolDecl = buildSheetToolSchema(sheet, { maxOps: 16 });
+const TOOL_NAME = 'update_rpg_sheet';
+
+// 1) チャットカード実行時：role === 'ai' 確認と再送重複ガード
+const appliedTurns = new Set();
+sdk.on('message:done', (msg) => {
+  if (msg?.role && msg.role !== 'ai') return;
+  const turnKey = msg?.serverId ?? msg?.id;
+  if (turnKey && appliedTurns.has(turnKey)) return;
+  let ops = null;
+  if (msg?.toolCall?.name === TOOL_NAME && msg.toolCall.valid) {
+    ops = msg.toolCall.args?.ops;
+  } else if (typeof msg?.content === 'string') {
+    const parsed = parseSheetOpsBlock(msg.content); // ```rpg-ops { "ops": [...] } ```
+    if (parsed.ok) ops = parsed.ops;
+  }
+  if (!ops) return;
+  if (turnKey) appliedTurns.add(turnKey);
+  const { applied, rejected } = sheet.applyOps(ops, { maxStatDelta: 20, maxRelationDelta: 15 });
+  // 妥当な変更だけ applied に入り、存在しない道具の消費や不明 ID は rejected に入ります。
+});
+
+// 2) official/game-core：commands[TOOL_NAME].apply(draft, args) 内で適用
+// commands: {
+//   [TOOL_NAME]: {
+//     apply(draft, args) {
+//       const s = createRpgSheet(draft.sheet);
+//       const res = s.applyOps(args?.ops, { maxStatDelta: 20, maxRelationDelta: 15 });
+//       draft.sheet = s.getSnapshot();
+//       return [{ type: 'sheet:updated', applied: res.applied.length, rejected: res.rejected.length }];
+//     },
+//   },
+// }
+
+// 3) 巻き戻し・分岐同期：official/chat-state-sync と同一の op 名で連携
+// const adapter = createRpgSheetAdapter(sheet, { field: 'sheet' });
+// sync.applyOps(ops, { idempotencyKey: String(turnKey) });
 ```
 
 ## API
@@ -93,18 +150,21 @@ const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
 
 | エクスポート | 説明 |
 |---|---|
-| `createRpgSheet(initial?, options?)` | `stats`・`inventory`・`relations`・`quests` を統合。`getSnapshot()`／`loadSnapshot(snap)`、`getPublicSummary()`、`setStat()`／`adjustStat()`、`onChange(fn)` を備えます。 |
+| `createRpgSheet(initial?, options?)` | `stats`・`inventory`・`relations`・`quests` を統合。`applyOps(ops, opts?)`、`getSnapshot()`／`loadSnapshot(snap)`、`getPublicSummary()`、`setStat()`／`adjustStat()`、`onChange(fn)` を備えます。 |
+| `applySheetOps(sheet, ops, options?)` | AI が提案した変更列（`item.*`・`stat.*`・`relation.adjust`・`quest.*`・`timeline.advance`）を検証して適用し、`{ ok, applied, rejected, publicSummary }` を返します。 |
+| `buildSheetToolSchema(sheet, options?)` | シートの公開 ID から Hearthroom カード用ツール定義（`{ name, description, schema }`）を生成します。`band`／`fuzzy` の内部数値は出しません。 |
+| `parseSheetOpsBlock(text, tag?)` | 強制ツール非対応モデル向けに、本文中の ```` ```rpg-ops ```` ブロックを取り出し `{ ok, ops, cleanText }` を返します。 |
 | `createInventory(initial?, options?)` | 持ち物と装備の管理：`add`・`remove`・`consume`・`setQty`・`equip`・`unequip`・`isEquipped`・`getEquipped`・`getModifiers`・`formatActionDraft`・`get`・`list`・`count`・`totalQty`・`toJSON`／`fromJSON`・`onChange`。 |
 | `createRelations(initial?, options?)` | 多軸の人物関係：`defineAxis`・`setCharacter`・`removeCharacter`・`setValue`・`adjust`（帯またぎ検知つき）・`getExactValue`・`getPublicView`・`listPublicViews`・`setMeters`／`getMeters`・`toJSON`／`toPublicJSON`／`fromJSON`・`onChange`。 |
 | `createQuestLedger(initial?, options?)` | 任務と日程軸：`addQuest`・`updateQuest`・`removeQuest`・`advanceStep`・`setStepStatus`・`completeQuest`・`failQuest`・`tickCountdown`・`formatActionDraft`・`setTimeline`・`advanceTimeline`・`getTimeline`・`getQuest`・`listQuests`・`toJSON`／`fromJSON`・`onChange`。 |
-| `normalizeSegments(segments)` | 複数区分の重みを合計 100% の比率に正規化します。 |
+| `normalizeSegments(segments)`・`SHEET_OPS` | 複数区分の重みを合計 100% に正規化；対応 op 名の一覧。 |
 | `fillInputDraft(sdk, text, options?)` | `sdk.input` へ行動文を入れてフォーカスします（自動送信しません）。IME 変換中のエラーも安全に扱います。 |
 
 ### UI パネルと単体ウィジェット
 
 | エクスポート | 説明 |
 |---|---|
-| `createRpgSheetPanel(options)` | 持ち物・関係・任務の 3 タブを備えたレスポンシブパネルを描画します。`{ root, render, setTab, getTab, setFeedback, destroy }` を返します。 |
+| `createRpgSheetPanel(options)` | 持ち物・関係・任務の 3 タブを備えたレスポンシブパネルを描画します（`slotLabels` 対応）。`{ root, render, setTab, getTab, setFeedback, destroy }` を返します。 |
 | `renderCrossingMeter(doc, meter)` | 横型の比率バーを単体で描画します。 |
 | `renderTimelineTrack(doc, timeline)` | `past`／`now`／`future` の横型タイムラインを単体で描画します。 |
 | `SHEET_CSS_VARS`、`SHEET_TEXT`、`sheetLocale`、`formatCopy` | テーマ変数名と 5 言語テキスト補助。 |
@@ -119,4 +179,4 @@ const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
 プレイヤーが台詞や細かい意図を書き足してから送れるようにするためです。入力欄へ下書きを入れてフォーカスするだけに留めています。
 
 **`band` と `fuzzy` はどうやって内部数値を隠していますか？**
-`band` は段階名とステップ数だけを DOM と `getPublicSummary()` に出します。`fuzzy` は同じ量子化バケット内の近接値をすべて同じ推定範囲と帯位置に丸めるため、画面から正確な整数を逆算できません。
+`band` は段階名とステップ数だけを DOM・`getPublicSummary()`・`applyOps()` に出します。`fuzzy` は同じ量子化バケット内の近接値をすべて同じ推定範囲・帯ラベル・色調・帯位置に丸めるため、画面から正確な整数を逆算できません。

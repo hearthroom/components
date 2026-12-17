@@ -7,5 +7,6 @@ export { createInventory } from './inventory.mjs';
 export { createRelations, normalizeSegments } from './relations.mjs';
 export { createQuestLedger } from './quests.mjs';
 export { createRpgSheet } from './sheet.mjs';
+export { applySheetOps, buildSheetToolSchema, parseSheetOpsBlock, SHEET_OPS } from './ops.mjs';
 export { fillInputDraft } from './input-bridge.mjs';
 export { createRpgSheetPanel, renderCrossingMeter, renderTimelineTrack, SHEET_CSS_VARS } from './ui.mjs';

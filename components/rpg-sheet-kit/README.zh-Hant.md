@@ -2,9 +2,14 @@
 
 `official/rpg-sheet-kit` 幫文字冒險、跑團與混合遊戲卡備齊一整套角色帳本：支援數量疊加、消耗與裝備加成的背包；支援精確值、隱藏區間與模糊估計的多角色多維關係儀表；以及帶步驟清單、倒數期限與橫向日程時間軸的任務帳本。
 
-點一下背包裡的道具或進行中的任務，會把可編輯的行動草稿填入對話輸入框（`sdk.input`）並自動聚焦，不會替玩家偷送訊息。純資料核心零 DOM 與第三方依賴、不呼叫 AI，介面內建五種語言並跟隨對話頁深淺色主題。
+點一下背包裡的道具或進行中的任務，會把可編輯的行動草稿填入對話輸入框（`sdk.input`）並自動聚焦，不會替玩家偷送訊息。當劇情裡 AI 說「你撿到一把刀」或「林掌櫃信任 +5」，透過 `buildSheetToolSchema` 與 `sheet.applyOps` 實作「模型提議、程式記帳」：沒有的道具不能消耗、數值自動夾限、未知 ID 一律擋下。純資料核心零 DOM 與第三方依賴、不呼叫 AI，介面內建五種語言並跟隨對話頁深淺色主題。
 
-**什麼時候用**：想在文字冒險、懸疑調查、宮廷養成或跑團卡裡管好道具、裝備加減成、人物好感與限時任務，不想靠模型在聊天氣泡裡自己算帳時。
+## 怎麼跟 AI 許願用上它
+
+- 「把 `official/rpg-sheet-kit` 裝進我的跑團調查卡，加上側邊背包、裝備加成跟限時任務；點背包裡的道具要把行動草稿填進輸入框，並用 `buildSheetToolSchema` 跟 `sheet.applyOps` 讓 AI 回覆能更新帳本，沒拿到的道具要由程式直接攔下。」
+- 「幫我的宮廷文字卡用 `official/rpg-sheet-kit` 做人物關係表：信任走 `band` 區間、聖意走 `fuzzy` 模糊範圍，不讓玩家偷看到精確數字，再加一條四日宮務時間軸。」
+
+**什麼時候用**：想在文字冒險、懸疑調查、宮廷養成或跑團卡裡管好道具、裝備加減成、人物好感與限時任務，不想靠模型在聊天氣泡裡自己算帳時。跨對話回溯與分支的快照同步交給 `official/chat-state-sync`，本組件以 `applyOps` 與 `buildSheetToolSchema` 為界。
 
 ## 安裝
 
@@ -84,7 +89,59 @@ const sheet = createRpgSheet({
   },
 }, { locale: sdk?.user?.get?.()?.locale });
 
-const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
+const panel = createRpgSheetPanel({
+  container: sheetHost,
+  sheet,
+  sdk,
+  slotLabels: { armor: '防具', weapon: '武器' },
+});
+```
+
+## 讓 AI 改帳本（模型提議、程式記帳）
+
+寫卡／建置時把 `buildSheetToolSchema(sheet)` 產出的靜態工具定義寫進 `card.json` 的 `tools[]`（預設工具名 `update_rpg_sheet`）。執行期只處理 AI 訊息並以 `msg.serverId ?? msg.id` 去重防重播重複套用，把 `toolCall.args.ops`（或無工具模型降級的 `parseSheetOpsBlock` 結果）交給 `sheet.applyOps` 驗證後才寫入帳本：
+
+```js
+const { buildSheetToolSchema, parseSheetOpsBlock } = await import(url('rpg-sheet-kit'));
+
+// 寫卡／建置階段：把 toolDecl 寫成靜態 JSON 放進 card.json -> tools[]
+const toolDecl = buildSheetToolSchema(sheet, { maxOps: 16 });
+const TOOL_NAME = 'update_rpg_sheet';
+
+// 1) 對話卡執行期：檢查 AI 身分並去重重播的 message:done
+const appliedTurns = new Set();
+sdk.on('message:done', (msg) => {
+  if (msg?.role && msg.role !== 'ai') return;
+  const turnKey = msg?.serverId ?? msg?.id;
+  if (turnKey && appliedTurns.has(turnKey)) return;
+  let ops = null;
+  if (msg?.toolCall?.name === TOOL_NAME && msg.toolCall.valid) {
+    ops = msg.toolCall.args?.ops;
+  } else if (typeof msg?.content === 'string') {
+    const parsed = parseSheetOpsBlock(msg.content); // 解析 ```rpg-ops { "ops": [...] } ```
+    if (parsed.ok) ops = parsed.ops;
+  }
+  if (!ops) return;
+  if (turnKey) appliedTurns.add(turnKey);
+  const { applied, rejected } = sheet.applyOps(ops, { maxStatDelta: 20, maxRelationDelta: 15 });
+  // 合法變更進 applied（自動夾限），幻覺消耗或未知 ID 全部擋在 rejected。
+});
+
+// 2) 全頁遊戲 official/game-core：在 commands[TOOL_NAME].apply(draft, args) 裡
+// commands: {
+//   [TOOL_NAME]: {
+//     apply(draft, args) {
+//       const s = createRpgSheet(draft.sheet);
+//       const res = s.applyOps(args?.ops, { maxStatDelta: 20, maxRelationDelta: 15 });
+//       draft.sheet = s.getSnapshot();
+//       return [{ type: 'sheet:updated', applied: res.applied.length, rejected: res.rejected.length }];
+//     },
+//   },
+// }
+
+// 3) 跨回溯／分支同步：與 official/chat-state-sync（B1）共用同一套 op 名稱
+// const adapter = createRpgSheetAdapter(sheet, { field: 'sheet' });
+// sync.applyOps(ops, { idempotencyKey: String(turnKey) });
 ```
 
 ## API
@@ -93,18 +150,21 @@ const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
 
 | 匯出 | 說明 |
 |---|---|
-| `createRpgSheet(initial?, options?)` | 整合 `stats`、`inventory`、`relations` 與 `quests` 的角色表核心；提供 `getSnapshot()`／`loadSnapshot(snap)`、`getPublicSummary()`、`setStat()`／`adjustStat()` 與 `onChange(fn)`。 |
+| `createRpgSheet(initial?, options?)` | 整合 `stats`、`inventory`、`relations` 與 `quests` 的角色表核心；提供 `applyOps(ops, opts?)`、`getSnapshot()`／`loadSnapshot(snap)`、`getPublicSummary()`、`setStat()`／`adjustStat()` 與 `onChange(fn)`。 |
+| `applySheetOps(sheet, ops, options?)` | 驗證並批次套用 AI 提議的帳本變更（`item.add`/`remove`/`consume`/`setQty`/`equip`/`unequip`、`stat.adjust`/`set`、`relation.adjust`/`set`、`quest.add`/`advance`/`complete`/`fail`/`tick`、`timeline.advance`），與 `official/chat-state-sync` 完全對齊，回傳 `{ ok, applied, rejected, publicSummary }`。 |
+| `buildSheetToolSchema(sheet, options?)` | 依帳本目前公開 ID 產出 Hearthroom 卡片工具定義（`{ name, description, schema }`），絕不外洩 `band`／`fuzzy` 隱藏數值。 |
+| `parseSheetOpsBlock(text, tag?)` | 給不支援強制工具的模型降級使用：從回覆正文抽出 ```` ```rpg-ops ```` 狀態塊並回傳 `{ ok, ops, cleanText }`。 |
 | `createInventory(initial?, options?)` | 背包與裝備管理：`add`、`remove`、`consume`、`setQty`、`equip`、`unequip`、`isEquipped`、`getEquipped`、`getModifiers`、`formatActionDraft`、`get`、`list`、`count`、`totalQty`、`toJSON`／`fromJSON`、`onChange`。 |
 | `createRelations(initial?, options?)` | 多角色多維關係：`defineAxis`、`setCharacter`、`removeCharacter`、`setValue`、`adjust`（含 `crossedBand` 跨區間通知）、`getExactValue`、`getPublicView`、`listPublicViews`、`setMeters`／`getMeters`、`toJSON`／`toPublicJSON`／`fromJSON`、`onChange`。 |
 | `createQuestLedger(initial?, options?)` | 任務與倒數時間軸：`addQuest`、`updateQuest`、`removeQuest`、`advanceStep`、`setStepStatus`、`completeQuest`、`failQuest`、`tickCountdown`、`formatActionDraft`、`setTimeline`、`advanceTimeline`、`getTimeline`、`getQuest`、`listQuests`、`toJSON`／`fromJSON`、`onChange`。 |
-| `normalizeSegments(segments)` | 將多段陣營或張力數值正規化為總和 100% 的比例段。 |
+| `normalizeSegments(segments)`、`SHEET_OPS` | 將多段陣營或張力數值正規化為總和 100% 的比例段；列出所有支援的 op 名稱。 |
 | `fillInputDraft(sdk, text, options?)` | 透過 `sdk.input`（支援 `set`／`append`／`insert`）填入草稿並聚焦，絕不自動送出訊息；遇到輸入法組字中會安全回報而不報錯。 |
 
 ### 介面面板與獨立元件
 
 | 匯出 | 說明 |
 |---|---|
-| `createRpgSheetPanel(options)` | 建立含背包、關係、任務三頁籤與數值列的響應式面板；回傳 `{ root, render, setTab, getTab, setFeedback, destroy }`。 |
+| `createRpgSheetPanel(options)` | 建立含背包、關係、任務三頁籤與數值列的響應式面板（支援 `slotLabels` 槽位譯名）；回傳 `{ root, render, setTab, getTab, setFeedback, destroy }`。 |
 | `renderCrossingMeter(doc, meter)` | 單獨渲染多段橫向分區比例條。 |
 | `renderTimelineTrack(doc, timeline)` | 單獨渲染 `past`／`now`／`future` 日程時間軸。 |
 | `SHEET_CSS_VARS`、`SHEET_TEXT`、`sheetLocale`、`formatCopy` | 主題變數清單與五語文案工具。 |
@@ -134,7 +194,7 @@ const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
 玩家常會在動作後補一句台詞或微調做法；先填進輸入框並聚焦，既省打字又不會誤觸送出。
 
 **`band` 和 `fuzzy` 模式怎麼確保不劇透真實數值？**
-`band` 模式只在畫面與 `getPublicSummary()` 輸出區間名稱與階段格點；`fuzzy` 模式會把同一個量化桶裡的相鄰分數對應到完全相同的估計範圍與光帶位置，檢視畫面也不會反推出精確整數。
+`band` 模式只在畫面、`getPublicSummary()` 與 `applyOps()` 回傳值輸出區間名稱與階段格點；`fuzzy` 模式把同一個量化桶裡的相鄰分數對應到完全相同的估計範圍、區間標籤、色調與光帶位置，檢視畫面也不會反推出精確整數。
 
-**怎麼對接存檔與對話回溯？**
-在 `sheet.onChange()` 裡把 `sheet.getSnapshot()` 存進 `sdk.save`（或同步層），回溯或重開時呼叫 `sheet.loadSnapshot(saved)` 即可還原並自動重繪；要給主對話模型看狀態摘要時，請傳 `sheet.getPublicSummary()`。
+**這個組件和 `official/chat-state-sync` 怎麼分工？**
+本組件負責帳本本身與 AI 變更驗證（`buildSheetToolSchema`、`sheet.applyOps`、`getSnapshot`／`loadSnapshot`）；把快照按訊息輪次保存並在對話回溯或分支時自動還原，則交給 `official/chat-state-sync`。

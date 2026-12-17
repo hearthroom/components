@@ -237,9 +237,10 @@ export async function mountDemo(sdk, assetUrl) {
     title: '調查員帳本',
     initialTab,
     slotLabels: { armor: '防具', weapon: '武器' },
-    onDraft(draft, res) {
+    onDraft(draft, res, source) {
       const liveVal = sdk?.input?.get?.();
       cInput.value = typeof liveVal === 'string' && liveVal ? liveVal : draft;
+      if (source?.type === 'consume') return;
       logLine.textContent = res.ok
         ? `已透過 sdk.input.set 填入草稿：${draft}`
         : `降級顯示草稿（${res.reason}）：${draft}`;
@@ -247,7 +248,7 @@ export async function mountDemo(sdk, assetUrl) {
     onUseItem(res) {
       if (res.item.id === 'tonic') {
         sheet.adjustStat('san', 6);
-        logLine.textContent = `使用「${res.item.name}」，理智 +6，剩餘 ${res.remaining} 瓶。`;
+        logLine.textContent = `使用「${res.item.name}」，理智 +6（剩餘 ${res.remaining} 瓶），並已填入草稿。`;
       }
     },
     onEquipChange(res) {
@@ -299,6 +300,16 @@ export async function mountDemo(sdk, assetUrl) {
     if (tick.expiredIds.length) parts.push(`已過期：${tick.expiredIds.join(', ')}`);
     if (tick.failedIds.length) parts.push(`倒數歸零失敗：${tick.failedIds.join(', ')}`);
     logLine.textContent = parts.length ? parts.join('；') : '已推進一回合並更新日程。';
+  });
+
+  addBtn('模擬 AI 提議變更（applyOps）', () => {
+    const res = sheet.applyOps([
+      { op: 'item.add', item: { id: 'rusty-knife', name: '鐵鏽小刀', qty: 1, category: '裝備', icon: '🔪', slot: 'weapon', modifiers: { 交鋒: 2 }, actionDraft: '我亮出{name}逼近一步。' } },
+      { op: 'relation.adjust', characterId: 'lin', axisId: 'trust', delta: 12 },
+      { op: 'item.consume', id: 'golden-key', qty: 1 },
+    ], { maxRelationDelta: 15 });
+    const rejectedNote = res.rejected.map((r) => `${r.op}:${r.reason}`).join('、');
+    logLine.textContent = `applyOps 套用 ${res.applied.length} 項（新增鐵鏽小刀、林掌櫃信任提升），攔截 ${res.rejected.length} 項（${rejectedNote}）。`;
   });
 
   addBtn('還原開局快照', () => {

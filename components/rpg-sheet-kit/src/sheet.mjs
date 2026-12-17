@@ -5,6 +5,7 @@
 import { createInventory } from './inventory.mjs';
 import { createRelations } from './relations.mjs';
 import { createQuestLedger } from './quests.mjs';
+import { runSheetOps } from './ops.mjs';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -171,7 +172,7 @@ export function createRpgSheet(initial = null, options = {}) {
     muted = false;
   }
 
-  return Object.freeze({
+  const sheetApi = {
     inventory,
     relations,
     quests,
@@ -183,5 +184,20 @@ export function createRpgSheet(initial = null, options = {}) {
     loadSnapshot,
     getPublicSummary,
     onChange,
-  });
+    applyOps(ops, opOptions = {}) {
+      muted = true;
+      let result;
+      try {
+        result = runSheetOps(sheetApi, ops, opOptions);
+      } finally {
+        muted = false;
+      }
+      if (result.applied.length > 0) {
+        notify('sheet', { action: 'applyOps', applied: result.applied.length, rejected: result.rejected.length });
+      }
+      return result;
+    },
+  };
+
+  return Object.freeze(sheetApi);
 }

@@ -2,9 +2,14 @@
 
 `official/rpg-sheet-kit` gives text-adventure, TRPG, and hybrid cards a ready-to-use character sheet: an item bag with stacking, consumables, and equipment bonuses; multi-axis character relationship meters that support non-spoiler bands and fuzzy ranges; and a quest ledger with step checklists, countdowns, and a horizontal day-track timeline.
 
-Tapping an item or quest fills an editable action draft into the player's chat input (`sdk.input`) without sending a message automatically. The pure-data core has zero DOM or third-party dependencies, makes zero AI calls, and follows the host chat theme in light and dark modes across five languages.
+Tapping an item or quest fills an editable action draft into the player's chat input (`sdk.input`) without sending a message automatically. When the AI says you picked up a knife or gained trust, `buildSheetToolSchema` and `sheet.applyOps` let the model propose structured changes while code validates every rule (missing items cannot be consumed, stats clamp to bounds, unknown IDs are rejected). The pure-data core has zero DOM or third-party dependencies, makes zero AI calls, and follows the host chat theme in light and dark modes across five languages.
 
-**When to use it:** Text-adventure, mystery, palace intrigue, or TRPG cards where tracking inventory, equipment bonuses, relationships, or timed objectives in plain chat bubbles becomes error-prone.
+## How to ask an AI agent to add it
+
+- "Add `official/rpg-sheet-kit` to my mystery card with a sidebar bag, equipment bonuses, and a quest countdown; tapping any item should fill an action draft into the chat box, and AI replies should update the sheet via `buildSheetToolSchema` and `sheet.applyOps` so missing items are rejected."
+- "Use `official/rpg-sheet-kit` on my palace-intrigue card to track each character's trust in `band` mode and favor in `fuzzy` mode so players never see exact scores, plus a four-day schedule timeline."
+
+**When to use it:** Text-adventure, mystery, palace intrigue, or TRPG cards where tracking inventory, equipment bonuses, relationships, or timed objectives in plain chat bubbles becomes error-prone. Cross-rewind/fork chat synchronization belongs to `official/chat-state-sync`; this kit stops at `applyOps` and `buildSheetToolSchema`.
 
 ## Install
 
@@ -84,7 +89,59 @@ const sheet = createRpgSheet({
   },
 }, { locale: sdk?.user?.get?.()?.locale });
 
-const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
+const panel = createRpgSheetPanel({
+  container: sheetHost,
+  sheet,
+  sdk,
+  slotLabels: { armor: 'Armor', weapon: 'Weapon' },
+});
+```
+
+## Letting AI update the sheet (model proposes, code books)
+
+At authoring/build time, export `buildSheetToolSchema(sheet)` as static JSON into `card.json` `tools[]` (default name `update_rpg_sheet`). At runtime, guard `msg.role === 'ai'`, deduplicate replayed `message:done` events by `msg.serverId ?? msg.id`, and pass `toolCall.args.ops` (or a `parseSheetOpsBlock` fallback) into `sheet.applyOps`:
+
+```js
+const { buildSheetToolSchema, parseSheetOpsBlock } = await import(url('rpg-sheet-kit'));
+
+// Authoring/build step: copy toolDecl into card.json -> tools[]
+const toolDecl = buildSheetToolSchema(sheet, { maxOps: 16 });
+const TOOL_NAME = 'update_rpg_sheet';
+
+// 1) Chat card runtime: guard AI role and deduplicate replayed replies
+const appliedTurns = new Set();
+sdk.on('message:done', (msg) => {
+  if (msg?.role && msg.role !== 'ai') return;
+  const turnKey = msg?.serverId ?? msg?.id;
+  if (turnKey && appliedTurns.has(turnKey)) return;
+  let ops = null;
+  if (msg?.toolCall?.name === TOOL_NAME && msg.toolCall.valid) {
+    ops = msg.toolCall.args?.ops;
+  } else if (typeof msg?.content === 'string') {
+    const parsed = parseSheetOpsBlock(msg.content); // ```rpg-ops { "ops": [...] } ```
+    if (parsed.ok) ops = parsed.ops;
+  }
+  if (!ops) return;
+  if (turnKey) appliedTurns.add(turnKey);
+  const { applied, rejected } = sheet.applyOps(ops, { maxStatDelta: 20, maxRelationDelta: 15 });
+  // Valid ops apply (clamped); missing items or unknown IDs land in `rejected`.
+});
+
+// 2) Full-page official/game-core: inside commands[TOOL_NAME].apply(draft, args)
+// commands: {
+//   [TOOL_NAME]: {
+//     apply(draft, args) {
+//       const s = createRpgSheet(draft.sheet);
+//       const res = s.applyOps(args?.ops, { maxStatDelta: 20, maxRelationDelta: 15 });
+//       draft.sheet = s.getSnapshot();
+//       return [{ type: 'sheet:updated', applied: res.applied.length, rejected: res.rejected.length }];
+//     },
+//   },
+// }
+
+// 3) Rewind/fork/regenerate sync with official/chat-state-sync (shared op names):
+// const adapter = createRpgSheetAdapter(sheet, { field: 'sheet' });
+// sync.applyOps(ops, { idempotencyKey: String(turnKey) });
 ```
 
 ## API
@@ -93,18 +150,21 @@ const panel = createRpgSheetPanel({ container: sheetHost, sheet, sdk });
 
 | Export | Purpose |
 |---|---|
-| `createRpgSheet(initial?, options?)` | Unified store combining `stats`, `inventory`, `relations`, and `quests`. Exposes `getSnapshot()` / `loadSnapshot(snap)`, `getPublicSummary()`, `setStat()` / `adjustStat()`, and `onChange(fn)`. |
+| `createRpgSheet(initial?, options?)` | Unified store combining `stats`, `inventory`, `relations`, and `quests`. Exposes `applyOps(ops, opts?)`, `getSnapshot()` / `loadSnapshot(snap)`, `getPublicSummary()`, `setStat()` / `adjustStat()`, and `onChange(fn)`. |
+| `applySheetOps(sheet, ops, options?)` | Validates and applies AI-proposed ops (`item.add`/`remove`/`consume`/`setQty`/`equip`/`unequip`, `stat.adjust`/`set`, `relation.adjust`/`set`, `quest.add`/`advance`/`complete`/`fail`/`tick`, `timeline.advance`), aligned 1:1 with `official/chat-state-sync`, returning `{ ok, applied, rejected, publicSummary }`. |
+| `buildSheetToolSchema(sheet, options?)` | Builds a Hearthroom card tool declaration (`{ name, description, schema }`) from the sheet's public IDs without leaking hidden `band`/`fuzzy` values. |
+| `parseSheetOpsBlock(text, tag?)` | Extracts a fenced ```` ```rpg-ops ```` JSON ops block for models running without forced tool calls, returning `{ ok, ops, cleanText }`. |
 | `createInventory(initial?, options?)` | Item stacking, slot limits, `add`, `remove`, `consume`, `setQty`, `equip`, `unequip`, `isEquipped`, `getEquipped`, `getModifiers`, `formatActionDraft`, `get`, `list`, `count`, `totalQty`, `toJSON` / `fromJSON`, `onChange`. |
 | `createRelations(initial?, options?)` | Multi-character multi-axis relations: `defineAxis`, `setCharacter`, `removeCharacter`, `setValue`, `adjust` (returns `crossedBand`), `getExactValue`, `getPublicView`, `listPublicViews`, `setMeters` / `getMeters`, `toJSON` / `toPublicJSON` / `fromJSON`, `onChange`. |
 | `createQuestLedger(initial?, options?)` | Quest tracking and timelines: `addQuest`, `updateQuest`, `removeQuest`, `advanceStep`, `setStepStatus`, `completeQuest`, `failQuest`, `tickCountdown`, `formatActionDraft`, `setTimeline`, `advanceTimeline`, `getTimeline`, `getQuest`, `listQuests`, `toJSON` / `fromJSON`, `onChange`. |
-| `normalizeSegments(segments)` | Normalizes weighted segments to percentages summing cleanly to 100% for multi-segment bars. |
+| `normalizeSegments(segments)`, `SHEET_OPS` | Normalizes weighted segments to 100% for multi-segment bars; lists all supported op names. |
 | `fillInputDraft(sdk, text, options?)` | Inserts a draft into `sdk.input` (`set` / `append` / `insert`) and focuses it without calling `sdk.message.send()`. Catches IME composition (`INVALID_ARGS`) safely. |
 
 ### UI panel and standalone widgets
 
 | Export | Purpose |
 |---|---|
-| `createRpgSheetPanel(options)` | Renders the tabbed sheet (Inventory, Relations, Quests), stats bar, filters, draft actions, and empty states. Returns `{ root, render, setTab, getTab, setFeedback, destroy }`. |
+| `createRpgSheetPanel(options)` | Renders the tabbed sheet (Inventory, Relations, Quests), stats bar, filters, `slotLabels`, draft actions, and empty states. Returns `{ root, render, setTab, getTab, setFeedback, destroy }`. |
 | `renderCrossingMeter(doc, meter)` | Renders a standalone multi-segment horizontal proportion bar. |
 | `renderTimelineTrack(doc, timeline)` | Renders a standalone `past` / `now` / `future` horizontal schedule track. |
 | `SHEET_CSS_VARS`, `SHEET_TEXT`, `sheetLocale`, `formatCopy` | Theme variable names and five-language text helpers. |
@@ -134,7 +194,7 @@ Override any `--hr-sheet-*` variable on the card root or an ancestor. Unset vari
 Players often want to add context or edit their phrasing before spending a turn. Filling `sdk.input` and focusing it gives immediate convenience without surprising sends.
 
 **How do `band` and `fuzzy` modes prevent players from peeking at exact numbers?**
-In `band` mode, only the stage label and step count enter the DOM and `getPublicSummary()`. In `fuzzy` mode, nearby scores inside the same bucket map to the exact same range and bar position, so inspecting the page cannot reveal the hidden integer.
+In `band` mode, only the stage label and step count enter the DOM, `getPublicSummary()`, and `applyOps()` results. In `fuzzy` mode, nearby scores inside the same bucket share the exact same range, midpoint band label, tone, and bar position, so inspecting the page cannot reveal the hidden integer.
 
-**How do I save and restore state on rewind?**
-Store `sheet.getSnapshot()` in `sdk.save` (or your state-sync layer) inside `sheet.onChange()`, and restore it with `sheet.loadSnapshot(saved)`. Use `sheet.getPublicSummary()` when injecting a state summary into chat prompts.
+**How does this divide work with `official/chat-state-sync`?**
+`rpg-sheet-kit` validates and applies proposed updates (`buildSheetToolSchema`, `sheet.applyOps`) and provides `getSnapshot()` / `loadSnapshot()`. Persisting snapshots per message and restoring them across chat rewind or fork belongs to `official/chat-state-sync`.
