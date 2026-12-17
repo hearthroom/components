@@ -1034,7 +1034,7 @@ test('a smaller repair budget uses the local fallback without sending a second c
   const result = await game.turn.run(priced, { maxCharge: 3 });
   assert.equal(result.charged, 2);
   assert.deepEqual(result.rows.map(({ status, charged, error }) => ({ status, charged, error })), [
-    { status: 'failed', charged: 2, error: 'invalid_tool_output' },
+    { status: 'failed', charged: 2, error: 'tool_missing' },
     { status: 'fallback', charged: 0, error: 'budget_exceeded' },
   ]);
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 1);

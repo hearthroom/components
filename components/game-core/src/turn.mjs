@@ -1,4 +1,4 @@
-import { canonical, clone, executionId } from './state.mjs';
+import { byteLength, canonical, clone, executionId } from './state.mjs';
 import { contextKey, readHistory } from './saves.mjs';
 
 const MAX_STEPS = 16;
@@ -42,6 +42,58 @@ function knownMainReply(history, operation) {
   return match?.user.id === operation.userId ? match : null;
 }
 
+function truncateUtf8(text, maxBytes) {
+  if (byteLength(text) <= maxBytes) return text;
+  let out = '';
+  let used = 0;
+  for (const ch of text) {
+    const b = byteLength(ch);
+    if (used + b > maxBytes) break;
+    out += ch;
+    used += b;
+  }
+  return out;
+}
+
+function formatRepairReason(raw, maxBytes = 240) {
+  if (typeof raw !== 'string') return '';
+  return truncateUtf8(raw.replace(/\s+/g, ' ').trim(), maxBytes);
+}
+
+function buildRepairHint(spec, expectedTool = null, fallbackError = null) {
+  if (!spec || typeof spec !== 'object') return null;
+  const expected = typeof expectedTool === 'string' && expectedTool.trim() ? expectedTool.trim() : null;
+  if (spec.code === 'tool_missing') {
+    return expected
+      ? `No tool call was returned. Call ${expected} with valid arguments instead of replying with plain text.`
+      : 'No tool call was returned. Call a declared tool with valid arguments instead of replying with plain text.';
+  }
+  if (spec.code === 'wrong_tool') {
+    const called = formatRepairReason(spec.called, 64) || 'another tool';
+    return expected
+      ? `Called ${called} instead of ${expected}. Call ${expected} with valid arguments.`
+      : `Called ${called}, which is not an available tool. Call a declared tool with valid arguments.`;
+  }
+  if (spec.code === 'invalid_tool_args') {
+    const target = expected || formatRepairReason(spec.called, 64) || 'the required tool';
+    const detail = formatRepairReason(spec.detail, 240);
+    return detail
+      ? `Arguments for ${target} were invalid: ${detail}. Call ${target} again with valid arguments matching its schema.`
+      : `Arguments for ${target} failed schema validation. Call ${target} again with valid arguments matching its schema.`;
+  }
+  if (spec.code === 'command_rejected') {
+    return formatRepairReason(spec.detail ?? fallbackError, 240) || 'Command rejected';
+  }
+  return null;
+}
+
+function materializeOperationVars(operation, repairError = null) {
+  if (!operation?.vars) return operation?.vars;
+  if (operation.vars.hgRepair !== undefined || !operation.repair) return operation.vars;
+  const hint = buildRepairHint(operation.repair, operation.tool ?? null, repairError);
+  return hint ? { ...operation.vars, hgRepair: hint } : operation.vars;
+}
+
 function contextAdmission(task, history) {
   const operation = task.inFlight;
   if (operation.vars.hg?.operation !== operation.key) return 'missing';
@@ -51,7 +103,8 @@ function contextAdmission(task, history) {
   const matches = entries.filter((entry) => entry.seq > after && entry.role === 'user' &&
     entry.vars?.hg?.operation === operation.key);
   if (!matches.length) return 'missing';
-  if (matches.length === 1 && matches[0].callId && canonical(matches[0].vars) === canonical(operation.vars)) return 'accepted';
+  const expectedVars = materializeOperationVars(operation, task.repairError);
+  if (matches.length === 1 && matches[0].callId && canonical(matches[0].vars) === canonical(expectedVars)) return 'accepted';
   return 'ambiguous';
 }
 
@@ -343,15 +396,42 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
 
   function adoptModel(step, result) {
     const tool = result.toolCall;
-    if (!tool?.valid || (step.tool && tool.name !== step.tool)) return { ok: false, error: 'invalid_tool_output' };
-    return runtime.commit(tool.name, tool.args, 'model');
+    const expected = typeof step.tool === 'string' && step.tool.trim() ? step.tool.trim() : null;
+    if (!tool || typeof tool.name !== 'string' || !tool.name.trim()) {
+      return { ok: false, error: 'tool_missing', repairSpec: { code: 'tool_missing' } };
+    }
+    if ((expected && tool.name !== expected) || (!tool.valid && tool.error === 'unknown_tool')) {
+      const called = formatRepairReason(tool.name, 64);
+      return {
+        ok: false,
+        error: 'wrong_tool',
+        repairSpec: { code: 'wrong_tool', ...(called ? { called } : {}) },
+      };
+    }
+    if (!tool.valid) {
+      const called = formatRepairReason(tool.name, 64);
+      const detail = formatRepairReason(tool.error, 240);
+      return {
+        ok: false,
+        error: 'invalid_tool_args',
+        repairSpec: {
+          code: 'invalid_tool_args',
+          ...(called ? { called } : {}),
+          ...(detail ? { detail } : {}),
+        },
+      };
+    }
+    const committed = runtime.commit(tool.name, tool.args, 'model');
+    if (committed.ok) return committed;
+    return { ...committed, repairSpec: { code: 'command_rejected' } };
   }
 
-  async function invokeContext(operation, signal) {
+  async function invokeContext(operation, signal, repairError = null) {
     let submitted = Boolean(operation.recovery);
+    const sendVars = materializeOperationVars(operation, repairError);
     const invoke = (currentSignal) => metered(() => {
       submitted = true;
-      return sdk.context.run(operation.context, clone(operation.vars), {
+      return sdk.context.run(operation.context, clone(sendVars), {
         ...(operation.batch ? { batch: operation.batch } : {}),
         ...(operation.tool ? { tool: operation.tool } : {}),
         ...(operation.instance === undefined ? {} : { instance: operation.instance }),
@@ -393,8 +473,9 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   async function persistBeforeSend(task, epoch) {
+    const hasRepair = task.steps.some((item) => repairCount(getStep(item.step) ?? {}) > 0);
     const reserve = task.compact && !task.spent && !task.rows.length && !task.commands?.length
-      ? Math.max(1024, task.steps.length * 256 + 512)
+      ? Math.max(1024, task.steps.length * 256 + 512) + (hasRepair ? 512 : 0)
       : 0;
     try {
       await persist(task, epoch, { reserve });
@@ -421,6 +502,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   async function contextStep(task, step, item, offset, epoch, pendingOperation = null) {
     const signal = controller.signal;
     const repairs = pendingOperation?.attempt ?? repairCount(step);
+    let repairSpec = null;
     for (let attempt = pendingOperation?.attempt ?? task.attempt ?? 0; attempt <= repairs; attempt++) {
       let operation;
       if (pendingOperation) {
@@ -428,11 +510,21 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       } else {
         if (signal.aborted) return 'stopped';
         const idempotencyKey = key(task, offset, attempt);
-        const { variables, frame } = await vars(step, item.input, { repair: task.repairError, task, operation: idempotencyKey });
+        const { variables, frame } = await vars(step, item.input, { task, operation: idempotencyKey });
+        const activeRepair = repairSpec ?? (task.repairError ? { code: 'command_rejected' } : null);
+        operation = {
+          channel: 'context', context: step.context, attempt, vars: variables,
+          ...(activeRepair ? { repair: activeRepair } : {}),
+          ...(task.batch ? { batch: task.batch } : {}),
+          key: idempotencyKey,
+          ...(step.tool ? { tool: step.tool } : {}),
+          ...(item.instance === undefined ? {} : { instance: item.instance }),
+        };
         if (task.maxCharge != null) {
           let allowance;
           try {
-            allowance = await sdk.context.quote(step.context, clone(variables), item.instance === undefined ? undefined : { instance: item.instance });
+            allowance = await sdk.context.quote(step.context, clone(materializeOperationVars(operation, task.repairError)),
+              item.instance === undefined ? undefined : { instance: item.instance });
           } catch (error) {
             const err = code(error);
             task.failedAt ??= { offset, error: err, channel: 'context' };
@@ -454,13 +546,6 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
             return 'blocked';
           }
         }
-        operation = {
-          channel: 'context', context: step.context, attempt, vars: variables,
-          ...(task.batch ? { batch: task.batch } : {}),
-          key: idempotencyKey,
-          ...(step.tool ? { tool: step.tool } : {}),
-          ...(item.instance === undefined ? {} : { instance: item.instance }),
-        };
         task.inFlight = operation;
         if (frame) {
           const before = { base: runtime.base, sentThrough: runtime.sentThrough };
@@ -479,7 +564,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
 
       const response = operation.admissionError
         ? { status: 'admission_denied', error: operation.admissionError, settled: true, charged: 0 }
-        : await invokeContext(operation, signal);
+        : await invokeContext(operation, signal, task.repairError);
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (!response) return 'unknown';
       if (response.status === 'receipt_unavailable') {
@@ -546,6 +631,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
           return 'done';
         }
         task.repairError = applied.error;
+        repairSpec = applied.repairSpec ?? { code: 'command_rejected' };
         task.attempt = attempt + 1;
         if (!pendingOperation && attempt < repairs && !signal.aborted) {
           note(task, row(task, offset, 'failed', response.charged, true, applied.error));
@@ -1413,7 +1499,13 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         runtime.sentThrough = variables.hg.through;
       }
       const applied = response.status === 'complete' && adoptModel(step, response);
-      return { step: stepName, status: applied?.ok ? 'applied' : 'failed', charged: response.charged, settled: true };
+      return {
+        step: stepName,
+        status: applied?.ok ? 'applied' : 'failed',
+        charged: response.charged,
+        settled: true,
+        ...(applied && !applied.ok && applied.error ? { error: applied.error } : {}),
+      };
     });
   }
 

@@ -17,6 +17,11 @@ sandbox sdk and the asset manifest supplied by the card bootstrap.
   The quoted limit already includes configured repairs. Expected charge counts
   the initial calls. If a repair quote exceeds the remaining confirmed budget,
   use the step's free fallback with a budget_exceeded result when available.
+  When a model reply fails adoption, `row.error` reports `tool_missing`,
+  `wrong_tool`, `invalid_tool_args`, or the command validation reason, and the
+  repair retry injects an actionable `hgRepair` string naming the required tool
+  (context input schemas using `additionalProperties: false` must declare
+  optional `hgRepair: { type: "string" }`).
 - Step `fallback` is optional: omit it by default so AI failures (upstream 5xx,
   network, or exhausted repair) do not silently substitute deterministic rules.
   Inspect `game.turn.retryable()` and call `game.turn.retry()` on a player click

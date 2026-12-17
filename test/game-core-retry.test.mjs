@@ -1227,3 +1227,273 @@ test('1.0.7 + 1.0.6: turn.retry() and save.restore() are mutually exclusive', { 
   assert.equal(reopened.state.value, 6);
   assert.equal(reopened.turn.retryable(), null);
 });
+
+test('1.0.8 adoptModel splits tool_missing, wrong_tool, and invalid_tool_args with actionable hgRepair hints (default repair=1)', async () => {
+  // 1) tool_missing with required step.tool -> names required tool, says not plain text, repairs on attempt 1
+  {
+    const f = fixture();
+    const def = defWithoutFallback();
+    const sentVars = [];
+    let calls = 0;
+    f.sdk.context.run = async (_id, vars) => {
+      sentVars.push(structuredClone(vars));
+      const callId = f.admit(vars);
+      calls += 1;
+      if (calls === 1) {
+        f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 0 });
+        return { callId, status: 'complete', text: 'I move 2 spaces.', charged: 0, settled: true, toolCall: null };
+      }
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+      return { ...model(3), callId };
+    };
+    const game = await bootGame(def, f);
+    const res = await game.turn.run([{ step: 'resolve' }]);
+    assert.deepEqual(res.rows.map((r) => [r.status, r.error]), [['failed', 'tool_missing'], ['applied', undefined]]);
+    assert.equal(sentVars[0].hgRepair, undefined);
+    assert.match(sentVars[1].hgRepair, /\bmove\b/);
+    assert.match(sentVars[1].hgRepair, /plain text/i);
+    assert.equal(game.state.value, 3);
+  }
+
+  // 2) wrong_tool -> error='wrong_tool', hgRepair names both wrong tool and required tool
+  {
+    const f = fixture();
+    const def = defWithoutFallback();
+    const sentVars = [];
+    let calls = 0;
+    f.sdk.context.run = async (_id, vars) => {
+      sentVars.push(structuredClone(vars));
+      const callId = f.admit(vars);
+      calls += 1;
+      if (calls === 1) {
+        f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+        return { callId, status: 'complete', text: '', charged: 2, settled: true, toolCall: { valid: true, name: 'wrong_fn', args: {} } };
+      }
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+      return { ...model(4), callId };
+    };
+    const game = await bootGame(def, f);
+    const res = await game.turn.run([{ step: 'resolve' }]);
+    assert.deepEqual(res.rows.map((r) => [r.status, r.error]), [['failed', 'wrong_tool'], ['applied', undefined]]);
+    assert.match(sentVars[1].hgRepair, /wrong_fn/);
+    assert.match(sentVars[1].hgRepair, /\bmove\b/);
+    assert.equal(game.state.value, 4);
+  }
+
+  // 3) invalid_tool_args -> error='invalid_tool_args', includes tool name + bounded validation detail, default repair stays 1
+  {
+    const f = fixture();
+    const def = defWithoutFallback();
+    const sentVars = [];
+    const hugeDetail = 'missing required field "by": ' + 'x'.repeat(600);
+    f.sdk.context.run = async (_id, vars) => {
+      sentVars.push(structuredClone(vars));
+      const callId = f.admit(vars);
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+      return { callId, status: 'complete', text: '', charged: 2, settled: true, toolCall: { valid: false, name: 'move', args: {}, error: hugeDetail } };
+    };
+    const game = await bootGame(def, f);
+    const res = await game.turn.run([{ step: 'resolve' }]);
+    assert.equal(sentVars.length, 2, 'default repair count stays 1 (initial + 1 repair)');
+    assert.deepEqual(res.rows.map((r) => [r.status, r.error]), [['failed', 'invalid_tool_args'], ['failed', 'invalid_tool_args']]);
+    assert.match(sentVars[1].hgRepair, /\bmove\b/);
+    assert.match(sentVars[1].hgRepair, /missing required field "by"/);
+    assert.ok(sentVars[1].hgRepair.length < 600, 'hgRepair detail must stay bounded');
+    assert.equal(game.turn.retryable()?.error, 'invalid_tool_args');
+  }
+
+  // 4) ai.call also reports split error codes
+  {
+    const f = fixture();
+    const def = defWithoutFallback();
+    f.sdk.context.run = async () => ({ status: 'complete', text: 'prose only', charged: 0, settled: true, toolCall: null });
+    const game = await bootGame(def, f);
+    const r = await game.ai.call('resolve', null);
+    assert.equal(r.status, 'failed');
+    assert.equal(r.error, 'tool_missing');
+  }
+});
+
+test('1.0.8 repairHint clears between multi-step turn steps so step 1 does not inherit step 0 hgRepair', async () => {
+  const f = fixture();
+  const def = defWithoutFallback();
+  const sentVars = [];
+  let calls = 0;
+  f.sdk.context.run = async (_id, vars) => {
+    sentVars.push(structuredClone(vars));
+    const callId = f.admit(vars);
+    calls += 1;
+    if (calls === 1) {
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 0 });
+      return { callId, status: 'complete', text: 'prose', charged: 0, settled: true, toolCall: null };
+    }
+    f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+    return { ...model(2), callId };
+  };
+  const game = await bootGame(def, f);
+  const res = await game.turn.run([{ step: 'resolve' }, { step: 'resolve2' }]);
+  assert.deepEqual(res.rows.map((r) => r.status), ['failed', 'applied', 'applied']);
+  assert.equal(sentVars[0].hgRepair, undefined);
+  assert.match(sentVars[1].hgRepair, /\bmove\b/);
+  assert.equal(sentVars[2].hgRepair, undefined, 'step 1 must not receive stale hgRepair from step 0');
+});
+
+test('1.0.8 edge cases: unknown_tool without step.tool, whitespace tool name, UTF-8 byte-bounded hgRepair, and no repairHint persisted in hg-pending', async () => {
+  // 1) Omitted step.tool + unknown_tool -> wrong_tool (never instructs calling nonexistent tool again)
+  {
+    const f = fixture();
+    const base = defWithoutFallback();
+    const def = {
+      ...base,
+      steps: {
+        ...base.steps,
+        open: { version: 1, channel: 'context', context: 'turn', purpose: 'open' },
+      },
+    };
+    const sentVars = [];
+    let calls = 0;
+    f.sdk.context.run = async (_id, vars) => {
+      sentVars.push(structuredClone(vars));
+      const callId = f.admit(vars);
+      calls += 1;
+      if (calls === 1) {
+        f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 0 });
+        return { callId, status: 'complete', text: '', charged: 0, settled: true, toolCall: { valid: false, name: 'hallucinated_fn', args: {}, error: 'unknown_tool' } };
+      }
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+      return { ...model(2), callId };
+    };
+    const game = await bootGame(def, f);
+    const res = await game.turn.run([{ step: 'open' }]);
+    assert.deepEqual(res.rows.map((r) => [r.status, r.error]), [['failed', 'wrong_tool'], ['applied', undefined]]);
+    assert.match(sentVars[1].hgRepair, /not an available tool/);
+    assert.doesNotMatch(sentVars[1].hgRepair, /Call hallucinated_fn/);
+    assert.equal(Object.hasOwn(f.stored.get('hg-pending') ?? {}, 'repairHint'), false);
+  }
+
+  // 2) Whitespace-only toolCall.name -> tool_missing
+  {
+    const f = fixture();
+    const def = defWithoutFallback();
+    f.sdk.context.run = async () => ({ status: 'complete', text: '', charged: 0, settled: true, toolCall: { valid: false, name: '   ', args: {} } });
+    const game = await bootGame(def, f);
+    const r = await game.ai.call('resolve', null);
+    assert.equal(r.status, 'failed');
+    assert.equal(r.error, 'tool_missing');
+  }
+
+  // 3) Huge CJK tool.error and huge command validate error are UTF-8 byte-bounded (<= 400 bytes)
+  {
+    const f = fixture();
+    const base = defWithoutFallback();
+    const def = {
+      ...base,
+      commands: {
+        ...base.commands,
+        move: {
+          ...base.commands.move,
+          validate: (_s, { by }) => (by === 0 ? '參數錯誤：' + '長'.repeat(1000) : null),
+        },
+      },
+    };
+    const sentVars = [];
+    let calls = 0;
+    f.sdk.context.run = async (_id, vars) => {
+      sentVars.push(structuredClone(vars));
+      const callId = f.admit(vars);
+      calls += 1;
+      if (calls === 1) {
+        f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+        return { ...model(0), callId };
+      }
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: 2 });
+      return { ...model(3), callId };
+    };
+    const game = await bootGame(def, f);
+    const res = await game.turn.run([{ step: 'resolve' }]);
+    assert.equal(res.rows.at(-1).status, 'applied');
+    const bytes = new TextEncoder().encode(sentVars[1].hgRepair).length;
+    assert.ok(bytes <= 250, `expected bounded UTF-8 hgRepair, got ${bytes} bytes`);
+  }
+});
+
+test('1.0.8 hg-pending persistence: no write ever stores hgRepair prose in inFlight.vars across all 3 tool error modes, and mid-repair reload reconciles accepted', async () => {
+  const cases = [
+    {
+      name: 'tool_missing',
+      badResp: { status: 'complete', text: 'plain prose', charged: 0, settled: true, toolCall: null },
+      forbidden: ['hgRepair', 'No tool call was returned', 'instead of replying with plain text'],
+    },
+    {
+      name: 'wrong_tool',
+      badResp: { status: 'complete', text: '', charged: 2, settled: true, toolCall: { valid: true, name: 'other_fn', args: {} } },
+      forbidden: ['hgRepair', 'instead of move', 'Call move with valid arguments'],
+    },
+    {
+      name: 'invalid_tool_args',
+      badResp: { status: 'complete', text: '', charged: 2, settled: true, toolCall: { valid: false, name: 'move', args: {}, error: 'invalid_schema' } },
+      forbidden: ['hgRepair', 'Arguments for move were invalid', 'matching its schema'],
+    },
+  ];
+
+  for (const c of cases) {
+    const f = fixture();
+    const def = defWithoutFallback();
+    const pendingWrites = [];
+    const origSet = f.sdk.save.set;
+    f.sdk.save.set = async (k, v) => {
+      if (k === 'hg-pending') pendingWrites.push(structuredClone(v));
+      return origSet(k, v);
+    };
+
+    const sentVars = [];
+    let attempt = 0;
+    let repairCallId = null;
+    let repairKey = null;
+    let dropRepair = 2;
+    f.sdk.context.run = async (_id, vars, opts = {}) => {
+      sentVars.push(structuredClone(vars));
+      attempt += 1;
+      if (attempt === 1) {
+        const callId = f.admit(vars);
+        f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, status: 'complete', settled: true, charged: c.badResp.charged });
+        return { ...c.badResp, callId };
+      }
+      // Attempt 1 (repair): server admits with full materialized hgRepair, then response drops twice so manual resume after reload is exercised
+      if (dropRepair > 0) {
+        dropRepair -= 1;
+        repairKey ??= opts.idempotencyKey;
+        if (!repairCallId) {
+          repairCallId = f.admit(vars);
+          f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId: repairCallId, status: 'complete', settled: true, charged: 2 });
+        }
+        throw Object.assign(new Error('drop mid-repair'), { code: 'NETWORK' });
+      }
+      assert.equal(opts.idempotencyKey, repairKey, `${c.name}: resume replays exact repair idempotencyKey`);
+      assert.equal(vars.hgRepair, sentVars[1].hgRepair, `${c.name}: resume reconstructs byte-identical hgRepair`);
+      return { ...model(5), callId: repairCallId };
+    };
+
+    const g1 = await bootGame(def, f);
+    const unk = await g1.turn.run([{ step: 'resolve' }]);
+    assert.equal(unk.rows.at(-1).status, 'unknown', `${c.name}: repair drop stays unknown`);
+    assert.ok(pendingWrites.length >= 2, `${c.name}: captured multiple hg-pending writes`);
+
+    for (const [idx, snapshot] of pendingWrites.entries()) {
+      assert.equal(snapshot?.inFlight?.vars?.hgRepair, undefined, `${c.name} write #${idx + 1}: inFlight.vars must not contain hgRepair`);
+      const serialized = JSON.stringify(snapshot);
+      for (const token of c.forbidden) {
+        assert.equal(serialized.includes(token), false, `${c.name} write #${idx + 1}: hg-pending must not contain "${token}"`);
+      }
+    }
+
+    // Reload fresh game instance and manually resume -> contextAdmission must match 'accepted' using reconstructed hgRepair
+    const g2 = createGame(def, f.sdk, { seed: 'other' });
+    assert.equal(await g2.save.restore(), true);
+    assert.equal(g2.turn.pending()?.state, 'in-flight');
+    const resumed = await g2.turn.resume({ manual: true });
+    assert.equal(resumed.rows.at(-1).status, 'applied', `${c.name}: reload manual resume recovers accepted repair`);
+    assert.equal(g2.state.value, 5);
+    assert.equal(g2.turn.pending(), null);
+  }
+});
