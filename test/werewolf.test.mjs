@@ -403,7 +403,7 @@ test('a hearing lost after delivery survives another conversation and counts its
   let online = false;
   const accepted = [];
   sdk.context.instances = async () => [{ context: 'table', instance: '', source: 'card' }];
-  sdk.context.list = async () => ({ entries: structuredClone(accepted), nextAfterSeq: 0 });
+  sdk.context.list = async (context) => ({ entries: context === 'table' ? structuredClone(accepted) : [], nextAfterSeq: 0 });
   const run = sdk.context.run;
   sdk.context.run = async (id, vars, opts) => {
     attemptKeys.push(opts.idempotencyKey);
@@ -524,7 +524,7 @@ test('only the player can check an admitted hearing again after a refused lookup
   const entries = [];
   const run = sdk.context.run;
   sdk.context.instances = async () => [{ context: 'table', instance: '', source: 'card' }];
-  sdk.context.list = async () => ({ entries: structuredClone(entries), nextAfterSeq: 0 });
+  sdk.context.list = async (context) => ({ entries: context === 'table' ? structuredClone(entries) : [], nextAfterSeq: 0 });
   sdk.context.run = async (id, vars, opts) => {
     keys.push(opts.idempotencyKey);
     if (keys.length === 1) {
@@ -624,7 +624,7 @@ test('missing paid history blocks the next hearing without a useless settlement 
   ticks(g, 120);
   const history = [];
   sdk.context.instances = async () => history.length ? [{ context: 'table', instance: '', source: 'card' }] : [];
-  sdk.context.list = async () => ({ entries: structuredClone(history), nextAfterSeq: 0 });
+  sdk.context.list = async (context) => ({ entries: context === 'table' ? structuredClone(history) : [], nextAfterSeq: 0 });
   const run = sdk.context.run;
   sdk.context.run = async (context, vars, opts) => {
     const callId = 'table-first';

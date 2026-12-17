@@ -81,7 +81,10 @@ async function readContextEntries(sdk, { context, instance, source }, optional) 
       throw error;
     }
     entries.push(...page.entries);
-    if (page.entries.length < PAGE_LIMIT || page.nextAfterSeq <= afterSeq) break;
+    if (page.entries.length < PAGE_LIMIT) break;
+    if (!Number.isSafeInteger(page.nextAfterSeq) || page.nextAfterSeq <= afterSeq) {
+      throw new Error('Context history pagination stalled');
+    }
     afterSeq = page.nextAfterSeq;
   }
   if (optional && !entries.length) return null;
@@ -226,46 +229,48 @@ export function saveSystem(runtime) {
   // receipt outranks its earlier admission even when the request seq is equal.
   const paidByConversation = new Map();
   const mainByConversation = new Map();
-  const observedScopes = new Map();
+  const observedScopesByConversation = new Map();
   let statePosition;
   let lastChecked;
 
-  function rememberScope(scope) {
+  function rememberScope(conversation, scope) {
+    if (!conversation) return;
     const normalized = normalizeScope(scope);
     if (!normalized) return;
+    let map = observedScopesByConversation.get(conversation);
+    if (!map) observedScopesByConversation.set(conversation, map = new Map());
     const key = contextKey(normalized);
-    if (!observedScopes.has(key) && observedScopes.size >= 128) {
-      observedScopes.delete(observedScopes.keys().next().value);
+    if (!map.has(key) && map.size >= 128) {
+      map.delete(map.keys().next().value);
     }
-    observedScopes.set(key, normalized);
+    map.set(key, normalized);
   }
 
   function rememberPositionScopes(position) {
-    if (!position) return;
-    for (const row of position.contexts ?? []) rememberScope(parseScopeKey(row?.key));
-    for (const row of position.paid ?? []) rememberScope(parseScopeKey(row?.key));
+    if (!position?.conversation) return;
+    for (const row of position.contexts ?? []) rememberScope(position.conversation, parseScopeKey(row?.key));
+    for (const row of position.paid ?? []) rememberScope(position.conversation, parseScopeKey(row?.key));
   }
 
-  function collectKnownScopes(extraScopes = [], { includeDeclared = false } = {}) {
-    const scopes = [...observedScopes.values()];
+  async function collectKnownScopes(conversation, extraScopes = []) {
+    const scopes = [...(observedScopesByConversation.get(conversation)?.values() ?? [])];
     for (const scope of extraScopes) {
       const normalized = normalizeScope(scope);
-      if (normalized) {
-        rememberScope(normalized);
-        scopes.push(normalized);
-      }
+      if (normalized) scopes.push(normalized);
     }
     for (const pos of [currentPosition, statePosition]) {
-      for (const row of pos?.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
-      for (const row of pos?.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+      if (pos?.conversation !== conversation) continue;
+      for (const row of pos.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+      for (const row of pos.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
     }
-    for (const map of paidByConversation.values()) {
-      for (const cursor of map.values()) { const s = parseScopeKey(cursor?.key); if (s) scopes.push(s); }
+    for (const cursor of paidByConversation.get(conversation)?.values() ?? []) {
+      const s = parseScopeKey(cursor?.key);
+      if (s) scopes.push(s);
     }
     if (runtime.capabilities().saves) {
       try {
         for (const task of journals()) {
-          if (task?.game !== def.id) continue;
+          if (task?.game !== def.id || task.position?.conversation !== conversation) continue;
           if (task.inFlight?.channel === 'context') {
             scopes.push({ context: task.inFlight.context, instance: task.inFlight.instance ?? '', source: 'card' });
           }
@@ -276,22 +281,31 @@ export function saveSystem(runtime) {
             }
           }
           for (const pos of [task.position, task.frame?.position]) {
-            for (const row of pos?.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
-            for (const row of pos?.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+            if (pos?.conversation !== conversation) continue;
+            for (const row of pos.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+            for (const row of pos.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
           }
         }
       } catch { /* ignore unreadable pending storage while probing */ }
       try {
         for (const entry of index().entries) {
-          for (const row of entry?.position?.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+          if (entry?.conversation !== conversation) continue;
+          if (entry.position) {
+            for (const row of entry.position.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+          } else {
+            const snap = await readSnapshot(entry);
+            const pos = snap?.record?.position;
+            if (pos?.conversation === conversation) {
+              for (const row of pos.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+              for (const row of pos.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+            }
+          }
         }
       } catch { /* ignore unreadable index while probing */ }
     }
-    if (includeDeclared) {
-      for (const step of Object.values(def.steps ?? {})) {
-        if (step?.channel === 'context' && typeof step.context === 'string' && step.context) {
-          scopes.push({ context: step.context, instance: '', source: 'card' });
-        }
+    for (const step of Object.values(def.steps ?? {})) {
+      if (step?.channel === 'context' && typeof step.context === 'string' && step.context) {
+        scopes.push({ context: step.context, instance: '', source: 'card' });
       }
     }
     return scopes;
@@ -724,17 +738,23 @@ export function saveSystem(runtime) {
     return { conversation, historyKey, ...(boundArchive && boundArchive !== conversation ? { archiveId: boundArchive } : {}) };
   }
 
-  async function capture({ context = true, scopes = [], includeDeclared = false } = {}) {
+  async function capture({ context = true, scopes = [] } = {}) {
     const epoch = runtime.epoch;
-    const extraScopes = context ? collectKnownScopes(scopes, { includeDeclared }) : [];
-    const [history, archive, contexts] = await Promise.all([
+    const [history, archive] = await Promise.all([
       readHistory(sdk).catch(() => null),
       readArchive(),
-      context ? readContexts(sdk, extraScopes).catch(() => null) : Promise.resolve([]),
     ]);
-    if (!contexts || epoch !== runtime.epoch) return null;
+    if (epoch !== runtime.epoch) return null;
     const identity = await conversationIdentity(history, archive).catch(() => null);
     if (!identity || epoch !== runtime.epoch) return null;
+    const extraScopes = context ? await collectKnownScopes(identity.conversation, scopes) : [];
+    if (epoch !== runtime.epoch) return null;
+    const contexts = context ? await readContexts(sdk, extraScopes).catch(() => null) : [];
+    if (!contexts || epoch !== runtime.epoch) return null;
+    if (context) {
+      for (const scope of scopes) rememberScope(identity.conversation, scope);
+      for (const scope of contexts) rememberScope(identity.conversation, scope);
+    }
     if (identity.historyKey) {
       identities.set(identity.historyKey, identity);
       previousPosition = undefined;
@@ -822,7 +842,7 @@ export function saveSystem(runtime) {
 
   async function writeCheckpoint(label, frame, framePosition, epoch, completion, signal) {
     if (signal?.aborted || !runtime.routeReady || !runtime.capabilities().saves) return { ok: false, reason: 'denied' };
-    const now = await capture({ includeDeclared: !statePosition && !observedScopes.size });
+    const now = await capture();
     if (signal?.aborted || !now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
     const position = representedPosition(now.position, framePosition);
     if (paidConflict(position)) {
@@ -1004,7 +1024,7 @@ export function saveSystem(runtime) {
     try {
       await settle.wait();
       if (epoch !== runtime.epoch) return false;
-      const now = await capture({ context: manual === true, includeDeclared: manual === true });
+      const now = await capture({ context: manual === true });
       if (epoch !== runtime.epoch) return false;
       if (!now) {
         currentPosition = undefined;
@@ -1082,7 +1102,7 @@ export function saveSystem(runtime) {
         seen.add(key);
         targets.push({ scope: normalized, optional: false });
       }
-      for (const scope of collectKnownScopes([], { includeDeclared: true })) {
+      for (const scope of await collectKnownScopes(position.conversation)) {
         const normalized = normalizeScope(scope);
         if (!normalized || normalized.source !== 'card') continue;
         const key = contextKey(normalized);
@@ -1090,6 +1110,7 @@ export function saveSystem(runtime) {
         seen.add(key);
         targets.push({ scope: normalized, optional: true });
       }
+      if (!current()) return null;
       for (const { scope: { context, instance, source }, optional } of targets) {
         let afterSeq = 0;
         for (;;) {
@@ -1097,6 +1118,7 @@ export function saveSystem(runtime) {
           try {
             page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
           } catch (error) {
+            if (!current()) return null;
             if (optional && afterSeq === 0 && error?.code === 'CONTEXT_UNAVAILABLE') break;
             throw error;
           }
@@ -1108,7 +1130,7 @@ export function saveSystem(runtime) {
           afterSeq = page.nextAfterSeq;
         }
       }
-      return false;
+      return current() ? false : null;
     } catch {
       return null;
     }

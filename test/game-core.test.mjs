@@ -1836,7 +1836,8 @@ function hiddenContextFixture(defOverrides = {}) {
       throw Object.assign(new Error('Context unavailable'), { code: 'CONTEXT_UNAVAILABLE' });
     }
     const afterSeq = opts.afterSeq ?? 0;
-    const entries = byScope.get(key).filter((e) => e.seq > afterSeq);
+    const limit = opts.limit ?? 100;
+    const entries = byScope.get(key).filter((e) => e.seq > afterSeq).slice(0, limit);
     return { entries: structuredClone(entries), nextAfterSeq: entries.at(-1)?.seq ?? afterSeq };
   };
   let seqCounter = 0;
@@ -2018,4 +2019,155 @@ test('1.0.6: hidden context fails closed on NETWORK error and detects cross-tab 
   const netRes = await netGame.turn.run([{ step: 'resolve' }]);
   assert.equal(netRes.rows.at(-1).error, 'progress_unverified');
   assert.equal(netGame.locked, 'progress_unverified');
+});
+
+test('1.0.6: hidden context detects cross-tab newer_progress on checkpoint after restore and across distinct declared steps', async () => {
+  // 1) Tab 1 restores a pre-paid checkpoint (statePosition truthy), Tab 2 completes a paid hidden judge turn,
+  // Tab 1 tries save.checkpoint() -> must detect newer_progress and lock instead of overwriting
+  const { f, def } = hiddenContextFixture({
+    steps: {
+      judgeA: { version: 1, channel: 'context', context: 'judge_a', tool: 'move', purpose: 'a',
+        fallback: () => ({ name: 'move', args: { by: 1 } }) },
+      judgeB: { version: 1, channel: 'context', context: 'judge_b', tool: 'move', purpose: 'b',
+        fallback: () => ({ name: 'move', args: { by: 1 } }) },
+    },
+  });
+  const seedTab = createGame(def, f.sdk, { seed: 'shared' });
+  assert.equal((await seedTab.save.checkpoint()).ok, true);
+
+  const tab1Store = new Map(structuredClone([...f.stored.entries()]));
+  const tab1Sdk = {
+    ...f.sdk,
+    save: {
+      get: (k) => structuredClone(tab1Store.get(k)),
+      keys: () => [...tab1Store.keys()],
+      set: async (k, v) => { tab1Store.set(k, structuredClone(v)); },
+      remove: async (k) => { tab1Store.delete(k); },
+    },
+  };
+  const tab1 = createGame(def, tab1Sdk, { seed: 'other' });
+  assert.equal(await tab1.save.restore(), true);
+
+  const tab2 = createGame(def, f.sdk, { seed: 'other' });
+  assert.equal(await tab2.save.restore(), true);
+  assert.equal((await tab2.turn.run([{ step: 'judgeB' }])).rows[0].status, 'applied');
+
+  assert.equal(tab1.dispatch('move', { by: 5 }).ok, true);
+  assert.equal((await tab1.save.checkpoint()).ok, false);
+  assert.equal(tab1.locked, 'newer_progress');
+
+  // 2) Tab 1 running a DIFFERENT declared step (judgeA) after Tab 2 paid judgeB -> newer_progress
+  const tab1b = createGame(def, tab1Sdk, { seed: 'other' });
+  assert.equal(await tab1b.save.restore(), true);
+  const runOther = await tab1b.turn.run([{ step: 'judgeA' }]);
+  assert.equal(runOther.rows.at(-1).error, 'newer_progress');
+  assert.equal(tab1b.locked, 'newer_progress');
+});
+
+test('1.0.6: hidden dynamic-instance scopes stay isolated per conversation across switches', async () => {
+  const { f, def, byScope, scopeId } = hiddenContextFixture({
+    steps: {
+      seat: { version: 1, channel: 'context', context: 'table_seat', tool: 'move', purpose: 'seat',
+        fallback: () => ({ name: 'move', args: { by: 1 } }) },
+    },
+  });
+  const listCalls = [];
+  const origList = f.sdk.context.list;
+  f.sdk.context.list = async (context, opts = {}) => {
+    listCalls.push([f.transcript.id, context, opts.instance ?? '']);
+    return origList(context, opts);
+  };
+
+  const game = createGame(def, f.sdk, { seed: 'conv-a' });
+  assert.equal((await game.turn.run([{ step: 'seat', instance: 'seat-a1' }])).rows[0].status, 'applied');
+  assert.equal(game.state.value, 2);
+
+  // Switch to Conversation B (empty history)
+  const missing = nextGameEvent(game, 'save:missing');
+  f.transcript.id = 'conv-b';
+  byScope.clear();
+  f.emit('conversation:switch', { conversationId: 'conv-b' });
+  await missing;
+  assert.equal(game.save.startNew('conv-b-seed'), true);
+
+  listCalls.length = 0;
+  assert.equal((await game.turn.run([{ step: 'seat', instance: 'seat-b1' }])).rows[0].status, 'applied');
+  assert.equal(game.locked, null);
+  assert.equal(game.state.value, 2);
+  // Conversation B must never probe Conversation A's dynamic seat-a1
+  assert.equal(listCalls.some(([, , inst]) => inst === 'seat-a1'), false);
+  assert.ok(byScope.has(scopeId('table_seat', 'seat-b1', 'card')));
+});
+
+test('1.0.6: historyAvailable() returns null (not false) on conversation switch during optional hidden CONTEXT_UNAVAILABLE', async () => {
+  const { f, def } = hiddenContextFixture();
+  const game = createGame(def, f.sdk, { seed: 'switch-race' });
+  assert.equal(await game.save.restore(), false);
+
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  f.sdk.context.list = async () => {
+    started.resolve();
+    await release.promise;
+    throw Object.assign(new Error('Context unavailable'), { code: 'CONTEXT_UNAVAILABLE' });
+  };
+
+  const queried = game.save.historyAvailable();
+  await started.promise;
+  const missing = nextGameEvent(game, 'save:missing');
+  f.transcript.id = 'conv-2';
+  f.emit('conversation:switch', { conversationId: 'conv-2' });
+  await missing;
+  release.resolve();
+
+  assert.equal(await queried, null);
+});
+
+test('1.0.6: hidden context pagination fails closed on page > 0 CONTEXT_UNAVAILABLE and handles turn.cancel on admitted vs unadmitted in-flight', async () => {
+  const { f, def, byScope, scopeId, recordHidden } = hiddenContextFixture();
+
+  // 1) Multi-page pagination (>100 entries): CONTEXT_UNAVAILABLE on page 2 (afterSeq > 0) must fail closed
+  const key = scopeId('judge', '', 'card');
+  const many = [];
+  for (let i = 1; i <= 105; i++) {
+    many.push({ role: 'assistant', seq: i, callId: `c-${i}`, status: 'complete', settled: true });
+  }
+  byScope.set(key, many);
+  const origList = f.sdk.context.list;
+  f.sdk.context.list = async (context, opts = {}) => {
+    if ((opts.afterSeq ?? 0) > 0) {
+      throw Object.assign(new Error('Mid-pagination gone'), { code: 'CONTEXT_UNAVAILABLE' });
+    }
+    return origList(context, opts);
+  };
+  const pageGame = createGame(def, f.sdk, { seed: 'page-fail' });
+  const pageRes = await pageGame.turn.run([{ step: 'resolve' }]);
+  assert.equal(pageRes.rows.at(-1).error, 'progress_unverified');
+  assert.equal(pageGame.locked, 'progress_unverified');
+
+  // 2) turn.cancel() on admitted in-flight hidden context retains pending (never discards admitted paid step)
+  const { f: f2, def: def2, recordHidden: rec2 } = hiddenContextFixture();
+  let calls2 = 0;
+  f2.sdk.context.run = async (context, vars, opts = {}) => {
+    calls2++;
+    if (calls2 === 1) rec2(context, opts.instance ?? '', vars, { includeAssistant: false });
+    throw Object.assign(new Error('network lost'), { code: 'NETWORK' });
+  };
+  const gAdmitted = createGame(def2, f2.sdk, { seed: 'cancel-admitted' });
+  const unk = await gAdmitted.turn.run([{ step: 'resolve' }]);
+  assert.equal(unk.rows[0].status, 'unknown');
+  assert.equal(gAdmitted.turn.pending()?.state, 'in-flight');
+  await gAdmitted.turn.cancel({ discardPending: true });
+  // Admitted hidden step must NOT be discarded
+  assert.equal(gAdmitted.turn.pending()?.state, 'in-flight');
+
+  // 3) turn.cancel() on unadmitted in-flight hidden context cleanly discards pending
+  const { f: f3, def: def3 } = hiddenContextFixture();
+  f3.sdk.context.run = async () => { throw Object.assign(new Error('network lost before admit'), { code: 'NETWORK' }); };
+  const gUnadmitted = createGame(def3, f3.sdk, { seed: 'cancel-unadmitted' });
+  const unk3 = await gUnadmitted.turn.run([{ step: 'resolve' }]);
+  assert.equal(unk3.rows[0].status, 'unknown');
+  assert.equal(gUnadmitted.turn.pending()?.state, 'in-flight');
+  await gUnadmitted.turn.cancel({ discardPending: true });
+  assert.equal(gUnadmitted.turn.pending(), null);
 });
