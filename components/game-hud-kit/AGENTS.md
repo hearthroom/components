@@ -22,7 +22,8 @@ Load the bundle from the card's asset manifest and create the header once the ba
   until hud.playerActed() or its close button. hud.showBanner(text, subtitle, ms) shows
   a short centred phase banner.
 - hud.drawerOpen tells the game to pause while the drawer covers it. Esc closes the
-  drawer before any input component sees the key.
+  drawer and stops there, provided the hud was created before your input components;
+  otherwise check hud.drawerOpen in your own Esc handler.
 - The host's control row already shows the model, credits and record button: do not
   add them to this header.
 - Restyle with CSS variables on the card root: --hr-hud-bg, --hr-hud-fg, --hr-hud-muted,

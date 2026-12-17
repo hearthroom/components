@@ -164,3 +164,10 @@ test('arena fits the field to the screen before the run and stays fixed after', 
   assertOk(g.dispatch('again', {}));
   assert.deepEqual(g.state.arena, { w: 1440, h: 780 }, 'again keeps the field');
 });
+
+test('waiting in ready keeps only a short approach trail', () => {
+  const g = fresh('idle-trail');
+  for (let i = 0; i < 600; i++) assertOk(g.dispatch('step', { inputs: [[i % 2 ? 40 : -40, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }));
+  assert.equal(g.state.phase, 'ready');
+  assert.ok(g.state.trail.length <= RULES.readyTrail, `trail ${g.state.trail.length}`);
+});

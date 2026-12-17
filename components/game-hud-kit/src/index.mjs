@@ -251,6 +251,7 @@ export function createGameHud(options) {
   layer.hidden = true;
   container.append(layer);
   let returnFocus = null;
+  let inerted = [];
   const onKey = (e) => {
     if (e.key === 'Escape' && !layer.hidden) {
       e.preventDefault();
@@ -348,12 +349,17 @@ export function createGameHud(options) {
     const { panel, heading: h } = renderDrawer();
     layer.replaceChildren(panel);
     layer.hidden = false;
+    // Everything behind the drawer leaves the tab order and the accessibility tree.
+    inerted = [...container.children].filter((n) => n !== layer && !n.inert);
+    for (const n of inerted) n.inert = true;
     h.focus();
   }
   function closeComponentsDrawer() {
     if (layer.hidden) return;
     layer.hidden = true;
     layer.replaceChildren();
+    for (const n of inerted) n.inert = false;
+    inerted = [];
     if (returnFocus?.isConnected) returnFocus.focus();
     returnFocus = null;
   }
@@ -374,6 +380,7 @@ export function createGameHud(options) {
     closeComponentsDrawer,
     get drawerOpen() { return !layer.hidden; },
     destroy() {
+      closeComponentsDrawer();
       for (const id of timers) clearTimeout(id);
       timers.clear();
       win.removeEventListener('keydown', onKey, true);

@@ -50,8 +50,8 @@ if (hud.drawerOpen) return;
 | 参数 | 必填 | 默认 | 说明 |
 |---|---|---|---|
 | `container` | 是 | — | 卡片根元素；顶栏和 `statusSlot` 放在最上方，抽屉覆盖整个元素 |
-| `title` | 是 | — | 顶栏显示的游戏标题 |
-| `components` | 是 | — | `[{ id, name, role, installCmd? }]`：目录 ID，加上玩家语言的名称和一句话说明它在这张卡负责什么 |
+| `title` | 否 | `''` | 顶栏显示的游戏标题 |
+| `components` | 否 | `[]` | `[{ id, name, role, installCmd? }]`：目录 ID，加上玩家语言的名称和一句话说明它在这张卡负责什么 |
 | `barrier` | 否 | — | `official/game-barrier` 的控制对象；它的关闭键会成为顶栏的返回键 |
 | `field` | 否 | `container` | 游戏场地元素；引导条和横幅叠在它上面 |
 | `settingsAction` | 否 | — | `{ onClick, label? }`：显示 ⚙ 按钮，通常用来打开操作设置 |
@@ -70,7 +70,7 @@ if (hud.drawerOpen) return;
 | `statusSlot` | 顶栏下方的空元素，放回合状态栏（`official/game-turn-ux`） |
 | `setTitle(text)`、`setPhase(text)` | 修改标题，或在标题后显示简短的阶段名 |
 | `setMuted(on)` | 更新音效按钮，不触发 `onToggle` |
-| `showTip(text, { autoHideMs?, inline?, host? })` | 在场上显示一条引导（默认 5 秒，`0` 表示不自动收起）；`inline` 改放在 `host` 最上方 |
+| `showTip(text, { autoHideMs?, dismissOnAction?, inline?, host? })` | 在场上显示一条引导（默认 5 秒，`0` 表示不自动收起）；`inline` 改放在 `host` 最上方 |
 | `hideTip()`、`playerActed()` | 收起引导；`playerActed` 会收起，除非显示时带了 `dismissOnAction: false` |
 | `showBanner(text, subtitle?, ms?)` | 居中的阶段横幅，显示 `ms` 毫秒（默认 1200）；减少动态时改为静态淡出 |
 | `openComponentsDrawer()`、`closeComponentsDrawer()`、`drawerOpen` | 打开或关闭抽屉，或查询抽屉是否盖住游戏 |
@@ -125,4 +125,4 @@ myMenuItem.onclick = () => hud.openComponentsDrawer();
 该行会改为显示只读输入框，里面是已选中的安装命令，玩家可以手动复制。
 
 **抽屉打开时，Esc 会传到游戏吗？**
-不会。Esc 先关闭抽屉并在这里停住，输入层里绑定在 Esc 上的动作不会同时触发。
+不会。Esc 先关闭抽屉并在这里停住，输入层里绑定在 Esc 上的动作不会同时触发。同一目标上的监听按添加顺序执行，所以请先创建顶栏再创建输入组件，或在自己的 Esc 处理里先检查 `hud.drawerOpen`。

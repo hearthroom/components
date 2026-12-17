@@ -50,8 +50,8 @@ if (hud.drawerOpen) return;
 | 參數 | 必填 | 預設 | 說明 |
 |---|---|---|---|
 | `container` | 是 | — | 卡片根元素；頂欄與 `statusSlot` 放在最上方，抽屜蓋住整個元素 |
-| `title` | 是 | — | 頂欄顯示的遊戲標題 |
-| `components` | 是 | — | `[{ id, name, role, installCmd? }]`：目錄 ID，加上玩家語言的名稱與一句話說明它在這張卡負責什麼 |
+| `title` | 否 | `''` | 頂欄顯示的遊戲標題 |
+| `components` | 否 | `[]` | `[{ id, name, role, installCmd? }]`：目錄 ID，加上玩家語言的名稱與一句話說明它在這張卡負責什麼 |
 | `barrier` | 否 | — | `official/game-barrier` 的控制物件；它的關閉鍵會成為頂欄的返回鍵 |
 | `field` | 否 | `container` | 遊戲場地元素；引導條與橫幅疊在它上面 |
 | `settingsAction` | 否 | — | `{ onClick, label? }`：顯示 ⚙ 按鈕，通常用來開控制設定 |
@@ -70,7 +70,7 @@ if (hud.drawerOpen) return;
 | `statusSlot` | 頂欄下方的空元素，放回合狀態列（`official/game-turn-ux`） |
 | `setTitle(text)`、`setPhase(text)` | 改標題，或在標題後顯示短短的階段名 |
 | `setMuted(on)` | 更新音效按鈕，不觸發 `onToggle` |
-| `showTip(text, { autoHideMs?, inline?, host? })` | 場上顯示一條引導（預設 5 秒，`0` 表示不自動收）；`inline` 改放在 `host` 最上方 |
+| `showTip(text, { autoHideMs?, dismissOnAction?, inline?, host? })` | 場上顯示一條引導（預設 5 秒，`0` 表示不自動收）；`inline` 改放在 `host` 最上方 |
 | `hideTip()`、`playerActed()` | 收起引導；`playerActed` 會收起，除非顯示時帶 `dismissOnAction: false` |
 | `showBanner(text, subtitle?, ms?)` | 置中的階段橫幅，顯示 `ms` 毫秒（預設 1200）；減少動態時改為靜態淡出 |
 | `openComponentsDrawer()`、`closeComponentsDrawer()`、`drawerOpen` | 開關抽屜，或查詢抽屜是否蓋著遊戲 |
@@ -125,4 +125,4 @@ myMenuItem.onclick = () => hud.openComponentsDrawer();
 該列會改顯示唯讀欄位，裡面是已選取的安裝指令，玩家可以手動複製。
 
 **抽屜開著時，Esc 會傳到遊戲嗎？**
-不會。Esc 先關掉抽屜並在這裡停住，輸入層裡綁在 Esc 的動作不會同時觸發。
+不會。Esc 先關掉抽屜並在這裡停住，輸入層裡綁在 Esc 的動作不會同時觸發。同一目標上的監聽照加入順序執行，所以請先建立頂欄再建立輸入組件，或在自己的 Esc 處理裡先檢查 `hud.drawerOpen`。

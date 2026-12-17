@@ -11,6 +11,9 @@ test('the site comes from the card sandbox host, the site hosts, or the default'
   assert.equal(siteOf('www.hearthroom.club'), 'hearthroom.club');
   assert.equal(siteOf('sukisuki.ai'), 'sukisuki.ai');
   for (const local of ['localhost', '127.0.0.1', '', 'c1.localhost']) assert.equal(siteOf(local), 'sukisuki.ai', local);
+  assert.equal(siteOf('c5.play.sukisuki.ai'), 'sukisuki.ai');
+  assert.equal(siteOf('c7.sukisuki.pro'), 'sukisuki.pro');
+  for (const other of ['preview-abc.workers.dev', 'example.com', 'notsukisuki.ai']) assert.equal(siteOf(other), 'sukisuki.ai', other);
 });
 
 test('component pages follow the site language prefix', () => {

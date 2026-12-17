@@ -28,6 +28,7 @@ export const RULES = {
   margin: 36,
   firstCoreAhead: 120,
   trailEvery: 6, // one trail point every 0.2 s
+  readyTrail: 30, // trail points kept while waiting in ready
   maxStepTicks: 8,
 };
 const RUN_TICKS = RULES.seconds * TICK_HZ;
@@ -203,7 +204,11 @@ function tick(s, [ax, ay, dash], rng, events) {
       s.trail.push([ship.x, ship.y]);
       events.push({ type: 'end' });
     }
-  } else if (s.tick % RULES.trailEvery === 0) s.trail.push([ship.x, ship.y]);
+  } else if (s.tick % RULES.trailEvery === 0) {
+    // Before the clock starts only the approach to the first core is kept.
+    s.trail.push([ship.x, ship.y]);
+    if (s.trail.length > RULES.readyTrail) s.trail.shift();
+  }
 }
 
 const axis = { type: 'integer', minimum: -100, maximum: 100 };

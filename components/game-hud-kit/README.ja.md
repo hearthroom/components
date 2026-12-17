@@ -50,8 +50,8 @@ if (hud.drawerOpen) return;
 | パラメーター | 必須 | 既定値 | 説明 |
 |---|---|---|---|
 | `container` | はい | — | カードのルート要素。先頭にヘッダーと `statusSlot` を置き、ドロワーは要素全体を覆います |
-| `title` | はい | — | ヘッダーに出すゲームタイトル |
-| `components` | はい | — | `[{ id, name, role, installCmd? }]`：カタログ ID と、プレイヤーの言語での名前、このカードでの役目を 1 文で |
+| `title` | いいえ | `''` | ヘッダーに出すゲームタイトル |
+| `components` | いいえ | `[]` | `[{ id, name, role, installCmd? }]`：カタログ ID と、プレイヤーの言語での名前、このカードでの役目を 1 文で |
 | `barrier` | いいえ | — | `official/game-barrier` の制御オブジェクト。その閉じるボタンがヘッダーの戻るボタンになります |
 | `field` | いいえ | `container` | プレイ画面の要素。ガイドとフェーズ表示はこの上に重なります |
 | `settingsAction` | いいえ | — | `{ onClick, label? }`：⚙ ボタンを表示します。ふつうは操作設定を開きます |
@@ -70,7 +70,7 @@ if (hud.drawerOpen) return;
 | `statusSlot` | ヘッダー下の空要素。ターン状況バー（`official/game-turn-ux`）を入れます |
 | `setTitle(text)`・`setPhase(text)` | タイトルを変える、またはタイトルの後に短いフェーズ名を出します |
 | `setMuted(on)` | `onToggle` を呼ばずにサウンドボタンを更新します |
-| `showTip(text, { autoHideMs?, inline?, host? })` | プレイ画面上に 1 行ガイドを出します（既定 5 秒、`0` で自動では消えません）。`inline` なら `host` の先頭に置きます |
+| `showTip(text, { autoHideMs?, dismissOnAction?, inline?, host? })` | プレイ画面上に 1 行ガイドを出します（既定 5 秒、`0` で自動では消えません）。`inline` なら `host` の先頭に置きます |
 | `hideTip()`・`playerActed()` | ガイドを閉じます。`playerActed` は `dismissOnAction: false` で出したもの以外を閉じます |
 | `showBanner(text, subtitle?, ms?)` | 中央のフェーズ表示を `ms` ミリ秒（既定 1200）出します。視差効果を減らす設定では静かに消えます |
 | `openComponentsDrawer()`・`closeComponentsDrawer()`・`drawerOpen` | ドロワーの開閉、またはゲームを覆っているかの確認 |
@@ -125,4 +125,4 @@ myMenuItem.onclick = () => hud.openComponentsDrawer();
 その行に読み取り専用の欄が出て、インストールコマンドが選択された状態になるので、手動でコピーできます。
 
 **ドロワーが開いているとき、Esc はゲームに届きますか？**
-届きません。Esc でドロワーが閉じ、キーはそこで止まるので、入力レイヤーで Esc に割り当てた操作が同時に動くことはありません。
+届きません。Esc でドロワーが閉じ、キーはそこで止まるので、入力レイヤーで Esc に割り当てた操作が同時に動くことはありません。同じ対象のリスナーは登録順に動くので、入力コンポーネントより先にヘッダーを作るか、自前の Esc 処理で `hud.drawerOpen` を確認してください。

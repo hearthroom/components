@@ -50,8 +50,8 @@ if (hud.drawerOpen) return;
 | 매개변수 | 필수 | 기본값 | 설명 |
 |---|---|---|---|
 | `container` | 예 | — | 카드의 루트 요소. 맨 위에 헤더와 `statusSlot`을 두고, 서랍은 요소 전체를 덮어요 |
-| `title` | 예 | — | 헤더에 보이는 게임 제목 |
-| `components` | 예 | — | `[{ id, name, role, installCmd? }]`: 카탈로그 ID와 플레이어 언어로 된 이름, 이 카드에서 맡은 일을 한 문장으로 |
+| `title` | 아니요 | `''` | 헤더에 보이는 게임 제목 |
+| `components` | 아니요 | `[]` | `[{ id, name, role, installCmd? }]`: 카탈로그 ID와 플레이어 언어로 된 이름, 이 카드에서 맡은 일을 한 문장으로 |
 | `barrier` | 아니요 | — | `official/game-barrier` 제어 객체. 그 닫기 버튼이 헤더의 뒤로 가기 버튼이 돼요 |
 | `field` | 아니요 | `container` | 플레이 화면 요소. 안내와 배너가 그 위에 겹쳐져요 |
 | `settingsAction` | 아니요 | — | `{ onClick, label? }`: ⚙ 버튼을 보여 줘요. 보통 조작 설정을 열어요 |
@@ -70,7 +70,7 @@ if (hud.drawerOpen) return;
 | `statusSlot` | 헤더 아래의 빈 요소. 턴 상태 줄(`official/game-turn-ux`)을 넣어요 |
 | `setTitle(text)`, `setPhase(text)` | 제목을 바꾸거나 제목 뒤에 짧은 단계 이름을 보여 줘요 |
 | `setMuted(on)` | `onToggle`을 부르지 않고 소리 버튼만 바꿔요 |
-| `showTip(text, { autoHideMs?, inline?, host? })` | 플레이 화면 위에 한 줄 안내를 띄워요(기본 5초, `0`이면 자동으로 사라지지 않음). `inline`이면 `host` 맨 위에 둬요 |
+| `showTip(text, { autoHideMs?, dismissOnAction?, inline?, host? })` | 플레이 화면 위에 한 줄 안내를 띄워요(기본 5초, `0`이면 자동으로 사라지지 않음). `inline`이면 `host` 맨 위에 둬요 |
 | `hideTip()`, `playerActed()` | 안내를 닫아요. `playerActed`는 `dismissOnAction: false`로 띄운 것만 빼고 닫아요 |
 | `showBanner(text, subtitle?, ms?)` | 가운데 단계 배너를 `ms`밀리초(기본 1200) 동안 보여 줘요. 동작 줄이기 설정에서는 정지한 채 사라져요 |
 | `openComponentsDrawer()`, `closeComponentsDrawer()`, `drawerOpen` | 서랍을 열고 닫거나, 게임을 덮고 있는지 확인해요 |
@@ -125,4 +125,4 @@ myMenuItem.onclick = () => hud.openComponentsDrawer();
 그 줄에 읽기 전용 칸이 나타나고 설치 명령이 선택된 상태라서 직접 복사할 수 있어요.
 
 **서랍이 열려 있을 때 Esc가 게임에 전달되나요?**
-아니요. Esc로 서랍이 닫히고 키는 거기서 멈추기 때문에, 입력 레이어에서 Esc에 묶은 동작이 동시에 실행되지 않아요.
+아니요. Esc로 서랍이 닫히고 키는 거기서 멈추기 때문에, 입력 레이어에서 Esc에 묶은 동작이 동시에 실행되지 않아요. 같은 대상의 리스너는 등록 순서대로 실행되니, 입력 컴포넌트보다 헤더를 먼저 만들거나 직접 만든 Esc 처리에서 `hud.drawerOpen`을 먼저 확인하세요.

@@ -7,17 +7,16 @@ const SITE_PREFIXED = ['zh-Hans', 'en', 'ja', 'ko'];
 const GUIDE_PREFIXED = ['zh-Hant', 'zh-Hans', 'ja', 'ko'];
 const LOCALES = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'];
 
+// The sites that serve the game pages and the guide; links only ever point at one of these.
+const SITES = ['sukisuki.ai', 'sukisuki.chat', 'sukisuki.pro', 'hearthroom.club', 'qimengchat.com'];
+
 /**
- * The site a card runs under. A card page is served from c<card>.<site>; the site and its
- * www. and play. hosts map to themselves; anything else (a local preview) uses the default.
+ * The site a card runs under: the known site the host belongs to (c<card>.<site>, www.,
+ * play. and so on). Any other host, such as a local or preview one, uses the default.
  */
 export function siteOf(hostname = '') {
   const host = String(hostname).toLowerCase().replace(/\.$/, '');
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || /^\d+(\.\d+){3}$/.test(host) || /(^|\.)(localhost|local|test)$/.test(host)) return DEFAULT_SITE;
-  const sandbox = /^c[a-z0-9-]+\.(.+\..+)$/.exec(host);
-  if (sandbox) return sandbox[1];
-  const known = /^(?:www|play)\.(.+\..+)$/.exec(host);
-  return known ? known[1] : host;
+  return SITES.find((site) => host === site || host.endsWith('.' + site)) ?? DEFAULT_SITE;
 }
 
 const localeOf = (locale) => (LOCALES.includes(locale) ? locale : 'zh-Hant');

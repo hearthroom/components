@@ -167,6 +167,8 @@ export async function play(sdk, manifest) {
     for (const [k, v] of [[t.statCores, s.eaten], [t.statMaxCombo, '×' + (1 + Math.min(4, Math.floor(s.maxCombo / 2)))], [t.statScheme, schemeLabel(s.schemes)]]) dl.append(el('dt', '', k), el('dd', '', String(v)));
     const again = button('hr-card-btn hr-card-btn--primary', t.playAgain, () => {
       game.dispatch('again', {}, { source: 'player' });
+      lastScheme = null; // a new run records its own control schemes
+      noteScheme(input?.scheme);
       fitArena();
       prev = null;
       paint();
@@ -180,13 +182,9 @@ export async function play(sdk, manifest) {
     again.focus({ preventScroll: true });
   }
 
-  // ---- replay: game-core rebuilds the run from the command log, the card draws its path
+  // ---- replay: the rules record the ship's path every 0.2 s; the card plays it back
   function startReplay() {
-    let trail = game.state.trail;
-    try {
-      const replayed = game.replay(game.log());
-      if (replayed?.trail?.length >= 2) trail = replayed.trail;
-    } catch { /* fall back to the recorded path */ }
+    const trail = game.state.trail;
     if (trail.length < 2) return;
     const seconds = Math.min(8, Math.max(3, trail.length / 30));
     replay = { points: trail, upTo: 0, speed: (trail.length - 1) / seconds };
@@ -226,7 +224,7 @@ export async function play(sdk, manifest) {
     paint();
   };
   const barrier = createBarrier({
-    sdk, game, root: stage, needs: [], mount,
+    sdk, game, root, needs: [], mount,
     unmount: () => adapter?.unmount(),
     onNewGame: () => game.save.startNew(seed()),
     onStripChange: () => adapter?.resize(),
@@ -238,7 +236,7 @@ export async function play(sdk, manifest) {
     audio: { muted, onToggle: (on) => { muted = on; adapter?.setMuted(on); try { localStorage.setItem(MUTE_KEY, on ? '1' : '0'); } catch { /* private mode */ } } },
     drawerToggle: { label: t.debugToggle, checked: false, onChange: (on) => { input?.showMonitor(on); root.classList.toggle('monitor', on); adapter?.resize(); } },
   });
-  sdk.on('dispose', () => barrier.dispose());
+  sdk.on('dispose', () => { barrier.dispose(); hud.destroy(); sound.close(); });
   await barrier.whenPlayable();
 
   const [{ default: Phaser }, { createPhaserAdapter }] = await Promise.all(['engine/phaser', 'engine/adapter'].map(load));
@@ -252,6 +250,7 @@ export async function play(sdk, manifest) {
       pause: { type: 'button', label: t.pause, keys: ['Escape'], hint: { hidden: true } },
     },
   });
+  sdk.on('dispose', () => input.destroy());
   const noteScheme = (scheme) => {
     if (!scheme || scheme === lastScheme) return;
     lastScheme = scheme;
@@ -277,5 +276,4 @@ export async function play(sdk, manifest) {
   noteScheme(input.scheme);
   paint();
   barrier.mounted();
-  sdk.on('dispose', () => { input.destroy(); hud.destroy(); sound.close(); });
 }

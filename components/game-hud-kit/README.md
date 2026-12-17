@@ -50,8 +50,8 @@ Inserts the header and the status slot at the top of `container` and returns the
 | Parameter | Required | Default | Description |
 |---|---|---|---|
 | `container` | Yes | — | The card's root element; the header and `statusSlot` go at its top, the drawer covers it |
-| `title` | Yes | — | Game title shown in the header |
-| `components` | Yes | — | `[{ id, name, role, installCmd? }]`: catalog id, a name and one sentence about its job in this card, in the player's language |
+| `title` | No | `''` | Game title shown in the header |
+| `components` | No | `[]` | `[{ id, name, role, installCmd? }]`: catalog id, a name and one sentence about its job in this card, in the player's language |
 | `barrier` | No | — | The `official/game-barrier` controller; its close button becomes the header's back button |
 | `field` | No | `container` | The play area element; tips and banners are positioned over it |
 | `settingsAction` | No | — | `{ onClick, label? }`: shows the ⚙ button, usually opening the controls settings |
@@ -70,7 +70,7 @@ Inserts the header and the status slot at the top of `container` and returns the
 | `statusSlot` | Empty element under the header for a turn status line (`official/game-turn-ux`) |
 | `setTitle(text)`, `setPhase(text)` | Change the title, or show a short phase after it |
 | `setMuted(on)` | Update the sound button without calling `onToggle` |
-| `showTip(text, { autoHideMs?, inline?, host? })` | One tip over the field (5 s by default, `0` keeps it); `inline` puts it at the top of `host` instead |
+| `showTip(text, { autoHideMs?, dismissOnAction?, inline?, host? })` | One tip over the field (5 s by default, `0` keeps it); `inline` puts it at the top of `host` instead |
 | `hideTip()`, `playerActed()` | Hide the tip; `playerActed` hides it unless shown with `dismissOnAction: false` |
 | `showBanner(text, subtitle?, ms?)` | A centred phase banner for `ms` (1200 by default); a still fade with reduced motion |
 | `openComponentsDrawer()`, `closeComponentsDrawer()`, `drawerOpen` | Drive the drawer, or check whether it covers the game |
@@ -125,4 +125,4 @@ To the component's page on the same site the card is playing on, in the player's
 The row shows the install command in a read-only field, already selected, so the player can copy it by hand.
 
 **Does Esc reach my game while the drawer is open?**
-No. The drawer closes on Esc and stops the key there, so an Esc binding in your input layer does not fire at the same moment.
+No. The drawer closes on Esc and stops the key there, so an Esc binding in your input layer does not fire at the same moment. Listeners on the same target run in the order they were added: create the hud before your input components, or check `hud.drawerOpen` in your own Esc handler.
