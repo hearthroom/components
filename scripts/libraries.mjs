@@ -17,4 +17,5 @@ export const LIBRARIES = {
   'chat-check-roll': { entry: 'src/index.mjs' },
   'game-juice': { entry: 'src/index.mjs' },
   'particle-fx': { entry: 'src/index.mjs' },
+  'rpg-sheet-kit': { entry: 'src/index.mjs' },
 };

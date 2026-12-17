@@ -27,6 +27,7 @@
     "components/game-rng-kit",
     "components/chat-check-roll",
     "components/game-juice",
-    "components/particle-fx"
+    "components/particle-fx",
+    "components/rpg-sheet-kit"
   ]
 }
