@@ -102,8 +102,9 @@ function validIndex(value, gameId) {
 // unavailable ('no_conversation') until a subscriber receives that reset. Until then
 // history and the archive list still describe the old conversation, or nothing, so a
 // restore that reads earlier reports save:missing for a conversation that has a save,
-// or pairs the new archive id with the old history. Restores wait for that reset,
-// bounded, and then read as before. Hosts without history.onChange never wait.
+// or pairs the new archive id with the old history. Restores wait, bounded, until a
+// final history event carries a revision (any kind, normally that reset), and then
+// read as before. Hosts without history.onChange never wait.
 const HOST_SETTLE_MS = 3000;
 
 function hostSettle(sdk) {
