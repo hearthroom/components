@@ -8,18 +8,18 @@
     "hearthroom"
   ],
   "title": {
-    "en": "Godot 4 Web engine",
-    "ja": "Godot 4 Web エンジン",
-    "ko": "Godot 4 웹 엔진",
-    "zh-Hans": "Godot 4 网页引擎",
-    "zh-Hant": "Godot 4 網頁引擎"
+    "en": "Godot 4 game engine",
+    "ja": "Godot 4 ゲームエンジン",
+    "ko": "Godot 4 게임 엔진",
+    "zh-Hans": "Godot 4 游戏引擎",
+    "zh-Hant": "Godot 4 遊戲引擎"
   },
   "summary": {
-    "en": "Run single-threaded Godot 4 GDScript Web exports in the sandbox with AI turns, state sync, saves, and a starter project.",
-    "ja": "シングルスレッドの Godot 4 GDScript Web 出力をサンドボックスで動かし、AI 呼び出し・状態同期・セーブを連携できます。",
-    "ko": "싱글 스레드 Godot 4 GDScript 웹 내보내기를 샌드박스에서 실행하고 AI 호출, 상태 동기화, 저장을 연결할 수 있어요.",
-    "zh-Hans": "在沙箱中运行单线程 Godot 4 GDScript 网页导出游戏，接通平台 AI 调用、状态同步与存档，附最小示例。",
-    "zh-Hant": "在沙箱裡跑單執行緒 Godot 4 GDScript 網頁匯出遊戲，接通平台 AI 呼叫、狀態同步與存檔，附最小範例。"
+    "en": "Runs Godot 4 Web exports inside a card so GDScript scenes can trigger AI turns, sync state, and save progress. Includes a starter project.",
+    "ja": "Godot 4 から Web 出力したゲームをカード内で動かせます。GDScript から直接 AI の手番、状態同期、セーブを扱え、入門プロジェクトも同梱しています。",
+    "ko": "Godot 4에서 웹으로 내보낸 게임을 카드 안에서 실행해요. GDScript에서 바로 AI 차례, 상태 동기화, 저장을 다룰 수 있고 입문 프로젝트도 들어 있어요.",
+    "zh-Hans": "让 Godot 4 导出的网页游戏在卡片里运行，直接从 GDScript 调用 AI、同步状态与存档，附带入门项目。",
+    "zh-Hant": "讓 Godot 4 匯出的網頁遊戲在卡片裡執行，直接從 GDScript 呼叫 AI、同步狀態與存檔，附入門專案。"
   },
   "rating": "G",
   "cover": "media/cover.webp",
