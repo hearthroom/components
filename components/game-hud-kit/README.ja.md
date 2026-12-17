@@ -1,0 +1,89 @@
+# ゲームヘッダーとコンポーネント一覧
+
+このコンポーネント（`official/game-hud-kit`）は、全画面のゲームカードに専用のヘッダーを付けます。戻るボタン、ゲームタイトル、必要に応じて操作設定ボタンとサウンドボタン、そして**コンポーネント**ボタンです。押すとドロワーが開き、カードが使っている公式コンポーネントが並びます。各行にはワンタップでコピーできるインストールコマンドとコンポーネントページへのリンクがあるので、遊んだプレイヤーが作者でもあれば、その機能をそのまま自分のカードに使えます。ほかに、ターン状況バーの置き場所、プレイ画面上の 1 行ガイド、短いフェーズ表示も備えています。
+
+UI 文言は 5 言語（繁・簡・英・日・韓）を内蔵し、配色は会話ページのテーマに合わせてライト・ダークの両方に対応します。
+
+**使いどころ**：全画面のゲームカード、とくに他の作者にコンポーネントを紹介したいデモカードやテンプレートカード。カードが自前のヘッダーを描いている場合や、全画面を開かず会話の中だけで動く場合は不要です。
+
+## インストール
+
+```sh
+hearthroom component add official/game-hud-kit --dir my-game
+hearthroom media manifest my-game
+```
+
+`official/game-barrier` が必要です（ヘッダーの戻るボタンはバリアの閉じるボタンです）。2 行目の実行後、素材マニフェストで `dist/index.mjs` に短いキー名（例：`game-hud-kit`）を付けてください。
+
+## 最小サンプル
+
+```js
+const { createGameHud } = await import(url('game-hud-kit'));
+
+const hud = createGameHud({
+  container: root,          // ステージ内のカードのルート要素
+  barrier,                  // official/game-barrier から
+  sdk,
+  field: playArea,          // ガイドとフェーズ表示はこの要素の上に重なります
+  title: 'スターポート演習場',
+  components: [
+    { id: 'official/virtual-input', name: 'バーチャル入力', role: '1 つの操作定義でスティック・ダッシュ・キー設定を動かします。' },
+    { id: 'official/game-core', name: 'ゲームコア', role: '入力を記録し、終了後に軌跡を再生します。' },
+  ],
+  settingsAction: { onClick: () => input.openSettings() },
+  audio: { muted: false, onToggle: (muted) => adapter.setMuted(muted) },
+});
+
+hud.showTip('WASD で船を動かし、光るコアを取りましょう', { autoHideMs: 0 });
+// プレイヤーが最初に操作したとき：
+hud.playerActed();
+// ドロワーが開いている間はゲームループを止めます：
+if (hud.drawerOpen) return;
+```
+
+## API
+
+### `createGameHud(options)`
+
+`container` の先頭にヘッダーと状況バーの置き場所を挿入し、制御オブジェクトを返します。`container` がないと `TypeError` を投げます。
+
+| パラメーター | 必須 | 既定値 | 説明 |
+|---|---|---|---|
+| `container` | はい | — | カードのルート要素。先頭にヘッダーと `statusSlot` を置き、ドロワーは要素全体を覆います |
+| `title` | はい | — | ヘッダーに出すゲームタイトル |
+| `components` | はい | — | `[{ id, name, role, installCmd? }]`：カタログ ID と、プレイヤーの言語での名前、このカードでの役目を 1 文で |
+| `barrier` | いいえ | — | `official/game-barrier` の制御オブジェクト。その閉じるボタンがヘッダーの戻るボタンになります |
+| `field` | いいえ | `container` | プレイ画面の要素。ガイドとフェーズ表示はこの上に重なります |
+| `settingsAction` | いいえ | — | `{ onClick, label? }`：⚙ ボタンを表示します。ふつうは操作設定を開きます |
+| `audio` | いいえ | — | `{ muted, onToggle(muted) }`：サウンドボタンを表示します |
+| `drawerToggle` | いいえ | — | `{ label, checked, onChange(on) }`：ドロワー上部のスイッチ 1 つ |
+| `sdk`・`locale`・`copy` | いいえ | 自動判定 | 言語の取得元、言語の指定、または `HUD_TEXT` の任意の文言の上書き |
+| `hostname` | いいえ | `location.hostname` | コンポーネントページとガイドのリンクに使うサイト |
+
+### 戻り値とその他のエクスポート
+
+| メンバー | 説明 |
+|---|---|
+| `statusSlot` | ヘッダー下の空要素。ターン状況バー（`official/game-turn-ux`）を入れます |
+| `setTitle(text)`・`setPhase(text)` | タイトルを変える、またはタイトルの後に短いフェーズ名を出します |
+| `setMuted(on)` | `onToggle` を呼ばずにサウンドボタンを更新します |
+| `showTip(text, { autoHideMs?, inline?, host? })` | プレイ画面上に 1 行ガイドを出します（既定 5 秒、`0` で自動では消えません）。`inline` なら `host` の先頭に置きます |
+| `hideTip()`・`playerActed()` | ガイドを閉じます。`playerActed` は `dismissOnAction: false` で出したもの以外を閉じます |
+| `showBanner(text, subtitle?, ms?)` | 中央のフェーズ表示を `ms` ミリ秒（既定 1200）出します。視差効果を減らす設定では静かに消えます |
+| `openComponentsDrawer()`・`closeComponentsDrawer()`・`drawerOpen` | ドロワーの開閉、またはゲームを覆っているかの確認 |
+| `destroy()` | 追加したすべての要素とリスナーを取り除きます |
+| `siteOf`・`componentUrl`・`guideUrl`・`drawerItems`・`installCommand`・`copyText`・`HUD_TEXT`・`hudLocale` | ドロワーが使うリンク生成と補助関数 |
+
+## よくある質問
+
+**ヘッダーにモデル・ポイント・録画ボタンがないのはなぜですか？**
+カード上部のホストの操作列にすでに表示されているからです。ヘッダーにも置くと、食い違うかもしれない場所が 2 つになります。
+
+**コンポーネントのリンクはどこを開きますか？**
+カードを遊んでいるサイトのコンポーネントページを、プレイヤーの言語で開きます。ローカルのプレビューでは公開サイトを開きます。
+
+**クリップボードが使えないときは？**
+その行に読み取り専用の欄が出て、インストールコマンドが選択された状態になるので、手動でコピーできます。
+
+**ドロワーが開いているとき、Esc はゲームに届きますか？**
+届きません。Esc でドロワーが閉じ、キーはそこで止まるので、入力レイヤーで Esc に割り当てた操作が同時に動くことはありません。
