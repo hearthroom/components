@@ -24,6 +24,9 @@ export async function mountGodotStarter({ sdk, game, files, options = {} }) {
     ...(manifestAssets[defaultGodotFiles.positionWorklet] ? { positionWorklet: defaultGodotFiles.positionWorklet } : {}),
   };
   sdk.stage.open('full');
+  if (options.skipInitialRestore !== true && typeof game?.save?.restore === 'function') {
+    await game.save.restore();
+  }
   const adapter = createGodotAdapter({ sdk, files: resolvedFiles, options });
   await adapter.mount(sdk.stage.el(), game);
   return adapter;

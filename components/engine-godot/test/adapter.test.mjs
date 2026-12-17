@@ -659,3 +659,56 @@ test('createGodotAdapter deduplicates concurrent loader script injections for th
   a1.unmount();
   a2.unmount();
 });
+
+test('mountGodotStarter awaits game.save.restore() before mounting so saved state survives page reload', async () => {
+  const store = new Map();
+  const makeSdk = (dom) => ({
+    stage: { open() {}, el: () => dom.container },
+    capabilities: () => ({ saves: true }),
+    archive: { list: async () => ({ items: [{ id: 'conv-reload', isCurrent: true, messageCount: 0 }] }) },
+    history: {
+      capabilities: () => ({ available: true }),
+      list: async () => ({ conversationKey: 'conv-reload', revision: '1', complete: true, cursor: null, items: [] }),
+    },
+    save: {
+      get: (k) => store.get(k),
+      set: async (k, v) => { store.set(k, v); },
+      keys: () => [...store.keys()],
+      remove: async (k) => { store.delete(k); },
+    },
+    on: () => () => {},
+  });
+
+  const manifest = makeAssets('library', { includeWorklets: false }).manifest();
+
+  // First session: mutate state and write checkpoint to store.
+  const dom1 = makeDomFixture({ webgl2: true });
+  const sdk1 = makeSdk(dom1);
+  const game1 = createGame(starterGameDef, sdk1, { seed: 'reload-seed', assetManifest: manifest });
+  assert.equal(game1.dispatch('step', { direction: 'north' }, { source: 'player' }).ok, true);
+  assert.equal(game1.dispatch('encounter', { caption: 'A harbor bell rings.', shardDelta: 2, lanternDelta: 1 }, { source: 'system' }).ok, true);
+  assert.equal(game1.state.day, 2);
+  assert.equal(game1.state.lantern, 4);
+  const cp = await game1.save.checkpoint('Pier Reload');
+  assert.equal(cp.ok, true);
+
+  // Second session (simulated page reload with fresh game instance sharing same save store):
+  const dom2 = makeDomFixture({ webgl2: true });
+  const sdk2 = makeSdk(dom2);
+  const game2 = createGame(starterGameDef, sdk2, { seed: 'reload-seed', assetManifest: manifest });
+  assert.equal(game2.state.day, 1);
+
+  let stateAtEngineStart = null;
+  dom2.env.Engine = class ReloadCheckEngine {
+    async startGame() {
+      stateAtEngineStart = JSON.parse(dom2.env.__hearthroomGodot.getStateJson());
+    }
+    requestQuit() {}
+  };
+  const adapter = await mountGodotStarter({ sdk: sdk2, game: game2, options: { global: dom2.env } });
+  assert.equal(game2.state.day, 2, 'game state must be restored on reload');
+  assert.equal(game2.state.lantern, 4);
+  assert.equal(stateAtEngineStart.day, 2, 'Godot must see restored state on initial boot');
+  assert.equal(stateAtEngineStart.lantern, 4);
+  adapter.unmount();
+});

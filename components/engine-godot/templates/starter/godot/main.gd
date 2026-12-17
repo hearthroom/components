@@ -18,7 +18,11 @@ func _ready() -> void:
 	Hearthroom.state_rebuilt.connect(_on_state_rebuilt)
 	Hearthroom.turn_completed.connect(_on_turn_completed)
 	Hearthroom.save_result.connect(_on_save_result)
-	_render_state(Hearthroom.get_state())
+	var initial_state := Hearthroom.get_state()
+	_render_state(initial_state)
+	# If the JS launcher did not already restore before mount, restore on boot.
+	if Hearthroom.get_turn_no() == 0 and int(initial_state.get("day", 1)) == 1 and int(initial_state.get("shards", 0)) == 0:
+		Hearthroom.restore()
 
 
 func _build_ui() -> void:

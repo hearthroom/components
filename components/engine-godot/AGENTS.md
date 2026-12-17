@@ -21,6 +21,7 @@ const adapter = createGodotAdapter({
     onProgress: (loaded, total) => { /* render progress bar */ },
   },
 });
+await game.save.restore();
 await adapter.mount(sdk.stage.el(), game);
 ```
 

@@ -43,8 +43,8 @@
     },
     {
       "path": "dist/templates/starter.mjs",
-      "bytes": 18305,
-      "sha256": "ecd76e6bc1cba204e0bc7ba293694c9978d88fd3a4b4d404e3771dd48c9d1587",
+      "bytes": 18392,
+      "sha256": "1d377b59fe71f9c5eaf7a3455546903e8f29e5dfe2aac404865afbc0cbef5186",
       "license": "MIT"
     }
   ],
