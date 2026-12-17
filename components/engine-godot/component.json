@@ -37,14 +37,14 @@
   "files": [
     {
       "path": "dist/index.mjs",
-      "bytes": 15355,
-      "sha256": "82a8841529897d6a7d744c25635ecc120b7c5741d9e6330b3aa40ef4a7c0519a",
+      "bytes": 15492,
+      "sha256": "13d6beed7077c96f0cfb96f200a10f497d102aa062833119d836bedc4b749d78",
       "license": "MIT"
     },
     {
       "path": "dist/templates/starter.mjs",
-      "bytes": 18168,
-      "sha256": "261e7a59ee9656ca736074e5f6d323eb9ec19bce4e162565d1eda84ec8db58e1",
+      "bytes": 18305,
+      "sha256": "ecd76e6bc1cba204e0bc7ba293694c9978d88fd3a4b4d404e3771dd48c9d1587",
       "license": "MIT"
     }
   ],

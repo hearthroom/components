@@ -50,10 +50,34 @@ function makeDomFixture({ webgl2 = true, width = 1280, height = 720, dpr = 2 } =
     return c;
   }
 
+  const createdScripts = [];
   const doc = {
     hidden: false,
-    head: { appendChild() {} },
+    head: {
+      appendChild(node) {
+        if (node?.tagName === 'SCRIPT') createdScripts.push(node);
+      },
+    },
     createElement(tag) {
+      if (tag === 'script') {
+        const listeners = new Map();
+        return {
+          tagName: 'SCRIPT',
+          src: '',
+          async: false,
+          crossOrigin: '',
+          addEventListener(type, fn) {
+            if (!listeners.has(type)) listeners.set(type, new Set());
+            listeners.get(type).add(fn);
+          },
+          removeEventListener(type, fn) {
+            listeners.get(type)?.delete(fn);
+          },
+          emit(type) {
+            for (const fn of [...(listeners.get(type) ?? [])]) fn();
+          },
+        };
+      }
       assert.equal(tag, 'canvas');
       return createMockCanvas();
     },
@@ -94,7 +118,7 @@ function makeDomFixture({ webgl2 = true, width = 1280, height = 720, dpr = 2 } =
     AudioWorklet: MockAudioWorklet,
   };
 
-  return { createdCanvases, doc, container, env, workletCalls, origFetch };
+  return { createdCanvases, createdScripts, doc, container, env, workletCalls, origFetch };
 }
 
 function makeAssets(mode = 'github', { includeWorklets = true } = {}) {
@@ -592,4 +616,46 @@ test('createGodotAdapter assigns a unique valid DOM id to canvas for Godot 4.8 _
   adapter1.unmount();
   adapter2.unmount();
   adapter3.unmount();
+});
+
+test('createGodotAdapter deduplicates concurrent loader script injections for the same loaderUrl', async () => {
+  const dom = makeDomFixture({ webgl2: true });
+  const sdk = { on: () => () => {} };
+  const assets = makeAssets('github', { includeWorklets: false });
+  const game = {
+    state: { day: 1 },
+    turnNo: 0,
+    locked: null,
+    capabilities: {},
+    assets,
+    dispatch: () => ({ ok: true, events: [] }),
+    on: () => () => {},
+    turn: { run: async () => ({ rows: [] }), pending: () => null, resume: async () => null, cancel: async () => {} },
+    save: { checkpoint: async () => ({ ok: true }), restore: async () => true },
+  };
+
+  const a1 = createGodotAdapter({
+    sdk,
+    files: { loader: 'godot/game.js', wasm: 'godot/game.wasm', pck: 'godot/game.pck' },
+    options: { global: dom.env, loadTimeoutMs: 500 },
+  });
+  const a2 = createGodotAdapter({
+    sdk,
+    files: { loader: 'godot/game.js', wasm: 'godot/game.wasm', pck: 'godot/game.pck' },
+    options: { global: dom.env, loadTimeoutMs: 500 },
+  });
+
+  const p1 = a1.mount(dom.container, game);
+  const p2 = a2.mount(dom.container, game);
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(dom.createdScripts.length, 1, 'concurrent mounts must only inject one loader <script> tag');
+  dom.env.Engine = class LoadedEngine {
+    async startGame() {}
+    requestQuit() {}
+  };
+  dom.createdScripts[0].emit('load');
+  await Promise.all([p1, p2]);
+  a1.unmount();
+  a2.unmount();
 });

@@ -40,38 +40,52 @@ function looksLikeThreadsFailure(error) {
   return /SharedArrayBuffer|crossOriginIsolated|COOP|COEP|thread/i.test(msg);
 }
 
+const inflightLoaders = new WeakMap();
+
 async function loadGodotEngineClass(loaderUrl, env, timeoutMs) {
   if (typeof env.Engine === 'function') return env.Engine;
   const doc = env.document;
   if (!doc || typeof doc.createElement !== 'function') {
     throw adapterError('loader_unavailable', 'Document is unavailable for loading Godot loader script');
   }
-  await new Promise((resolve, reject) => {
-    const script = doc.createElement('script');
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(adapterError('loader_timeout', 'Godot loader script timed out'));
-    }, timeoutMs);
-    function cleanup() {
-      clearTimeout(timer);
-      script.removeEventListener?.('load', onLoad);
-      script.removeEventListener?.('error', onError);
-    }
-    function onLoad() {
-      cleanup();
-      resolve();
-    }
-    function onError() {
-      cleanup();
-      reject(adapterError('loader_failed', 'Failed to load Godot loader script'));
-    }
-    script.src = loaderUrl;
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    script.addEventListener('load', onLoad, { once: true });
-    script.addEventListener('error', onError, { once: true });
-    (doc.head || doc.documentElement || doc.body).appendChild(script);
-  });
+  let byUrl = inflightLoaders.get(env);
+  if (!byUrl) {
+    byUrl = new Map();
+    inflightLoaders.set(env, byUrl);
+  }
+  let pending = byUrl.get(loaderUrl);
+  if (!pending) {
+    pending = new Promise((resolve, reject) => {
+      const script = doc.createElement('script');
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(adapterError('loader_timeout', 'Godot loader script timed out'));
+      }, timeoutMs);
+      function cleanup() {
+        clearTimeout(timer);
+        script.removeEventListener?.('load', onLoad);
+        script.removeEventListener?.('error', onError);
+      }
+      function onLoad() {
+        cleanup();
+        resolve();
+      }
+      function onError() {
+        cleanup();
+        reject(adapterError('loader_failed', 'Failed to load Godot loader script'));
+      }
+      script.src = loaderUrl;
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.addEventListener('load', onLoad, { once: true });
+      script.addEventListener('error', onError, { once: true });
+      (doc.head || doc.documentElement || doc.body).appendChild(script);
+    }).finally(() => {
+      if (byUrl.get(loaderUrl) === pending) byUrl.delete(loaderUrl);
+    });
+    byUrl.set(loaderUrl, pending);
+  }
+  await pending;
   if (typeof env.Engine !== 'function') {
     throw adapterError('loader_invalid', 'Godot loader did not expose global Engine');
   }
