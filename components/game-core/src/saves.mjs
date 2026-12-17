@@ -403,7 +403,13 @@ export function saveSystem(runtime) {
 
   function index() {
     const value = get(META);
-    return value == null ? { version: 1, game: def.id, entries: [] } : validIndex(clone(value), def.id);
+    // A card can replace its game in place; the old game's index then names another game.
+    // Those saves can never be restored here, so this game starts as if storage were empty
+    // and its first checkpoint takes the slots over. A damaged index of this game still throws.
+    if (value == null || (value.version === 1 && typeof value.game === 'string' && value.game !== def.id)) {
+      return { version: 1, game: def.id, entries: [] };
+    }
+    return validIndex(clone(value), def.id);
   }
 
   async function readArchive() {

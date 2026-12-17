@@ -1226,3 +1226,33 @@ test('a manual restore from chat history makes no call that can charge', async (
   assert.equal(await broken.save.restore(undefined, { manual: true }), false, 'nothing to restore');
   assert.equal(charging(), before, 'failure: no charging call');
 });
+
+test('a card that replaced its game starts fresh over the old game\'s saves', async () => {
+  const f = fixture();
+  f.transcript.messages = [{ id: 'm1', role: 'user', complete: true, replyTo: null }];
+  const old = definition();
+  old.id = 'replaced-game';
+  const before = createGame(old, f.sdk, { seed: 'old' });
+  assert.equal(before.dispatch(tool, { by: 2 }).ok, true);
+  assert.equal((await before.save.checkpoint('old run')).ok, true);
+  assert.equal(f.stored.get('hg-meta').game, 'replaced-game');
+
+  const game = createGame(definition(), f.sdk, { seed: 'new' });
+  assert.equal(await game.save.restore(), false, 'the old game is never restored');
+  assert.equal(game.save.startNew('fresh'), true);
+  assert.equal(game.dispatch(tool, { by: 1 }).ok, true);
+  assert.equal((await game.save.checkpoint('new run')).ok, true);
+  assert.equal(f.stored.get('hg-meta').game, 'fixture-game');
+  assert.equal(f.stored.get('hg-meta').entries.length, 1);
+  const again = createGame(definition(), f.sdk, { seed: 'later' });
+  assert.equal(await again.save.restore(), true, 'the new game\'s own save comes back');
+});
+
+test('a damaged save index of this game still blocks a fresh start', async () => {
+  const f = fixture();
+  f.transcript.messages = [{ id: 'm1', role: 'user', complete: true, replyTo: null }];
+  f.stored.set('hg-meta', { version: 1, game: 'fixture-game', entries: 'broken' });
+  const game = createGame(definition(), f.sdk, { seed: 'new' });
+  assert.equal(await game.save.restore(), false);
+  assert.equal(game.save.startNew('fresh'), false);
+});

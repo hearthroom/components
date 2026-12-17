@@ -271,7 +271,9 @@ export async function play(sdk, manifest) {
 
   const restored = await game.save.restore();
   await barrier.whenPlayable();
-  if (!restored && !barrier.restoreOffered) game.save.startNew(seed());
+  // The core refuses a fresh start while it cannot tell this chat's saves apart; the
+  // barrier then lets the player choose instead of leaving a game that ignores input.
+  if (!restored && !barrier.restoreOffered && game.save.startNew(seed()) === false) barrier.offerRestore();
   await mount();
   noteScheme(input.scheme);
   paint();
