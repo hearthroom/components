@@ -2,6 +2,29 @@
   "protocol": 1,
   "components": [
     {
+      "id": "official/ai-player-roster",
+      "version": "1.0.0",
+      "kind": "ui",
+      "engine": "none",
+      "title": {
+        "en": "AI player lobby",
+        "ja": "AI プレイヤー席ロビー",
+        "ko": "AI 플레이어 좌석 로비",
+        "zh-Hans": "AI 玩家席位大厅",
+        "zh-Hant": "AI 玩家席位大廳"
+      },
+      "summary": {
+        "en": "Pre-game lobby for managing seats, AI bots, watch-only mode, and per-seat models and styles, in five languages.",
+        "ja": "対戦前に席の調整、AI の追加・削除、観戦モード、AI ごとのモデルとスタイル選択をまとめて提供します。5 言語対応。",
+        "ko": "게임 시작 전 좌석 구성, AI 추가·제거, 관전 모드, AI별 모델과 스타일 선택을 바로 붙여 쓸 수 있어요. 5개 언어 지원.",
+        "zh-Hans": "开局前让玩家安排座位、增减 AI、开纯观战，并为每位 AI 挑选模型和风格，内置五种语言。",
+        "zh-Hant": "開局前讓玩家安排座位、增減 AI、開純觀戰，並為每位 AI 挑選模型與風格，五語內建。"
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/ai-player-roster"
+    },
+    {
       "id": "official/engine-phaser",
       "version": "1.0.3",
       "kind": "engine-adapter",
@@ -115,6 +138,29 @@
       "rating": "G",
       "license": "MIT",
       "dir": "components/template-harbor"
+    },
+    {
+      "id": "official/virtual-input",
+      "version": "1.0.0",
+      "kind": "ui",
+      "engine": "none",
+      "title": {
+        "en": "Touch and keyboard controls",
+        "ja": "タッチ・キーボード操作",
+        "ko": "터치·키보드 조작",
+        "zh-Hans": "触控与键鼠输入",
+        "zh-Hant": "觸控與鍵鼠輸入"
+      },
+      "summary": {
+        "en": "One action map drives touch joysticks and buttons, desktop key hints, and rebinding settings, in five languages.",
+        "ja": "1 つの操作定義でスマホの仮想スティック・ボタン、PC のキー表示、キー設定画面をまとめて用意します。5 言語対応。",
+        "ko": "하나의 동작 정의로 모바일 가상 조이스틱·버튼, PC 키 안내, 키 변경 설정을 한 번에 제공해요. 5개 언어 지원.",
+        "zh-Hans": "一套动作表同时驱动手机虚拟摇杆动作键、电脑键鼠提示卡和改键设置，内置五种语言。",
+        "zh-Hant": "一套動作表同時驅動手機虛擬搖桿動作鍵、電腦鍵鼠提示卡與改鍵設定，五語內建。"
+      },
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/virtual-input"
     }
   ]
 }

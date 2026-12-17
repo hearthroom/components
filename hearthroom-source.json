@@ -16,6 +16,8 @@
     "components/engine-phaser",
     "components/engine-three",
     "components/template-harbor",
-    "components/game-barrier"
+    "components/game-barrier",
+    "components/virtual-input",
+    "components/ai-player-roster"
   ]
 }
