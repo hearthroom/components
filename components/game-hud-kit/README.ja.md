@@ -57,6 +57,9 @@ if (hud.drawerOpen) return;
 | `settingsAction` | いいえ | — | `{ onClick, label? }`：⚙ ボタンを表示します。ふつうは操作設定を開きます |
 | `audio` | いいえ | — | `{ muted, onToggle(muted) }`：サウンドボタンを表示します |
 | `drawerToggle` | いいえ | — | `{ label, checked, onChange(on) }`：ドロワー上部のスイッチ 1 つ |
+| `header` | いいえ | `true` | `false` でヘッダーを描きません。`barrier.closeButton()` と `openComponentsDrawer()` を呼ぶボタンを自分で置きます |
+| `buttons` | いいえ | `{}` | `{ settings?, sound?, components? }`：`false` でそのボタンを隠します（戻るボタンは隠せません） |
+| `icons` | いいえ | `{}` | `{ settings?, sound?, muted?, components? }`：内蔵アイコンの代わりに使う SVG 文字列または要素 |
 | `sdk`・`locale`・`copy` | いいえ | 自動判定 | 言語の取得元、言語の指定、または `HUD_TEXT` の任意の文言の上書き |
 | `hostname` | いいえ | `location.hostname` | コンポーネントページとガイドのリンクに使うサイト |
 
@@ -72,7 +75,43 @@ if (hud.drawerOpen) return;
 | `showBanner(text, subtitle?, ms?)` | 中央のフェーズ表示を `ms` ミリ秒（既定 1200）出します。視差効果を減らす設定では静かに消えます |
 | `openComponentsDrawer()`・`closeComponentsDrawer()`・`drawerOpen` | ドロワーの開閉、またはゲームを覆っているかの確認 |
 | `destroy()` | 追加したすべての要素とリスナーを取り除きます |
+| `HUD_CSS_VARS`・`headerButtons`・`iconSource`・`HUD_BUTTONS` | テーマ変数の名前と、`buttons`・`icons` を支える補助関数 |
 | `siteOf`・`componentUrl`・`guideUrl`・`drawerItems`・`installCommand`・`copyText`・`HUD_TEXT`・`hudLocale` | ドロワーが使うリンク生成と補助関数 |
+
+## 見た目とボタンのカスタマイズ
+
+CSS カスタムプロパティで見た目を変えられます。値はページのカスケードで読まれるので、カードのライト・ダーク用セレクターごとに別の値を設定できます。
+
+```css
+/* Set on the card root or any ancestor; anything left unset follows the chat theme. */
+.my-game {
+  --hr-hud-bg: #10192b;        /* header background */
+  --hr-hud-fg: #f4f1e8;        /* header text and icons */
+  --hr-hud-muted: #9aa6bd;     /* phase text, muted sound button */
+  --hr-hud-border: #2b3954;    /* header line and button borders */
+  --hr-hud-surface: #18233a;   /* header buttons */
+  --hr-hud-accent: #ffb547;    /* focus rings, drawer links and switch */
+  --hr-hud-font: "Noto Sans TC", system-ui, sans-serif;
+  --hr-hud-radius: 8px;        /* header buttons */
+  --hr-hud-height: 48px;       /* keep 44px or more for touch */
+}
+```
+
+`buttons` で右側のボタンを個別に消したり、`icons` でアイコンを差し替えたりできます（`settings`・`sound`・`muted`・`components`）。戻るボタンは `official/game-barrier` のもので、ヘッダーを表示している限り常に残ります。`header: false` にするとヘッダーを描かず、状況バーの置き場所・ガイド・フェーズ表示・ドロワーはそのまま使えます。
+
+```js
+createGameHud({
+  container: root, barrier, sdk, title, components,
+  audio: { muted: false, onToggle },
+  buttons: { sound: false },                       // hide one right-hand button
+  icons: { components: '<svg viewBox="0 0 18 18">…</svg>' },  // SVG markup or an element
+});
+
+// No header at all: place your own entry points.
+const hud = createGameHud({ container: root, sdk, components, header: false });
+myBar.append(barrier.closeButton());
+myMenuItem.onclick = () => hud.openComponentsDrawer();
+```
 
 ## よくある質問
 

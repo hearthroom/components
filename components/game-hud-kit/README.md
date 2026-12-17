@@ -57,6 +57,9 @@ Inserts the header and the status slot at the top of `container` and returns the
 | `settingsAction` | No | — | `{ onClick, label? }`: shows the ⚙ button, usually opening the controls settings |
 | `audio` | No | — | `{ muted, onToggle(muted) }`: shows the sound button |
 | `drawerToggle` | No | — | `{ label, checked, onChange(on) }`: one switch at the top of the drawer |
+| `header` | No | `true` | `false` leaves the header out; place `barrier.closeButton()` and a button that calls `openComponentsDrawer()` yourself |
+| `buttons` | No | `{}` | `{ settings?, sound?, components? }`: `false` hides that button (back cannot be hidden) |
+| `icons` | No | `{}` | `{ settings?, sound?, muted?, components? }`: SVG markup or an element, used instead of the built-in icon |
 | `sdk`, `locale`, `copy` | No | auto-detected | Locale source, locale override, or overrides for any string in `HUD_TEXT` |
 | `hostname` | No | `location.hostname` | Site used to build component and guide links |
 
@@ -72,7 +75,43 @@ Inserts the header and the status slot at the top of `container` and returns the
 | `showBanner(text, subtitle?, ms?)` | A centred phase banner for `ms` (1200 by default); a still fade with reduced motion |
 | `openComponentsDrawer()`, `closeComponentsDrawer()`, `drawerOpen` | Drive the drawer, or check whether it covers the game |
 | `destroy()` | Remove every node and listener it added |
+| `HUD_CSS_VARS`, `headerButtons`, `iconSource`, `HUD_BUTTONS` | Theme variable names and the helpers behind `buttons` and `icons` |
 | `siteOf`, `componentUrl`, `guideUrl`, `drawerItems`, `installCommand`, `copyText`, `HUD_TEXT`, `hudLocale` | Link builders and helpers used by the drawer |
+
+## Customize
+
+Restyle the kit with CSS custom properties. They are read through the page cascade, so a card in light and dark mode can set different values under its own theme selector.
+
+```css
+/* Set on the card root or any ancestor; anything left unset follows the chat theme. */
+.my-game {
+  --hr-hud-bg: #10192b;        /* header background */
+  --hr-hud-fg: #f4f1e8;        /* header text and icons */
+  --hr-hud-muted: #9aa6bd;     /* phase text, muted sound button */
+  --hr-hud-border: #2b3954;    /* header line and button borders */
+  --hr-hud-surface: #18233a;   /* header buttons */
+  --hr-hud-accent: #ffb547;    /* focus rings, drawer links and switch */
+  --hr-hud-font: "Noto Sans TC", system-ui, sans-serif;
+  --hr-hud-radius: 8px;        /* header buttons */
+  --hr-hud-height: 48px;       /* keep 44px or more for touch */
+}
+```
+
+Turn off any right-hand button with `buttons`, or swap its icon with `icons` (`settings`, `sound`, `muted`, `components`). The back button belongs to `official/game-barrier` and is always kept while the header is shown. With `header: false` the kit draws no header; the status slot, tips, banner and drawer still work.
+
+```js
+createGameHud({
+  container: root, barrier, sdk, title, components,
+  audio: { muted: false, onToggle },
+  buttons: { sound: false },                       // hide one right-hand button
+  icons: { components: '<svg viewBox="0 0 18 18">…</svg>' },  // SVG markup or an element
+});
+
+// No header at all: place your own entry points.
+const hud = createGameHud({ container: root, sdk, components, header: false });
+myBar.append(barrier.closeButton());
+myMenuItem.onclick = () => hud.openComponentsDrawer();
+```
 
 ## FAQ
 

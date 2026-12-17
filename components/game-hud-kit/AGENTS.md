@@ -25,4 +25,11 @@ Load the bundle from the card's asset manifest and create the header once the ba
   drawer before any input component sees the key.
 - The host's control row already shows the model, credits and record button: do not
   add them to this header.
+- Restyle with CSS variables on the card root: --hr-hud-bg, --hr-hud-fg, --hr-hud-muted,
+  --hr-hud-border, --hr-hud-surface, --hr-hud-accent, --hr-hud-font, --hr-hud-radius,
+  --hr-hud-height (keep 44px or more). Unset ones follow the chat theme.
+- buttons: { settings: false, sound: false, components: false } hides a right-hand
+  button; icons: { settings, sound, muted, components } takes SVG markup or an element.
+  header: false draws no header: place barrier.closeButton() and a button that calls
+  hud.openComponentsDrawer() yourself. The back button cannot be hidden otherwise.
 - Call hud.destroy() when the game view goes away.

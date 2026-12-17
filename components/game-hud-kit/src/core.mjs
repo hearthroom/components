@@ -72,3 +72,23 @@ export async function copyText(text, clipboard = globalThis.navigator?.clipboard
     return false;
   }
 }
+
+/** The header's right-hand buttons, in order. Back is the barrier's own and is not listed here. */
+export const HUD_BUTTONS = Object.freeze(['settings', 'sound', 'components']);
+
+/**
+ * Which right-hand buttons the header draws: settings needs settingsAction, sound needs audio,
+ * components is on by default. buttons: { name: false } turns one off.
+ */
+export function headerButtons({ settingsAction, audio, buttons } = {}) {
+  const off = buttons && typeof buttons === 'object' ? buttons : {};
+  const has = { settings: !!settingsAction, sound: !!audio, components: true };
+  return HUD_BUTTONS.filter((name) => has[name] && off[name] !== false);
+}
+
+/** An author icon: an element (cloned into the button) or SVG markup; anything else keeps the default. */
+export function iconSource(custom, fallback) {
+  if (custom && typeof custom === 'object' && custom.nodeType === 1 && typeof custom.cloneNode === 'function') return { node: custom };
+  if (typeof custom === 'string' && custom.trim()) return { html: custom };
+  return { html: fallback };
+}

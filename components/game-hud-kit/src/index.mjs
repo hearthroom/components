@@ -3,30 +3,35 @@
 // drawer that shows authors which official components the card uses.
 // No model key, credits or second record button here: the host's control row has them.
 
-import { siteOf, componentUrl, guideUrl, drawerItems, installCommand, copyText } from './core.mjs';
+import { siteOf, componentUrl, guideUrl, drawerItems, installCommand, copyText, headerButtons, iconSource, HUD_BUTTONS } from './core.mjs';
 import { HUD_TEXT, hudLocale } from './copy.mjs';
 
-export { siteOf, componentUrl, guideUrl, drawerItems, installCommand, copyText, HUD_TEXT, hudLocale };
+export { siteOf, componentUrl, guideUrl, drawerItems, installCommand, copyText, headerButtons, iconSource, HUD_BUTTONS, HUD_TEXT, hudLocale };
+
+/** CSS custom properties an author may set on the card root (or any ancestor) to restyle the kit.
+ * Unset, each one follows the chat page theme in light and dark mode. */
+export const HUD_CSS_VARS = Object.freeze(['--hr-hud-bg', '--hr-hud-fg', '--hr-hud-muted', '--hr-hud-border', '--hr-hud-surface',
+  '--hr-hud-accent', '--hr-hud-font', '--hr-hud-radius', '--hr-hud-height']);
 
 const CSS_ID = 'hr-comp-game-hud-kit-css';
 const CSS = `@layer hr-comp{
 .hr-hud-root{position:relative;container-type:inline-size}
-.hr-hud{display:flex;align-items:center;gap:6px;box-sizing:border-box;height:44px;padding:0 8px 0 6px;border-bottom:1px solid var(--chat-border,#333);background:var(--chat-bg,#17181a);color:var(--chat-text,#fff);font-size:14px}
+.hr-hud{display:flex;align-items:center;gap:6px;box-sizing:border-box;height:var(--hr-hud-height,44px);padding:0 8px 0 6px;border-bottom:1px solid var(--hr-hud-border,var(--chat-border,#333));background:var(--hr-hud-bg,var(--chat-bg,#17181a));color:var(--hr-hud-fg,var(--chat-text,#fff));font-family:var(--hr-hud-font,inherit);font-size:14px}
 [data-game-strip="shown"] .hr-hud{margin-top:var(--hr-game-strip-h,0px)}
 [data-game-strip="shown"] .hr-hud-status .hr-turn-bar{margin-top:0}
 .hr-hud__title{flex:1;min-width:0;margin:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hr-hud__phase{margin-inline-start:6px;font-weight:400;color:var(--chat-text-muted,#c5c5c5)}
-.hr-hud__btn,.hr-hud .hr-game-close{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-width:36px;height:36px;padding:0 8px;border-radius:10px;border:1px solid var(--chat-border,#333);background:var(--chat-surface,#1e1f24);color:var(--chat-text,#fff);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.hr-hud__phase{margin-inline-start:6px;font-weight:400;color:var(--hr-hud-muted,var(--chat-text-muted,#c5c5c5))}
+.hr-hud__btn,.hr-hud .hr-game-close{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-width:36px;height:36px;padding:0 8px;border-radius:var(--hr-hud-radius,10px);border:1px solid var(--hr-hud-border,var(--chat-border,#333));background:var(--hr-hud-surface,var(--chat-surface,#1e1f24));color:var(--hr-hud-fg,var(--chat-text,#fff));font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
 .hr-hud .hr-game-close{width:36px;padding:0}
 .hr-hud__btn::before,.hr-hud .hr-game-close::before{content:'';position:absolute;inset:-4px 0}
-.hr-hud__btn svg,.hr-hud .hr-game-close svg{width:18px;height:18px;flex:none}
+.hr-hud__btn svg,.hr-hud .hr-game-close svg,.hr-hud__btn img{width:18px;height:18px;flex:none}
 .hr-hud__btn--icon{width:36px;padding:0}
-.hr-hud__btn[aria-pressed="true"]{color:var(--chat-text-muted,#c5c5c5)}
-.hr-hud__btn:focus-visible,.hr-hud .hr-game-close:focus-visible,.hr-hud-drawer button:focus-visible,.hr-hud-drawer a:focus-visible,.hr-hud-tip button:focus-visible{outline:2px solid var(--chat-accent,#ff6d97);outline-offset:2px}
+.hr-hud__btn[aria-pressed="true"]{color:var(--hr-hud-muted,var(--chat-text-muted,#c5c5c5))}
+.hr-hud__btn:focus-visible,.hr-hud .hr-game-close:focus-visible,.hr-hud-drawer button:focus-visible,.hr-hud-drawer a:focus-visible,.hr-hud-tip button:focus-visible{outline:2px solid var(--hr-hud-accent,var(--chat-accent,#ff6d97));outline-offset:2px}
 .hr-hud-field{position:relative}
-.hr-hud-tip{position:absolute;left:50%;top:62px;z-index:15;transform:translateX(-50%);display:flex;align-items:center;gap:6px;box-sizing:border-box;width:max-content;max-width:min(460px,calc(100% - 24px));padding:6px 6px 6px 14px;border-radius:12px;border:1px solid var(--chat-border,#333);background:color-mix(in srgb,var(--chat-surface,#1e1f24) 94%,transparent);box-shadow:0 6px 20px rgba(0,0,0,.25);color:var(--chat-text,#fff);font-size:14px;line-height:1.4}
+.hr-hud-tip{font-family:var(--hr-hud-font,inherit);position:absolute;left:50%;top:62px;z-index:15;transform:translateX(-50%);display:flex;align-items:center;gap:6px;box-sizing:border-box;width:max-content;max-width:min(460px,calc(100% - 24px));padding:6px 6px 6px 14px;border-radius:12px;border:1px solid var(--chat-border,#333);background:color-mix(in srgb,var(--chat-surface,#1e1f24) 94%,transparent);box-shadow:0 6px 20px rgba(0,0,0,.25);color:var(--chat-text,#fff);font-size:14px;line-height:1.4}
 .hr-hud-tip--inline{position:static;transform:none;width:auto;max-width:none;margin:8px 12px;box-shadow:none}
-.hr-hud-tip[hidden],.hr-hud-banner[hidden]{display:none}
+.hr-hud[hidden],.hr-hud-tip[hidden],.hr-hud-banner[hidden]{display:none}
 .hr-hud-tip__text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
 .hr-hud-tip__close{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
 .hr-hud-tip__close svg{width:16px;height:16px}
@@ -36,7 +41,7 @@ const CSS = `@layer hr-comp{
 @media (prefers-reduced-motion:reduce){.hr-hud-banner{animation:hr-hud-banner-still var(--hr-hud-banner-ms,1200ms) step-end forwards}@keyframes hr-hud-banner-still{0%{opacity:1}100%{opacity:0}}}
 .hr-hud-layer{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,var(--chat-modal-bg,#17181a) 60%,transparent)}
 .hr-hud-layer[hidden]{display:none}
-.hr-hud-drawer{display:flex;flex-direction:column;box-sizing:border-box;width:100%;max-height:90%;border-radius:24px 24px 0 0;background:var(--chat-modal-bg,#17181a);color:var(--chat-modal-text,#fff);box-shadow:0 -8px 32px rgba(0,0,0,.28)}
+.hr-hud-drawer{display:flex;flex-direction:column;box-sizing:border-box;font-family:var(--hr-hud-font,inherit);width:100%;max-height:90%;border-radius:24px 24px 0 0;background:var(--chat-modal-bg,#17181a);color:var(--chat-modal-text,#fff);box-shadow:0 -8px 32px rgba(0,0,0,.28)}
 @container (min-width:600px){.hr-hud-layer{align-items:center}.hr-hud-drawer{width:520px;max-height:85%;border-radius:16px}}
 .hr-hud-drawer__head{display:flex;align-items:flex-start;gap:8px;padding:16px 8px 8px 16px}
 .hr-hud-drawer__titles{flex:1;min-width:0}
@@ -47,7 +52,7 @@ const CSS = `@layer hr-comp{
 .hr-hud-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;margin:4px 0 8px;padding:0 12px;box-sizing:border-box;border:1px solid var(--chat-border,#333);border-radius:12px;background:var(--chat-modal-surface,#2c2e32);color:inherit;font:inherit;font-size:14px;text-align:start;cursor:pointer}
 .hr-hud-toggle__track{position:relative;flex:none;width:44px;height:26px;border-radius:999px;background:color-mix(in srgb,var(--chat-modal-text,#fff) 38%,transparent)}
 .hr-hud-toggle__track::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--chat-modal-bg,#17181a);transition:transform .15s}
-.hr-hud-toggle[aria-checked="true"] .hr-hud-toggle__track{background:var(--chat-modal-accent,var(--chat-accent,#ff6d97))}
+.hr-hud-toggle[aria-checked="true"] .hr-hud-toggle__track{background:var(--hr-hud-accent,var(--chat-modal-accent,var(--chat-accent,#ff6d97)))}
 .hr-hud-toggle[aria-checked="true"] .hr-hud-toggle__track::after{transform:translateX(18px)}
 .hr-hud-item{padding:12px 0;border-top:1px solid var(--chat-border,#333)}
 .hr-hud-item:first-of-type{border-top:0}
@@ -57,7 +62,7 @@ const CSS = `@layer hr-comp{
 .hr-hud-item__actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .hr-hud-item__copy{position:relative;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--chat-modal-btn-border,var(--chat-border,#333));background:var(--chat-modal-surface,var(--chat-surface,#2c2e32));color:var(--chat-modal-text,#fff);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .hr-hud-item__copy::before{content:'';position:absolute;inset:-4px 0}
-.hr-hud-link{display:inline-flex;align-items:center;min-height:44px;color:var(--chat-modal-accent,var(--chat-accent,#ff6d97));font-size:14px;font-weight:600;text-decoration:none}
+.hr-hud-link{display:inline-flex;align-items:center;min-height:44px;color:var(--hr-hud-accent,var(--chat-modal-accent,var(--chat-accent,#ff6d97)));font-size:14px;font-weight:600;text-decoration:none}
 .hr-hud-link:hover{text-decoration:underline}
 .hr-hud-item__fail{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:13px}
 .hr-hud-item__fail[hidden]{display:none}
@@ -93,6 +98,8 @@ function injectCss(doc) {
  *   field?: HTMLElement, settingsAction?: { onClick: () => void, label?: string },
  *   audio?: { muted: boolean, onToggle: (muted: boolean) => void },
  *   drawerToggle?: { label: string, checked: boolean, onChange: (on: boolean) => void },
+ *   header?: boolean, buttons?: { settings?: boolean, sound?: boolean, components?: boolean },
+ *   icons?: { settings?: string|Element, sound?: string|Element, muted?: string|Element, components?: string|Element },
  *   sdk?: object, locale?: string, copy?: Record<string, string>, hostname?: string }} options
  */
 export function createGameHud(options) {
@@ -126,9 +133,19 @@ export function createGameHud(options) {
 
   container.classList.add('hr-hud-root');
   container.lang = container.lang || lang;
+  const icons = options.icons || {};
+  const setIcon = (btn, name, fallback) => {
+    const src = iconSource(icons[name], fallback);
+    if (src.node) btn.replaceChildren(src.node.cloneNode(true));
+    else btn.innerHTML = src.html;
+  };
+  const shown = headerButtons(options);
+  // header: false leaves the header out; the card places the barrier's back button and
+  // calls openComponentsDrawer() from its own controls.
+  const showHeader = options.header !== false;
   const bar = el('header', 'hr-hud');
   bar.lang = lang;
-  const back = options.barrier?.closeButton?.({ className: 'hr-hud__back' });
+  const back = options.header === false ? null : options.barrier?.closeButton?.({ className: 'hr-hud__back' });
   const heading = el('h1', 'hr-hud__title');
   const titleText = doc.createTextNode(title);
   const phase = el('span', 'hr-hud__phase');
@@ -137,15 +154,15 @@ export function createGameHud(options) {
   if (back) bar.append(back);
   bar.append(heading);
 
-  if (options.settingsAction) {
+  if (shown.includes('settings')) {
     const gear = button('hr-hud__btn hr-hud__btn--icon', options.settingsAction.label || t.controlsAria, () => options.settingsAction.onClick());
     gear.title = options.settingsAction.label || t.controls;
-    gear.innerHTML = ICON.gear;
+    setIcon(gear, 'settings', ICON.gear);
     bar.append(gear);
   }
   let soundBtn = null;
   let muted = !!options.audio?.muted;
-  if (options.audio) {
+  if (shown.includes('sound')) {
     soundBtn = button('hr-hud__btn hr-hud__btn--icon', '', () => {
       muted = !muted;
       paintSound();
@@ -155,19 +172,22 @@ export function createGameHud(options) {
     paintSound();
   }
   function paintSound() {
-    soundBtn.innerHTML = muted ? ICON.muted : ICON.sound;
+    setIcon(soundBtn, muted ? 'muted' : 'sound', muted ? ICON.muted : ICON.sound);
     soundBtn.setAttribute('aria-pressed', String(muted));
     const label = muted ? t.unmute : t.mute;
     soundBtn.setAttribute('aria-label', label);
     soundBtn.title = label;
   }
-  const partsBtn = button('hr-hud__btn', t.componentsAria, () => openComponentsDrawer());
-  partsBtn.innerHTML = ICON.blocks;
-  partsBtn.append(el('span', '', t.components));
-  bar.append(partsBtn);
+  if (shown.includes('components')) {
+    const partsBtn = button('hr-hud__btn', t.componentsAria, () => openComponentsDrawer());
+    setIcon(partsBtn, 'components', ICON.blocks);
+    partsBtn.append(el('span', '', t.components));
+    bar.append(partsBtn);
+  }
 
   const statusSlot = el('div', 'hr-hud-status');
-  container.prepend(bar, statusSlot);
+  if (showHeader) container.prepend(bar, statusSlot);
+  else container.prepend(statusSlot);
 
   // Tip and banner live in the play field, under the readouts the card draws there.
   const field = options.field || container;

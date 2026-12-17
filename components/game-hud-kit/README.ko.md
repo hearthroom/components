@@ -57,6 +57,9 @@ if (hud.drawerOpen) return;
 | `settingsAction` | 아니요 | — | `{ onClick, label? }`: ⚙ 버튼을 보여 줘요. 보통 조작 설정을 열어요 |
 | `audio` | 아니요 | — | `{ muted, onToggle(muted) }`: 소리 버튼을 보여 줘요 |
 | `drawerToggle` | 아니요 | — | `{ label, checked, onChange(on) }`: 서랍 맨 위의 스위치 하나 |
+| `header` | 아니요 | `true` | `false`면 헤더를 그리지 않아요. `barrier.closeButton()`과 `openComponentsDrawer()`를 부르는 버튼을 직접 두세요 |
+| `buttons` | 아니요 | `{}` | `{ settings?, sound?, components? }`: `false`면 그 버튼을 숨겨요(뒤로 가기는 숨길 수 없음) |
+| `icons` | 아니요 | `{}` | `{ settings?, sound?, muted?, components? }`: 기본 아이콘 대신 쓸 SVG 문자열이나 요소 |
 | `sdk`, `locale`, `copy` | 아니요 | 자동 감지 | 언어 출처, 언어 지정, 또는 `HUD_TEXT`의 아무 문구 덮어쓰기 |
 | `hostname` | 아니요 | `location.hostname` | 컴포넌트 페이지와 안내 링크에 쓰는 사이트 |
 
@@ -72,7 +75,43 @@ if (hud.drawerOpen) return;
 | `showBanner(text, subtitle?, ms?)` | 가운데 단계 배너를 `ms`밀리초(기본 1200) 동안 보여 줘요. 동작 줄이기 설정에서는 정지한 채 사라져요 |
 | `openComponentsDrawer()`, `closeComponentsDrawer()`, `drawerOpen` | 서랍을 열고 닫거나, 게임을 덮고 있는지 확인해요 |
 | `destroy()` | 추가한 모든 요소와 리스너를 없애요 |
+| `HUD_CSS_VARS`, `headerButtons`, `iconSource`, `HUD_BUTTONS` | 테마 변수 이름과 `buttons`, `icons`를 처리하는 보조 함수 |
 | `siteOf`, `componentUrl`, `guideUrl`, `drawerItems`, `installCommand`, `copyText`, `HUD_TEXT`, `hudLocale` | 서랍이 쓰는 링크 생성기와 보조 함수 |
+
+## 모양과 버튼 바꾸기
+
+CSS 사용자 정의 속성으로 모양을 바꿀 수 있어요. 값은 페이지 캐스케이드로 읽히기 때문에 카드의 라이트·다크 선택자마다 다른 값을 줄 수 있어요.
+
+```css
+/* Set on the card root or any ancestor; anything left unset follows the chat theme. */
+.my-game {
+  --hr-hud-bg: #10192b;        /* header background */
+  --hr-hud-fg: #f4f1e8;        /* header text and icons */
+  --hr-hud-muted: #9aa6bd;     /* phase text, muted sound button */
+  --hr-hud-border: #2b3954;    /* header line and button borders */
+  --hr-hud-surface: #18233a;   /* header buttons */
+  --hr-hud-accent: #ffb547;    /* focus rings, drawer links and switch */
+  --hr-hud-font: "Noto Sans TC", system-ui, sans-serif;
+  --hr-hud-radius: 8px;        /* header buttons */
+  --hr-hud-height: 48px;       /* keep 44px or more for touch */
+}
+```
+
+`buttons`로 오른쪽 버튼을 하나씩 끄거나, `icons`로 아이콘을 바꿀 수 있어요(`settings`, `sound`, `muted`, `components`). 뒤로 가기 버튼은 `official/game-barrier`의 것이라 헤더가 보이는 동안 항상 남아요. `header: false`로 두면 헤더를 그리지 않고, 상태 줄 자리·안내·배너·서랍은 그대로 쓸 수 있어요.
+
+```js
+createGameHud({
+  container: root, barrier, sdk, title, components,
+  audio: { muted: false, onToggle },
+  buttons: { sound: false },                       // hide one right-hand button
+  icons: { components: '<svg viewBox="0 0 18 18">…</svg>' },  // SVG markup or an element
+});
+
+// No header at all: place your own entry points.
+const hud = createGameHud({ container: root, sdk, components, header: false });
+myBar.append(barrier.closeButton());
+myMenuItem.onclick = () => hud.openComponentsDrawer();
+```
 
 ## 자주 묻는 질문
 

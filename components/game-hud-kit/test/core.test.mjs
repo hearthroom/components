@@ -56,3 +56,32 @@ test('five languages carry the same keys and no price words', () => {
   assert.equal(hudLocale('ko-KR'), 'ko');
   assert.equal(hudLocale('fr'), 'en');
 });
+
+test('header buttons follow the options and can each be turned off', async () => {
+  const { headerButtons, HUD_BUTTONS } = await import('../src/core.mjs');
+  assert.deepEqual(HUD_BUTTONS, ['settings', 'sound', 'components']);
+  assert.deepEqual(headerButtons({}), ['components']);
+  const all = { settingsAction: { onClick() {} }, audio: { muted: false } };
+  assert.deepEqual(headerButtons(all), ['settings', 'sound', 'components']);
+  assert.deepEqual(headerButtons({ ...all, buttons: { sound: false } }), ['settings', 'components']);
+  assert.deepEqual(headerButtons({ ...all, buttons: { components: false, settings: false } }), ['sound']);
+  assert.deepEqual(headerButtons({ buttons: { settings: true } }), ['components'], 'a button without its action stays off');
+  assert.deepEqual(headerButtons({ ...all, buttons: 'none' }), ['settings', 'sound', 'components'], 'a malformed buttons option changes nothing');
+});
+
+test('author icons accept an element or SVG markup and otherwise keep the default', async () => {
+  const { iconSource } = await import('../src/core.mjs');
+  const node = { nodeType: 1, cloneNode() { return this; } };
+  assert.deepEqual(iconSource(node, '<svg/>'), { node });
+  assert.deepEqual(iconSource('<svg id="mine"/>', '<svg/>'), { html: '<svg id="mine"/>' });
+  for (const bad of [undefined, null, '', '  ', 42, { nodeType: 3 }]) assert.deepEqual(iconSource(bad, '<svg/>'), { html: '<svg/>' });
+});
+
+test('every theme variable is used with a fallback to the chat page theme', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { HUD_CSS_VARS } = await import('../src/index.mjs');
+  const source = await readFile(new URL('../src/index.mjs', import.meta.url), 'utf8');
+  for (const name of HUD_CSS_VARS) assert.ok(source.includes(`var(${name},`), name + ' has a fallback');
+  for (const name of HUD_CSS_VARS) assert.ok(!source.includes(`var(${name})`), name + ' is never used bare');
+  assert.ok(source.includes('height:var(--hr-hud-height,44px)'));
+});

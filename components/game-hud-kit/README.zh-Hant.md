@@ -57,6 +57,9 @@ if (hud.drawerOpen) return;
 | `settingsAction` | 否 | — | `{ onClick, label? }`：顯示 ⚙ 按鈕，通常用來開控制設定 |
 | `audio` | 否 | — | `{ muted, onToggle(muted) }`：顯示音效按鈕 |
 | `drawerToggle` | 否 | — | `{ label, checked, onChange(on) }`：抽屜最上方的一個開關 |
+| `header` | 否 | `true` | `false` 不畫頂欄；自己放 `barrier.closeButton()` 與呼叫 `openComponentsDrawer()` 的按鈕 |
+| `buttons` | 否 | `{}` | `{ settings?, sound?, components? }`：設 `false` 隱藏該鍵（返回鍵不能隱藏） |
+| `icons` | 否 | `{}` | `{ settings?, sound?, muted?, components? }`：SVG 字串或元素，取代內建圖示 |
 | `sdk`、`locale`、`copy` | 否 | 自動偵測 | 語言來源、指定語言，或覆寫 `HUD_TEXT` 裡任何字串 |
 | `hostname` | 否 | `location.hostname` | 組件頁與指南連結用的網站 |
 
@@ -72,7 +75,43 @@ if (hud.drawerOpen) return;
 | `showBanner(text, subtitle?, ms?)` | 置中的階段橫幅，顯示 `ms` 毫秒（預設 1200）；減少動態時改為靜態淡出 |
 | `openComponentsDrawer()`、`closeComponentsDrawer()`、`drawerOpen` | 開關抽屜，或查詢抽屜是否蓋著遊戲 |
 | `destroy()` | 移除它加上的所有元素與監聽 |
+| `HUD_CSS_VARS`、`headerButtons`、`iconSource`、`HUD_BUTTONS` | 主題變數名稱，以及 `buttons`、`icons` 背後的工具 |
 | `siteOf`、`componentUrl`、`guideUrl`、`drawerItems`、`installCommand`、`copyText`、`HUD_TEXT`、`hudLocale` | 抽屜使用的連結產生器與工具 |
+
+## 自訂外觀與按鈕
+
+用 CSS 自訂屬性改組件的外觀。變數照頁面層疊讀取，所以卡片可以在自己的深淺色選擇器底下各設一組值。
+
+```css
+/* Set on the card root or any ancestor; anything left unset follows the chat theme. */
+.my-game {
+  --hr-hud-bg: #10192b;        /* header background */
+  --hr-hud-fg: #f4f1e8;        /* header text and icons */
+  --hr-hud-muted: #9aa6bd;     /* phase text, muted sound button */
+  --hr-hud-border: #2b3954;    /* header line and button borders */
+  --hr-hud-surface: #18233a;   /* header buttons */
+  --hr-hud-accent: #ffb547;    /* focus rings, drawer links and switch */
+  --hr-hud-font: "Noto Sans TC", system-ui, sans-serif;
+  --hr-hud-radius: 8px;        /* header buttons */
+  --hr-hud-height: 48px;       /* keep 44px or more for touch */
+}
+```
+
+用 `buttons` 關掉任一右側按鈕，或用 `icons` 換掉圖示（`settings`、`sound`、`muted`、`components`）。返回鍵屬於 `official/game-barrier`，只要頂欄顯示就一定保留。設 `header: false` 時不畫頂欄，狀態列位置、引導條、橫幅與抽屜照常可用。
+
+```js
+createGameHud({
+  container: root, barrier, sdk, title, components,
+  audio: { muted: false, onToggle },
+  buttons: { sound: false },                       // hide one right-hand button
+  icons: { components: '<svg viewBox="0 0 18 18">…</svg>' },  // SVG markup or an element
+});
+
+// No header at all: place your own entry points.
+const hud = createGameHud({ container: root, sdk, components, header: false });
+myBar.append(barrier.closeButton());
+myMenuItem.onclick = () => hud.openComponentsDrawer();
+```
 
 ## 常見問題
 
