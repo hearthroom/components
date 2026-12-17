@@ -24,6 +24,17 @@ export {
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const finite = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const MAX_STEP_DT_MS = 100;
+const PFX_CSS_ID = 'hr-comp-particle-fx-css';
+const PFX_CSS = '@layer hr-comp{.hr-pfx-host{position:relative}}';
+
+function injectPfxCss(doc) {
+  if (!doc || typeof doc.getElementById !== 'function' || !doc.head) return;
+  if (doc.getElementById(PFX_CSS_ID)) return;
+  const style = doc.createElement('style');
+  style.id = PFX_CSS_ID;
+  style.textContent = PFX_CSS;
+  doc.head.appendChild(style);
+}
 
 /**
  * @param {{
@@ -71,11 +82,10 @@ export function createParticleFx(options) {
   }
   const isReduced = () => (reducedMode === 'auto' ? mediaReduced : Boolean(reducedMode));
 
-  // Mount transparent non-interactive overlay canvas.
+  // Mount transparent non-interactive overlay canvas using layered CSS so author
+  // position:absolute/fixed containers are never overridden by inline style.
+  injectPfxCss(doc);
   const addedHostClass = !container.classList?.contains?.('hr-pfx-host');
-  if (container.style && (!container.style.position || container.style.position === 'static')) {
-    container.style.position = 'relative';
-  }
   container.classList?.add?.('hr-pfx-host');
 
   const canvas = doc.createElement('canvas');
@@ -144,10 +154,10 @@ export function createParticleFx(options) {
     rafHandle = win.requestAnimationFrame(tick);
   }
 
-  function emitParticle(spec, ox, oy, overrides = {}, reduced = false) {
+  function emitParticle(spec, ox, oy, overrides = {}, reduced = false, suppressRing = true) {
     const shapeName = overrides.shape || spec.shape || 'circle';
-    // In reduced motion, suppress flash rings completely.
-    if (reduced && shapeName === 'ring') return false;
+    // In reduced motion, suppress burst flash rings completely (gentle ambient bubbles remain).
+    if (reduced && suppressRing && shapeName === 'ring') return false;
 
     const palette = Array.isArray(overrides.colors) && overrides.colors.length ? overrides.colors : spec.colors;
     const color = palette[Math.floor(rand() * palette.length)] || '#ffffff';
@@ -210,14 +220,15 @@ export function createParticleFx(options) {
       let count = layer.count;
       if (ov.count != null) {
         const req = Math.max(0, Math.floor(finite(ov.count, count)));
+        if (req === 0) continue;
         count = preset.layers.length === 1 ? req : Math.max(1, Math.round((req * layer.count) / Math.max(1, totalBase)));
       }
-      if (reduced) {
+      if (reduced && count > 0) {
         // Reduce particle volume by ~80% while preserving subtle readability.
         count = Math.max(layerShape === 'ring' ? 0 : 1, Math.round(count * 0.2));
       }
       for (let i = 0; i < count; i++) {
-        if (emitParticle(layer, ox, oy, ov, reduced)) spawned++;
+        if (emitParticle(layer, ox, oy, ov, reduced, true)) spawned++;
       }
     }
 
@@ -278,6 +289,7 @@ export function createParticleFx(options) {
           sy,
           { colors: em.colors || undefined, scale: em.scale, speed: em.speed },
           reduced,
+          false,
         );
       }
     }

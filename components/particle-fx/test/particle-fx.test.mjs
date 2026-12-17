@@ -23,8 +23,15 @@ function makeFakeCanvasDom({ width = 390, height = 844, dpr = 3, reducedMotion =
   let roDisconnected = false;
   let roCallback = null;
 
+  let _globalAlpha = 1;
   const ctx2d = {
-    globalAlpha: 1,
+    get globalAlpha() { return _globalAlpha; },
+    set globalAlpha(v) {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) {
+        throw new RangeError(`Canvas2D globalAlpha out of [0, 1] spec range: ${v}`);
+      }
+      _globalAlpha = v;
+    },
     fillStyle: '#fff',
     strokeStyle: '#fff',
     lineWidth: 1,
@@ -104,7 +111,7 @@ function makeFakeCanvasDom({ width = 390, height = 844, dpr = 3, reducedMotion =
     defaultView: win,
     head: null,
     createElement(tag) { return new FakeEl(tag, doc); },
-    getElementById() { return null; },
+    getElementById(id) { return doc.head?.children.find((n) => n.id === id) || null; },
   };
   doc.head = new FakeEl('head', doc);
   const container = new FakeEl('div', doc);
@@ -151,13 +158,16 @@ test('exports all 12 burst presets, 4 ambient presets, 6 shapes, and valid sfx-s
   }
 });
 
-test('mounts a pointer-events:none overlay canvas with dprCap and responds to resize', () => {
+test('mounts a pointer-events:none overlay canvas via @layer CSS (preserving CSS positioning) with dprCap', () => {
   const env = makeFakeCanvasDom({ width: 390, height: 844, dpr: 3 });
   const fx = createParticleFx({ container: env.container, dprCap: 2, autoLoop: false });
   const canvas = env.container.children.find((c) => c.tagName === 'CANVAS');
   assert.ok(canvas, 'canvas mounted inside container');
   assert.equal(canvas.style.pointerEvents, 'none');
   assert.equal(canvas.getAttribute('aria-hidden'), 'true');
+  assert.equal(env.container.style.position, undefined, 'must not clobber author CSS positioning via inline style');
+  assert.equal(env.container.classList.contains('hr-pfx-host'), true);
+  assert.equal(env.container.ownerDocument.head.children.filter((n) => n.id === 'hr-comp-particle-fx-css').length, 1);
   assert.equal(canvas.width, 390 * 2, 'dpr capped at 2');
   assert.equal(canvas.height, 844 * 2);
 
@@ -167,6 +177,7 @@ test('mounts a pointer-events:none overlay canvas with dprCap and responds to re
 
   fx.destroy();
   assert.equal(env.container.children.length, 0);
+  assert.equal(env.container.classList.contains('hr-pfx-host'), false);
   assert.equal(env.isRoDisconnected(), true);
   assert.equal(env.listenerCount(), 0);
 });
@@ -270,12 +281,24 @@ test('shares dt cleanly with official/game-juice (freezes during hitstop) and sy
   assert.equal(sfxLog[0][0], 'explosion');
   assert.ok(fx.activeCount > 0, 'juice.cue spawned explosion particles');
 
-  // During hitstop, juice.step returns 0 so fx.step(0) freezes particles in place
+  // During hitstop, juice.step returns 0 so fx.step(0) draws freshly burst particles on frame 0
+  // while keeping them frozen in place (same-frame audio-visual sync).
   const dt0 = juice.step(16);
   assert.equal(dt0, 0);
-  const opsBefore = env.drawOps.length;
+  env.clearOps();
   fx.step(dt0);
-  assert.ok(env.drawOps.length >= opsBefore);
+  const paintOps = env.drawOps.filter((op) => op[0] === 'arc' || op[0] === 'fillRect' || op[0] === 'stroke' || op[0] === 'fill');
+  assert.ok(paintOps.length > 0, 'freshly burst particles must render visibly on frame 0 during hitstop');
+
+  // Verify count: 0 spawns zero particles and ambient bubbles still emit gently in reducedMotion
+  fx.clear();
+  assert.equal(fx.burst('explosion', 100, 100, { count: 0 }).spawned, 0);
+  assert.equal(fx.activeCount, 0);
+  fx.setReducedMotion(true);
+  const bub = fx.ambient('bubbles', { rate: 60 });
+  fx.step(100);
+  assert.ok(fx.activeCount > 0, 'ambient bubbles still emit gently in reduced motion (no empty rAF spin)');
+  bub.stop();
 
   juice.destroy();
   fx.destroy();

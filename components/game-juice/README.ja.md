@@ -103,5 +103,5 @@ fx.step(dt);
 - `floatingText({ text, x, y, preset?: 'damage'|'crit'|'heal'|'coin'|'combo'|'info', color?, scale?, durationMs? })`：`textContent` のみを使用し固定 DOM プールを再利用します。
 - `tween({ from, to, durationMs, ease?, onUpdate, onDone?, ignoreHitstop? })`（`linear`、`outCubic`、`inOutQuad`、`outBack`、`outElastic`、`outBounce`）
 - `punch(el | (scale) => void, { scale?, durationMs?, ease? })`
-- `impact(opts)`、`cue(preset, overrides?)`、`setSfx(sfx)`、`setParticles(fx)`、`setReducedMotion(on)`、`destroy()`
+- `impact(opts)`、`cue(preset, overrides?)`、 `clear()`、 `setSfx(sfx)`、`setParticles(fx)`、`setReducedMotion(on)`、`destroy()`
 - CSS カスタムプロパティ（`JUICE_CSS_VARS`）：`--hr-juice-font`、`--hr-juice-stroke`、`--hr-juice-damage`、`--hr-juice-crit`、`--hr-juice-heal`、`--hr-juice-coin`、`--hr-juice-combo`、`--hr-juice-info`。

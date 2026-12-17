@@ -103,5 +103,5 @@ fx.step(dt);
 - `floatingText({ text, x, y, preset?: 'damage'|'crit'|'heal'|'coin'|'combo'|'info', color?, scale?, durationMs? })`：僅用 `textContent` 寫字並複用固定 DOM 池。
 - `tween({ from, to, durationMs, ease?, onUpdate, onDone?, ignoreHitstop? })`（`linear`、`outCubic`、`inOutQuad`、`outBack`、`outElastic`、`outBounce`）
 - `punch(el | (scale) => void, { scale?, durationMs?, ease? })`
-- `impact(opts)`、`cue(preset, overrides?)`、`setSfx(sfx)`、`setParticles(fx)`、`setReducedMotion(on)`、`destroy()`
+- `impact(opts)`、`cue(preset, overrides?)`、 `clear()`、 `setSfx(sfx)`、`setParticles(fx)`、`setReducedMotion(on)`、`destroy()`
 - 飄字樣式可用 CSS 變數自訂（`JUICE_CSS_VARS`）：`--hr-juice-font`、`--hr-juice-stroke`、`--hr-juice-damage`、`--hr-juice-crit`、`--hr-juice-heal`、`--hr-juice-coin`、`--hr-juice-combo`、`--hr-juice-info`。

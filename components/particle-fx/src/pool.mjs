@@ -138,7 +138,8 @@ export function createParticlePool(maxParticles) {
 
     for (let i = 0; i < count; i++) {
       const t = age[i] / maxLife[i];
-      const alpha = t < 0.08 ? t / 0.08 : Math.max(0, 1 - ((t - 0.15) / 0.85));
+      // Visible immediately on frame 0 (including during hitstop when dt === 0), strictly in [0, 1].
+      const alpha = t < 0.15 ? 1 : Math.max(0, Math.min(1, 1 - (t - 0.15) / 0.85));
       if (alpha <= 0.01) continue;
 
       const s = size[i] + (endSize[i] - size[i]) * t;

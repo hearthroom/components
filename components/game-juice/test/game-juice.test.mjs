@@ -213,15 +213,25 @@ test('hitstop clamps duration to 250ms and prevents deadlock under rapid repeate
   assert.ok(frozenFrames >= 14 && frozenFrames <= 16, `expected ~15 frozen frames (250ms), got ${frozenFrames}`);
   assert.ok(advancingFrames >= 14, 'must resume advancing after <=250ms');
 
-  // Spam hitstop every single frame for 120 frames (~2 seconds): must never deadlock
+  // Spam hitstop every single frame for 120 frames (~2 seconds):
+  // must never deadlock AND no single continuous freeze streak may exceed 250ms.
   let totalFrozenMs = 0;
   let totalAdvancedMs = 0;
+  let streakMs = 0;
+  let maxStreakMs = 0;
   for (let i = 0; i < 120; i++) {
     juice.hitstop(200);
     const dt = juice.step(16);
-    if (dt === 0) totalFrozenMs += 16;
-    else totalAdvancedMs += dt;
+    if (dt === 0) {
+      totalFrozenMs += 16;
+      streakMs += 16;
+      if (streakMs > maxStreakMs) maxStreakMs = streakMs;
+    } else {
+      totalAdvancedMs += dt;
+      streakMs = 0;
+    }
   }
+  assert.ok(maxStreakMs <= 256, `single continuous freeze streak must stay <=250ms, got ${maxStreakMs}ms`);
   assert.ok(totalAdvancedMs >= 900, `anti-deadlock must guarantee visual progress under hitstop spam, got ${totalAdvancedMs}ms`);
   assert.ok(totalFrozenMs <= 1000, `frozen budget must stay bounded, got ${totalFrozenMs}ms`);
   juice.destroy();
@@ -500,4 +510,78 @@ test('supports all four renderer wiring patterns (DOM, Canvas 2D, Phaser, Three)
   cam3.rotation.z = s3.angleDeg * Math.PI / 180;
   assert.ok(Math.abs(cam3.position.x) + Math.abs(cam3.position.y - 5) + Math.abs(cam3.rotation.z) > 0);
   threeJuice.destroy();
+});
+
+test('overlapping DOM flashes keep hr-juice-flash-host until all finish (real HTMLCollection safe)', () => {
+  const { doc, container } = makeFakeDom();
+  const el = doc.createElement('div');
+  // Simulate real browser HTMLCollection (no .some method)
+  const rawChildren = el.children;
+  Object.defineProperty(el, 'children', {
+    get() { return { length: rawChildren.length, [Symbol.iterator]: () => rawChildren[Symbol.iterator]() }; },
+  });
+  el.appendChild = (c) => { c.parentNode = el; rawChildren.push(c); return c; };
+  el.removeChild = (c) => { const i = rawChildren.indexOf(c); if (i >= 0) rawChildren.splice(i, 1); c.parentNode = null; return c; };
+  container.appendChild(el);
+
+  const juice = createJuice({ container });
+  juice.flash(el, { durationMs: 40, color: '#fff' });
+  juice.flash(el, { durationMs: 120, color: '#f00' });
+  assert.equal(el.classList.contains('hr-juice-flash-host'), true);
+  // After 50ms: flash 1 done, flash 2 still active -> host class MUST remain
+  juice.step(50);
+  assert.equal(el.classList.contains('hr-juice-flash-host'), true);
+  // After another 100ms: both done -> host class cleanly removed
+  juice.step(100);
+  assert.equal(el.classList.contains('hr-juice-flash-host'), false);
+  juice.destroy();
+});
+
+test('applyShake and punch compose transforms cleanly without leaving stale transform on shared element', () => {
+  const { doc, container } = makeFakeDom();
+  const el = doc.createElement('div');
+  el.style.transform = 'translateX(4px)';
+  container.appendChild(el);
+
+  const juice = createJuice({ container, shakeTarget: el });
+  juice.cue('explode', { punchTarget: el, punchDurationMs: 120 });
+  juice.step(16);
+  juice.applyShake();
+  assert.ok(el.style.transform.includes('translateX(4px)'));
+  assert.ok(el.style.transform.includes('translate3d('));
+  assert.ok(el.style.transform.includes('scale('));
+
+  // Step until both shake and punch completely finish
+  for (let i = 0; i < 90; i++) {
+    juice.step(16);
+    juice.applyShake();
+  }
+  assert.equal(el.style.transform, 'translateX(4px)', 'base transform restored with zero leftover shake/punch');
+  juice.destroy();
+});
+
+test('tween self-cancel on final step suppresses onDone; impact merges preset sfxOpts; clear resets active effects', () => {
+  const { container } = makeFakeDom();
+  const sfxLog = [];
+  const juice = createJuice({ container, sfx: { play: (n, o) => sfxLog.push([n, o]) } });
+
+  let doneFired = false;
+  let handle;
+  handle = juice.tween({
+    from: 0, to: 10, durationMs: 50,
+    onUpdate(v) { if (v >= 10) handle.cancel(); },
+    onDone() { doneFired = true; },
+  });
+  juice.step(60);
+  assert.equal(doneFired, false, 'cancelling inside final onUpdate suppresses onDone');
+
+  juice.impact({ preset: 'hit', sfxOpts: { pan: -0.5 } });
+  assert.deepEqual(sfxLog[0], ['hit', { vary: 0.1, pan: -0.5 }]);
+
+  juice.cue('explode', { x: 50, y: 50, text: 'HI' });
+  assert.ok(juice.activeCount > 0);
+  juice.clear();
+  assert.equal(juice.activeCount, 0);
+  assert.deepEqual(juice.shakeOffset(), { x: 0, y: 0, angleDeg: 0, trauma: 0 });
+  juice.destroy();
 });

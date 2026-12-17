@@ -4,7 +4,7 @@
 
 import { EASINGS, resolveEase } from './easings.mjs';
 import { JUICE_PRESETS, JUICE_PRESET_NAMES, FLOATING_TEXT_PRESETS, JUICE_CSS_VARS } from './presets.mjs';
-import { createFloatingPool, attachDomFlash, isElementLike } from './dom.mjs';
+import { createFloatingPool, attachDomFlash, isElementLike, setTransformSlot } from './dom.mjs';
 
 export { EASINGS, JUICE_PRESETS, JUICE_PRESET_NAMES, FLOATING_TEXT_PRESETS, JUICE_CSS_VARS };
 
@@ -96,11 +96,11 @@ export function createJuice(options = {}) {
   let shakeClock = 0;
   let shakeSeed = 1.17;
   let appliedShakeTarget = null;
-  let appliedShakeBaseTransform = '';
 
   // Hitstop & anti-deadlock budget state.
   let hitstopRemaining = 0;
   let hitstopCooldown = 0;
+  let freezeStreakMs = 0;
   let elapsedRealMs = 0;
   const frozenHistory = []; // Array<{ at: number, ms: number }>
 
@@ -130,20 +130,20 @@ export function createJuice(options = {}) {
     return sum;
   }
 
+  function restoreAppliedShake() {
+    if (appliedShakeTarget) {
+      setTransformSlot(appliedShakeTarget, 'shake', '');
+      appliedShakeTarget = null;
+    }
+  }
+
   function clearMotionState() {
     trauma = 0;
     shakeDirX = 0;
     shakeDirY = 0;
     hitstopRemaining = 0;
+    freezeStreakMs = 0;
     restoreAppliedShake();
-  }
-
-  function restoreAppliedShake() {
-    if (appliedShakeTarget && isElementLike(appliedShakeTarget)) {
-      appliedShakeTarget.style.transform = appliedShakeBaseTransform;
-    }
-    appliedShakeTarget = null;
-    appliedShakeBaseTransform = '';
   }
 
   function countActive() {
@@ -229,13 +229,10 @@ export function createJuice(options = {}) {
       if (appliedShakeTarget === target) restoreAppliedShake();
       return off;
     }
-    if (appliedShakeTarget !== target) {
-      restoreAppliedShake();
-      appliedShakeTarget = target;
-      appliedShakeBaseTransform = target.style.transform || '';
-    }
+    if (appliedShakeTarget && appliedShakeTarget !== target) restoreAppliedShake();
+    appliedShakeTarget = target;
     const delta = `translate3d(${off.x.toFixed(2)}px, ${off.y.toFixed(2)}px, 0) rotate(${off.angleDeg.toFixed(2)}deg)`;
-    target.style.transform = appliedShakeBaseTransform ? `${appliedShakeBaseTransform} ${delta}` : delta;
+    setTransformSlot(target, 'shake', delta);
     return off;
   }
 
@@ -243,14 +240,14 @@ export function createJuice(options = {}) {
     if (destroyed || isReduced() || maxHitstopMs <= 0) return;
     const req = finite(durationMs, 0);
     if (req <= 0) return;
-    // Anti-deadlock: enforce recovery cooldown after a freeze ends, and cap cumulative
-    // frozen time inside a rolling 1s window so rapid hits never lock dt === 0.
+    // Anti-deadlock: enforce recovery cooldown after a freeze ends, cap each continuous
+    // freeze streak at maxHitstopMs (<=250ms), and cap cumulative freeze per rolling 1s.
     if (hitstopCooldown > 0 && hitstopRemaining <= 0) return;
-    const used = recentFrozenMs();
-    const budgetLeft = Math.max(0, HITSTOP_WINDOW_BUDGET_MS - used - hitstopRemaining);
-    if (budgetLeft <= 0) return;
-    const clamped = Math.min(req, maxHitstopMs);
-    const allowed = Math.min(clamped, hitstopRemaining + budgetLeft);
+    const streakLeft = Math.max(0, maxHitstopMs - freezeStreakMs);
+    const budgetLeft = Math.max(0, HITSTOP_WINDOW_BUDGET_MS - recentFrozenMs() - hitstopRemaining);
+    const maxAdditional = Math.min(streakLeft, hitstopRemaining + budgetLeft);
+    if (maxAdditional <= hitstopRemaining) return;
+    const allowed = Math.min(req, maxAdditional);
     if (allowed > hitstopRemaining) hitstopRemaining = allowed;
     ensureAutoLoop();
   }
@@ -348,7 +345,7 @@ export function createJuice(options = {}) {
         const p = Math.min(1, rec.age / rec.durationMs);
         const eased = p >= 1 ? 1 : easeFn(p);
         tOpts.onUpdate(from + (to - from) * eased);
-        if (p >= 1) {
+        if (p >= 1 && active) {
           active = false;
           tweens.delete(rec);
           tOpts.onDone?.();
@@ -372,9 +369,7 @@ export function createJuice(options = {}) {
     const isEl = !isFn && isElementLike(target);
     if (!isFn && !isEl) return { cancel() {} };
 
-    // Re-triggering the same target cleanly cancels the previous punch without drift.
     const existing = punches.get(target);
-    const baseTransform = existing ? existing.baseTransform : (isEl ? (target.style.transform || '') : '');
     if (existing) existing.cancel(true);
 
     const reduced = isReduced();
@@ -385,14 +380,13 @@ export function createJuice(options = {}) {
     let active = true;
     const applyScale = (sc) => {
       if (isFn) target(sc);
-      else if (Math.abs(sc - 1) < 1e-4) target.style.transform = baseTransform;
-      else target.style.transform = baseTransform ? `${baseTransform} scale(${sc.toFixed(3)})` : `scale(${sc.toFixed(3)})`;
+      else if (Math.abs(sc - 1) < 1e-4) setTransformSlot(target, 'punch', '');
+      else setTransformSlot(target, 'punch', `scale(${sc.toFixed(3)})`);
     };
 
     const rec = {
       age: 0,
       durationMs,
-      baseTransform,
       step(dt) {
         if (!active) return;
         rec.age += dt;
@@ -401,11 +395,11 @@ export function createJuice(options = {}) {
         applyScale(sc);
         if (p >= 1) rec.cancel(false);
       },
-      cancel(keepBase = false) {
+      cancel(keepSlot = false) {
         if (!active) return;
         active = false;
         punches.delete(target);
-        if (!keepBase) applyScale(1);
+        if (!keepSlot) applyScale(1);
       },
     };
     punches.set(target, rec);
@@ -465,7 +459,8 @@ export function createJuice(options = {}) {
     if (!iOpts || typeof iOpts !== 'object') return { preset: null, sfx: null, sfxOpts: null, particle: null };
     const presetName = typeof iOpts.preset === 'string' && JUICE_PRESETS[iOpts.preset] ? iOpts.preset : null;
     const base = presetName ? JUICE_PRESETS[presetName] : {};
-    return fireEffects({ ...base, ...iOpts }, presetName);
+    const mergedSfxOpts = iOpts.sfxOpts ? { ...(base.sfxOpts || {}), ...iOpts.sfxOpts } : base.sfxOpts;
+    return fireEffects({ ...base, ...iOpts, sfxOpts: mergedSfxOpts }, presetName);
   }
 
   function cue(presetName, overrides = {}) {
@@ -506,17 +501,21 @@ export function createJuice(options = {}) {
     if (pool) pool.step(raw);
     for (const rec of [...punches.values()]) rec.step(raw);
 
-    // 5. Hitstop freeze window with anti-deadlock accounting.
+    // 5. Hitstop freeze window with strict single-streak and rolling-window anti-deadlock bounds.
     let visualDt = raw * timeScale;
-    if (hitstopRemaining > 0) {
-      const consumed = Math.min(hitstopRemaining, raw);
+    if (hitstopRemaining > 0 && freezeStreakMs < maxHitstopMs) {
       hitstopRemaining = Math.max(0, hitstopRemaining - raw);
-      frozenHistory.push({ at: elapsedRealMs, ms: consumed });
+      freezeStreakMs += raw;
+      frozenHistory.push({ at: elapsedRealMs, ms: raw });
       pruneFrozenHistory();
-      if (hitstopRemaining === 0) hitstopCooldown = HITSTOP_RECOVERY_COOLDOWN_MS;
+      if (hitstopRemaining === 0 || freezeStreakMs >= maxHitstopMs) {
+        hitstopRemaining = 0;
+        hitstopCooldown = HITSTOP_RECOVERY_COOLDOWN_MS;
+      }
       visualDt = 0;
-    } else if (hitstopCooldown > 0) {
-      hitstopCooldown = Math.max(0, hitstopCooldown - raw);
+    } else {
+      freezeStreakMs = 0;
+      if (hitstopCooldown > 0) hitstopCooldown = Math.max(0, hitstopCooldown - raw);
     }
 
     // 6. Tweens advance on visualDt (or real time when ignoreHitstop is set).
@@ -526,6 +525,21 @@ export function createJuice(options = {}) {
     }
 
     return visualDt;
+  }
+
+  function clear() {
+    if (destroyed) return;
+    clearMotionState();
+    hitstopCooldown = 0;
+    timeScale = 1;
+    timeScaleRemaining = 0;
+    for (const rec of [...flashes]) rec.finish();
+    flashes.clear();
+    for (const rec of [...tweens]) rec.cancel();
+    tweens.clear();
+    for (const rec of [...punches.values()]) rec.cancel(false);
+    punches.clear();
+    pool?.clear();
   }
 
   function setReducedMotion(enabled) {
@@ -573,6 +587,7 @@ export function createJuice(options = {}) {
     punch,
     impact,
     cue,
+    clear,
     setSfx,
     setParticles,
     setReducedMotion,

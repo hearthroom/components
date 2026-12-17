@@ -1,5 +1,6 @@
 // DOM helpers for official/game-juice: deduplicated stylesheet, floating-text node pool,
-// and non-destructive flash overlay management. Never uses innerHTML.
+// WeakMap-tracked non-destructive flash overlays, and composed shake+punch transforms.
+// Never uses innerHTML.
 
 export const CSS_ID = 'hr-comp-game-juice-css';
 
@@ -14,6 +15,12 @@ const CSS = `@layer hr-comp{
 .hr-juice-flash{position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:17;will-change:opacity}
 }`;
 
+// Per-element reference counting for overlapping flashes (works with real HTMLCollection).
+const flashHostState = new WeakMap();
+
+// Shared per-element transform composer so applyShake() and punch() never clobber each other.
+const transformSlots = new WeakMap();
+
 export function injectJuiceCss(doc) {
   if (!doc || typeof doc.getElementById !== 'function' || !doc.head) return;
   if (doc.getElementById(CSS_ID)) return;
@@ -25,6 +32,27 @@ export function injectJuiceCss(doc) {
 
 export function isElementLike(target) {
   return !!target && typeof target === 'object' && typeof target.style === 'object' && target.style !== null;
+}
+
+export function setTransformSlot(el, slotName, value) {
+  if (!isElementLike(el)) return;
+  let rec = transformSlots.get(el);
+  if (!rec) {
+    if (!value) return;
+    rec = { base: el.style.transform || '', shake: '', punch: '' };
+    transformSlots.set(el, rec);
+  }
+  rec[slotName] = value || '';
+  if (!rec.shake && !rec.punch) {
+    el.style.transform = rec.base;
+    transformSlots.delete(el);
+    return;
+  }
+  const parts = [];
+  if (rec.base) parts.push(rec.base);
+  if (rec.shake) parts.push(rec.shake);
+  if (rec.punch) parts.push(rec.punch);
+  el.style.transform = parts.join(' ');
 }
 
 export function createFloatingPool(container, maxFloatingTexts) {
@@ -86,10 +114,8 @@ export function createFloatingPool(container, maxFloatingTexts) {
     let opacity = 1;
 
     if (slot.reduced) {
-      // Readable in-place fade without bounce or motion.
       opacity = p < 0.15 ? p / 0.15 : p > 0.7 ? Math.max(0, (1 - p) / 0.3) : 1;
     } else {
-      // Crisp pop-in overshoot, fast initial rise easing out, clean tail fade.
       const popT = Math.min(1, p / 0.18);
       const popEase = popT < 1 ? 0.55 + 0.62 * Math.sin(popT * Math.PI * 0.72) : 1;
       sc = slot.scale * popEase;
@@ -141,6 +167,15 @@ export function createFloatingPool(container, maxFloatingTexts) {
     return activeCount;
   }
 
+  function clear() {
+    for (const slot of slots) {
+      if (!slot.active) continue;
+      slot.active = false;
+      setActiveAttr(slot.node, '0');
+      slot.node.style.opacity = '0';
+    }
+  }
+
   function countActive() {
     let n = 0;
     for (const s of slots) if (s.active) n++;
@@ -157,27 +192,44 @@ export function createFloatingPool(container, maxFloatingTexts) {
     if (addedHostClass) container.classList?.remove?.('hr-juice-host');
   }
 
-  return { spawn, step, countActive, destroy };
+  return { spawn, step, clear, countActive, destroy };
 }
 
 export function attachDomFlash(el, color) {
   const doc = el.ownerDocument;
   if (!doc) return null;
   injectJuiceCss(doc);
-  const hadHostClass = el.classList?.contains?.('hr-juice-flash-host');
-  el.classList?.add?.('hr-juice-flash-host');
+
+  let hostRec = flashHostState.get(el);
+  if (!hostRec) {
+    const addedHostClass = !el.classList?.contains?.('hr-juice-flash-host');
+    el.classList?.add?.('hr-juice-flash-host');
+    hostRec = { count: 0, addedHostClass };
+    flashHostState.set(el, hostRec);
+  }
+  hostRec.count++;
+
   const overlay = doc.createElement('div');
   overlay.className = 'hr-juice-flash';
   overlay.setAttribute('aria-hidden', 'true');
   overlay.style.background = color;
   overlay.style.opacity = '0';
   el.appendChild(overlay);
+
+  let cleaned = false;
   return {
     setOpacity(v) { overlay.style.opacity = v.toFixed(3); },
     cleanup() {
+      if (cleaned) return;
+      cleaned = true;
       overlay.remove?.();
-      if (!hadHostClass && !el.children?.some?.((c) => c.className === 'hr-juice-flash')) {
-        el.classList?.remove?.('hr-juice-flash-host');
+      const rec = flashHostState.get(el);
+      if (rec) {
+        rec.count = Math.max(0, rec.count - 1);
+        if (rec.count === 0) {
+          if (rec.addedHostClass) el.classList?.remove?.('hr-juice-flash-host');
+          flashHostState.delete(el);
+        }
       }
     },
   };

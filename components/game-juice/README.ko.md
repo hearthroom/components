@@ -103,5 +103,5 @@ fx.step(dt);
 - `floatingText({ text, x, y, preset?: 'damage'|'crit'|'heal'|'coin'|'combo'|'info', color?, scale?, durationMs? })`: `textContent`만 쓰고 고정 DOM 풀을 재사용해요.
 - `tween({ from, to, durationMs, ease?, onUpdate, onDone?, ignoreHitstop? })` (`linear`, `outCubic`, `inOutQuad`, `outBack`, `outElastic`, `outBounce`)
 - `punch(el | (scale) => void, { scale?, durationMs?, ease? })`
-- `impact(opts)`, `cue(preset, overrides?)`, `setSfx(sfx)`, `setParticles(fx)`, `setReducedMotion(on)`, `destroy()`
+- `impact(opts)`, `cue(preset, overrides?)`, `clear()`, `setSfx(sfx)`, `setParticles(fx)`, `setReducedMotion(on)`, `destroy()`
 - CSS 변수(`JUICE_CSS_VARS`)로 스타일을 바꿀 수 있어요: `--hr-juice-font`, `--hr-juice-stroke`, `--hr-juice-damage`, `--hr-juice-crit`, `--hr-juice-heal`, `--hr-juice-coin`, `--hr-juice-combo`, `--hr-juice-info`.
