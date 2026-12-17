@@ -167,10 +167,13 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   async function plan(steps) {
-    if (runtime.busy) throw new Error('A turn is already running');
+    if (runtime.busy) throw busyError('A turn is already running');
+    if (runtime.restoring) throw busyError('A restore is in progress');
     if (!runtime.routeReady) throw new Error('Restore or start a new game first');
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS) throw new Error('Plan requires 1–16 steps');
     await runtime.probe();
+    if (runtime.busy) throw busyError('A turn is already running');
+    if (runtime.restoring) throw busyError('A restore is in progress');
     const revision = runtime.revision;
     const epoch = runtime.epoch;
     const ordered = steps.map(({ step, input, instance }) => {
@@ -768,6 +771,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
 
   async function exclusive(operation) {
     if (runtime.busy) throw busyError('A turn is already running');
+    if (runtime.restoring) throw busyError('A restore is in progress');
     const epoch = runtime.epoch;
     runtime.busy = true;
     controller = new AbortController();
@@ -793,19 +797,21 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   async function run(quoteOrSteps, options = {}) {
+    if (runtime.busy) throw busyError('A turn is already running');
+    if (runtime.restoring) throw busyError('A restore is in progress');
     let steps;
     let maxCharge = null;
     if (Array.isArray(quoteOrSteps)) {
-      if (runtime.busy) throw new Error('A turn is already running');
       if (!runtime.routeReady) throw new Error('Restore or start a new game first');
       if (quoteOrSteps.length < 1 || quoteOrSteps.length > MAX_STEPS) throw new Error('Plan requires 1–16 steps');
       const startEpoch = runtime.epoch;
       const startRevision = runtime.revision;
       await runtime.probe();
-      if (runtime.busy) throw new Error('A turn is already running');
+      if (runtime.busy) throw busyError('A turn is already running');
       if (runtime.epoch !== startEpoch || runtime.revision !== startRevision || !runtime.routeReady) {
         throw new Error('Conversation changed');
       }
+      if (runtime.restoring) throw busyError('A restore is in progress');
       steps = quoteOrSteps.map(({ step, input, instance }) => {
         const defStep = getStep(step);
         if (!defStep) throw new Error('Unknown step');
@@ -946,6 +952,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     if (runtime.progressLock) return reportProgressLock();
     if (!runtime.capabilities().saves) return null;
     if (manual !== true) {
+      if (runtime.restoring) return null;
       const pending = saves.pending();
       return pending?.version === 1 && pending.steps[pending.offset] ? unresolvedResult(pending) : null;
     }
@@ -1054,6 +1061,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
 
   async function call(stepName, input, options = {}) {
     const step = getStep(stepName);
+    if (runtime.restoring) throw busyError('A restore is in progress');
     if (!step || step.channel !== 'context' || runtime.busy || !runtime.routeReady) {
       throw new Error('Cannot run direct context step right now');
     }
@@ -1091,6 +1099,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   async function narrate(id, variables, options = {}) {
     if (runtime.disposed) throw abortError('Game disposed');
     if (runtime.busy) throw busyError('A turn is already running');
+    if (runtime.restoring) throw busyError('A restore is in progress');
     if (!runtime.routeReady) throw new Error('Restore or start a new game first');
     if (!runtime.capabilities().contexts) throw new Error('Missing contexts capability');
     if (options.signal?.aborted) throw abortError('Narration aborted');

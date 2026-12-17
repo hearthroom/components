@@ -937,7 +937,7 @@ export function saveSystem(runtime) {
   }
 
   async function guardedCheckpoint(label) {
-    if (runtime.busy || runtime.progressLock) return { ok: false, reason: 'denied' };
+    if (runtime.busy || runtime.restoring || runtime.progressLock) return { ok: false, reason: 'denied' };
     const epoch = runtime.epoch;
     const result = await checkpoint(label);
     if (result.ok && epoch === runtime.epoch && currentJournal()?.completed) {
@@ -1017,15 +1017,18 @@ export function saveSystem(runtime) {
     if (runtime.busy || runtime.progressLock) return false;
     runtime.missingSave = null;
     const epoch = ++runtime.epoch;
+    runtime.restoreEpoch = epoch;
+    const stale = () => epoch !== runtime.epoch || runtime.busy || Boolean(runtime.progressLock);
+    const finishRestore = () => { if (runtime.restoreEpoch === epoch) runtime.restoreEpoch = null; };
     runtime.abortNarration?.('conversation_changed');
     emit('route:invalidate', { reason: 'restore' });
     let hasLocal = false;
     let matchesLocal = false;
     try {
       await settle.wait();
-      if (epoch !== runtime.epoch) return false;
+      if (stale()) return false;
       const now = await capture({ context: manual === true });
-      if (epoch !== runtime.epoch) return false;
+      if (stale()) return false;
       if (!now) {
         currentPosition = undefined;
         if (mayHaveStoredData()) {
@@ -1042,37 +1045,43 @@ export function saveSystem(runtime) {
       hasLocal = Boolean(now && runtime.capabilities().saves && hasLocalJournal(now.position));
       matchesLocal = journalMatches;
       if (!slot && journal?.compact && journalMatches && await pendingBase(journal, now, epoch)) return true;
+      if (stale()) return false;
       for (const entry of entries) {
         const found = await readSnapshot(entry);
+        if (stale()) return false;
         if (!found) continue;
         if (now && found.record.position.conversation === now.position.conversation) hasLocal = true;
         if (!positionMatches(found.record.position, now)) continue;
         matchesLocal = true;
         available.push(found);
         if (slot && entry.slot !== slot) continue;
-        if (runtime.epoch !== epoch) return false;
         if (paidConflict(found.record.position)) continue;
+        finishRestore();
         adoptPosition(found.record.position);
         runtime.adopt(found.machine, baseline(found.record));
         return true;
       }
       if (!slot && manual === true && now) {
         const result = await coldReplay(now, available);
-        if (runtime.epoch !== epoch) return false;
+        if (stale()) return false;
         // Without a replay baseline nothing in the observed paid history has been restored.
         const represented = result?.position ?? { ...now.position, paid: [], mainReceipt: null, mainReceiptRevision: null };
         if (paidConflict(represented)) {
+          finishRestore();
           runtime.lockProgress('progress_unverified');
           return false;
         }
         if (result) {
+          finishRestore();
           adoptPosition(result.position);
           runtime.adopt(result.machine, result.base, result.rows, result.replayBase);
           return true;
         }
       }
-    } catch { /* invalid or unavailable storage has no authoritative state */ }
-    if (runtime.epoch === epoch) {
+    } catch { /* invalid or unavailable storage has no authoritative state */ } finally {
+      finishRestore();
+    }
+    if (!stale()) {
       const localSlotMismatch = hasLocal && !matchesLocal;
       runtime.missingSave = { type: 'save:missing', localSlotMismatch };
       emit('save:missing', { localSlotMismatch });
@@ -1081,7 +1090,7 @@ export function saveSystem(runtime) {
   }
 
   async function historyAvailable() {
-    if (runtime.busy || runtime.progressLock || !currentPosition || !runtime.capabilities().saves ||
+    if (runtime.busy || runtime.restoring || runtime.progressLock || !currentPosition || !runtime.capabilities().saves ||
         !sdk.context?.instances || !sdk.context.list || !sdk.capabilities?.().contexts) return null;
     const position = currentPosition;
     const epoch = runtime.epoch;
@@ -1152,8 +1161,9 @@ export function saveSystem(runtime) {
   async function pendingBase(task, now, epoch, { recovery = false } = {}) {
     const entry = task.frame ? null : index().entries.find((row) => row.slot === task.slot);
     const found = task.frame ? await readTurnFrame(task.frame, now) : entry ? await readSnapshot(entry) : null;
-    if (epoch !== runtime.epoch || !found || !positionMatches(task.position, now) ||
+    if (epoch !== runtime.epoch || (!recovery && (runtime.busy || runtime.progressLock)) || !found || !positionMatches(task.position, now) ||
         !positionMatches(found.record.position, now) || paidConflict(task.position, task.inFlight, recovery)) return false;
+    if (!recovery && runtime.restoreEpoch === epoch) runtime.restoreEpoch = null;
     adoptPosition(task.position);
     const machine = runtime.engine.replay(found.machine, task.commands);
     machine.turn = Math.max(machine.turn, task.turn);

@@ -71,7 +71,8 @@ export function createGame(def, sdk, options = {}) {
     def, sdk, engine, machine, emit, capabilities, probe,
     componentSaveVersions: clone({ 'official/game-core': 1, ...options.componentSaveVersions }),
     replayBase: machine, base: { kind: 'initial', seed, g: 0 }, rows: [], carry: [], sentThrough: 0,
-    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, disposed: false, routeReady: true, progressLock: null, missingSave: null,
+    execution: executionId(), revision: 0, epoch: 0, restoreEpoch: null, busy: false, broken: false, disposed: false, routeReady: true, progressLock: null, missingSave: null,
+    get restoring() { return runtime.restoreEpoch !== null && runtime.restoreEpoch === runtime.epoch; },
     adopt(next, base, rows = [], original = next, execution = executionId(), sentThrough = next.g, notify = true) {
       runtime.machine = next;
       runtime.routeReady = true;
@@ -151,6 +152,7 @@ export function createGame(def, sdk, options = {}) {
     get locked() { return runtime.progressLock?.rows.at(-1).error ?? null; },
     dispatch(name, args, { source = 'player' } = {}) {
       if (runtime.busy) return { ok: false, error: 'A turn is in progress' };
+      if (runtime.restoring) return { ok: false, error: 'A restore is in progress' };
       if (!runtime.routeReady || saves.stateBehind()) return { ok: false, error: 'Restore or start a new game first' };
       return runtime.commit(name, args, source);
     },

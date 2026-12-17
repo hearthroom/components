@@ -2171,3 +2171,126 @@ test('1.0.6: hidden context pagination fails closed on page > 0 CONTEXT_UNAVAILA
   await gUnadmitted.turn.cancel({ discardPending: true });
   assert.equal(gUnadmitted.turn.pending(), null);
 });
+
+test('1.0.6: restore() and turn.run() are mutually exclusive (107259 boot race regression)', { timeout: 3000 }, async () => {
+  const { f, def } = hiddenContextFixture();
+  // Seed a saved game (value=4) in storage
+  const seedGame = createGame(def, f.sdk, { seed: 'race-seed' });
+  assert.equal((await seedGame.turn.run([{ step: 'resolve' }, { step: 'resolve' }])).rows.length, 2);
+  assert.equal(seedGame.state.value, 4);
+
+  // Reopen with a slow archive.list() so initial restore() stays in-flight (107259 timing)
+  const releaseArchive = Promise.withResolvers();
+  const origArchive = f.sdk.archive.list;
+  let holdArchive = true;
+  f.sdk.archive.list = async () => {
+    if (holdArchive) {
+      holdArchive = false;
+      await releaseArchive.promise;
+    }
+    return origArchive();
+  };
+  const runsBefore = f.calls.filter(([k]) => k === 'run').length;
+
+  const reopened = createGame(def, f.sdk, { seed: 'fresh-boot' });
+  let dispatchedInRestoreEvent = false;
+  reopened.on('state:change', (ev) => {
+    if (ev.reason === 'restore' && !dispatchedInRestoreEvent) {
+      dispatchedInRestoreEvent = true;
+      assert.equal(reopened.dispatch('move', { by: 1 }).ok, true);
+    }
+  });
+  const restorePromise = reopened.save.restore();
+
+  // While restore() is in-flight, turn.run / turn.plan / ai.narrate / dispatch / checkpoint must all be refused
+  await assert.rejects(
+    reopened.turn.run([{ step: 'resolve' }]),
+    (err) => err?.code === 'BUSY',
+  );
+  await assert.rejects(
+    reopened.turn.plan([{ step: 'resolve' }]),
+    (err) => err?.code === 'BUSY',
+  );
+  await assert.rejects(
+    reopened.ai.narrate('narrator', {}),
+    (err) => err?.code === 'BUSY',
+  );
+  assert.equal(reopened.dispatch('move', { by: 1 }).ok, false);
+  assert.equal((await reopened.save.checkpoint()).ok, false);
+  assert.equal(f.calls.filter(([k]) => k === 'run').length, runsBefore);
+
+  // Completing restore() adopts the saved state (value=4), allows synchronous state:change dispatch (+1 -> 5), and unblocks
+  releaseArchive.resolve();
+  assert.equal(await restorePromise, true);
+  assert.equal(dispatchedInRestoreEvent, true);
+  assert.equal(reopened.state.value, 5);
+  assert.equal(reopened.dispatch('move', { by: 1 }).ok, true);
+  assert.equal(reopened.state.value, 6);
+});
+
+test('1.0.6: restore() called during an active turn.run() returns false without overwriting state, and startNew() / second restore() preserve mutex', { timeout: 3000 }, async () => {
+  const { f, def, recordHidden } = hiddenContextFixture();
+  const game = createGame(def, f.sdk, { seed: 'busy-restore' });
+  assert.equal(game.dispatch('move', { by: 3 }).ok, true);
+  assert.equal((await game.save.checkpoint()).ok, true);
+  assert.equal(game.dispatch('move', { by: 1 }).ok, true);
+
+  // Pause context.run mid-turn so runtime.busy === true
+  const runStarted = Promise.withResolvers();
+  const releaseRun = Promise.withResolvers();
+  f.sdk.context.run = async (context, vars, opts = {}) => {
+    runStarted.resolve();
+    await releaseRun.promise;
+    const callId = recordHidden(context, opts.instance ?? '', vars);
+    return { status: 'complete', text: 'ok', charged: 1, settled: true, callId, toolCall: { valid: true, name: 'move', args: { by: 2 } } };
+  };
+
+  const turnPromise = game.turn.run([{ step: 'resolve' }]);
+  await runStarted.promise;
+
+  // Calling restore() while turn.run() is active must return false and not touch state
+  assert.equal(await game.save.restore(), false);
+  releaseRun.resolve();
+  const turnResult = await turnPromise;
+  assert.equal(turnResult.rows[0].status, 'applied');
+  assert.equal(game.state.value, 6);
+
+  // Overlapping restore #1 and restore #2: #1 exiting must not clear restoring while #2 is still in-flight
+  const r1Gate = Promise.withResolvers();
+  const r2Gate = Promise.withResolvers();
+  const origArchive = f.sdk.archive.list;
+  let archiveCall = 0;
+  f.sdk.archive.list = async () => {
+    archiveCall++;
+    if (archiveCall === 1) await r1Gate.promise;
+    else if (archiveCall === 2) await r2Gate.promise;
+    return origArchive();
+  };
+  const restore1 = game.save.restore();
+  const restore2 = game.save.restore();
+  r1Gate.resolve();
+  assert.equal(await restore1, false);
+  // #2 is still in-flight -> turn.run must STILL be rejected with BUSY
+  await assert.rejects(game.turn.run([{ step: 'resolve' }]), (err) => err?.code === 'BUSY');
+  r2Gate.resolve();
+  assert.equal(await restore2, true);
+  assert.equal(game.state.value, 6);
+
+  // Slow restore() superseded by startNew() immediately unblocks dispatch/turn.run and does not adopt stale state
+  const releaseSlow = Promise.withResolvers();
+  let hold = true;
+  f.sdk.archive.list = async () => {
+    if (hold) {
+      hold = false;
+      await releaseSlow.promise;
+    }
+    return origArchive();
+  };
+  const slowRestore = game.save.restore();
+  assert.equal(game.save.startNew('fresh-seed'), true);
+  assert.equal(game.state.value, 0);
+  assert.equal(game.dispatch('move', { by: 9 }).ok, true);
+  releaseSlow.resolve();
+  assert.equal(await slowRestore, false);
+  assert.equal(game.state.value, 9);
+});

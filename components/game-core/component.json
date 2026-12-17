@@ -57,8 +57,8 @@
     },
     {
       "path": "dist/index.mjs",
-      "bytes": 194270,
-      "sha256": "4ea94c90e368487c252453be5ecb2a5bee833b32917257e3536900aa42349529",
+      "bytes": 195059,
+      "sha256": "91a0dd72005a7e5cb9f50971bf6041d0dd44f5894a5855fa525a8078cc42a0a5",
       "license": "MIT"
     }
   ],
