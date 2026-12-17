@@ -41,21 +41,77 @@ async function readHistoryOnce(sdk, content) {
   return null;
 }
 
-async function readContexts(sdk) {
+function normalizeScope(scope) {
+  if (!scope || typeof scope.context !== 'string' || !scope.context) return null;
+  return {
+    context: scope.context,
+    instance: typeof scope.instance === 'string' ? scope.instance : '',
+    source: typeof scope.source === 'string' && scope.source ? scope.source : 'card',
+  };
+}
+
+function parseScopeKey(key) {
+  if (typeof key !== 'string') return null;
+  try {
+    const parsed = JSON.parse(key);
+    if (Array.isArray(parsed) && parsed.length === 3 &&
+        typeof parsed[0] === 'string' && parsed[0] &&
+        typeof parsed[1] === 'string' &&
+        typeof parsed[2] === 'string' && parsed[2]) {
+      return { context: parsed[0], instance: parsed[1], source: parsed[2] };
+    }
+  } catch { /* ignore malformed scope key */ }
+  return null;
+}
+
+async function readContextEntries(sdk, { context, instance, source }, optional) {
+  const entries = [];
+  let afterSeq = 0;
+  for (;;) {
+    let page;
+    try {
+      page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
+    } catch (error) {
+      // Hidden (visible:false) contexts are omitted from sdk.context.instances(), so
+      // candidate scopes are probed directly via sdk.context.list (which sends
+      // includeHidden=1 on the play page). A CONTEXT_UNAVAILABLE error on the first
+      // page means that scope has no records in this conversation yet; any other
+      // error (e.g. NETWORK) must still fail closed.
+      if (optional && afterSeq === 0 && error?.code === 'CONTEXT_UNAVAILABLE') return null;
+      throw error;
+    }
+    entries.push(...page.entries);
+    if (page.entries.length < PAGE_LIMIT || page.nextAfterSeq <= afterSeq) break;
+    afterSeq = page.nextAfterSeq;
+  }
+  if (optional && !entries.length) return null;
+  return { context, instance, source, entries };
+}
+
+async function readContexts(sdk, extraScopes = []) {
   if (!sdk.capabilities?.().contexts) return [];
   if (!sdk.context?.instances || !sdk.context.list) return null;
-  const scopes = await sdk.context.instances();
-  return Promise.all(scopes.map(async ({ context, instance, source }) => {
-    const entries = [];
-    let afterSeq = 0;
-    for (;;) {
-      const page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
-      entries.push(...page.entries);
-      if (page.entries.length < PAGE_LIMIT || page.nextAfterSeq <= afterSeq) break;
-      afterSeq = page.nextAfterSeq;
-    }
-    return { context, instance, source, entries };
-  }));
+  const visible = await sdk.context.instances();
+  const seen = new Set();
+  const targets = [];
+  for (const scope of visible) {
+    const normalized = normalizeScope(scope);
+    if (!normalized) continue;
+    const key = contextKey(normalized);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push({ scope: normalized, optional: false });
+  }
+  for (const scope of extraScopes) {
+    const normalized = normalizeScope(scope);
+    if (!normalized) continue;
+    const key = contextKey(normalized);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push({ scope: normalized, optional: true });
+  }
+  const results = await Promise.all(targets.map(({ scope, optional }) => readContextEntries(sdk, scope, optional)));
+  return results.filter(Boolean);
 }
 
 export function contextKey(scope) {
@@ -170,8 +226,76 @@ export function saveSystem(runtime) {
   // receipt outranks its earlier admission even when the request seq is equal.
   const paidByConversation = new Map();
   const mainByConversation = new Map();
+  const observedScopes = new Map();
   let statePosition;
   let lastChecked;
+
+  function rememberScope(scope) {
+    const normalized = normalizeScope(scope);
+    if (!normalized) return;
+    const key = contextKey(normalized);
+    if (!observedScopes.has(key) && observedScopes.size >= 128) {
+      observedScopes.delete(observedScopes.keys().next().value);
+    }
+    observedScopes.set(key, normalized);
+  }
+
+  function rememberPositionScopes(position) {
+    if (!position) return;
+    for (const row of position.contexts ?? []) rememberScope(parseScopeKey(row?.key));
+    for (const row of position.paid ?? []) rememberScope(parseScopeKey(row?.key));
+  }
+
+  function collectKnownScopes(extraScopes = [], { includeDeclared = false } = {}) {
+    const scopes = [...observedScopes.values()];
+    for (const scope of extraScopes) {
+      const normalized = normalizeScope(scope);
+      if (normalized) {
+        rememberScope(normalized);
+        scopes.push(normalized);
+      }
+    }
+    for (const pos of [currentPosition, statePosition]) {
+      for (const row of pos?.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+      for (const row of pos?.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+    }
+    for (const map of paidByConversation.values()) {
+      for (const cursor of map.values()) { const s = parseScopeKey(cursor?.key); if (s) scopes.push(s); }
+    }
+    if (runtime.capabilities().saves) {
+      try {
+        for (const task of journals()) {
+          if (task?.game !== def.id) continue;
+          if (task.inFlight?.channel === 'context') {
+            scopes.push({ context: task.inFlight.context, instance: task.inFlight.instance ?? '', source: 'card' });
+          }
+          for (const item of task.steps ?? []) {
+            const step = def.steps && Object.hasOwn(def.steps, item?.step) ? def.steps[item.step] : undefined;
+            if (step?.channel === 'context') {
+              scopes.push({ context: step.context, instance: item.instance ?? '', source: 'card' });
+            }
+          }
+          for (const pos of [task.position, task.frame?.position]) {
+            for (const row of pos?.contexts ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+            for (const row of pos?.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+          }
+        }
+      } catch { /* ignore unreadable pending storage while probing */ }
+      try {
+        for (const entry of index().entries) {
+          for (const row of entry?.position?.paid ?? []) { const s = parseScopeKey(row?.key); if (s) scopes.push(s); }
+        }
+      } catch { /* ignore unreadable index while probing */ }
+    }
+    if (includeDeclared) {
+      for (const step of Object.values(def.steps ?? {})) {
+        if (step?.channel === 'context' && typeof step.context === 'string' && step.context) {
+          scopes.push({ context: step.context, instance: '', source: 'card' });
+        }
+      }
+    }
+    return scopes;
+  }
 
   function sameRoute(a, b) {
     return a?.conversation === b?.conversation &&
@@ -200,6 +324,7 @@ export function saveSystem(runtime) {
   }
 
   function observePosition(position) {
+    rememberPositionScopes(position);
     observePaid(position);
     observeMainReceipt(position);
   }
@@ -599,12 +724,13 @@ export function saveSystem(runtime) {
     return { conversation, historyKey, ...(boundArchive && boundArchive !== conversation ? { archiveId: boundArchive } : {}) };
   }
 
-  async function capture({ context = true } = {}) {
+  async function capture({ context = true, scopes = [], includeDeclared = false } = {}) {
     const epoch = runtime.epoch;
+    const extraScopes = context ? collectKnownScopes(scopes, { includeDeclared }) : [];
     const [history, archive, contexts] = await Promise.all([
       readHistory(sdk).catch(() => null),
       readArchive(),
-      context ? readContexts(sdk).catch(() => null) : Promise.resolve([]),
+      context ? readContexts(sdk, extraScopes).catch(() => null) : Promise.resolve([]),
     ]);
     if (!contexts || epoch !== runtime.epoch) return null;
     const identity = await conversationIdentity(history, archive).catch(() => null);
@@ -696,7 +822,7 @@ export function saveSystem(runtime) {
 
   async function writeCheckpoint(label, frame, framePosition, epoch, completion, signal) {
     if (signal?.aborted || !runtime.routeReady || !runtime.capabilities().saves) return { ok: false, reason: 'denied' };
-    const now = await capture();
+    const now = await capture({ includeDeclared: !statePosition && !observedScopes.size });
     if (signal?.aborted || !now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
     const position = representedPosition(now.position, framePosition);
     if (paidConflict(position)) {
@@ -878,7 +1004,7 @@ export function saveSystem(runtime) {
     try {
       await settle.wait();
       if (epoch !== runtime.epoch) return false;
-      const now = await capture({ context: manual === true });
+      const now = await capture({ context: manual === true, includeDeclared: manual === true });
       if (epoch !== runtime.epoch) return false;
       if (!now) {
         currentPosition = undefined;
@@ -944,13 +1070,36 @@ export function saveSystem(runtime) {
     try {
       if (hasLocalJournal(position) !== false ||
           index().entries.some(entry => entry.conversation === position.conversation)) return null;
-      const scopes = await sdk.context.instances();
+      const visible = await sdk.context.instances();
       if (!current()) return null;
-      for (const { context, instance, source } of scopes) {
-        if ((source ?? 'card') !== 'card') continue;
+      const seen = new Set();
+      const targets = [];
+      for (const scope of visible) {
+        const normalized = normalizeScope(scope);
+        if (!normalized || normalized.source !== 'card') continue;
+        const key = contextKey(normalized);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        targets.push({ scope: normalized, optional: false });
+      }
+      for (const scope of collectKnownScopes([], { includeDeclared: true })) {
+        const normalized = normalizeScope(scope);
+        if (!normalized || normalized.source !== 'card') continue;
+        const key = contextKey(normalized);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        targets.push({ scope: normalized, optional: true });
+      }
+      for (const { scope: { context, instance, source }, optional } of targets) {
         let afterSeq = 0;
         for (;;) {
-          const page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
+          let page;
+          try {
+            page = await sdk.context.list(context, { instance, source, afterSeq, limit: PAGE_LIMIT });
+          } catch (error) {
+            if (optional && afterSeq === 0 && error?.code === 'CONTEXT_UNAVAILABLE') break;
+            throw error;
+          }
           if (!current()) return null;
           if (page.entries.some(entry => entry.role === 'user' &&
               typeof entry.vars?.hg?.operation === 'string' && entry.vars.hg.operation.startsWith(prefix))) return true;

@@ -122,6 +122,20 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   const getStep = (name) => def.steps && Object.hasOwn(def.steps, name) ? def.steps[name] : undefined;
   const code = (error) => error?.code ?? 'NETWORK';
 
+  function taskScopes(task) {
+    const scopes = [];
+    if (task?.inFlight?.channel === 'context') {
+      scopes.push({ context: task.inFlight.context, instance: task.inFlight.instance ?? '', source: 'card' });
+    }
+    for (const item of task?.steps ?? []) {
+      const step = getStep(item.step);
+      if (step?.channel === 'context') {
+        scopes.push({ context: step.context, instance: item.instance ?? '', source: 'card' });
+      }
+    }
+    return scopes;
+  }
+
   function resultOf(task) {
     return {
       rows: clone(task.rows),
@@ -385,7 +399,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         Object.assign(task.inFlight, { error: response.error, recoveryRefused: true, ...waitHint(response) });
         // Retry only the history read so a transient error cannot lose the
         // manual-only marker. Verify the route before updating its journal.
-        const confirmed = await captureAgainIfUnavailable(epoch);
+        const confirmed = await captureAgainIfUnavailable(epoch, taskScopes(task));
         if (epoch !== runtime.epoch || !saves.positionMatches(task.position, confirmed)) return 'unknown';
         if (hasLaterAdmission(task, confirmed)) return 'stale';
         if (signal.reason === USER_CANCEL) task.cancelledPending = true;
@@ -412,7 +426,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         }
       }
       if (response.status !== 'admission_denied') {
-        const confirmed = await saves.capture();
+        const confirmed = await saves.capture({ scopes: taskScopes(task) });
         if (epoch !== runtime.epoch) throw new Error('Conversation changed');
         if (!saves.positionMatches(task.position, confirmed)) return 'unknown';
         if (hasLaterAdmission(task, confirmed)) return 'stale';
@@ -551,7 +565,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     if (epoch !== runtime.epoch || controller.signal.aborted) return 'unknown';
     const match = knownMainReply(history, operation);
     if (!match) return 'unknown';
-    const now = await saves.capture();
+    const now = await saves.capture({ scopes: taskScopes(task) });
     if (epoch !== runtime.epoch || controller.signal.aborted || !saves.positionMatches(task.position, now)) return 'unknown';
     if (hasLaterAdmission(task, now)) return 'stale';
     return finishMainStep(task, step, item, offset, match, true);
@@ -666,15 +680,15 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     return clone(runtime.progressLock);
   }
 
-  async function captureAgainIfUnavailable(epoch) {
-    const position = await saves.capture();
+  async function captureAgainIfUnavailable(epoch, scopes) {
+    const position = await saves.capture({ scopes });
     if (position || epoch !== runtime.epoch) return position;
-    return saves.capture();
+    return saves.capture({ scopes });
   }
 
   async function keepUnresolved(task, epoch) {
     if (controller.signal.reason === USER_CANCEL && !task.cancelledPending) {
-      const now = await captureAgainIfUnavailable(epoch);
+      const now = await captureAgainIfUnavailable(epoch, taskScopes(task));
       if (epoch !== runtime.epoch || !saves.positionMatches(task.position, now)) return unresolvedResult(task);
       if (hasLaterAdmission(task, now)) return newerProgress(task);
       task.cancelledPending = true;
@@ -832,7 +846,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         emit('capability:missing', { capability: 'saves' });
         throw new Error('A paid turn requires durable pending storage');
       }
-      const start = await saves.capture();
+      const start = await saves.capture({ scopes: taskScopes({ steps }) });
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (!start) return lockProgress('progress_unverified', { steps, offset: 0, rows: [] });
       const unresolved = saves.pending(start.position);
@@ -856,7 +870,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     if (!task.batch) return now;
     try { await sdk.batch.close(task.batch); } catch { return null; }
     if (epoch !== runtime.epoch) return null;
-    const fresh = await saves.capture();
+    const fresh = await saves.capture({ scopes: taskScopes(task) });
     if (epoch !== runtime.epoch || !saves.positionMatches(task.position, fresh)) return null;
     task.batch = null;
     return fresh;
@@ -1002,7 +1016,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       if (!saves.positionMatches(task.position, now)) return;
       const fresh = await closeForReconciliation(task, now, epoch);
       if (!fresh) {
-        const checked = await saves.capture();
+        const checked = await saves.capture({ scopes: taskScopes(task) });
         if (epoch !== runtime.epoch) return;
         if (checked && hasLaterAdmission(task, checked)) newerProgress(task);
         else if (task.offset < task.steps.length) unresolvedResult(task);
@@ -1013,7 +1027,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
         return;
       }
       if (!await saves.pendingBase(task, fresh, epoch, { recovery: true })) return;
-      const beforeWrite = await saves.capture();
+      const beforeWrite = await saves.capture({ scopes: taskScopes(task) });
       if (epoch !== runtime.epoch || !saves.positionMatches(task.position, beforeWrite)) return;
       if (hasLaterAdmission(task, beforeWrite)) {
         newerProgress(task);

@@ -1824,3 +1824,198 @@ test('1.0.6: route:invalidate fires synchronously on startNew, import, switch, b
   f.emit('dispose');
   assert.equal(reasons.at(-1), 'dispose');
 });
+
+function hiddenContextFixture(defOverrides = {}) {
+  const f = fixture();
+  const byScope = new Map();
+  const scopeId = (context, instance = '', source = 'card') => JSON.stringify([context, instance ?? '', source ?? 'card']);
+  f.sdk.context.instances = async () => [];
+  f.sdk.context.list = async (context, opts = {}) => {
+    const key = scopeId(context, opts.instance, opts.source);
+    if (!byScope.has(key)) {
+      throw Object.assign(new Error('Context unavailable'), { code: 'CONTEXT_UNAVAILABLE' });
+    }
+    const afterSeq = opts.afterSeq ?? 0;
+    const entries = byScope.get(key).filter((e) => e.seq > afterSeq);
+    return { entries: structuredClone(entries), nextAfterSeq: entries.at(-1)?.seq ?? afterSeq };
+  };
+  let seqCounter = 0;
+  function recordHidden(context, instance, vars, { settled = true, charge = 1, by = 2, includeAssistant = true } = {}) {
+    const key = scopeId(context, instance, 'card');
+    if (!byScope.has(key)) byScope.set(key, []);
+    const list = byScope.get(key);
+    const userSeq = (list.at(-1)?.seq ?? 0) + 1;
+    const callId = `hidden-call-${++seqCounter}`;
+    list.push({ role: 'user', seq: userSeq, callId, vars: structuredClone(vars) });
+    if (includeAssistant) {
+      list.push({
+        role: 'assistant', seq: userSeq + 1, callId, status: 'complete', settled, charged: charge,
+        toolCall: { valid: true, name: 'move', args: { by } },
+      });
+    }
+    return callId;
+  }
+  f.sdk.context.run = async (context, vars, opts = {}) => {
+    f.calls.push(['run', context, vars, opts]);
+    const callId = recordHidden(context, opts.instance ?? '', vars);
+    return { status: 'complete', text: 'ok', charged: 1, settled: true, callId, toolCall: { valid: true, name: 'move', args: { by: 2 } } };
+  };
+  const def = definition({
+    steps: {
+      resolve: { version: 1, channel: 'context', context: 'judge', tool: 'move', purpose: 'resolve',
+        fallback: () => ({ name: 'move', args: { by: 1 } }) },
+    },
+    ...defOverrides,
+  });
+  return { f, def, byScope, scopeId, recordHidden };
+}
+
+test('1.0.6: hidden context (visible:false, omitted from instances()) completes 2-step direct turn with N+1 writes and reloads cleanly', async () => {
+  const { f, def } = hiddenContextFixture();
+  const game = createGame(def, f.sdk, { seed: 'hidden-b6' });
+
+  const result = await game.turn.run([{ step: 'resolve' }, { step: 'resolve' }]);
+  assert.deepEqual(result.rows.map((r) => r.status), ['applied', 'applied']);
+  assert.equal(result.charged, 2);
+  assert.equal(game.state.value, 4);
+  assert.equal(game.turn.pending(), null);
+  assert.deepEqual(f.writes, ['hg-pending', 'hg-pending', 'hg-pending']);
+
+  const reloaded = createGame(def, f.sdk, { seed: 'other' });
+  assert.equal(await reloaded.save.restore(), true);
+  assert.equal(reloaded.state.value, 4);
+  assert.equal(reloaded.turn.pending(), null);
+});
+
+test('1.0.6: hidden context turn aborts concurrent ai.narrate and completes applied', async () => {
+  const { f, def, recordHidden } = hiddenContextFixture();
+  const game = createGame(def, f.sdk, { seed: 'hidden-b7' });
+  let narratorStarted;
+  const started = new Promise((resolve) => { narratorStarted = resolve; });
+  f.sdk.context.run = async (context, vars, opts = {}) => {
+    if (context === 'narrator') {
+      narratorStarted();
+      return new Promise((_, reject) => {
+        opts.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError', code: 'ABORTED' })), { once: true });
+      });
+    }
+    const callId = recordHidden(context, opts.instance ?? '', vars);
+    return { status: 'complete', text: 'ok', charged: 1, settled: true, callId, toolCall: { valid: true, name: 'move', args: { by: 2 } } };
+  };
+
+  const nar = game.ai.narrate('narrator', {});
+  const narCheck = assert.rejects(nar, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  await started;
+  const result = await game.turn.run([{ step: 'resolve' }]);
+  await narCheck;
+  assert.equal(result.rows[0].status, 'applied');
+  assert.equal(game.state.value, 2);
+  assert.equal(game.turn.pending(), null);
+});
+
+test('1.0.6: hidden dynamic-instance context (multi-context-table seat) verifies callId, resumes after crash, and locks if history vanishes', async () => {
+  const { f, def, byScope, scopeId, recordHidden } = hiddenContextFixture({
+    steps: {
+      seat: { version: 1, channel: 'context', context: 'table_seat', tool: 'move', purpose: 'seat',
+        fallback: () => ({ name: 'move', args: { by: 1 } }) },
+    },
+  });
+
+  // 1) Normal run with dynamic instance 'seat-2'
+  const game = createGame(def, f.sdk, { seed: 'hidden-mct' });
+  const r1 = await game.turn.run([{ step: 'seat', instance: 'seat-2' }]);
+  assert.equal(r1.rows[0].status, 'applied');
+  assert.equal(game.state.value, 2);
+  assert.equal(game.turn.pending(), null);
+
+  // 2) Crash after server admission on 'seat-3', reload, and manual resume recovers via hg-pending
+  let seat3CallId = null;
+  let seat3Runs = 0;
+  f.sdk.context.run = async (context, vars, opts = {}) => {
+    seat3Runs++;
+    if (seat3Runs === 1) {
+      seat3CallId = recordHidden(context, opts.instance ?? '', vars, { includeAssistant: false });
+      throw Object.assign(new Error('Connection dropped'), { code: 'NETWORK' });
+    }
+    if (seat3Runs === 2) {
+      throw Object.assign(new Error('Still offline'), { code: 'NETWORK' });
+    }
+    const list = byScope.get(scopeId(context, opts.instance ?? '', 'card'));
+    list.push({ role: 'assistant', seq: list.at(-1).seq + 1, callId: seat3CallId, status: 'complete', settled: true, charged: 1 });
+    return { status: 'complete', text: 'ok', charged: 1, settled: true, callId: seat3CallId, toolCall: { valid: true, name: 'move', args: { by: 3 } } };
+  };
+  const interrupted = await game.turn.run([{ step: 'seat', instance: 'seat-3' }]);
+  assert.equal(interrupted.rows[0].status, 'unknown');
+  assert.equal(game.turn.pending()?.state, 'in-flight');
+
+  const reloaded = createGame(def, f.sdk, { seed: 'other' });
+  assert.equal(await reloaded.save.restore(), true);
+  assert.equal(reloaded.turn.pending()?.state, 'in-flight');
+  const resumed = await reloaded.turn.resume({ manual: true });
+  assert.equal(resumed.rows[0].status, 'applied');
+  assert.equal(reloaded.state.value, 5);
+  assert.equal(reloaded.turn.pending(), null);
+
+  // 3) If hidden 'seat-3' history disappears on server, next turn fails closed with progress_unverified
+  byScope.delete(scopeId('table_seat', 'seat-3', 'card'));
+  const reloaded2 = createGame(def, f.sdk, { seed: 'other' });
+  assert.equal(await reloaded2.save.restore(), true);
+  const blocked = await reloaded2.turn.run([{ step: 'seat', instance: 'seat-2' }]);
+  assert.equal(blocked.rows.at(-1).error, 'progress_unverified');
+  assert.equal(reloaded2.locked, 'progress_unverified');
+});
+
+test('1.0.6: hidden context supports historyAvailable() and manual restore protection/coldReplay after local storage wipe', async () => {
+  const { f, def } = hiddenContextFixture();
+
+  // Before any call, historyAvailable() returns false (CONTEXT_UNAVAILABLE is not a network failure)
+  const fresh = createGame(def, f.sdk, { seed: 'cold-hidden' });
+  assert.equal(await fresh.save.restore(), false);
+  assert.equal(await fresh.save.historyAvailable(), false);
+
+  // 1) Replayable non-paid hg segment in hidden judge can be cold-replayed after local storage wipe
+  assert.equal(fresh.dispatch('move', { by: 7 }).ok, true);
+  await fresh.ai.narrate('judge', {});
+  f.stored.clear();
+  const replayed = createGame(def, f.sdk, { seed: 'other' });
+  assert.equal(await replayed.save.restore(), false);
+  assert.equal(await replayed.save.restore(undefined, { manual: true }), true);
+  assert.equal(replayed.state.value, 7);
+
+  // 2) After a paid turn on hidden judge + local storage wipe, historyAvailable() returns true
+  // and manual restore detects the uncovered paid progress instead of silently discarding it
+  const r = await replayed.turn.run([{ step: 'resolve' }]);
+  assert.equal(r.rows[0].status, 'applied');
+  assert.equal(replayed.state.value, 9);
+  f.stored.clear();
+
+  const wiped = createGame(def, f.sdk, { seed: 'wiped' });
+  assert.equal(await wiped.save.restore(), false);
+  assert.equal(await wiped.save.historyAvailable(), true);
+  assert.equal(await wiped.save.restore(undefined, { manual: true }), false);
+  assert.equal(wiped.locked, 'progress_unverified');
+});
+
+test('1.0.6: hidden context fails closed on NETWORK error and detects cross-tab newer_progress', async () => {
+  const { f, def } = hiddenContextFixture();
+
+  // 1) Cross-tab newer_progress on hidden default-instance judge
+  const tab1 = createGame(def, f.sdk, { seed: 'shared-seed' });
+  const tab2 = createGame(def, { ...f.sdk, save: { get: () => undefined, keys: () => [], set: async () => {}, remove: async () => {} } }, { seed: 'shared-seed' });
+  const tab2Result = await tab2.turn.run([{ step: 'resolve' }]);
+  assert.equal(tab2Result.rows[0].status, 'applied');
+
+  const tab1Result = await tab1.turn.run([{ step: 'resolve' }]);
+  assert.equal(tab1Result.rows.at(-1).error, 'newer_progress');
+  assert.equal(tab1.locked, 'newer_progress');
+
+  // 2) NETWORK error on hidden context list must fail closed (not treated as absent)
+  const { f: fNet, def: defNet } = hiddenContextFixture();
+  fNet.sdk.context.list = async () => { throw Object.assign(new Error('offline'), { code: 'NETWORK' }); };
+  const netGame = createGame(defNet, fNet.sdk, { seed: 'net-fail' });
+  assert.equal(await netGame.save.restore(), false);
+  assert.equal(await netGame.save.historyAvailable(), null);
+  const netRes = await netGame.turn.run([{ step: 'resolve' }]);
+  assert.equal(netRes.rows.at(-1).error, 'progress_unverified');
+  assert.equal(netGame.locked, 'progress_unverified');
+});
