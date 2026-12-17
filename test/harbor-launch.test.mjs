@@ -92,6 +92,16 @@ async function flush(times = 20) {
   for (let i = 0; i < times; i++) await new Promise((r) => setImmediate(r));
 }
 
+// Waits for the ask to finish: the note leaves the "asking" line. A fixed number of
+// event-loop turns is not enough on slower CI machines.
+async function answered(h, ms = 5000) {
+  const end = Date.now() + ms;
+  while (h.note.textContent === '' || h.note.textContent === '港務長正在看天色…') {
+    if (Date.now() > end) throw new Error('the ask never finished: ' + JSON.stringify(h.note.textContent));
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
 async function mountHarbor(t, { runImpl } = {}) {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -172,7 +182,7 @@ test('harbor launch: clicking ask runs directly without quote, confirmation dial
   assert.equal(ask.disabled, false, 'ask button enabled');
 
   ask.click();
-  await flush();
+  await answered(h);
 
   assert.equal(h.callsOf('plan').length, 0, 'no quoteMany called');
   assert.equal(h.callsOf('quote').length, 0, 'no quote called');
@@ -192,7 +202,7 @@ test('harbor launch: capability_missing shows clean zero-charge notice without s
 
   h.setContextsCap(false);
   ask.click();
-  await flush();
+  await answered(h);
 
   assert.equal(h.callsOf('open').length, 0);
   assert.equal(h.callsOf('run').length, 0);
@@ -204,13 +214,13 @@ test('harbor launch: INSUFFICIENT and MODEL_UNSUPPORTED show specific refusal me
     runImpl: async () => { throw Object.assign(new Error('low'), { code: 'INSUFFICIENT' }); },
   });
   h1.buttonByText('問港務長').click();
-  await flush();
+  await answered(h1);
   assert.equal(h1.note.textContent, '積分不足，這一步沒有開始。');
 
   const h2 = await mountHarbor(t, {
     runImpl: async () => { throw Object.assign(new Error('no tools'), { code: 'MODEL_UNSUPPORTED' }); },
   });
   h2.buttonByText('問港務長').click();
-  await flush();
+  await answered(h2);
   assert.equal(h2.note.textContent, '這一步需要支援工具的模型，請更換模型後再試。');
 });
