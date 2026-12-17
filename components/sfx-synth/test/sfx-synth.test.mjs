@@ -438,6 +438,11 @@ test('component manifest, five-language READMEs, AGENTS.md, cover, and audition 
   assert.deepEqual(Object.keys(manifest.title), Object.keys(manifest.title).sort());
   assert.deepEqual(Object.keys(manifest.summary), Object.keys(manifest.summary).sort());
   assert.deepEqual(Object.keys(manifest.title), ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant']);
+  assert.ok(Array.isArray(manifest.keywords) && manifest.keywords.length >= 10 && manifest.keywords.length <= 20, 'keywords within 10..20');
+  assert.equal(new Set(manifest.keywords).size, manifest.keywords.length, 'keywords are unique');
+  for (const kw of manifest.keywords) {
+    assert.ok(typeof kw === 'string' && kw.length >= 1 && kw.length <= 40 && !/[\r\n]/.test(kw), `valid keyword: ${kw}`);
+  }
 
   const coverBytes = statSync(new URL('../' + manifest.cover, import.meta.url)).size;
   assert.ok(coverBytes > 0 && coverBytes <= 512 * 1024, 'cover within 512 KiB');
