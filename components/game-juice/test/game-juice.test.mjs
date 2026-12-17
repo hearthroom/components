@@ -591,3 +591,44 @@ test('tween self-cancel on final step suppresses onDone; impact merges preset sf
   assert.deepEqual(juice.shakeOffset(), { x: 0, y: 0, angleDeg: 0, trauma: 0 });
   juice.destroy();
 });
+
+test('floatingText auto-clamps inside 390px container safe bounds on right/left/top edges (including pop overshoot)', () => {
+  const { container } = makeFakeDom();
+  container.clientWidth = 390;
+  container.clientHeight = 520;
+  const juice = createJuice({ container });
+
+  // Trigger large "COMBO ×2!" right against the right edge (x = 385) and top edge (y = 8)
+  juice.cue('comboUp', { x: 385, y: 8, text: 'COMBO ×2!' });
+  // Step to pop-in overshoot peak (~14% of 900ms = 126ms)
+  juice.step(126);
+  const layer = container.children.find((c) => c.className === 'hr-juice-layer');
+  const node = layer.children[0];
+  const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px,\s*0\).*scale\(([-\d.]+)\)/.exec(node.style.transform);
+  assert.ok(m, `transform parsed: ${node.style.transform}`);
+  const px = Number(m[1]);
+  const py = Number(m[2]);
+  const sc = Number(m[3]);
+  // Estimated base width of "COMBO ×2!" at 24px font is ~147px -> half peak width ~107px * scale
+  assert.ok(px < 300, `right-edge COMBO ×2! must be pushed inward from 385, got x=${px}`);
+  assert.ok(px > 80, `must remain well inside left edge too, got x=${px}`);
+  assert.ok(py >= 20, `top-edge text must not clip above container top, got y=${py}`);
+  assert.ok(sc > 0.5, `scale stays readable (${sc})`);
+
+  // Trigger near left edge (x = 4)
+  juice.clear();
+  juice.cue('comboUp', { x: 4, y: 260, text: 'COMBO ×3!' });
+  juice.step(126);
+  const mLeft = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px,\s*0\)/.exec(layer.children[0].style.transform);
+  assert.ok(Number(mLeft[1]) >= 90, `left-edge COMBO ×3! must be pushed inward from 4, got x=${mLeft[1]}`);
+
+  // Confirm reducedMotion keeps sfx playing for pickup & comboUp (never mutes audio)
+  const audioLog = [];
+  juice.setSfx({ play: (n) => audioLog.push(n) });
+  juice.setReducedMotion(true);
+  juice.cue('pickup', { x: 380, y: 200, text: '+10' });
+  juice.cue('comboUp', { x: 380, y: 200, text: 'COMBO ×2!' });
+  assert.deepEqual(audioLog, ['pickup', 'levelUp'], 'reducedMotion must never mute audio cues');
+
+  juice.destroy();
+});

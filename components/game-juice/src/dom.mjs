@@ -140,24 +140,75 @@ export function createFloatingPool(container, maxFloatingTexts) {
     slot.node.style.opacity = opacity.toFixed(3);
   }
 
+  const SAFE_MARGIN_X = 12;
+  const SAFE_MARGIN_Y = 12;
+  const POP_PEAK_FACTOR = 1.46;
+
+  function estimateTextBox(text, presetName) {
+    const fontSize = presetName === 'crit' || presetName === 'combo' ? 24 : presetName === 'coin' ? 22 : 18;
+    let width = 0;
+    for (const ch of String(text)) {
+      width += ch.codePointAt(0) > 0x2e7f ? fontSize * 1.02 : fontSize * 0.64;
+    }
+    return { w: Math.max(fontSize, width), h: fontSize * 1.15 };
+  }
+
   let seq = 0;
   function spawn({ text, x, y, presetName, color, scale, durationMs, risePx, driftX, reduced }) {
     const slot = acquire();
     slot.active = true;
     slot.age = 0;
     slot.durationMs = Math.max(80, durationMs);
-    slot.x = x;
-    slot.y = y;
-    slot.risePx = risePx;
-    slot.driftX = driftX;
-    slot.scale = scale;
     slot.reduced = reduced;
     slot.seq = ++seq;
     // Security invariant: always use textContent, never innerHTML.
     slot.node.textContent = String(text);
     slot.node.className = presetName ? `hr-juice-pop hr-juice-pop--${presetName}` : 'hr-juice-pop';
     slot.node.style.color = color;
+    slot.node.style.transform = '';
     setActiveAttr(slot.node, '1');
+
+    // Auto-clamp inside container safe bounds (accounting for pop-in overshoot scale)
+    // so wide labels like "COMBO ×2!" near screen edges never clip on 390px viewports.
+    const cw = container.clientWidth || layer.clientWidth || 0;
+    const ch = container.clientHeight || layer.clientHeight || 0;
+    const est = estimateTextBox(text, presetName);
+    const rawW = slot.node.offsetWidth > 0 ? slot.node.offsetWidth : est.w;
+    const rawH = slot.node.offsetHeight > 0 ? slot.node.offsetHeight : est.h;
+    const peakMul = reduced ? 1 : POP_PEAK_FACTOR;
+
+    let effScale = scale;
+    let clampedX = x;
+    let clampedY = y;
+    let clampedDriftX = driftX;
+    let clampedRise = risePx;
+
+    if (cw > 0) {
+      const availW = Math.max(24, cw - SAFE_MARGIN_X * 2);
+      const peakW = rawW * effScale * peakMul;
+      if (peakW > availW) {
+        effScale = Math.max(0.5, availW / Math.max(1, rawW * peakMul));
+      }
+      const halfW = (rawW * effScale * peakMul) / 2;
+      const minX = Math.min(cw / 2, SAFE_MARGIN_X + halfW);
+      const maxX = Math.max(cw / 2, cw - SAFE_MARGIN_X - halfW);
+      clampedX = Math.max(minX, Math.min(maxX, x));
+      clampedDriftX = Math.max(minX - clampedX, Math.min(maxX - clampedX, driftX));
+    }
+
+    if (ch > 0) {
+      const halfH = (rawH * effScale * peakMul) / 2;
+      const minY = Math.min(ch / 2, SAFE_MARGIN_Y + halfH);
+      const maxY = Math.max(ch / 2, ch - SAFE_MARGIN_Y - halfH);
+      clampedY = Math.max(minY, Math.min(maxY, y));
+      clampedRise = Math.min(risePx, Math.max(0, clampedY - minY));
+    }
+
+    slot.x = clampedX;
+    slot.y = clampedY;
+    slot.scale = effScale;
+    slot.risePx = clampedRise;
+    slot.driftX = clampedDriftX;
     renderSlot(slot);
   }
 
