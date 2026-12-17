@@ -21,22 +21,6 @@
     "ja": "Three.js で全画面の 3D シーンを作れます。カメラ、クリック選択、GPU リソースの解放を自動で処理し、港のサンプルも同梱しています。",
     "ko": "Three.js로 전체 화면 3D 씬을 만들 수 있어요. 카메라, 클릭 선택, GPU 리소스 정리를 알아서 처리하며 항구 예제가 들어 있어요."
   },
-  "keywords": [
-    "3D遊戲",
-    "Three.js",
-    "3D場景",
-    "鏡頭",
-    "點擊拾取",
-    "立體",
-    "拍賣桌",
-    "模型",
-    "WebGL",
-    "3d",
-    "scene",
-    "camera",
-    "raycast",
-    "picking"
-  ],
   "rating": "G",
   "cover": "media/harbor-3d.webp",
   "screenshots": [

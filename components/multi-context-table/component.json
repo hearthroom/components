@@ -21,22 +21,6 @@
     "zh-Hans": "让好几位 AI 角色同桌轮流行动，每个人只知道自己该知道的事，狼人杀、拍卖、谈判、宫斗暗线都用得上。",
     "zh-Hant": "讓好幾位 AI 角色同桌輪流行動，每個人只知道自己該知道的事，狼人殺、拍賣、談判、宮鬥暗線都用得上。"
   },
-  "keywords": [
-    "狼人殺",
-    "圓桌",
-    "私密頻道",
-    "隱藏身分",
-    "多人桌遊",
-    "秘密資訊",
-    "拍賣",
-    "投票",
-    "發言輪次",
-    "werewolf",
-    "hidden role",
-    "tabletop",
-    "private channel",
-    "mafia"
-  ],
   "rating": "G",
   "cover": "media/cover.webp",
   "requires": {
