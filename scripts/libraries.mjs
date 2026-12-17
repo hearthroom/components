@@ -13,4 +13,6 @@ export const LIBRARIES = {
   'multi-context-table': { entry: 'src/index.mjs' },
   'ai-judge': { entry: 'src/index.mjs' },
   'sfx-synth': { entry: 'src/index.mjs' },
+  'game-rng-kit': { entry: 'src/index.mjs' },
+  'chat-check-roll': { entry: 'src/index.mjs' },
 };

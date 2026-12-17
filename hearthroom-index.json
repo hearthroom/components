@@ -48,6 +48,43 @@
       "dir": "components/ai-player-roster"
     },
     {
+      "id": "official/chat-check-roll",
+      "version": "1.0.0",
+      "kind": "ui",
+      "engine": "none",
+      "title": {
+        "en": "Chat skill checks and visual dice roller",
+        "ja": "チャット判定・ダイスロールカード",
+        "ko": "채팅 판정·주사위 굴림 카드",
+        "zh-Hans": "聊天检定与视觉掷骰卡片",
+        "zh-Hant": "聊天檢定與視覺擲骰卡片"
+      },
+      "summary": {
+        "en": "Resolves d20, d100 (CoC), 2d6 (PbtA), and opposed skill checks in deterministic code with a visual rolling dice card and a hidden-DC firewall so the AI narrates the real outcome without fudging rolls.",
+        "ja": "d20・d100（CoC）・2d6（PbtA）・対抗判定をプログラムで確定計算し、ダイス演出カードと非公開目標値ファイアウォールで AI の手加減を防ぎます。",
+        "ko": "d20·d100(CoC)·2d6(PbtA)·대항 판정을 코드로 결정적 계산하고, 주사위 연출 카드와 숨겨진 난이도 방화벽으로 AI의 봐주기를 막아 줘요.",
+        "zh-Hans": "用确定性代码计算 d20、d100（CoC）、2d6（PbtA）与对抗检定，附带视觉掷骰卡片与隐藏难度防火墙，把真实成败交给 AI 演出，根治放水。",
+        "zh-Hant": "用確定性程式計算 d20、d100（CoC）、2d6（PbtA）與對抗檢定，附帶視覺擲骰卡片與隱藏難度防火牆，把真實成敗交給 AI 演出，根治放水。"
+      },
+      "keywords": [
+        "dice",
+        "skill-check",
+        "trpg",
+        "d20",
+        "d100",
+        "coc",
+        "pbta",
+        "hidden-dc",
+        "檢定",
+        "擲骰",
+        "跑團",
+        "隱藏難度"
+      ],
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/chat-check-roll"
+    },
+    {
       "id": "official/engine-phaser",
       "version": "1.0.3",
       "kind": "engine-adapter",
@@ -161,6 +198,43 @@
       "rating": "G",
       "license": "MIT",
       "dir": "components/game-hud-kit"
+    },
+    {
+      "id": "official/game-rng-kit",
+      "version": "1.0.0",
+      "kind": "library",
+      "engine": "none",
+      "title": {
+        "en": "Deterministic RNG, dice, decks, and daily seeds",
+        "ja": "再現可能なランダム・ダイス・山札・日替わりシード",
+        "ko": "결정적 랜덤·주사위·덱·일일 시드 도구",
+        "zh-Hans": "可重现随机、骰子公式、牌堆与每日种子",
+        "zh-Hant": "可重現隨機、骰子公式、牌堆與每日種子"
+      },
+      "summary": {
+        "en": "Gives your game deterministic weighted draws, soft and hard pity rolls, RPG dice formulas (2d6+3, 2d20kh1), pure-JSON card decks with auto-reshuffle, and globally matching UTC daily seeds.",
+        "ja": "重み付き抽選、仮天井・天井判定、RPG ダイス式（2d6+3・2d20kh1）、自動シャッフル付き JSON 山札、世界共通の UTC 日替わりシードを再現可能に計算します。",
+        "ko": "가중치 뽑기, 소프트·하드 천장, RPG 주사위 식(2d6+3·2d20kh1), 자동 셔플 JSON 카드 덱, 전 세계 공통 UTC 일일 시드를 결정적으로 계산해요.",
+        "zh-Hans": "为游戏提供可重现的加权抽取、软硬保底、RPG 骰子公式（2d6+3、2d20kh1）、自动重洗的纯 JSON 牌堆，以及全球统一的 UTC 每日挑战种子。",
+        "zh-Hant": "為遊戲提供可重現的加權抽取、軟硬保底、RPG 骰子公式（2d6+3、2d20kh1）、自動重洗的純 JSON 牌堆，以及全球統一的 UTC 每日挑戰種子。"
+      },
+      "keywords": [
+        "rng",
+        "seeded-rng",
+        "dice",
+        "weighted-pick",
+        "pity",
+        "deck",
+        "daily-seed",
+        "隨機",
+        "保底",
+        "牌堆",
+        "骰子公式",
+        "每日種子"
+      ],
+      "rating": "G",
+      "license": "MIT",
+      "dir": "components/game-rng-kit"
     },
     {
       "id": "official/game-turn-ux",
