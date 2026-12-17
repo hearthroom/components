@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "name": "星港操縱場：雙端虛擬輸入示範",
+  "summary": "星港操縱場示範官方虛擬輸入組件，你在 45 秒內開飛船吃核心、衝刺穿環，並隨時切換手機搖桿或電腦改鍵。",
+  "tags": [
+    "遊戲",
+    "官方示範",
+    "動作"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "salvage",
+    "portrait": "cover.png"
+  },
+  "game": {
+    "engine": "phaser",
+    "tags": [
+      1773,
+      19,
+      1755,
+      5154,
+      5390,
+      3871,
+      597,
+      4234
+    ]
+  },
+  "hosting": {
+    "assets": "library"
+  }
+}
