@@ -1778,3 +1778,20 @@ test('1.0.6: aborted narration checkpoint after turn.cancel() or save.import() d
   await nar2Rejected;
   assert.equal(f2.writes.length, 0);
 });
+
+test('1.0.6: dispose notifies listeners synchronously and rejects subsequent ai.narrate with AbortError/ABORTED', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'dispose-narrate' });
+  let disposedEvents = 0;
+  let called = false;
+  game.on('dispose', () => { disposedEvents += 1; });
+  f.sdk.context.run = async () => { called = true; return model(1); };
+
+  f.emit('dispose');
+  assert.equal(disposedEvents, 1);
+  await assert.rejects(
+    game.ai.narrate('narrator', {}),
+    (err) => err?.name === 'AbortError' && err?.code === 'ABORTED',
+  );
+  assert.equal(called, false);
+});

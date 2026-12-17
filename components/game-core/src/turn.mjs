@@ -1075,6 +1075,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   async function narrate(id, variables, options = {}) {
+    if (runtime.disposed) throw abortError('Game disposed');
     if (runtime.busy) throw busyError('A turn is already running');
     if (!runtime.routeReady) throw new Error('Restore or start a new game first');
     if (!runtime.capabilities().contexts) throw new Error('Missing contexts capability');

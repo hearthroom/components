@@ -57,8 +57,8 @@
     },
     {
       "path": "dist/index.mjs",
-      "bytes": 190242,
-      "sha256": "bddade4558b5f2d06c8af07fd8a498bc58ae17ba34b6d4b773eb6e869ba0a3c6",
+      "bytes": 190354,
+      "sha256": "a663ee18e2603a51fc53dada6a5f89246c128143f376e1589686b52a2e3d5911",
       "license": "MIT"
     }
   ],
@@ -75,7 +75,8 @@
       "save:missing",
       "capability:missing",
       "asset:fallback",
-      "asset:missing"
+      "asset:missing",
+      "dispose"
     ],
     "contexts": [],
     "tools": [],

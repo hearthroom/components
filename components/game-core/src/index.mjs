@@ -71,7 +71,7 @@ export function createGame(def, sdk, options = {}) {
     def, sdk, engine, machine, emit, capabilities, probe,
     componentSaveVersions: clone({ 'official/game-core': 1, ...options.componentSaveVersions }),
     replayBase: machine, base: { kind: 'initial', seed, g: 0 }, rows: [], carry: [], sentThrough: 0,
-    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, routeReady: true, progressLock: null, missingSave: null,
+    execution: executionId(), revision: 0, epoch: 0, busy: false, broken: false, disposed: false, routeReady: true, progressLock: null, missingSave: null,
     adopt(next, base, rows = [], original = next, execution = executionId(), sentThrough = next.g, notify = true) {
       runtime.machine = next;
       runtime.routeReady = true;
@@ -128,7 +128,16 @@ export function createGame(def, sdk, options = {}) {
     restoreAfterNavigation();
   });
   sdk.on?.('back', restoreAfterNavigation);
-  sdk.on?.('dispose', () => { runtime.epoch++; runtime.abortNarration?.('disposed'); void turn.cancel({ discardPending: false }); listeners.clear(); });
+  sdk.on?.('dispose', () => {
+    if (runtime.disposed) return;
+    runtime.disposed = true;
+    runtime.routeReady = false;
+    runtime.epoch++;
+    runtime.abortNarration?.('disposed');
+    void turn.cancel({ discardPending: false });
+    emit('dispose', {});
+    listeners.clear();
+  });
   sdk.on?.('ready', () => { void probe(); });
   queueMicrotask(() => { void probe(); });
 
