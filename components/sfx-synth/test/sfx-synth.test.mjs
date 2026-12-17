@@ -152,10 +152,39 @@ test('describe(prompt, seed) is deterministic across zh-Hant, zh-Hans, and Engli
   assert.notDeepEqual(describe('沉重木槌敲擊聲', 'gavel-v1'), describe('沉重木槌敲擊聲', 'gavel-v2'));
 
   // Traditional Chinese and Simplified Chinese fold to identical patches
-  assert.deepEqual(describe('沉重木槌敲擊聲', 's1'), describe('沉重木槌敲击声', 's1'));
-  assert.deepEqual(describe('清脆高音金幣聲', 's2'), describe('清脆高音金币声', 's2'));
-  assert.deepEqual(describe('濕潤史萊姆被打到', 's3'), describe('湿润史莱姆被打到', 's3'));
-  assert.deepEqual(describe('復古像素爆炸', 's4'), describe('复古像素爆炸', 's4'));
+  for (const [hant, hans] of [
+    ['沉重木槌敲擊聲', '沉重木槌敲击声'],
+    ['清脆高音金幣聲', '清脆高音金币声'],
+    ['濕潤史萊姆被打到', '湿润史莱姆被打到'],
+    ['復古像素爆炸', '复古像素爆炸'],
+    ['機械鍵盤打字', '机械键盘打字'],
+    ['補血藥水', '补血药水'],
+    ['關閉視窗', '关闭视窗'],
+    ['無效操作', '无效操作'],
+    ['場景轉場', '场景转场'],
+    ['悠長餘韻鐘聲', '悠长余韵钟声'],
+    ['可愛活潑跳躍', '可爱活泼跳跃'],
+    ['潑水濺起水花', '泼水溅起水花'],
+  ]) {
+    assert.deepEqual(describe(hant, 'parity'), describe(hans, 'parity'), `zh-Hant/zh-Hans parity failed for ${hant}`);
+  }
+
+  // Stem disambiguation checks (no shadowing or cross-table false triggers)
+  const chestDoor = describe('寶箱打開', 'c');
+  const doorBase = preset('door');
+  assert.equal(chestDoor.layers.length, doorBase.layers.length, '寶箱 should map to door, not be shadowed by pickup');
+
+  const crystalBtn = describe('水晶按鈕', 'cb');
+  assert.equal(crystalBtn.layers.length, preset('click').layers.length, '水晶按鈕 should map to click+glass, not splash');
+
+  const bombBlast = describe('炸彈爆炸', 'bb');
+  assert.ok(bombBlast.layers[0].slide < 0, '炸彈 should not trigger bouncy positive pitch bend');
+
+  const lightCoin = describe('輕快金幣', 'lc');
+  assert.ok(lightCoin.volume >= 0.8, '輕快 should not trigger quiet volume attenuation');
+
+  const echoHit = describe('迴響擊打', 'eh');
+  assert.ok(echoHit.volume <= preset('hit').volume + 0.01, '迴響 should not trigger loud boost');
 
   // Semantic modulation checks
   const highCoin = describe('清脆高音金幣聲', 'x');
@@ -213,7 +242,7 @@ test('Web Audio engine wires pulse wave, bitcrush, noise cache, filters, vibrato
   sfx.destroy();
 });
 
-test('enforces maxVoices concurrency cap with oldest-voice stealing and prunes expired voices', () => {
+test('enforces maxVoices concurrency cap with smooth fade-stealing and prunes expired voices', async () => {
   const ctx = makeFakeAudioContext('running');
   const sfx = createSfxSynth({ audioContext: ctx, maxVoices: 4 });
 
@@ -223,13 +252,57 @@ test('enforces maxVoices concurrency cap with oldest-voice stealing and prunes e
   }
   assert.equal(sfx.activeVoices, 4);
 
-  // Earliest stolen voices were disconnected
-  const disconnectedGains = ctx.created.filter((n) => n.kind === 'gain' && n.disconnected).length;
-  assert.ok(disconnectedGains >= 6, `expected oldest stolen voices disconnected, got ${disconnectedGains}`);
+  // Stolen voices schedule a 12ms linear fade to 0 and stay connected while fading (no hard click)
+  const fadedGains = ctx.created.filter((n) => n.kind === 'gain' && n.gain.events.some((e) => e[0] === 'lin' && e[1] === 0 && Math.abs(e[2] - 10.012) < 1e-6));
+  assert.equal(fadedGains.length, 6, '6 stolen voices should schedule a 12ms fade-out ramp');
+  assert.ok(fadedGains.every((g) => !g.disconnected), 'stolen voices must remain connected during the 12ms fade');
 
-  // Advancing audio clock past layer end automatically prunes voices
+  // After fade timer elapses (~35ms), stolen voices are cleaned up and disconnected
+  await new Promise((r) => setTimeout(r, 40));
+  assert.ok(fadedGains.every((g) => g.disconnected), 'stolen voices disconnect after fade completes');
+
+  // Advancing audio clock past layer end automatically prunes remaining voices
   ctx.currentTime += 2.0;
   assert.equal(sfx.activeVoices, 0);
+  sfx.destroy();
+});
+
+test('suspended AudioContext triggers resume without queueing stale burst or poisoning cooldown', () => {
+  const ctx = makeFakeAudioContext('suspended');
+  ctx.currentTime = 0;
+  const sfx = createSfxSynth({ audioContext: ctx });
+
+  // While suspended, play() kicks resume but skips queueing voices at t=0
+  sfx.play('coin');
+  assert.equal(ctx.resumeCalls, 1);
+  assert.equal(sfx.activeVoices, 0);
+
+  // Once running at t=0, first real play succeeds immediately (not blocked by stale cooldown)
+  ctx.state = 'running';
+  sfx.play('coin');
+  assert.equal(sfx.activeVoices, 1);
+  sfx.destroy();
+});
+
+test('handles partial custom SfxPatch defaults, rejects invalid layers cleanly, and volume:0 does not steal voices', () => {
+  const ctx = makeFakeAudioContext('running');
+  const sfx = createSfxSynth({ audioContext: ctx, maxVoices: 1 });
+
+  // Partial custom patch omitting sustain works without NaN
+  sfx.play({ layers: [{ wave: 'sine', freq: 440, attack: 0.01, decay: 0.1 }] });
+  assert.equal(sfx.activeVoices, 1);
+
+  // volume: 0 must not steal the active voice or arm cooldown
+  sfx.play('hit', { volume: 0 });
+  assert.equal(sfx.activeVoices, 1);
+  const stolen = ctx.created.filter((n) => n.kind === 'gain' && n.gain.events.some((e) => e[0] === 'cancel'));
+  assert.equal(stolen.length, 0, 'volume:0 must not fade/steal an active voice');
+
+  // Invalid layers throw TypeError without leaking a voice
+  assert.throws(() => sfx.play({ layers: [null] }), TypeError);
+  assert.throws(() => sfx.play({ layers: [{ wave: 'badwave', freq: 440, attack: 0.01, decay: 0.1 }] }), TypeError);
+  assert.equal(sfx.activeVoices, 1);
+
   sfx.destroy();
 });
 

@@ -1,7 +1,7 @@
 // Web Audio procedural SFX synthesizer engine.
 // Supports shared AudioContext & custom destination bus (e.g. official/adaptive-music),
 // bandlimited PeriodicWave pulse width, staircase WaveShaper bitcrush, cached white/pink
-// noise buffers, voice concurrency cap with oldest-voice stealing, and per-key cooldown.
+// noise buffers, voice concurrency cap with smooth fade-stealing, and per-key cooldown.
 
 import { describe, mutate, preset, sanitizePatch } from './describe.mjs';
 import { hasPreset } from './presets.mjs';
@@ -62,13 +62,15 @@ function getBitcrushCurve(amount) {
   return curve;
 }
 
-const setAt = (p, v, t) => p && (isFn(p.setValueAtTime) ? p.setValueAtTime(v, t) : (p.value = v));
-const linTo = (p, v, t) => p && (isFn(p.linearRampToValueAtTime) ? p.linearRampToValueAtTime(v, t) : (p.value = v));
+const op = (p, m, v, t) => p && (isFn(p[m]) ? p[m](v, t) : (p.value = v));
+const setAt = (p, v, t) => op(p, 'setValueAtTime', v, t);
+const linTo = (p, v, t) => op(p, 'linearRampToValueAtTime', v, t);
 const expTo = (p, v, t) => {
   if (!p) return;
   const s = Math.max(0.0001, v);
   isFn(p.exponentialRampToValueAtTime) ? p.exponentialRampToValueAtTime(s, t) : linTo(p, s, t);
 };
+const canResume = (c) => (c.state === 'suspended' || c.state === 'interrupted') && isFn(c.resume);
 
 export function createSfxSynth(options = {}) {
   const customDest = options.destination || null;
@@ -76,7 +78,7 @@ export function createSfxSynth(options = {}) {
   let ctx = options.audioContext || null, ownedCtx = false, master = null, comp = null;
   let volume = clamp(options.volume ?? 0.8, 0, 1), muted = Boolean(options.muted), destroyed = false;
 
-  const custom = new Map(), voices = [], lastMs = new Map(), patchIds = new WeakMap();
+  const custom = new Map(), voices = [], fading = new Set(), lastMs = new Map(), patchIds = new WeakMap();
   let nextId = 1;
   const playRng = createRng(`sfx:${Date.now()}:${Math.floor(Math.random() * 1e9)}`);
 
@@ -94,9 +96,7 @@ export function createSfxSynth(options = {}) {
       const dest = customDest || ctx.destination;
       if (!customDest && isFn(ctx.createDynamicsCompressor)) {
         comp = ctx.createDynamicsCompressor();
-        for (const [k, v] of [['threshold', -10], ['knee', 10], ['ratio', 6], ['attack', 0.002], ['release', 0.12]]) {
-          if (comp[k]) comp[k].value = v;
-        }
+      for (const [k, v] of [['threshold', -10], ['knee', 10], ['ratio', 6], ['attack', 0.002], ['release', 0.12]]) if (comp[k]) comp[k].value = v;
         master.connect(comp); comp.connect(dest);
       } else {
         master.connect(dest);
@@ -114,30 +114,41 @@ export function createSfxSynth(options = {}) {
   function cleanup(v) {
     if (v.done) return;
     v.done = true;
+    if (v.timer) { clearTimeout(v.timer); v.timer = null; }
+    fading.delete(v);
     const i = voices.indexOf(v);
     if (i !== -1) voices.splice(i, 1);
     for (const n of v.nodes) { try { n.disconnect(); } catch {} }
-    v.nodes.length = v.sources.length = 0;
+    v.nodes.length = 0;
   }
 
   function stopVoice(v, fade) {
     if (v.done) return;
-    const now = ctx?.currentTime || 0;
+    const i = voices.indexOf(v);
+    if (i !== -1) voices.splice(i, 1);
     if (fade && v.gain) {
+      const now = ctx?.currentTime || 0;
       try {
         if (isFn(v.gain.gain.cancelScheduledValues)) v.gain.gain.cancelScheduledValues(now);
         setAt(v.gain.gain, v.gain.gain.value ?? 1, now);
         linTo(v.gain.gain, 0, now + 0.012);
       } catch {}
+      fading.add(v);
+      v.timer = setTimeout(() => cleanup(v), 25);
+      v.timer.unref?.();
+    } else {
+      cleanup(v);
     }
-    for (const s of v.sources) { try { s.stop(fade ? now + 0.014 : now); } catch {} }
-    cleanup(v);
   }
 
   function prune() {
     if (!ctx) return;
     const now = ctx.currentTime || 0;
     for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end <= now) cleanup(voices[i]);
+    if (lastMs.size > 64) {
+      const cut = now * 1000 - 2000;
+      for (const [k, t] of lastMs) if (t < cut) lastMs.delete(k);
+    }
   }
 
   function resolve(input) {
@@ -165,7 +176,7 @@ export function createSfxSynth(options = {}) {
   }
 
   function scheduleLayer(c, l, v, now, pitchMul, playVol, vary) {
-    const vp = vary > 0 ? Math.pow(2, playRng.range(-1, 1) * vary) : 1;
+    const vp = vary > 0 ? 2 ** (playRng.range(-1, 1) * vary) : 1;
     const vd = vary > 0 ? 1 + playRng.range(-1, 1) * vary * 0.45 : 1;
     const vl = vary > 0 ? 1 + playRng.range(-1, 1) * vary * 0.3 : 1;
     const t0 = now + (l.delayMs || 0) / 1000;
@@ -180,7 +191,7 @@ export function createSfxSynth(options = {}) {
       src = c.createBufferSource(); src.buffer = buf; src.loop = true;
       const r0 = clamp((l.freq / 1000) * pitchMul * vp, 0.08, 4);
       setAt(src.playbackRate, r0, t0);
-      if (l.slide) expTo(src.playbackRate, clamp(r0 * Math.pow(2, (l.slide * dur) / 12), 0.08, 4), t0 + dur);
+      if (l.slide) expTo(src.playbackRate, clamp(r0 * 2 ** ((l.slide * dur) / 12), 0.08, 4), t0 + dur);
     } else {
       src = c.createOscillator();
       const pw = l.wave === 'square' && l.duty !== undefined && Math.abs(l.duty - 0.5) > 0.01 ? getPulseWave(c, l.duty) : null;
@@ -191,24 +202,24 @@ export function createSfxSynth(options = {}) {
         const curve = new Float32Array(20);
         for (let i = 0; i < 20; i++) {
           const dt = (i / 19) * dur;
-          curve[i] = clamp(f0 * Math.pow(2, ((l.slide || 0) * dt + 0.5 * l.deltaSlide * dt * dt) / 12), 20, 18000);
+          curve[i] = clamp(f0 * 2 ** (((l.slide || 0) * dt + 0.5 * l.deltaSlide * dt * dt) / 12), 20, 18000);
         }
         src.frequency.setValueCurveAtTime(curve, t0, dur);
       } else {
         setAt(src.frequency, f0, t0);
-        if (l.slide) expTo(src.frequency, clamp(f0 * Math.pow(2, (l.slide * dur) / 12), 20, 18000), t0 + dur);
+        if (l.slide) expTo(src.frequency, clamp(f0 * 2 ** ((l.slide * dur) / 12), 20, 18000), t0 + dur);
       }
       if (l.dutySweep && src.detune) { setAt(src.detune, 0, t0); linTo(src.detune, clamp(l.dutySweep * 28, -80, 80), t0 + dur); }
       if (l.vibratoDepth && l.vibratoSpeed && src.detune) {
         const lfo = c.createOscillator(), lg = c.createGain();
         lfo.type = 'sine'; setAt(lfo.frequency, l.vibratoSpeed, t0); setAt(lg.gain, l.vibratoDepth * 100, t0);
         lfo.connect(lg); lg.connect(src.detune); lfo.start(t0); lfo.stop(tStop);
-        v.nodes.push(lfo, lg); v.sources.push(lfo);
+        v.nodes.push(lfo, lg);
       }
     }
 
     let tail = src;
-    v.nodes.push(src); v.sources.push(src);
+    v.nodes.push(src);
 
     if (l.bitcrush > 0 && isFn(c.createWaveShaper)) {
       const sh = c.createWaveShaper(); sh.curve = getBitcrushCurve(l.bitcrush); sh.oversample = 'none';
@@ -237,24 +248,29 @@ export function createSfxSynth(options = {}) {
   return {
     async unlock() {
       const c = ensureGraph();
-      if (c && (c.state === 'suspended' || c.state === 'interrupted') && isFn(c.resume)) await c.resume();
+      if (c && canResume(c)) await c.resume();
     },
     play(nameOrPatch, opts = {}) {
       if (destroyed || muted || volume <= 0) return;
       const { key, patch } = resolve(nameOrPatch);
+      const playVol = clamp(opts.volume ?? 1, 0, 2) * (patch.volume ?? 1);
+      if (playVol <= 0) return;
       const c = ensureGraph();
       if (!c) return;
-      if ((c.state === 'suspended' || c.state === 'interrupted') && isFn(c.resume)) c.resume().catch(() => {});
+      if (c.state && c.state !== 'running') {
+        if (canResume(c)) c.resume().catch(() => {});
+        return;
+      }
 
       prune();
       const cd = opts.cooldownMs === undefined ? 30 : Math.max(0, opts.cooldownMs);
       const nowMs = Number.isFinite(c.currentTime) ? c.currentTime * 1000 : Date.now();
-      if (cd > 0 && lastMs.has(key) && nowMs - lastMs.get(key) < cd) return;
-      lastMs.set(key, nowMs);
+      if (cd > 0) {
+        if (lastMs.has(key) && nowMs - lastMs.get(key) < cd) return;
+        lastMs.set(key, nowMs);
+      }
       while (voices.length >= maxVoices) stopVoice(voices[0], true);
 
-      const playVol = clamp(opts.volume ?? 1, 0, 2) * (patch.volume ?? 1);
-      if (playVol <= 0) return;
       const pitch = clamp(opts.pitch ?? 1, 0.25, 4), pan = clamp(opts.pan ?? 0, -1, 1), vary = clamp(opts.vary ?? 0, 0, 0.3);
 
       const vg = c.createGain(); vg.gain.value = 1;
@@ -265,7 +281,7 @@ export function createSfxSynth(options = {}) {
       } else vg.connect(master);
 
       const now = c.currentTime || 0;
-      const voice = { gain: vg, nodes, sources: [], pending: 0, end: now, done: false };
+      const voice = { gain: vg, nodes, pending: 0, end: now, done: false, timer: null };
       voices.push(voice);
 
       let maxEnd = now;
@@ -287,6 +303,7 @@ export function createSfxSynth(options = {}) {
       if (destroyed) return;
       destroyed = true;
       while (voices.length) stopVoice(voices[0], false);
+      for (const v of [...fading]) cleanup(v);
       try { master?.disconnect(); comp?.disconnect(); } catch {}
       master = comp = null;
       if (ownedCtx && ctx && ctx.state !== 'closed' && isFn(ctx.close)) ctx.close().catch(() => {});

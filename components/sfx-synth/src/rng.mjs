@@ -33,8 +33,8 @@ export function clamp(value, min, max) {
 }
 
 export function round(value, digits = 4) {
-  const factor = Math.pow(10, digits);
-  return Math.round(value * factor) / factor;
+  const f = 10 ** digits;
+  return Math.round(value * f) / f;
 }
 
 export function clonePatch(patch) {
