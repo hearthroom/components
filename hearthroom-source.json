@@ -22,6 +22,7 @@
     "components/game-hud-kit",
     "components/multi-context-table",
     "components/game-turn-ux",
-    "components/ai-judge"
+    "components/ai-judge",
+    "components/sfx-synth"
   ]
 }
