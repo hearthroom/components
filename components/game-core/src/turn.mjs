@@ -67,17 +67,57 @@ function wait(ms, signal) {
   });
 }
 
+function abortError(message = 'Narration aborted') {
+  const error = new Error(message);
+  error.name = 'AbortError';
+  error.code = 'ABORTED';
+  return error;
+}
+
+function busyError(message = 'A turn is already running') {
+  const error = new Error(message);
+  error.code = 'BUSY';
+  return error;
+}
+
+function raceAbort(promise, signal, toError) {
+  if (signal.aborted) {
+    Promise.resolve(promise).catch(() => {});
+    return Promise.reject(toError());
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(toError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      (error) => { signal.removeEventListener('abort', onAbort); reject(signal.aborted ? toError() : error); },
+    );
+  });
+}
+
 export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   const { def, sdk, emit } = runtime;
   let proposed;
   let unsent;
   let controller;
   let liveTurn;
+  let activeNarration = null;
+  let lastNarrationPacket = Promise.resolve();
   let wakeMain;
   let wakeMainPhase;
   const calls = [];
   sdk.on?.('message:done', (message) => wakeMain?.(message));
   sdk.on?.('generation:phase', () => wakeMainPhase?.());
+
+  function abortActiveNarration(reason = 'cancelled') {
+    const current = activeNarration;
+    if (!current) return null;
+    activeNarration = null;
+    current.reason = reason;
+    current.controller.abort();
+    return current;
+  }
+  runtime.abortNarration = abortActiveNarration;
 
   const getStep = (name) => def.steps && Object.hasOwn(def.steps, name) ? def.steps[name] : undefined;
   const code = (error) => error?.code ?? 'NETWORK';
@@ -610,6 +650,7 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
     runtime.routeReady = false;
     runtime.missingSave = null;
     runtime.epoch++;
+    abortActiveNarration('cancelled');
     proposed = undefined;
     unsent = undefined;
     const step = task?.steps[task.offset]?.step ?? task?.steps.at(-1)?.step ?? 'turn';
@@ -701,17 +742,27 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       if (status === 'stale') return newerProgress(task);
       if (status === 'unknown') return keepUnresolved(task, epoch);
       finishStep(task, status);
-      if (!task.compact || !task.stopReason && task.offset < task.steps.length) await persist(task, epoch);
+      const nextStep = task.offset < task.steps.length ? getStep(task.steps[task.offset].step) : null;
+      const coalesceNext = task.compact && !task.stopReason && task.maxCharge == null &&
+        nextStep?.channel === 'context' && !controller.signal.aborted;
+      if (!coalesceNext && (!task.compact || !task.stopReason && task.offset < task.steps.length)) {
+        await persist(task, epoch);
+      }
     }
     return finishRemaining(task, epoch);
   }
 
   async function exclusive(operation) {
-    if (runtime.busy) throw new Error('A turn is already running');
+    if (runtime.busy) throw busyError('A turn is already running');
+    const epoch = runtime.epoch;
     runtime.busy = true;
     controller = new AbortController();
+    abortActiveNarration('turn');
     try {
-      return await operation(runtime.epoch);
+      await lastNarrationPacket;
+      if (runtime.progressLock) return reportProgressLock();
+      if (runtime.epoch !== epoch) throw new Error('Conversation changed');
+      return await operation(epoch);
     } catch (error) {
       if (error?.progressResult) return error.progressResult;
       const task = liveTurn?.task;
@@ -927,6 +978,10 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
       controller.abort(discardPending ? USER_CANCEL : undefined);
       return;
     }
+    if (activeNarration) {
+      abortActiveNarration('cancelled');
+      return;
+    }
     if (!discardPending) return;
     if (runtime.progressLock) {
       reportProgressLock();
@@ -1020,19 +1075,64 @@ export function turnSystem(runtime, saves, mainReplyTimeoutMs) {
   }
 
   async function narrate(id, variables, options = {}) {
-    return exclusive(async (epoch) => {
-      if (!runtime.routeReady) throw new Error('Restore or start a new game first');
-      if (!runtime.capabilities().contexts) throw new Error('Missing contexts capability');
-      const packet = await saves.packet(true);
+    if (runtime.busy) throw busyError('A turn is already running');
+    if (!runtime.routeReady) throw new Error('Restore or start a new game first');
+    if (!runtime.capabilities().contexts) throw new Error('Missing contexts capability');
+    if (options.signal?.aborted) throw abortError('Narration aborted');
+
+    abortActiveNarration('superseded');
+    const epoch = runtime.epoch;
+    const localController = new AbortController();
+    const signal = options.signal ? AbortSignal.any([localController.signal, options.signal]) : localController.signal;
+    let finishPacket;
+    const packetDone = new Promise((resolve) => { finishPacket = resolve; });
+    const entry = { controller: localController, epoch, reason: null, packetDone };
+    activeNarration = entry;
+    const prevPacket = lastNarrationPacket;
+    lastNarrationPacket = Promise.all([prevPacket, packetDone]).then(() => {});
+
+    const toAbortError = () => {
+      if (entry.reason === 'conversation_changed') return new Error('Conversation changed');
+      if (entry.reason === null && epoch !== runtime.epoch) return new Error('Conversation changed');
+      return abortError('Narration aborted');
+    };
+
+    try {
+      let packet;
+      try {
+        packet = await saves.packet(true, undefined, signal);
+      } finally {
+        finishPacket();
+      }
+      if (signal.aborted) throw toAbortError();
+      if (epoch !== runtime.epoch) throw new Error('Conversation changed');
+      const baseKey = !packet.broken && packet.base ? canonical(packet.base) : null;
       const idempotencyKey = ['hg', def.id, runtime.execution, executionId()].join(':');
       const args = clone({ ...variables, hg: packet });
-      const response = await metered(() => sdk.context.run(id, args, {
-        idempotencyKey, onDelta: options.onDelta, signal: controller.signal,
-      }), controller.signal);
+      const onDelta = typeof options.onDelta === 'function'
+        ? (...deltaArgs) => {
+          if (signal.aborted || epoch !== runtime.epoch) return;
+          options.onDelta(...deltaArgs);
+        }
+        : undefined;
+      const response = await raceAbort(
+        metered(() => sdk.context.run(id, args, {
+          idempotencyKey, onDelta, signal,
+        }), signal),
+        signal,
+        toAbortError,
+      );
+      if (signal.aborted) throw toAbortError();
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
-      if (response.settled && Number.isSafeInteger(packet.through)) runtime.sentThrough = packet.through;
+      if (response.settled && !packet.broken && baseKey !== null &&
+          Number.isSafeInteger(packet.through) && canonical(runtime.base) === baseKey) {
+        runtime.sentThrough = Math.max(runtime.sentThrough, packet.through);
+      }
       return { text: response.settled ? response.text : '', charged: response.charged, settled: response.settled };
-    });
+    } finally {
+      finishPacket();
+      if (activeNarration === entry) activeNarration = null;
+    }
   }
 
   async function retryQuote() {

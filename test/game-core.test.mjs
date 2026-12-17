@@ -1329,3 +1329,452 @@ test('turn.run(steps) rejects if conversation switches while probing capabilitie
   await assert.rejects(pending, /Conversation changed/);
   assert.equal(f.calls.filter(([kind]) => kind === 'run').length, 0);
 });
+
+test('1.0.6: ai.narrate does not block dispatch, forwards options.signal, and advances sentThrough monotonically', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'narrate-dispatch' });
+  assert.equal(game.dispatch('move', { by: 2 }).ok, true);
+
+  let releaseNarrate;
+  let capturedSignal;
+  let capturedOnDelta;
+  const seenPackets = [];
+  f.sdk.context.run = async (id, vars, opts) => {
+    seenPackets.push(structuredClone(vars.hg));
+    capturedSignal = opts.signal;
+    capturedOnDelta = opts.onDelta;
+    if (seenPackets.length === 1) {
+      await new Promise((resolve) => { releaseNarrate = resolve; });
+    }
+    opts.onDelta?.('hello', 'hello');
+    return { status: 'complete', text: 'hello', charged: 1, settled: true };
+  };
+
+  const deltas = [];
+  const ac = new AbortController();
+  const pending = game.ai.narrate('narrator', { mood: 'tense' }, {
+    signal: ac.signal,
+    onDelta: (d) => deltas.push(d),
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(capturedSignal instanceof AbortSignal);
+  assert.equal(capturedSignal.aborted, false);
+
+  // Player can dispatch while narration is streaming
+  const dispatched = game.dispatch('move', { by: 5 });
+  assert.equal(dispatched.ok, true);
+  assert.equal(game.state.value, 7);
+
+  releaseNarrate();
+  const res = await pending;
+  assert.deepEqual(res, { text: 'hello', charged: 1, settled: true });
+  assert.deepEqual(deltas, ['hello']);
+
+  // Second narration only sends commands after g=1 (the g=2 command dispatched during first narration)
+  await game.ai.narrate('narrator', { mood: 'calm' });
+  assert.equal(seenPackets[0].through, 1);
+  assert.equal(seenPackets[1].from, 2);
+  assert.equal(seenPackets[1].through, 2);
+  assert.equal(seenPackets[1].commands.length, 1);
+  assert.equal(seenPackets[1].commands[0].args.by, 5);
+});
+
+test('1.0.6: ai.narrate aborts via options.signal, drops late deltas, and rejects with AbortError/ABORTED', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'narrate-abort' });
+  let capturedSignal;
+  let capturedOnDelta;
+  f.sdk.context.run = async (_id, _vars, opts) => {
+    capturedSignal = opts.signal;
+    capturedOnDelta = opts.onDelta;
+    return new Promise(() => {});
+  };
+
+  const deltas = [];
+  const ac = new AbortController();
+  const pending = game.ai.narrate('narrator', {}, { signal: ac.signal, onDelta: (d) => deltas.push(d) });
+  await new Promise((r) => setImmediate(r));
+  capturedOnDelta?.('before', 'before');
+  ac.abort();
+  await assert.rejects(pending, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  assert.equal(capturedSignal.aborted, true);
+  capturedOnDelta?.('after', 'before after');
+  assert.deepEqual(deltas, ['before']);
+
+  // Already-aborted signal rejects without calling sdk.context.run
+  let called = false;
+  f.sdk.context.run = async () => { called = true; return { status: 'complete', text: '', charged: 0, settled: true }; };
+  await assert.rejects(
+    game.ai.narrate('narrator', {}, { signal: AbortSignal.abort() }),
+    (err) => err?.name === 'AbortError' && err?.code === 'ABORTED',
+  );
+  assert.equal(called, false);
+});
+
+test('1.0.6: starting a new ai.narrate automatically aborts the previous narration', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'narrate-supersede' });
+  const signals = [];
+  let count = 0;
+  f.sdk.context.run = async (_id, _vars, opts) => {
+    const idx = ++count;
+    signals.push(opts.signal);
+    if (idx === 1) return new Promise(() => {});
+    return { status: 'complete', text: 'second', charged: 1, settled: true };
+  };
+
+  const first = game.ai.narrate('narrator', { n: 1 });
+  await new Promise((r) => setImmediate(r));
+  const second = game.ai.narrate('narrator', { n: 2 });
+  await assert.rejects(first, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  assert.equal(signals[0].aborted, true);
+  assert.deepEqual(await second, { text: 'second', charged: 1, settled: true });
+  assert.equal(signals[1].aborted, false);
+});
+
+test('1.0.6: conversation:switch, back, and dispose abort active narration', async () => {
+  for (const eventName of ['conversation:switch', 'back', 'dispose']) {
+    const f = fixture();
+    const game = createGame(definition(), f.sdk, { seed: 'narrate-' + eventName });
+    let capturedSignal;
+    f.sdk.context.run = async (_id, _vars, opts) => {
+      capturedSignal = opts.signal;
+      return new Promise(() => {});
+    };
+    const pending = game.ai.narrate('narrator', {});
+    await new Promise((r) => setImmediate(r));
+    f.emit(eventName, eventName === 'conversation:switch' ? { conversationId: 'conv-2' } : undefined);
+    if (eventName === 'dispose') {
+      await assert.rejects(pending, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+    } else {
+      await assert.rejects(pending, /Conversation changed/);
+    }
+    assert.equal(capturedSignal.aborted, true);
+  }
+});
+
+test('1.0.6: narrate is mutually exclusive with paid turns, and a late-settling narration does not break resume', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'narrate-turn-mutex' });
+
+  // 1) Active narration is aborted when a paid turn starts; even if that narration settles in transcript
+  //    while the paid turn step is unresolved, manual resume succeeds without newer_progress or lock.
+  let narrationVars;
+  let narrationSignal;
+  let turnKey;
+  let turnCallId;
+  f.sdk.context.run = async (id, vars, opts) => {
+    if (id === 'narrator') {
+      narrationVars = structuredClone(vars);
+      narrationSignal = opts.signal;
+      return new Promise(() => {});
+    }
+    if (!turnCallId) {
+      turnKey = opts.idempotencyKey;
+      turnCallId = f.admit(vars);
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId: turnCallId, settled: true });
+      // Simulate the earlier aborted narration also settling later in the context transcript
+      const narSeq = f.transcript.contexts.length + 1;
+      f.transcript.contexts.push({ role: 'user', seq: narSeq, callId: 'nar-call', vars: narrationVars });
+      f.transcript.contexts.push({ role: 'assistant', seq: narSeq + 1, callId: 'nar-call', settled: true });
+    }
+    // Paid turn transport drops -> unresolved
+    throw Object.assign(new Error('network drop'), { code: 'NETWORK' });
+  };
+
+  const nar = game.ai.narrate('narrator', { line: 'intro' });
+  const narRejected = assert.rejects(nar, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  await new Promise((r) => setImmediate(r));
+  const turnOutcome = await game.turn.run(planSteps);
+  await narRejected;
+  assert.equal(narrationSignal.aborted, true);
+  assert.equal(turnOutcome.rows[0].status, 'unknown');
+  assert.equal(game.locked, null);
+
+  // Manual resume replays the paid turn cleanly despite the narration entry in transcript
+  f.sdk.context.run = async (_id, _vars, opts) => {
+    assert.equal(opts.idempotencyKey, turnKey);
+    return { ...model(4), callId: turnCallId };
+  };
+  const resumed = await game.turn.resume({ manual: true });
+  assert.equal(resumed.rows[0].status, 'applied');
+  assert.equal(game.state.value, 4);
+  assert.equal(game.locked, null);
+
+  // 2) Calling ai.narrate while a paid turn is running rejects with BUSY / "A turn is already running"
+  let releaseTurn;
+  let notifyTurnStarted;
+  const turnStarted = new Promise((resolve) => { notifyTurnStarted = resolve; });
+  f.sdk.context.run = async (id) => {
+    if (id === 'narrator') throw new Error('narrator should not have been called during turn');
+    notifyTurnStarted();
+    await new Promise((resolve) => { releaseTurn = resolve; });
+    return model(1);
+  };
+  const runningTurn = game.turn.run(planSteps);
+  await turnStarted;
+  await assert.rejects(
+    game.ai.narrate('narrator', {}),
+    (err) => err?.code === 'BUSY' && /A turn is already running/i.test(err.message),
+  );
+  releaseTurn();
+  await runningTurn;
+});
+
+test('1.0.6: turn.cancel() during active narration aborts narration without discarding saved pending', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'narrate-cancel' });
+
+  // First create an unresolved saved pending turn
+  f.sdk.context.run = async (_id, vars) => {
+    f.admit(vars);
+    throw Object.assign(new Error('drop'), { code: 'NETWORK' });
+  };
+  const unresolved = await game.turn.run(planSteps);
+  assert.equal(unresolved.rows[0].status, 'unknown');
+  const pendingBefore = structuredClone(f.stored.get('hg-pending'));
+  assert.ok(pendingBefore?.inFlight);
+
+  // Start a narration, then call turn.cancel() (default discardPending=true)
+  let narrationSignal;
+  f.sdk.context.run = async (_id, _vars, opts) => {
+    narrationSignal = opts.signal;
+    return new Promise(() => {});
+  };
+  const nar = game.ai.narrate('narrator', {});
+  const narRejected = assert.rejects(nar, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  await new Promise((r) => setImmediate(r));
+  await game.turn.cancel();
+  await narRejected;
+  assert.equal(narrationSignal.aborted, true);
+  // Saved pending turn must remain untouched
+  assert.deepEqual(f.stored.get('hg-pending'), pendingBefore);
+});
+
+test('1.0.6: compact multi-step turns coalesce post-step writes to N+1 without stalling up to MAX_STEPS', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'coalesce-count' });
+
+  // 5-step turn -> 6 writes (was 10)
+  await game.turn.run(Array.from({ length: 5 }, () => ({ step: 'resolve' })));
+  assert.equal(f.writes.length, 6);
+  assert.equal(game.state.value, 10);
+
+  // 16-step turn (MAX_STEPS) -> 17 writes (< 20/min throttle, completes immediately without 60s stall)
+  const f16 = fixture();
+  const g16 = createGame(definition(), f16.sdk, { seed: 'coalesce-16' });
+  const t0 = Date.now();
+  await g16.turn.run(Array.from({ length: 16 }, () => ({ step: 'resolve' })));
+  assert.equal(f16.writes.length, 17);
+  assert.equal(g16.state.value, 32);
+  assert.ok(Date.now() - t0 < 5000);
+});
+
+test('1.0.6: crash or RATE_LIMITED between step i completion and step i+1 persistBeforeSend recovers cleanly via resume', async () => {
+  const f = fixture();
+  const origWrite = f.sdk.save.set;
+  let step0Key;
+  let step0CallId;
+  let runs = 0;
+  f.sdk.context.run = async (_id, vars, opts) => {
+    runs += 1;
+    step0Key = opts.idempotencyKey;
+    step0CallId = f.admit(vars);
+    f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId: step0CallId, settled: true });
+    return { ...model(3), callId: step0CallId };
+  };
+  let writeCount = 0;
+  f.sdk.save.set = async (key, value) => {
+    writeCount += 1;
+    if (writeCount === 2) {
+      // Simulate Stage SDK RATE_LIMITED on write #21 (step 1 persistBeforeSend)
+      throw Object.assign(new Error('Rate limited'), { code: 'RATE_LIMITED' });
+    }
+    return origWrite(key, value);
+  };
+
+  const game = createGame(definition(), f.sdk, { seed: 'coalesce-recover' });
+  await assert.rejects(
+    game.turn.run([{ step: 'resolve' }, { step: 'resolve' }]),
+    (err) => err?.code === 'RATE_LIMITED',
+  );
+  assert.equal(runs, 1); // Step 1 was never sent
+  assert.equal(game.locked, null);
+
+  // Fresh reopen after crash/rate-limit clears: restore + manual resume replays step 0 idempotently
+  f.sdk.save.set = origWrite;
+  let replayRuns = 0;
+  f.sdk.context.run = async (_id, _vars, opts) => {
+    replayRuns += 1;
+    assert.equal(opts.idempotencyKey, step0Key);
+    return { ...model(3), callId: step0CallId };
+  };
+  const reopened = createGame(definition(), f.sdk, { seed: 'coalesce-recover' });
+  assert.equal(await reopened.save.restore(), true);
+  assert.equal((await reopened.turn.resume()).rows[0].status, 'unknown');
+  const recovered = await reopened.turn.resume({ manual: true });
+  assert.equal(replayRuns, 1);
+  assert.deepEqual(recovered.rows.map((r) => r.status), ['applied', 'stopped']);
+  assert.equal(recovered.rows[1].error, 'confirmation_required');
+  assert.equal(reopened.state.value, 3);
+  assert.equal(reopened.locked, null);
+});
+
+test('1.0.6: crash after step 0 succeeds via repair before step 1 persistBeforeSend recovers cleanly', async () => {
+  const f = fixture();
+  const def = definition();
+  def.steps.resolve.repair = 1;
+  const origWrite = f.sdk.save.set;
+  const admitted = [];
+  f.sdk.context.run = async (_id, vars, opts) => {
+    const callId = f.admit(vars);
+    f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, settled: true });
+    admitted.push({ key: opts.idempotencyKey, callId });
+    return { ...(admitted.length === 1 ? model(0) : model(5)), callId };
+  };
+  let writeCount = 0;
+  f.sdk.save.set = async (key, value) => {
+    writeCount += 1;
+    // write 1 = step 0 attempt 0, write 2 = step 0 attempt 1, write 3 = step 1 persistBeforeSend (fail here)
+    if (writeCount === 3) throw new Error('Crash before step 1');
+    return origWrite(key, value);
+  };
+
+  const game = createGame(def, f.sdk, { seed: 'coalesce-repair' });
+  await assert.rejects(game.turn.run([{ step: 'resolve' }, { step: 'resolve' }]), /Crash before step 1/);
+  assert.equal(admitted.length, 2);
+
+  f.sdk.save.set = origWrite;
+  f.sdk.context.run = async (_id, _vars, opts) => {
+    assert.equal(opts.idempotencyKey, admitted[1].key);
+    return { ...model(5), callId: admitted[1].callId };
+  };
+  const reopened = createGame(def, f.sdk, { seed: 'coalesce-repair' });
+  assert.equal(await reopened.save.restore(), true);
+  const recovered = await reopened.turn.resume({ manual: true });
+  assert.deepEqual(recovered.rows.map((r) => r.status), ['failed', 'applied', 'stopped']);
+  assert.equal(reopened.state.value, 5);
+  assert.equal(reopened.locked, null);
+});
+
+test('1.0.6: navigation during exclusive awaiting preempted narration packet rejects cleanly without locking restore', async () => {
+  const f = fixture();
+  const def = definition({
+    commands: {
+      ...definition().commands,
+      pad: {
+        description: 'Pad state with large payload',
+        schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' } } },
+        apply(state, { text }) { state.pad = text; return []; },
+      },
+    },
+  });
+  const game = createGame(def, f.sdk, { seed: 'nav-packet-race' });
+  await new Promise((r) => setImmediate(r)); // let initial probe() complete so turn.run() enters exclusive() synchronously
+  // Exceed MAX_HG (8 KiB) so ai.narrate enters saves.packet(true) -> checkpoint()
+  assert.equal(game.dispatch('pad', { text: 'x'.repeat(9000) }).ok, true);
+
+  let releaseArchive;
+  let notifyCheckpointCapture;
+  const checkpointCapturing = new Promise((resolve) => { notifyCheckpointCapture = resolve; });
+  const origArchive = f.sdk.archive.list;
+  let blockArchive = true;
+  f.sdk.archive.list = async () => {
+    if (blockArchive) {
+      blockArchive = false;
+      notifyCheckpointCapture();
+      await new Promise((resolve) => { releaseArchive = resolve; });
+    }
+    return origArchive();
+  };
+
+  const nar = game.ai.narrate('narrator', {});
+  const narRejected = assert.rejects(nar, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  await checkpointCapturing;
+  const turnPromise = game.turn.run(planSteps);
+  const turnRejected = assert.rejects(turnPromise, /Conversation changed/);
+  await new Promise((r) => setImmediate(r));
+
+  // Switch conversation while exclusive() is waiting for preempted narration's packetDone
+  f.transcript.id = 'conv-2';
+  const missing = nextGameEvent(game, 'save:missing');
+  f.emit('conversation:switch', { conversationId: 'conv-2' });
+  releaseArchive();
+  await narRejected;
+  await turnRejected;
+  await missing;
+  assert.equal(game.locked, null);
+});
+
+test('1.0.6: aborted narration checkpoint after turn.cancel() or save.import() does not lock a live turn or clobber import', async () => {
+  const f = fixture();
+  const def = definition({
+    commands: {
+      ...definition().commands,
+      pad: {
+        description: 'Pad state',
+        schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' } } },
+        apply(state, { text }) { state.pad = text; return []; },
+      },
+    },
+  });
+  const game = createGame(def, f.sdk, { seed: 'cancel-checkpoint-race' });
+  assert.equal(game.dispatch('pad', { text: 'y'.repeat(9000) }).ok, true);
+
+  let releaseArchive;
+  const origArchive = f.sdk.archive.list;
+  let pauseOnce = true;
+  f.sdk.archive.list = async () => {
+    if (pauseOnce) {
+      pauseOnce = false;
+      await new Promise((resolve) => { releaseArchive = resolve; });
+    }
+    return origArchive();
+  };
+
+  const nar = game.ai.narrate('narrator', {});
+  const narRejected = assert.rejects(nar, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  await new Promise((r) => setImmediate(r));
+  await game.turn.cancel();
+
+  // Start a paid turn right after turn.cancel(); releasing the cancelled narration's capture must not lock the turn
+  f.sdk.context.run = async (_id, vars) => {
+    const callId = f.admit(vars);
+    f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, settled: true });
+    return { ...model(3), callId };
+  };
+  const turnPromise = game.turn.run(planSteps);
+  releaseArchive();
+  await narRejected;
+  const result = await turnPromise;
+  assert.equal(result.rows[0].status, 'applied');
+  assert.equal(game.state.value, 3);
+  assert.equal(game.locked, null);
+
+  // save.import() while a narration checkpoint is paused must not be clobbered when capture releases
+  const f2 = fixture();
+  const donor = createGame(def, fixture().sdk, { seed: 'imported' });
+  donor.dispatch('move', { by: 77 });
+  const exported = donor.save.export();
+
+  const g2 = createGame(def, f2.sdk, { seed: 'original' });
+  g2.dispatch('pad', { text: 'z'.repeat(9000) });
+  let releaseArchive2;
+  const origArchive2 = f2.sdk.archive.list;
+  let pause2 = true;
+  f2.sdk.archive.list = async () => {
+    if (pause2) {
+      pause2 = false;
+      await new Promise((resolve) => { releaseArchive2 = resolve; });
+    }
+    return origArchive2();
+  };
+  const nar2 = g2.ai.narrate('narrator', {});
+  const nar2Rejected = assert.rejects(nar2, (err) => err?.name === 'AbortError' && err?.code === 'ABORTED');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(await g2.save.import(exported), true);
+  assert.equal(g2.state.value, 77);
+  releaseArchive2();
+  await nar2Rejected;
+  assert.equal(f2.writes.length, 0);
+});

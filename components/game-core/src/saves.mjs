@@ -413,25 +413,38 @@ export function saveSystem(runtime) {
     return settled;
   }
 
-  function set(key, value, position, operation, { remove = false, source = position, entries } = {}) {
+  function set(key, value, position, operation, { remove = false, source = position, entries, signal } = {}) {
     const epoch = runtime.epoch;
     const next = writeQueue.then(async () => {
+      if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORTED' });
       while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
       if (writes.length === 20) {
-        await new Promise((resolve) => setTimeout(resolve, Math.max(0, writes[0] + 60000 - Date.now())));
+        const delay = Math.max(0, writes[0] + 60000 - Date.now());
+        await new Promise((resolve, reject) => {
+          if (signal?.aborted) return reject(Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORTED' }));
+          const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, delay);
+          function onAbort() {
+            clearTimeout(timer);
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORTED' }));
+          }
+          signal?.addEventListener('abort', onAbort, { once: true });
+        });
         while (writes.length && writes[0] <= Date.now() - 60000) writes.shift();
       }
+      if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORTED' });
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       try {
         guardPaid(position, operation, source);
         await guardBundle(key === PENDING ? unpackJournals(value) : journals(),
           entries ?? (key === META ? value.entries : index().entries), position, key !== PENDING);
       } catch (error) {
+        if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORTED' });
         if (error?.code === 'newer_progress' || error?.code === 'progress_unverified') {
           error.progressResult = runtime.lockProgress(error.code);
         }
         throw error;
       }
+      if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORTED' });
       if (epoch !== runtime.epoch) throw new Error('Conversation changed');
       if (remove) {
         await sdk.save.remove(key);
@@ -681,10 +694,10 @@ export function saveSystem(runtime) {
     }
   }
 
-  async function writeCheckpoint(label, frame, framePosition, epoch, completion) {
-    if (!runtime.routeReady || !runtime.capabilities().saves) return { ok: false, reason: 'denied' };
+  async function writeCheckpoint(label, frame, framePosition, epoch, completion, signal) {
+    if (signal?.aborted || !runtime.routeReady || !runtime.capabilities().saves) return { ok: false, reason: 'denied' };
     const now = await capture();
-    if (!now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
+    if (signal?.aborted || !now || epoch !== runtime.epoch) return { ok: false, reason: 'denied' };
     const position = representedPosition(now.position, framePosition);
     if (paidConflict(position)) {
       if (paidConflict(position, currentJournal(now.position)?.inFlight) === 'newer_progress') {
@@ -697,6 +710,7 @@ export function saveSystem(runtime) {
       return { ok: false, reason: 'denied' };
     }
     const stateHash = await hashState(frame.machine.state);
+    if (signal?.aborted || runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
     const record = { ...frame, stateHash, position, ...(completion ? { completion } : {}) };
     const text = canonical(record);
     const chunks = splitSnapshot(text);
@@ -747,14 +761,15 @@ export function saveSystem(runtime) {
       };
       entries.push(entry);
       for (let i = 0; i < keys.length; i++) {
-        if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-        await set(keys[i], chunks[i], position, undefined, { source: framePosition, entries });
+        if (signal?.aborted || runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
+        await set(keys[i], chunks[i], position, undefined, { source: framePosition, entries, signal });
       }
-      if (runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
-      await set(META, { ...old, entries }, position, undefined, { source: framePosition });
+      if (signal?.aborted || runtime.epoch !== epoch) return { ok: false, reason: 'denied' };
+      await set(META, { ...old, entries }, position, undefined, { source: framePosition, signal });
       emit('save:written', { slot: entry.slot, bytes: entry.bytes });
       return { ok: true, bytes: entry.bytes, entry, record };
     } catch (error) {
+      if (signal?.aborted) return { ok: false, reason: 'denied' };
       if (error?.code === 'save_over_budget') {
         emit('save:over-budget', { bytes: byteLength(text) });
         return { ok: false, reason: 'over-budget' };
@@ -766,11 +781,11 @@ export function saveSystem(runtime) {
     }
   }
 
-  function checkpoint(label, completion) {
+  function checkpoint(label, completion, signal) {
     const frame = snapshot();
     const framePosition = statePosition ?? null;
     const epoch = runtime.epoch;
-    const started = writer.then(() => writeCheckpoint(label, frame, framePosition, epoch, completion));
+    const started = writer.then(() => writeCheckpoint(label, frame, framePosition, epoch, completion, signal));
     writer = started.catch(() => {});
     return started;
   }
@@ -856,6 +871,7 @@ export function saveSystem(runtime) {
     if (runtime.busy || runtime.progressLock) return false;
     runtime.missingSave = null;
     const epoch = ++runtime.epoch;
+    runtime.abortNarration?.('conversation_changed');
     let hasLocal = false;
     let matchesLocal = false;
     try {
@@ -996,7 +1012,8 @@ export function saveSystem(runtime) {
     else await set(PENDING, undefined, represented, undefined, { remove: true });
   }
 
-  async function packet(allowCheckpoint = true, operation) {
+  async function packet(allowCheckpoint = true, operation, signal) {
+    const epoch = runtime.epoch;
     const identity = { execution: runtime.execution, ...(operation ? { operation } : {}) };
     const build = () => ({
       ...identity,
@@ -1007,16 +1024,16 @@ export function saveSystem(runtime) {
     });
     let hg = build();
     if (!runtime.broken && byteLength(canonical(hg)) <= MAX_HG) return hg;
-    if (allowCheckpoint && !runtime.broken) {
-      const result = await checkpoint();
-      if (result.ok) {
+    if (allowCheckpoint && !runtime.broken && !signal?.aborted) {
+      const result = await checkpoint(undefined, undefined, signal);
+      if (result.ok && epoch === runtime.epoch && !signal?.aborted) {
         runtime.base = baseline(result.record);
         runtime.sentThrough = result.record.machine.g;
         hg = build();
         if (byteLength(canonical(hg)) <= MAX_HG) return hg;
       }
     }
-    if (allowCheckpoint) runtime.broken = true;
+    if (allowCheckpoint && epoch === runtime.epoch && !signal?.aborted) runtime.broken = true;
     return { broken: true, ...identity };
   }
 
@@ -1039,6 +1056,8 @@ export function saveSystem(runtime) {
       if (runtime.busy || runtime.progressLock || identityBlocked) return false;
       const position = currentPosition && { ...currentPosition, paid: [] };
       if (paidConflict(position)) return false;
+      runtime.epoch++;
+      runtime.abortNarration?.('cancelled');
       adoptPosition(position);
       runtime.adopt(machine, { kind: 'snapshot', g: machine.g, hash });
       return true;
@@ -1050,6 +1069,7 @@ export function saveSystem(runtime) {
   function startNew(seed = executionId()) {
     if (runtime.busy || runtime.progressLock || identityBlocked || stateBehind() || typeof seed !== 'string') return false;
     runtime.epoch++;
+    runtime.abortNarration?.('conversation_changed');
     runtime.adopt(initialMachine(def, seed), { kind: 'initial', seed, g: 0 });
     return true;
   }

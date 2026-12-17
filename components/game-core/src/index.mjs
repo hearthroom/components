@@ -111,6 +111,7 @@ export function createGame(def, sdk, options = {}) {
     runtime.missingSave = null;
     runtime.epoch++;
     runtime.revision++;
+    runtime.abortNarration?.('conversation_changed');
     if (runtime.busy) {
       queuedRestore = true;
       void turn.cancel({ discardPending: false });
@@ -127,7 +128,7 @@ export function createGame(def, sdk, options = {}) {
     restoreAfterNavigation();
   });
   sdk.on?.('back', restoreAfterNavigation);
-  sdk.on?.('dispose', () => { runtime.epoch++; void turn.cancel({ discardPending: false }); listeners.clear(); });
+  sdk.on?.('dispose', () => { runtime.epoch++; runtime.abortNarration?.('disposed'); void turn.cancel({ discardPending: false }); listeners.clear(); });
   sdk.on?.('ready', () => { void probe(); });
   queueMicrotask(() => { void probe(); });
 
