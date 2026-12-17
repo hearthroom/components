@@ -15,4 +15,6 @@ export const LIBRARIES = {
   'sfx-synth': { entry: 'src/index.mjs' },
   'game-rng-kit': { entry: 'src/index.mjs' },
   'chat-check-roll': { entry: 'src/index.mjs' },
+  'game-juice': { entry: 'src/index.mjs' },
+  'particle-fx': { entry: 'src/index.mjs' },
 };
