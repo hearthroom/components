@@ -1795,3 +1795,32 @@ test('1.0.6: dispose notifies listeners synchronously and rejects subsequent ai.
   );
   assert.equal(called, false);
 });
+
+test('1.0.6: route:invalidate fires synchronously on startNew, import, switch, back, restore, and dispose', async () => {
+  const f = fixture();
+  const game = createGame(definition(), f.sdk, { seed: 'inv' });
+  const reasons = [];
+  game.on('route:invalidate', (ev) => reasons.push(ev.reason));
+
+  // Normal dispatch & turn.run do not emit route:invalidate
+  assert.equal(game.dispatch('move', { by: 1 }).ok, true);
+  await game.turn.run(planSteps);
+  assert.deepEqual(reasons, []);
+
+  assert.equal(game.save.startNew('next'), true);
+  assert.equal(reasons.at(-1), 'startNew');
+
+  const exported = game.save.export();
+  assert.equal(await game.save.import(exported), true);
+  assert.equal(reasons.at(-1), 'import');
+
+  f.emit('conversation:switch', { conversationId: 'conv-2' });
+  assert.ok(reasons.includes('navigation'));
+
+  const beforeBack = reasons.length;
+  f.emit('back');
+  assert.equal(reasons[beforeBack], 'navigation');
+
+  f.emit('dispose');
+  assert.equal(reasons.at(-1), 'dispose');
+});

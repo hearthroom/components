@@ -872,6 +872,7 @@ export function saveSystem(runtime) {
     runtime.missingSave = null;
     const epoch = ++runtime.epoch;
     runtime.abortNarration?.('conversation_changed');
+    emit('route:invalidate', { reason: 'restore' });
     let hasLocal = false;
     let matchesLocal = false;
     try {
@@ -1058,6 +1059,7 @@ export function saveSystem(runtime) {
       if (paidConflict(position)) return false;
       runtime.epoch++;
       runtime.abortNarration?.('cancelled');
+      emit('route:invalidate', { reason: 'import' });
       adoptPosition(position);
       runtime.adopt(machine, { kind: 'snapshot', g: machine.g, hash });
       return true;
@@ -1070,6 +1072,7 @@ export function saveSystem(runtime) {
     if (runtime.busy || runtime.progressLock || identityBlocked || stateBehind() || typeof seed !== 'string') return false;
     runtime.epoch++;
     runtime.abortNarration?.('conversation_changed');
+    emit('route:invalidate', { reason: 'startNew' });
     runtime.adopt(initialMachine(def, seed), { kind: 'initial', seed, g: 0 });
     return true;
   }

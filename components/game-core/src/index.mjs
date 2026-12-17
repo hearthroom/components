@@ -112,6 +112,7 @@ export function createGame(def, sdk, options = {}) {
     runtime.epoch++;
     runtime.revision++;
     runtime.abortNarration?.('conversation_changed');
+    emit('route:invalidate', { reason: 'navigation' });
     if (runtime.busy) {
       queuedRestore = true;
       void turn.cancel({ discardPending: false });
@@ -135,6 +136,7 @@ export function createGame(def, sdk, options = {}) {
     runtime.epoch++;
     runtime.abortNarration?.('disposed');
     void turn.cancel({ discardPending: false });
+    emit('route:invalidate', { reason: 'dispose' });
     emit('dispose', {});
     listeners.clear();
   });
