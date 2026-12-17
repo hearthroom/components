@@ -1,6 +1,6 @@
 {
   "id": "official/game-core",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "kind": "core",
   "engine": "none",
   "license": "MIT",
@@ -57,8 +57,8 @@
     },
     {
       "path": "dist/index.mjs",
-      "bytes": 186365,
-      "sha256": "e285f60fe4352da431531e50a9b4223391aa1fb48104ff0f64d3c1c5848b79d9",
+      "bytes": 187108,
+      "sha256": "64d0d745cd02a23eba8392ce682a5889d115d23c428863eb30895a80b4c61295",
       "license": "MIT"
     }
   ],

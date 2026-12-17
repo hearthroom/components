@@ -95,7 +95,7 @@
     },
     {
       "id": "official/game-core",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "kind": "core",
       "engine": "none",
       "title": {

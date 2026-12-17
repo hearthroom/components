@@ -79,6 +79,60 @@ function validIndex(value, gameId) {
   return value;
 }
 
+// The play page switches a conversation in steps: a history reset without a revision,
+// then conversation:switch, then (about a second later, measured 2026-12-17) a reset
+// that carries the new conversation's revision. On a fresh load history starts
+// unavailable ('no_conversation') until a subscriber receives that reset. Until then
+// history and the archive list still describe the old conversation, or nothing, so a
+// restore that reads earlier reports save:missing for a conversation that has a save,
+// or pairs the new archive id with the old history. Restores wait for that reset,
+// bounded, and then read as before. Hosts without history.onChange never wait.
+const HOST_SETTLE_MS = 3000;
+
+function hostSettle(sdk) {
+  const history = sdk.history;
+  const none = { wait: async () => {}, switched() {} };
+  if (typeof history?.onChange !== 'function') return none;
+  let settled = true;
+  try {
+    const caps = history.capabilities?.();
+    settled = caps?.available === true || caps?.reason !== 'no_conversation';
+  } catch { /* unknown capabilities: do not wait */ }
+  let switching = false;
+  let waiters = [];
+  const release = () => {
+    settled = true;
+    const list = waiters;
+    waiters = [];
+    for (const resolve of list) resolve();
+  };
+  let stop;
+  try {
+    stop = history.onChange((event) => {
+      if (event?.kind === 'unavailable') { switching = false; release(); return; }
+      if (event?.final !== true) return;
+      if (event.revision === null) { settled = false; switching = true; return; }
+      if (typeof event.revision === 'string') { switching = false; release(); }
+    });
+  } catch {
+    return none;
+  }
+  sdk.on?.('dispose', () => { release(); if (typeof stop === 'function') stop(); });
+  return {
+    wait() {
+      if (settled) return Promise.resolve();
+      return new Promise((resolve) => {
+        const done = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(() => { waiters = waiters.filter((fn) => fn !== done); resolve(); }, HOST_SETTLE_MS);
+        waiters.push(done);
+      });
+    },
+    // A switch normally follows the revision-less reset. Without one the next reset is
+    // still expected; the bounded wait covers a host that sends none.
+    switched() { if (!switching) settled = false; },
+  };
+}
+
 export function saveSystem(runtime) {
   const { def, sdk, emit } = runtime;
   let writer = Promise.resolve();
@@ -86,6 +140,7 @@ export function saveSystem(runtime) {
   let previousPosition;
   let currentPosition;
   let identityBlocked = false;
+  const settle = hostSettle(sdk);
   const identities = new Map();
   const writes = [];
   let writeQueue = Promise.resolve();
@@ -783,6 +838,8 @@ export function saveSystem(runtime) {
     let hasLocal = false;
     let matchesLocal = false;
     try {
+      await settle.wait();
+      if (epoch !== runtime.epoch) return false;
       const now = await capture({ context: manual === true });
       if (epoch !== runtime.epoch) return false;
       if (!now) {
@@ -988,6 +1045,7 @@ export function saveSystem(runtime) {
     },
     conversation(id) {
       positionConversation = typeof id === 'string' && id ? id : undefined;
+      settle.switched();
       if (currentPosition?.historyKey || !previousPosition) previousPosition = currentPosition;
       currentPosition = undefined;
     },
