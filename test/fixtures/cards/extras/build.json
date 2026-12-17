@@ -1,0 +1,6 @@
+{
+  "components": [
+    "official/virtual-input",
+    "official/ai-player-roster"
+  ]
+}

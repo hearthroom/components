@@ -1,0 +1,51 @@
+{
+  "formatVersion": 1,
+  "name": "組件測試卡",
+  "summary": "開船載貨、回港賣錢，港務長決定下一段的天氣。",
+  "tags": [
+    "遊戲"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "extras-fixture",
+    "portrait": "cover.png"
+  },
+  "game": {
+    "engine": "dom",
+    "tags": [
+      597,
+      4182
+    ],
+    "promoImages": [
+      "promo/one.webp"
+    ]
+  },
+  "tools": [
+    {
+      "name": "weather",
+      "description": "Set the weather for the next leg: calm doubles sale prices, fog limits cargo to two crates, storm doubles fuel use. Put one short in-character line in line.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "calm",
+              "fog",
+              "storm"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

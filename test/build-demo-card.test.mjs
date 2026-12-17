@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,4 +81,29 @@ test('a card reusing the harbor media folder is refused', (t) => {
   writeFileSync(join(dir, 'launch.mjs'), 'const M = /*hr:manifest*/{}/*/hr:manifest*/; const E = /*hr:engine*/""/*/hr:engine*/;\n');
   assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'phaser',
     '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /own library folder/);
+});
+
+test('a DOM card with extra official components gets them in the lock and as boot keys, and no engine', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'card-build-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/extras', '--engine', 'dom',
+    '--hosting', 'library', '--out', dir], { cwd: root });
+  const card = read(join(dir, 'card.json'));
+  assert.equal(card.game.engine, 'dom');
+  const manifest = read(join(dir, 'assets/manifest.json'));
+  const boot = Object.entries(manifest.assets).filter(([, a]) => a.group === 'boot').map(([k]) => k).sort();
+  assert.deepEqual(boot, ['ai-player-roster', 'barrier', 'core', 'virtual-input']);
+  const ids = read(join(dir, 'hearthroom.lock.json')).components.map((c) => c.id);
+  assert.deepEqual(ids, ['official/ai-player-roster', 'official/game-barrier', 'official/game-core', 'official/virtual-input']);
+  assert.ok(read(join(dir, 'rules.json')).rules[0].replace.includes('/*hr:engine*/"dom"/*/hr:engine*/'));
+  assert.ok(!existsSync(join(dir, 'build.json')), 'build settings stay out of the card');
+});
+
+test('build.json may only name official components that exist', (t) => {
+  const dir = mkdtempSync(join(root, 'test/fixtures/cards/tmp-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(root, 'test/fixtures/cards/minimal'), dir, { recursive: true });
+  writeFileSync(join(dir, 'build.json'), JSON.stringify({ components: ['official/nope'] }));
+  assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'dom',
+    '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /official\/nope/);
 });

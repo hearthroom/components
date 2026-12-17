@@ -1,14 +1,16 @@
 // Builds a game template card folder for one engine and one hosting choice from cards/<name>
 // and the components at this repository's HEAD commit. The component and card files
 // must be committed: the lock pins HEAD and the manifest hash comes from it.
-// Usage: node scripts/build-demo-card.mjs [--card cards/harbor] --engine phaser|three
+// Usage: node scripts/build-demo-card.mjs [--card cards/harbor] --engine phaser|three|dom
 //          --hosting library|github [--repo owner/repo --ref main --root assets] --out <dir>
 //
 // A card folder holds card.json, launch.mjs (relative imports are bundled), and
 // optionally definition.md, welcome.md, README.md, contexts/, art/ (each file becomes an asset
 // keyed by its name without the extension; art.json may set aiGenerated or group per
 // key) and the files game.promoImages lists. The launch rule reads the scripts as
-// assets: core, barrier, and engine/phaser + engine/adapter or engine/three.
+// assets: core, barrier, and engine/phaser + engine/adapter or engine/three (none for dom).
+// A card's build.json may list more official components ({ "components": ["official/virtual-input"] });
+// each is locked and its dist/index.mjs becomes a boot key named after it (virtual-input).
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -29,7 +31,7 @@ const { values: opts } = parseArgs({ options: {
   card: { type: 'string', default: 'cards/harbor' }, engine: { type: 'string' }, hosting: { type: 'string' }, out: { type: 'string' },
   repo: { type: 'string' }, ref: { type: 'string', default: 'main' }, root: { type: 'string', default: 'assets' },
 } });
-if (!['phaser', 'three'].includes(opts.engine)) throw new Error('--engine must be phaser or three');
+if (!['phaser', 'three', 'dom'].includes(opts.engine)) throw new Error('--engine must be phaser, three or dom');
 if (!['library', 'github'].includes(opts.hosting)) throw new Error('--hosting must be library or github');
 if (!opts.out) throw new Error('--out is required');
 if (opts.hosting === 'github' && !opts.repo) throw new Error('--repo is required for GitHub hosting');
@@ -45,9 +47,17 @@ const HARBOR = CARD === 'cards/harbor';
 const folder = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.folder;
 if (!HARBOR && (!folder || folder === 'harbor-demo')) throw new Error('card.json media.folder must name this card\'s own library folder');
 
+if (HARBOR && opts.engine === 'dom') throw new Error('The harbor template needs a 2D or 3D engine');
+const extras = existsSync(at(CARD, 'build.json')) ? JSON.parse(await readFile(at(CARD, 'build.json'), 'utf8')).components ?? [] : [];
+const EXTRA_DIRS = extras.map((id) => {
+  const name = /^official\/([a-z0-9-]+)$/.exec(id)?.[1];
+  if (!name || !existsSync(at('components', name, 'component.json'))) throw new Error(`build.json names ${id}, which is not an official component here`);
+  return `components/${name}`;
+});
+
 const SOURCE = 'github:hearthroom/components';
-const ENGINE_DIR = `components/engine-${opts.engine}`;
-const COMPONENTS = ['components/game-core', ENGINE_DIR, 'components/game-barrier'];
+const ENGINE_DIR = opts.engine === 'dom' ? null : `components/engine-${opts.engine}`;
+const COMPONENTS = [...new Set(['components/game-core', ...(ENGINE_DIR ? [ENGINE_DIR] : []), 'components/game-barrier', ...EXTRA_DIRS])];
 const dirty = git('status', '--porcelain', '--', ...COMPONENTS, CARD, ...(HARBOR ? ['components/template-harbor'] : [])).trim();
 if (dirty) throw new Error('Commit the component and card files first:\n' + dirty);
 const commit = git('rev-parse', 'HEAD').trim();
@@ -67,7 +77,9 @@ const KEYS = {
   ...{
     phaser: { 'engine/phaser': [ENGINE_DIR, 'dist/phaser.esm.min.js'], 'engine/adapter': [ENGINE_DIR, 'dist/index.mjs'] },
     three: { 'engine/three': [ENGINE_DIR, 'dist/index.mjs'] },
+    dom: {},
   }[opts.engine],
+  ...Object.fromEntries(EXTRA_DIRS.map((dir) => [dir.slice('components/'.length), [dir, 'dist/index.mjs']])),
 };
 const KIND = { webp: 'image', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', mp3: 'audio', ogg: 'audio', wav: 'audio', m4a: 'audio',
   mp4: 'video', webm: 'video', woff: 'font', woff2: 'font', json: 'json', wasm: 'wasm', js: 'script', mjs: 'script' };
