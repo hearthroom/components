@@ -81,6 +81,7 @@ fx.step(dt);
 | `crit` | 重度震动、95 ms 顿帧、金闪 | `crit` | `hitRing` |
 | `hurt` | 强震动、75 ms 顿帧、红闪 | `hurt` | `hitRing` |
 | `pickup` | 轻震、金闪、得分飘字 | `pickup` | `coinShower` |
+| `comboUp` | 连击庆祝震动、36 ms 顿帧、青闪、1.55 倍倍率牌弹跳 | `levelUp` | `comboBurst` |
 | `powerup` | 干脆震动、40 ms 顿帧、青闪 | `powerup` | `spark` |
 | `explode` | 最大震动、85 ms 顿帧、橙闪 | `explosion` | `explosion` |
 | `heal` | 柔和绿闪、治疗飘字 | `heal` | `heal` |

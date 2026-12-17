@@ -60,6 +60,7 @@ fx.step(dt); // 顿帧时粒子同步停在空中
 | `explosion` | 扩张冲击波环、火焰碎片与上升烟尘 | `explosion` |
 | `confetti` | 多色旋转彩带与飘落摆动 | `victory` |
 | `coinShower` | 向上喷发的金币光点与星芒 | `coin` |
+| `comboBurst` | 双层霓虹庆祝环、大星芒与彩片四射 | `levelUp` |
 | `smoke` | 膨胀缓升的柔和烟雾 | `explosion` |
 | `hitRing` | 高速打击冲击环与放射火花 | `hit` |
 | `dust` | 落地与移动用的轻烟尘 | `step` |
@@ -68,6 +69,7 @@ fx.step(dt); // 顿帧时粒子同步停在空中
 | `hearts` | 轻摆上升的粉红 `♥` 符号 | `powerup` |
 | `snow` | 柔和飘落雪点 | — |
 | `embers` | 缓缓升起的暖色余烬 | — |
+| `trail` | 可选淡尾迹光点（移动推进用，默认静音） | — |
 
 环境持续粒子（`fx.ambient(preset, opts)`）：`snow`、`embers`、`dust`、`bubbles`。
 

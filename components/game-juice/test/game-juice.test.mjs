@@ -354,10 +354,16 @@ test('audio-visual sync (same-frame cue): fires visual, particle (without double
   const standalone = createJuice({ container });
   const r2 = standalone.cue('pickup', { x: 50, y: 60, text: '+10' });
   assert.equal(r2.sfx, 'pickup');
+  assert.equal(r2.particle, 'coinShower');
   const lateLog = [];
-  standalone.setSfx({ play: (n) => lateLog.push(n) });
+  standalone.setSfx({ play: (n, o) => lateLog.push([n, o]) });
+  const r3 = standalone.cue('comboUp', { x: 80, y: 90, text: 'COMBO ×2!' });
+  assert.equal(r3.sfx, 'levelUp');
+  assert.equal(r3.particle, 'comboBurst');
+  assert.equal(lateLog[0][0], 'levelUp');
+  assert.ok(lateLog[0][1].pitch > 1, 'comboUp plays a crisp pitched-up celebratory sfx');
   standalone.cue('hit', { x: 10, y: 10 });
-  assert.deepEqual(lateLog, ['hit']);
+  assert.equal(lateLog[1][0], 'hit');
 
   juice.destroy();
   standalone.destroy();

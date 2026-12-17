@@ -60,6 +60,7 @@ fx.step(dt); // pauses particles cleanly during hitstop
 | `explosion` | Expanding shockwave ring, flame squares, rising smoke | `explosion` |
 | `confetti` | Tumbling multi-color paper strips with air sway | `victory` |
 | `coinShower` | Upward golden fountain with sparkle stars | `coin` |
+| `comboBurst` | Dual neon rings, star glints, and celebratory confetti | `levelUp` |
 | `smoke` | Expanding soft puffs drifting upward | `explosion` |
 | `hitRing` | Fast impact ring with radial spark streaks | `hit` |
 | `dust` | Soft dispersing puffs for steps and landings | `step` |
@@ -68,6 +69,7 @@ fx.step(dt); // pauses particles cleanly during hitstop
 | `hearts` | Drifting pink `♥` glyphs | `powerup` |
 | `snow` | Soft falling winter flakes | — |
 | `embers` | Rising warm sparks | — |
+| `trail` | Optional subtle fading motion trail dots | — |
 
 Ambient presets (`fx.ambient(preset, opts)`): `snow`, `embers`, `dust`, `bubbles`.
 

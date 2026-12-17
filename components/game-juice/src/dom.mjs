@@ -9,8 +9,9 @@ const CSS = `@layer hr-comp{
 .hr-juice-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:18;user-select:none}
 .hr-juice-pop{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-family:var(--hr-juice-font,system-ui,-apple-system,sans-serif);font-size:18px;font-weight:800;line-height:1;letter-spacing:.01em;text-shadow:0 2px 0 var(--hr-juice-stroke,#14161c),0 -1px 0 var(--hr-juice-stroke,#14161c),1px 0 0 var(--hr-juice-stroke,#14161c),-1px 0 0 var(--hr-juice-stroke,#14161c),0 4px 12px rgba(0,0,0,.35);will-change:transform,opacity;display:none}
 .hr-juice-pop[data-active="1"]{display:block}
-.hr-juice-pop--crit{font-size:21px;letter-spacing:.02em}
-.hr-juice-pop--combo{font-size:19px}
+.hr-juice-pop--crit{font-size:24px;letter-spacing:.03em}
+.hr-juice-pop--coin{font-size:22px;letter-spacing:.02em}
+.hr-juice-pop--combo{font-size:24px;letter-spacing:.03em}
 .hr-juice-flash-host{position:relative}
 .hr-juice-flash{position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:17;will-change:opacity}
 }`;
@@ -116,13 +117,23 @@ export function createFloatingPool(container, maxFloatingTexts) {
     if (slot.reduced) {
       opacity = p < 0.15 ? p / 0.15 : p > 0.7 ? Math.max(0, (1 - p) / 0.3) : 1;
     } else {
-      const popT = Math.min(1, p / 0.18);
-      const popEase = popT < 1 ? 0.55 + 0.62 * Math.sin(popT * Math.PI * 0.72) : 1;
+      // Punchy elastic pop-in (0.45 -> 1.46 overshoot -> 0.94 -> 1.0), snappy rise, clean fade.
+      let popEase = 1;
+      if (p < 0.14) {
+        const u = p / 0.14;
+        popEase = 0.45 + 1.01 * (1 - (1 - u) ** 2);
+      } else if (p < 0.30) {
+        const u = (p - 0.14) / 0.16;
+        popEase = 1.46 - 0.52 * u;
+      } else if (p < 0.42) {
+        const u = (p - 0.30) / 0.12;
+        popEase = 0.94 + 0.06 * u;
+      }
       sc = slot.scale * popEase;
-      const riseEase = 1 - (1 - p) ** 2.4;
+      const riseEase = 1 - (1 - p) ** 2.6;
       yOff = -slot.risePx * riseEase;
       xOff = slot.driftX * p;
-      opacity = p > 0.65 ? Math.max(0, (1 - p) / 0.35) : 1;
+      opacity = p > 0.68 ? Math.max(0, (1 - p) / 0.32) : 1;
     }
 
     slot.node.style.transform = `translate3d(${(slot.x + xOff).toFixed(1)}px, ${(slot.y + yOff).toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;

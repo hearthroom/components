@@ -144,10 +144,10 @@ const VALID_SFX = new Set([
   'slash', 'shield', 'whoosh', 'magic', 'door', 'alert', 'typewriter', 'stamp', 'gavel',
 ]);
 
-test('exports all 12 burst presets, 4 ambient presets, 6 shapes, and valid sfx-synth mapping', () => {
+test('exports all 14 burst presets (incl. comboBurst & optional trail), 4 ambient presets, 6 shapes, and valid sfx-synth mapping', () => {
   assert.deepEqual([...PARTICLE_PRESET_NAMES].sort(), [
-    'coinShower', 'confetti', 'dust', 'embers', 'explosion',
-    'heal', 'hearts', 'hitRing', 'slash', 'smoke', 'snow', 'spark',
+    'coinShower', 'comboBurst', 'confetti', 'dust', 'embers', 'explosion',
+    'heal', 'hearts', 'hitRing', 'slash', 'smoke', 'snow', 'spark', 'trail',
   ]);
   assert.deepEqual([...AMBIENT_PRESET_NAMES].sort(), ['bubbles', 'dust', 'embers', 'snow']);
   assert.deepEqual([...PARTICLE_SHAPES].sort(), ['circle', 'glyph', 'line', 'ring', 'square', 'star']);
@@ -156,6 +156,8 @@ test('exports all 12 burst presets, 4 ambient presets, 6 shapes, and valid sfx-s
     const sfx = PARTICLE_SFX_MAP[name];
     assert.ok(sfx === null || VALID_SFX.has(sfx), `sfx mapping for ${name} is valid (${sfx})`);
   }
+  assert.equal(PARTICLE_SFX_MAP.trail, null, 'optional motion trail is silent by default');
+  assert.equal(PARTICLE_SFX_MAP.comboBurst, 'levelUp');
 });
 
 test('mounts a pointer-events:none overlay canvas via @layer CSS (preserving CSS positioning) with dprCap', () => {

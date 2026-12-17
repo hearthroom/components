@@ -81,6 +81,7 @@ fx.step(dt);
 | `crit` | Heavy shake, 95 ms hitstop, gold flash | `crit` | `hitRing` |
 | `hurt` | Strong shake, 75 ms hitstop, red flash | `hurt` | `hitRing` |
 | `pickup` | Light shake, gold flash, coin pop | `pickup` | `coinShower` |
+| `comboUp` | Celebratory shake, 36 ms hitstop, cyan flash, 1.55× badge punch | `levelUp` | `comboBurst` |
 | `powerup` | Crisp shake, 40 ms hitstop, cyan flash | `powerup` | `spark` |
 | `explode` | Peak shake, 85 ms hitstop, amber flash | `explosion` | `explosion` |
 | `heal` | Soft green flash, heal pop | `heal` | `heal` |

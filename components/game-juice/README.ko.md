@@ -81,6 +81,7 @@ fx.step(dt);
 | `crit` | 강한 흔들림, 95 ms 정지, 금빛 플래시 | `crit` | `hitRing` |
 | `hurt` | 강한 흔들림, 75 ms 정지, 붉은 플래시 | `hurt` | `hitRing` |
 | `pickup` | 가벼운 흔들림, 금빛 플래시, 점수 팝 | `pickup` | `coinShower` |
+| `comboUp` | 콤보 축하 흔들림, 36 ms 정지, 시안 플래시, 1.55배 배지 펀치 | `levelUp` | `comboBurst` |
 | `powerup` | 경쾌한 흔들림, 40 ms 정지, 시안 플래시 | `powerup` | `spark` |
 | `explode` | 최대 흔들림, 85 ms 정지, 주황 플래시 | `explosion` | `explosion` |
 | `heal` | 부드러운 초록 플래시, 회복 팝 | `heal` | `heal` |

@@ -14,12 +14,12 @@ export const JUICE_CSS_VARS = Object.freeze([
 ]);
 
 export const FLOATING_TEXT_PRESETS = Object.freeze({
-  damage: Object.freeze({ color: 'var(--hr-juice-damage, #ff5c6c)', scale: 1.05, durationMs: 680, risePx: 42 }),
-  crit: Object.freeze({ color: 'var(--hr-juice-crit, #ffd166)', scale: 1.38, durationMs: 820, risePx: 56 }),
-  heal: Object.freeze({ color: 'var(--hr-juice-heal, #4ade80)', scale: 1.08, durationMs: 760, risePx: 44 }),
-  coin: Object.freeze({ color: 'var(--hr-juice-coin, #f5c542)', scale: 1.12, durationMs: 680, risePx: 46 }),
-  combo: Object.freeze({ color: 'var(--hr-juice-combo, #7dd3fc)', scale: 1.24, durationMs: 780, risePx: 50 }),
-  info: Object.freeze({ color: 'var(--hr-juice-info, var(--chat-text, #ffffff))', scale: 0.98, durationMs: 700, risePx: 34 }),
+  damage: Object.freeze({ color: 'var(--hr-juice-damage, #ff5c6c)', scale: 1.15, durationMs: 720, risePx: 46 }),
+  crit: Object.freeze({ color: 'var(--hr-juice-crit, #ffd166)', scale: 1.48, durationMs: 880, risePx: 62 }),
+  heal: Object.freeze({ color: 'var(--hr-juice-heal, #4ade80)', scale: 1.15, durationMs: 780, risePx: 48 }),
+  coin: Object.freeze({ color: 'var(--hr-juice-coin, #ffe66d)', scale: 1.42, durationMs: 780, risePx: 60 }),
+  combo: Object.freeze({ color: 'var(--hr-juice-combo, #7dd3fc)', scale: 1.52, durationMs: 900, risePx: 68 }),
+  info: Object.freeze({ color: 'var(--hr-juice-info, var(--chat-text, #ffffff))', scale: 1.0, durationMs: 700, risePx: 36 }),
 });
 
 /**
@@ -40,8 +40,14 @@ export const JUICE_PRESETS = Object.freeze({
     textPreset: 'damage', particle: 'hitRing', sfx: 'hurt', sfxOpts: Object.freeze({ vary: 0.08 }),
   }),
   pickup: Object.freeze({
-    trauma: 0.16, hitstopMs: 0, flashColor: '#ffe066', flashMs: 80,
+    trauma: 0.24, hitstopMs: 22, flashColor: '#ffe66d', flashMs: 85, flashOpacity: 0.28,
+    punchScale: 1.28, punchMs: 180,
     textPreset: 'coin', particle: 'coinShower', sfx: 'pickup', sfxOpts: Object.freeze({ vary: 0.12 }),
+  }),
+  comboUp: Object.freeze({
+    trauma: 0.36, hitstopMs: 36, flashColor: '#7dd3fc', flashMs: 125, flashOpacity: 0.34,
+    punchScale: 1.55, punchMs: 260,
+    textPreset: 'combo', particle: 'comboBurst', sfx: 'levelUp', sfxOpts: Object.freeze({ pitch: 1.15, vary: 0.05 }),
   }),
   powerup: Object.freeze({
     trauma: 0.34, hitstopMs: 40, flashColor: '#9be7ff', flashMs: 120,

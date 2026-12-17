@@ -59,6 +59,7 @@ fx.step(dt); // 히트스톱 동안 파티클도 함께 멈춤
 | `explosion` | 충격파 링, 화염 파편, 피어오르는 연기 | `explosion` |
 | `confetti` | 흔들리며 떨어지는 다색 색종이 | `victory` |
 | `coinShower` | 위로 솟구치는 금빛 분수와 별빛 | `coin` |
+| `comboBurst` | 이중 네온 링, 별빛, 축하 색종이 | `levelUp` |
 | `smoke` | 부드럽게 퍼지며 떠오르는 연기 | `explosion` |
 | `hitRing` | 빠른 충격파 링과 방사형 불꽃 | `hit` |
 | `dust` | 착지·이동용 잔먼지 | `step` |
@@ -67,6 +68,7 @@ fx.step(dt); // 히트스톱 동안 파티클도 함께 멈춤
 | `hearts` | 흔들리며 떠오르는 분홍 `♥` 기호 | `powerup` |
 | `snow` | 부드럽게 흩날리는 눈송이 | — |
 | `embers` | 천천히 떠오르는 불씨 | — |
+| `trail` | 선택형 은은한 이동 잔상 입자(기본 무음) | — |
 
 환경 프리셋(`fx.ambient(preset, opts)`): `snow`, `embers`, `dust`, `bubbles`.
 

@@ -9,6 +9,7 @@ export const PARTICLE_SFX_MAP = Object.freeze({
   explosion: 'explosion',
   confetti: 'victory',
   coinShower: 'coin',
+  comboBurst: 'levelUp',
   smoke: 'explosion',
   hitRing: 'hit',
   dust: 'step',
@@ -17,6 +18,7 @@ export const PARTICLE_SFX_MAP = Object.freeze({
   hearts: 'powerup',
   snow: null,
   embers: null,
+  trail: null,
 });
 
 // Each preset defines one or more emitter layers so bursts look rich without external sprites.
@@ -66,17 +68,57 @@ export const PARTICLE_PRESETS = Object.freeze({
   }),
   coinShower: Object.freeze({
     layers: Object.freeze([
+      // Core scale-pop flash orb: expands quickly and vanishes like a popped pickup.
       Object.freeze({
-        count: 14, shape: 'circle', colors: ['#fff3b0', '#f5c542', '#ffb703'],
-        speedMin: 120, speedMax: 270, gravity: 380, drag: 0.96,
-        sizeMin: 3.5, sizeMax: 6.5, endSizeRatio: 0.3, lifeMin: 320, lifeMax: 620,
-        angleDeg: -90, spreadDeg: 160,
+        count: 1, shape: 'circle', colors: ['#ffffff', '#fff7cc'],
+        speedMin: 0, speedMax: 0, gravity: 0, drag: 1,
+        sizeMin: 15, sizeMax: 17, endSizeRatio: 2.3, lifeMin: 120, lifeMax: 150, spreadDeg: 360,
+      }),
+      // Bright golden expansion ring for unmistakable pickup readability.
+      Object.freeze({
+        count: 1, shape: 'ring', colors: ['#ffe66d'],
+        speedMin: 0, speedMax: 0, gravity: 0, drag: 1,
+        sizeMin: 14, sizeMax: 16, endSizeRatio: 4.2, lifeMin: 240, lifeMax: 280, spreadDeg: 360,
+      }),
+      // Wide-radius golden droplets bursting outward.
+      Object.freeze({
+        count: 24, shape: 'circle', colors: ['#ffffff', '#fff3b0', '#ffe66d', '#f5c542', '#ffaa00'],
+        speedMin: 165, speedMax: 370, gravity: 290, drag: 0.94,
+        sizeMin: 4.5, sizeMax: 8.5, endSizeRatio: 0.22, lifeMin: 380, lifeMax: 720,
+        angleDeg: -90, spreadDeg: 360,
+      }),
+      // Crisp spinning star glints with generous spread.
+      Object.freeze({
+        count: 10, shape: 'star', colors: ['#ffffff', '#ffe66d', '#ffd166'],
+        speedMin: 115, speedMax: 295, gravity: 90, drag: 0.93,
+        sizeMin: 6.5, sizeMax: 11.5, endSizeRatio: 0.14, lifeMin: 320, lifeMax: 580,
+        angleDeg: -90, spreadDeg: 360, spin: 11,
+      }),
+    ]),
+  }),
+  comboBurst: Object.freeze({
+    layers: Object.freeze([
+      Object.freeze({
+        count: 1, shape: 'ring', colors: ['#7dd3fc'],
+        speedMin: 0, speedMax: 0, gravity: 0, drag: 1,
+        sizeMin: 16, sizeMax: 18, endSizeRatio: 5.2, lifeMin: 300, lifeMax: 340, spreadDeg: 360,
       }),
       Object.freeze({
-        count: 6, shape: 'star', colors: ['#ffffff', '#ffe066'],
-        speedMin: 70, speedMax: 190, gravity: 120, drag: 0.94,
-        sizeMin: 5, sizeMax: 9, endSizeRatio: 0.15, lifeMin: 260, lifeMax: 480,
-        angleDeg: -90, spreadDeg: 220, spin: 8,
+        count: 1, shape: 'ring', colors: ['#ff6d97'],
+        speedMin: 0, speedMax: 0, gravity: 0, drag: 1,
+        sizeMin: 10, sizeMax: 12, endSizeRatio: 3.6, lifeMin: 230, lifeMax: 270, spreadDeg: 360,
+      }),
+      Object.freeze({
+        count: 14, shape: 'star', colors: ['#ffffff', '#ffe66d', '#7dd3fc', '#ff6d97'],
+        speedMin: 150, speedMax: 340, gravity: 60, drag: 0.92,
+        sizeMin: 7, sizeMax: 12.5, endSizeRatio: 0.15, lifeMin: 360, lifeMax: 660,
+        spreadDeg: 360, spin: 12,
+      }),
+      Object.freeze({
+        count: 18, shape: 'square', colors: ['#ffe66d', '#ff6d97', '#7dd3fc', '#4ade80'],
+        speedMin: 120, speedMax: 310, gravity: 210, drag: 0.94,
+        sizeMin: 5, sizeMax: 9, endSizeRatio: 0.6, lifeMin: 460, lifeMax: 840,
+        spreadDeg: 360, spin: 14, sway: 45,
       }),
     ]),
   }),
@@ -171,6 +213,17 @@ export const PARTICLE_PRESETS = Object.freeze({
         speedMin: 35, speedMax: 110, gravity: -90, drag: 0.97,
         sizeMin: 2, sizeMax: 4.5, endSizeRatio: 0.15, lifeMin: 520, lifeMax: 1050,
         angleDeg: -90, spreadDeg: 100, sway: 26,
+      }),
+    ]),
+  }),
+  // Optional lightweight motion trail preset (silent by default).
+  trail: Object.freeze({
+    layers: Object.freeze([
+      Object.freeze({
+        count: 3, shape: 'circle', colors: ['#9be7ff', '#ff6d97', '#ffffff'],
+        speedMin: 14, speedMax: 48, gravity: 0, drag: 0.9,
+        sizeMin: 2.5, sizeMax: 5.5, endSizeRatio: 0.1, lifeMin: 180, lifeMax: 320,
+        angleDeg: 180, spreadDeg: 40,
       }),
     ]),
   }),

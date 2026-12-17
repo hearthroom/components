@@ -81,6 +81,7 @@ fx.step(dt);
 | `crit` | 強揺れ、95 ms 停止、金フラッシュ | `crit` | `hitRing` |
 | `hurt` | 強揺れ、75 ms 停止、赤フラッシュ | `hurt` | `hitRing` |
 | `pickup` | 軽揺れ、金フラッシュ、獲得ポップ | `pickup` | `coinShower` |
+| `comboUp` | コンボ祝福揺れ、36 ms 停止、青フラッシュ、1.55 倍パンチ | `levelUp` | `comboBurst` |
 | `powerup` | キレ揺れ、40 ms 停止、青フラッシュ | `powerup` | `spark` |
 | `explode` | 最大揺れ、85 ms 停止、橙フラッシュ | `explosion` | `explosion` |
 | `heal` | 柔らかい緑フラッシュ、回復ポップ | `heal` | `heal` |

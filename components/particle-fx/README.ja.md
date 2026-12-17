@@ -59,6 +59,7 @@ fx.step(dt); // ヒットストップ中はパーティクルも同時に静止
 | `explosion` | 衝撃波リング・火片・立ち上る煙 | `explosion` |
 | `confetti` | 揺れながら落ちる多色の紙吹雪 | `victory` |
 | `coinShower` | 上に弾ける金粒子と星 | `coin` |
+| `comboBurst` | 二重ネオンリング・星芒・祝福紙片 | `levelUp` |
 | `smoke` | 広がりながら昇る煙 | `explosion` |
 | `hitRing` | 鋭い衝撃リングと放射火花 | `hit` |
 | `dust` | 着地や移動の砂ぼこり | `step` |
@@ -67,6 +68,7 @@ fx.step(dt); // ヒットストップ中はパーティクルも同時に静止
 | `hearts` | 揺れて昇るピンクの `♥` | `powerup` |
 | `snow` | 柔らかく舞う雪粒 | — |
 | `embers` | 昇り続ける火の粉 | — |
+| `trail` | 任意の控えめな移動トレイル粒子（既定無音） | — |
 
 環境プリセット（`fx.ambient(preset, opts)`）：`snow`、`embers`、`dust`、`bubbles`。
 

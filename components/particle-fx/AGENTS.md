@@ -21,7 +21,7 @@ const fxSync = createParticleFx({ container: playArea, autoLoop: false });
 - Methods: `burst(preset, x, y, overrides?) -> { spawned, sfx }`, `ambient(preset, { rate?, colors?, scale?, speed? }) -> { stop() }`, `step(dtMs) -> activeCount`, `clear()`, `pause()`, `resume()`, `resize()`, `setReducedMotion(on)`, `setSfx(sfx)`, `destroy()`.
 - `BurstOverrides`: `{ count?, colors?, scale?, speed?, gravity?, spreadDeg?, angleDeg?, shape?, glyph?, lifeMs?, drag?, sfx?, sfxOpts? }`.
 - Burst presets (`PARTICLE_PRESETS`, with `PARTICLE_SFX_MAP` for `official/sfx-synth`):
-  - `spark` (`hit`), `explosion` (`explosion`), `confetti` (`victory`), `coinShower` (`coin`), `smoke` (`explosion`), `hitRing` (`hit`), `dust` (`step`), `heal` (`heal`), `slash` (`slash`), `hearts` (`powerup`), `snow` (none), `embers` (none).
+  - `spark` (`hit`), `explosion` (`explosion`), `confetti` (`victory`), `coinShower` (`coin`), `comboBurst` (`levelUp`), `smoke` (`explosion`), `hitRing` (`hit`), `dust` (`step`), `heal` (`heal`), `slash` (`slash`), `hearts` (`powerup`), `snow` (none), `embers` (none), `trail` (none, optional subtle motion trail).
 - Ambient presets (`AMBIENT_PRESETS`): `snow`, `embers`, `dust`, `bubbles`.
 - Zero-texture shapes (`PARTICLE_SHAPES`): `circle`, `square`, `star`, `line`, `ring`, `glyph`.
 
