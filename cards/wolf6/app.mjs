@@ -17,7 +17,10 @@ const COMPONENTS = [
 ];
 const NAMES = {
   'zh-Hant': { 'game-core': '遊戲核心', 'game-barrier': '遊戲防護層', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '遊戲頂欄工具組', 'virtual-input': '虛擬輸入' },
+  'zh-Hans': { 'game-core': '游戏核心', 'game-barrier': '游戏防护层', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '游戏顶栏工具组', 'virtual-input': '虚拟输入' },
   en: { 'game-core': 'Game core', 'game-barrier': 'Game barrier', 'multi-context-table': 'Multi-AI table', 'game-hud-kit': 'Game HUD kit', 'virtual-input': 'Virtual input' },
+  ja: { 'game-core': 'ゲームコア', 'game-barrier': 'ゲームバリア', 'multi-context-table': 'マルチ AI テーブル', 'game-hud-kit': 'ゲーム HUD キット', 'virtual-input': 'バーチャル入力' },
+  ko: { 'game-core': '게임 코어', 'game-barrier': '게임 배리어', 'multi-context-table': '멀티 AI 테이블', 'game-hud-kit': '게임 HUD 키트', 'virtual-input': '가상 입력' },
 };
 const ROLE_KEY = { wolf: 'roleWolf', seer: 'roleSeer', witch: 'roleWitch', villager: 'roleVillager' };
 const ABILITY_KEY = { wolf: 'abilityWolf', seer: 'abilitySeer', witch: 'abilityWitch', villager: 'abilityVillager' };

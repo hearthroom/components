@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,7 +25,7 @@ export const CORE_COMPONENTS = Object.freeze([
 ]);
 
 const CORE_SET = new Set(CORE_COMPONENTS);
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const DEFAULT_COMMUNITY_REPO = 'https://github.com/hearthroom/components-community.git';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -60,9 +60,25 @@ function parseSpec(spec) {
 function rewriteCoreDocRefs(text) {
   let out = text;
   for (const coreName of CORE_COMPONENTS) {
-    out = out.replaceAll(`community/${coreName}`, `official/${coreName}`);
+    out = out.replace(new RegExp(`(?<![a-z0-9-])community/${coreName}(?![a-z0-9-])`, 'g'), `official/${coreName}`);
   }
   return out;
+}
+
+function assertSafeRelativePath(baseDir, relPath) {
+  if (typeof relPath !== 'string' || relPath.length === 0 || relPath.startsWith('/') || relPath.includes('\\') || /[\x00-\x1f]/.test(relPath)) {
+    throw new Error(`Unsafe file path in manifest: "${relPath}"`);
+  }
+  const segments = relPath.split('/');
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) {
+    throw new Error(`Unsafe file path in manifest: "${relPath}"`);
+  }
+  const resolvedBase = path.resolve(baseDir);
+  const resolved = path.resolve(baseDir, relPath);
+  if (!resolved.startsWith(resolvedBase + path.sep)) {
+    throw new Error(`Path escapes component directory: "${relPath}"`);
+  }
+  return resolved;
 }
 
 async function listFilesRecursive(dir, base = '') {
@@ -71,6 +87,9 @@ async function listFilesRecursive(dir, base = '') {
   for (const entry of entries) {
     const rel = base ? `${base}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Symlinks are not allowed in promoted component: ${rel}`);
+    }
     if (entry.isDirectory()) {
       files.push(...(await listFilesRecursive(full, rel)));
     } else if (entry.isFile()) {
@@ -187,11 +206,24 @@ export async function promoteFromCommunity({
     if (manifest.license !== 'MIT') {
       throw new Error(`Official components require MIT license, got ${manifest.license}`);
     }
-    for (const file of manifest.files || []) {
+    // Reject symlinks anywhere in the extracted component tree.
+    await listFilesRecursive(srcComponentDir);
+    if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
+      throw new Error(`Component ${name}@${version} manifest.files must be a non-empty array`);
+    }
+    for (const file of manifest.files) {
       if (file.license && file.license !== 'MIT') {
         throw new Error(`Official component file ${file.path} requires MIT license, got ${file.license}`);
       }
-      const fileBytes = await readFile(path.join(srcComponentDir, file.path));
+      const absFile = assertSafeRelativePath(srcComponentDir, file.path);
+      const st = await lstat(absFile);
+      if (st.isSymbolicLink() || !st.isFile()) {
+        throw new Error(`Component file ${file.path} must be a regular file`);
+      }
+      const fileBytes = await readFile(absFile);
+      if (typeof file.bytes === 'number' && fileBytes.length !== file.bytes) {
+        throw new Error(`File ${file.path} byte size mismatch in tag ${tag}: manifest=${file.bytes}, actual=${fileBytes.length}`);
+      }
       const actualSha = sha256(fileBytes);
       if (actualSha !== file.sha256) {
         throw new Error(`File ${file.path} sha256 mismatch in tag ${tag}: manifest=${file.sha256}, actual=${actualSha}`);
@@ -201,8 +233,9 @@ export async function promoteFromCommunity({
     const deps = manifest.requires?.components || {};
     const rewrittenDeps = {};
     for (const [depId, range] of Object.entries(deps)) {
-      const [depSource, depName] = depId.split('/');
-      if ((depSource !== 'community' && depSource !== 'official') || !CORE_SET.has(depName)) {
+      const parts = depId.split('/');
+      const [depSource, depName] = parts;
+      if (parts.length !== 2 || (depSource !== 'community' && depSource !== 'official') || !CORE_SET.has(depName)) {
         throw new Error(`Official core component ${name} cannot depend on non-core dependency ${depId}`);
       }
       rewrittenDeps[`official/${depName}`] = range;

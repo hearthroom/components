@@ -90,7 +90,6 @@ export const ROULETTE_UI = Object.freeze({
     titleSteady: '穩紮穩打',
     compRole: Object.freeze({
       'community/ai-player-roster': '提供調桌面板，支援每席獨立選模型、增減座位與純觀戰。',
-      'community/game-turn-ux': '在頂欄下方顯示 AI 思考中、模型不支援與失敗狀態。',
       'official/game-core': '管理彈匣洗牌、血量規則與存檔進度。',
       'community/game-hud-kit': '提供頂欄、裝彈橫幅與這個組件抽屜。',
       'community/virtual-input': '提供電腦端快捷鍵與改鍵設定。',
@@ -186,7 +185,6 @@ export const ROULETTE_UI = Object.freeze({
     titleSteady: '稳扎稳打',
     compRole: Object.freeze({
       'community/ai-player-roster': '提供调桌面板，支持每席独立选模型、增减座位和纯观战。',
-      'community/game-turn-ux': '在顶栏下方显示 AI 思考中、模型不支持和失败状态。',
       'official/game-core': '管理弹匣洗牌、血量规则和存档进度。',
       'community/game-hud-kit': '提供顶栏、装弹横幅和这个组件抽屉。',
       'community/virtual-input': '提供电脑端快捷键和改键设置。',
@@ -282,7 +280,6 @@ export const ROULETTE_UI = Object.freeze({
     titleSteady: 'Steady hand',
     compRole: Object.freeze({
       'community/ai-player-roster': 'Opens the table setup panel to pick models, add or remove seats, or switch to spectate mode.',
-      'community/game-turn-ux': 'Shows AI thinking, unsupported-model, and failure states below the header.',
       'official/game-core': 'Handles chamber shuffling, HP rules, and saved progress.',
       'community/game-hud-kit': 'Provides the top header, reload banners, and this components drawer.',
       'community/virtual-input': 'Provides desktop keyboard shortcuts and rebinding.',
@@ -378,7 +375,6 @@ export const ROULETTE_UI = Object.freeze({
     titleSteady: '堅実派',
     compRole: Object.freeze({
       'community/ai-player-roster': '卓の調整パネルを提供し、席ごとのモデル選択、席の増減、観戦切替を扱います。',
-      'community/game-turn-ux': 'ヘッダー下に AI の思考中やエラー状態を表示します。',
       'official/game-core': '弾倉のシャッフル、体力ルール、進行の保存を管理します。',
       'community/game-hud-kit': 'ヘッダー、装填バナー、このコンポーネント一覧を提供します。',
       'community/virtual-input': 'PC のショートカットキーとキー設定を提供します。',
@@ -474,7 +470,6 @@ export const ROULETTE_UI = Object.freeze({
     titleSteady: '침착한 손',
     compRole: Object.freeze({
       'community/ai-player-roster': '테이블 설정 패널을 열어 좌석별 모델 선택, 좌석 추가·제거, 관전 전환을 제공해요.',
-      'community/game-turn-ux': '상단 바 아래에 AI 생각 중, 모델 미지원, 실패 상태를 표시해요.',
       'official/game-core': '탄창 섞기, 체력 규칙, 저장 진행을 관리해요.',
       'community/game-hud-kit': '상단 바, 장전 배너, 이 컴포넌트 서랍을 제공해요.',
       'community/virtual-input': 'PC 단축키와 키 설정을 제공해요.',

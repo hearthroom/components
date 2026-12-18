@@ -26,14 +26,14 @@ import { build } from 'esbuild';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const at = (...p) => path.join(root, ...p);
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const gitAt = (repoRoot, ...args) => execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8' });
-const gitBytesAt = (repoRoot, ...args) => execFileSync('git', ['-C', repoRoot, ...args]);
+const gitAt = (repoRoot, ...args) => execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const gitBytesAt = (repoRoot, ...args) => execFileSync('git', ['-C', repoRoot, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 
 const { values: opts } = parseArgs({ options: {
   card: { type: 'string', default: 'cards/harbor' }, engine: { type: 'string' }, hosting: { type: 'string' }, out: { type: 'string' },
   repo: { type: 'string' }, ref: { type: 'string', default: 'main' }, root: { type: 'string', default: 'assets' },
-  'community-repo': { type: 'string' }, barrier: { type: 'string' },
+  'community-repo': { type: 'string' }, barrier: { type: 'string' }, 'preserve-existing-promo': { type: 'boolean', default: false },
 } });
 if (!['phaser', 'three', 'dom'].includes(opts.engine)) throw new Error('--engine must be phaser, three or dom');
 if (!['library', 'github'].includes(opts.hosting)) throw new Error('--hosting must be library or github');
@@ -140,10 +140,23 @@ if (communityPaths.length > 0) {
 
 const headBySource = {
   official: gitAt(root, 'rev-parse', 'HEAD').trim(),
-  ...(communityRoot ? { community: gitAt(communityRoot, 'rev-parse', 'HEAD').trim() } : {}),
+  ...(communityPaths.length > 0 ? { community: gitAt(communityRoot, 'rev-parse', 'HEAD').trim() } : {}),
 };
 
 const out = path.resolve(opts.out);
+let preservedPromo = null;
+if (opts['preserve-existing-promo'] && existsSync(path.join(out, 'card.json'))) {
+  const existingCard = JSON.parse(await readFile(path.join(out, 'card.json'), 'utf8'));
+  const existingPromos = existingCard?.game?.promoImages;
+  if (Array.isArray(existingPromos) && existingPromos.length > 0) {
+    const files = [];
+    for (const rel of existingPromos) {
+      const full = path.join(out, rel);
+      if (existsSync(full)) files.push({ rel, bytes: await readFile(full) });
+    }
+    if (files.length === existingPromos.length) preservedPromo = { list: existingPromos, files };
+  }
+}
 // Rebuild in place but keep the CLI sync state, so the next push updates the same card.
 await mkdir(out, { recursive: true });
 for (const entry of await readdir(out)) {
@@ -288,6 +301,13 @@ for (const file of ['definition.md', 'welcome.md', 'intro.md', ...(HARBOR ? [] :
 for (const file of card.game.promoImages || []) {
   await mkdir(path.dirname(path.join(out, file)), { recursive: true });
   await cp(at(CARD, file), path.join(out, file));
+}
+if ((!card.game.promoImages || card.game.promoImages.length === 0) && preservedPromo) {
+  card.game.promoImages = preservedPromo.list;
+  for (const { rel, bytes } of preservedPromo.files) {
+    await mkdir(path.dirname(path.join(out, rel)), { recursive: true });
+    await writeFile(path.join(out, rel), bytes);
+  }
 }
 await writeFile(path.join(out, 'card.json'), json(card));
 await writeFile(path.join(out, 'hearthroom.lock.json'), json(lock));

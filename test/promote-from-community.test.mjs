@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -90,7 +90,7 @@ function createFixtures(t) {
   );
   writeFileSync(
     join(communityDir, 'components/multi-context-table/README.md'),
-    '# multi-context-table\n\nInstall `community/multi-context-table` with `community/game-core` and optional `community/game-turn-ux`.\n',
+    '# multi-context-table\n\nInstall `community/multi-context-table` with `community/game-core`, `community/game-core-helpers`, and optional `community/game-turn-ux`.\n',
   );
   writeFileSync(
     join(communityDir, 'components/multi-context-table/AGENTS.md'),
@@ -135,6 +135,7 @@ test('promotes a core component tag with byte-identical dist and mechanical id/d
   const readme = readFileSync(join(officialDir, 'components/multi-context-table/README.md'), 'utf8');
   assert.ok(readme.includes('official/multi-context-table'));
   assert.ok(readme.includes('official/game-core'));
+  assert.ok(readme.includes('community/game-core-helpers'), 'core-prefixed non-core component name stays community/*');
   assert.ok(readme.includes('community/game-turn-ux'), 'non-core community refs stay community/*');
 
   const index = JSON.parse(readFileSync(join(officialDir, 'hearthroom-index.json'), 'utf8'));
@@ -206,5 +207,55 @@ test('rejects non-core component, non-advancing version, non-MIT license, non-co
   await assert.rejects(
     () => promoteFromCommunity({ spec: 'multi-context-table@1.2.3', communityRepo: communityDir, targetRoot: officialDir }),
     /sha256 mismatch/i,
+  );
+});
+
+test('supports dryRun and rejects path traversal, symlinks, and leading-zero SemVer', async (t) => {
+  const { officialDir, communityDir } = createFixtures(t);
+
+  // dryRun validates without mutating destination
+  const dry = await promoteFromCommunity({
+    spec: 'multi-context-table@1.2.0',
+    communityRepo: communityDir,
+    targetRoot: officialDir,
+    dryRun: true,
+  });
+  assert.equal(dry.dryRun, true);
+  assert.equal(JSON.parse(readFileSync(join(officialDir, 'components/multi-context-table/component.json'), 'utf8')).version, '1.1.0');
+
+  // Leading-zero SemVer rejected
+  await assert.rejects(
+    () => promoteFromCommunity({ spec: 'multi-context-table@01.2.0', communityRepo: communityDir, targetRoot: officialDir }),
+    /Invalid SemVer/i,
+  );
+
+  // Path traversal in manifest.files rejected
+  const travDist = Buffer.from('export const v = "1.2.4";\n');
+  writeFileSync(join(communityDir, 'components/multi-context-table/dist/index.mjs'), travDist);
+  const travManifest = makeManifest({ id: 'community/multi-context-table', version: '1.2.4', distBytes: travDist });
+  travManifest.files.push({ path: '../../outside.txt', bytes: 1, sha256: sha256(Buffer.from('x')), license: 'MIT' });
+  writeFileSync(join(communityDir, 'components/multi-context-table/component.json'), JSON.stringify(travManifest, null, 2) + '\n');
+  git(communityDir, 'add', '.');
+  git(communityDir, 'commit', '-m', 'path traversal manifest');
+  git(communityDir, 'tag', 'multi-context-table@1.2.4');
+  await assert.rejects(
+    () => promoteFromCommunity({ spec: 'multi-context-table@1.2.4', communityRepo: communityDir, targetRoot: officialDir }),
+    /Unsafe file path/i,
+  );
+
+  // Symlink in component dir rejected
+  const symDist = Buffer.from('export const v = "1.2.5";\n');
+  writeFileSync(join(communityDir, 'components/multi-context-table/dist/index.mjs'), symDist);
+  writeFileSync(
+    join(communityDir, 'components/multi-context-table/component.json'),
+    JSON.stringify(makeManifest({ id: 'community/multi-context-table', version: '1.2.5', distBytes: symDist }), null, 2) + '\n',
+  );
+  symlinkSync('index.mjs', join(communityDir, 'components/multi-context-table/dist/alias.mjs'));
+  git(communityDir, 'add', '.');
+  git(communityDir, 'commit', '-m', 'symlink in dist');
+  git(communityDir, 'tag', 'multi-context-table@1.2.5');
+  await assert.rejects(
+    () => promoteFromCommunity({ spec: 'multi-context-table@1.2.5', communityRepo: communityDir, targetRoot: officialDir }),
+    /Symlinks are not allowed/i,
   );
 });

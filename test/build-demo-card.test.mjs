@@ -190,4 +190,28 @@ test('mixes official core and community components via --community-repo and pins
   const core = lock.components.find((c) => c.id === 'official/game-core');
   assert.ok(core, 'official/game-core locked');
   assert.equal(core.source, 'github:hearthroom/components');
+
+  // Mixed official + community via build.json on cards/starport
+  const outStarport = join(work, 'out-starport');
+  execFileSync(process.execPath, [
+    'scripts/build-demo-card.mjs', '--card', 'cards/starport', '--engine', 'phaser',
+    '--hosting', 'library', '--community-repo', commRepo, '--out', outStarport,
+  ], { cwd: root });
+  const spLock = read(join(outStarport, 'hearthroom.lock.json'));
+  assert.deepEqual(
+    spLock.components.map((c) => c.id),
+    ['community/game-barrier', 'community/game-hud-kit', 'community/virtual-input', 'official/engine-phaser', 'official/game-core'],
+  );
+  for (const id of ['community/game-barrier', 'community/game-hud-kit', 'community/virtual-input']) {
+    const entry = spLock.components.find((c) => c.id === id);
+    assert.equal(entry.source, 'github:hearthroom/components-community');
+    assert.equal(entry.commit, tagCommit);
+  }
+
+  // Dirty community component blocks build
+  writeFileSync(join(commRepo, 'components/virtual-input/dist/index.mjs'), '// dirty\n');
+  assert.throws(() => execFileSync(process.execPath, [
+    'scripts/build-demo-card.mjs', '--card', 'cards/starport', '--engine', 'phaser',
+    '--hosting', 'library', '--community-repo', commRepo, '--out', join(work, 'out-dirty'),
+  ], { cwd: root, stdio: 'pipe' }), /Commit the community component files first/);
 });
