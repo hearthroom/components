@@ -24,7 +24,7 @@ CI builds the Hearthroom CLI and runs `hearthroom component pack --check --catal
 
 ### Checking locally
 
-Run the same checks as CI before you push or open a pull request:
+Run the same checks as CI before you push or open a pull request (`npm test` and `npm run smoke:card` expect a sibling `../components-community` checkout, or `HEARTHROOM_COMMUNITY_COMPONENTS_DIR` pointing at it):
 
 ```bash
 npm ci

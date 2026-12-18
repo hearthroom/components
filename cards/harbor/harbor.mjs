@@ -27,7 +27,7 @@ function spawnCrates(state, rng, count) {
   state.crates.sort();
 }
 
-/** @type {import('../../../contracts/game').GameDefinition<any>} */
+/** @type {import('../../contracts/game').GameDefinition<any>} */
 export const harbor = {
   id: 'harbor',
   saveVersion: 1,

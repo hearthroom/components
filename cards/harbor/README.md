@@ -11,7 +11,7 @@ card folder for one engine and one hosting choice:
 
 The build copies the components at this repository's current commit into
 assets/components/, writes hearthroom.lock.json and assets/manifest.json, copies
-the harbormaster context and the weather tool from official/template-harbor, and
+the harbormaster context and the weather tool from community/template-harbor, and
 inlines launch.mjs into rules.json with the asset manifest.
 
 - Library hosting: the manifest inside the launch rule lists each file as a
