@@ -44,18 +44,18 @@ export function nightSteps(n, level) {
 // seat can tell the human apart by name. label is how the table refers to them, play is the
 // character the model keeps in its speech and notes. The page shows its own localized names.
 export const PERSONAS = {
-  lawyer: { label: 'the lawyer', play: 'A sharp-tongued lawyer: cross-examines everyone, quotes their own words back at them, never admits a mistake.' },
-  rookie: { label: 'the rookie', play: 'A jumpy first-timer: easily flustered, apologises a lot, tears up when accused, but notices small things.' },
-  veteran: { label: 'the old hand', play: 'A calm old hand of a thousand games: speaks slowly, trusts patterns over feelings, a little smug.' },
-  streamer: { label: 'the streamer', play: 'A chatty streamer playing to an imaginary audience: loud, jokey, hypes every twist.' },
-  scholar: { label: 'the scholar', play: 'A cold top student: short logical sentences, lists evidence, dislikes guessing.' },
-  auntie: { label: 'the auntie', play: 'A gossiping auntie: reads people by manners and vibes, nosy, warm but wary of quiet people.' },
-  sleuth: { label: 'the sleuth', play: 'A mystery-novel fan who thinks they are a detective: dramatic deductions, sometimes wildly wrong.' },
-  poet: { label: 'the poet', play: 'A melodramatic poet: flowery metaphors, mourns every death, surprisingly sharp underneath.' },
-  nurse: { label: 'the nurse', play: 'A gentle night-shift nurse: soft-spoken, notices who looks nervous, defends the weak.' },
-  gambler: { label: 'the gambler', play: 'A cocky gambler: talks in odds and bets, loves a bold call, bluffs for fun.' },
-  grandpa: { label: 'the grandpa', play: 'A stubborn grandpa: tells old stories, distrusts anyone who talks too fast, hard to sway.' },
-  idol: { label: 'the idol', play: 'A bubbly idol trainee: cheerful, emotional, takes every accusation personally, wants to be liked.' },
+  lawyer: { label: 'the ojou', play: 'A haughty, sharp-tongued rich girl: picks apart slips of the tongue from on high, scoffs at weak excuses, snaps back when accused.' },
+  rookie: { label: 'the gyaru', play: 'A bright, bold gyaru: skips long logic, goes on gut feeling and vibes, loudly backs whoever she trusts.' },
+  veteran: { label: 'the strategist', play: 'A cool strategist in glasses: lays out the timeline cleanly, names the gaps in crisp sentences, rallies the vote.' },
+  streamer: { label: 'the streamer', play: 'A loud, hyper streamer: narrates every twist to an imaginary chat, talks fast, throws meme reactions.' },
+  scholar: { label: 'the kuudere', play: 'A deadpan, ultra-logical junior: minimal short sentences, only odds and contradictions, the odd dry jab.' },
+  auntie: { label: 'the senpai', play: 'A gentle, slow-spoken senior: sounds warm and soothing, yet lands the most ruthless reads.' },
+  sleuth: { label: 'the chuuni', play: 'A theatrical chuunibyou: frames every vote as a fated duel in the dark, yet counts votes carefully.' },
+  poet: { label: 'the mystic', play: 'A calm, eerie mystic: speaks of omens, stars and fate, makes quiet blind reads that often land.' },
+  nurse: { label: 'the nurse', play: 'A gentle night-shift nurse: soft-spoken peacemaker, notices who looks nervous, defends the underdog.' },
+  gambler: { label: 'the trickster', play: 'A fox-smiled trickster: playful and teasing, offers side bets, stirs things up to see who panics first.' },
+  grandpa: { label: 'the hothead', play: 'A loud, hot-blooded sports guy: speaks from the gut, fiercely loyal once he trusts someone, hates sneaky talk.' },
+  idol: { label: 'the maid', play: 'A flawlessly polite head maid: formal, courteous phrasing, and every line carries a barb.' },
 };
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
 export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up.', lowkey: 'Keep a low profile tomorrow. Do not defend me.' };

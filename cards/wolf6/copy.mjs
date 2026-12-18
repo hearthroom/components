@@ -106,10 +106,10 @@ const zhHant = Object.freeze({
   tonightCast: '今晚同桌',
   rulesTitle: '你的身分與規則',
   personas: Object.freeze({
-    lawyer: ['毒舌律師', '逢人就交叉詰問，從不認錯'], rookie: ['愛哭新人', '一被懷疑就慌，但很會注意小地方'],
-    veteran: ['老江湖', '玩過上千局，信規律不信感覺'], streamer: ['話多主播', '對著不存在的觀眾直播，什麼都要炒熱'],
-    scholar: ['冷面學霸', '句子短、講證據，討厭用猜的'], auntie: ['八卦阿姨', '看人看氣場，特別懷疑安靜的人'],
-    sleuth: ['推理迷', '自認名偵探，推理很戲劇，常常猜錯'], poet: ['戲精詩人', '滿口比喻、為每個死者哀悼，其實很敏銳'],
+    lawyer: ['毒舌大小姐', '居高臨下專挑語病，被懷疑就嘴硬反嗆'], rookie: ['直覺辣妹', '不聽長篇推理，憑直覺敢衝敢站邊'],
+    veteran: ['冷面眼鏡', '條理分明，擅長整理時間線、帶頭歸票'], streamer: ['暴躁實況主', '把對局當直播，語速快、滿口彈幕梗'],
+    scholar: ['冰山學妹', '句子極短，只講機率和矛盾，偶爾冷吐槽'], auntie: ['溫吞學姐', '說話慢條斯理像在哄人，補刀卻最準'],
+    sleuth: ['中二少年', '把推理講成宿命對決，其實很會算票'], poet: ['陰鬱占卜師', '滿口星象與宿命，語氣平靜卻常一語中的'],
   }),
   compRole: Object.freeze({
     'official/game-core': '規則、存檔與重播',
@@ -226,10 +226,10 @@ const zhHans = Object.freeze({
   tonightCast: '今晚同桌',
   rulesTitle: '你的身份与规则',
   personas: Object.freeze({
-    lawyer: ['毒舌律师', '逢人就交叉询问，从不认错'], rookie: ['爱哭新人', '一被怀疑就慌，但很会注意小地方'],
-    veteran: ['老江湖', '玩过上千局，信规律不信感觉'], streamer: ['话痨主播', '对着不存在的观众直播，什么都要炒热'],
-    scholar: ['冷面学霸', '句子短、讲证据，讨厌用猜的'], auntie: ['八卦阿姨', '看人看气场，特别怀疑安静的人'],
-    sleuth: ['推理迷', '自认名侦探，推理很戏剧，常常猜错'], poet: ['戏精诗人', '满口比喻、为每个死者哀悼，其实很敏锐'],
+    lawyer: ['毒舌大小姐', '居高临下专挑语病，被怀疑就嘴硬反呛'], rookie: ['直觉辣妹', '不听长篇推理，凭直觉敢冲敢站边'],
+    veteran: ['冷面眼镜', '条理分明，擅长理时间线、带头归票'], streamer: ['暴躁主播', '把对局当直播，语速快、满嘴弹幕梗'],
+    scholar: ['冰山学妹', '句子极短，只讲概率和矛盾，偶尔冷吐槽'], auntie: ['温吞学姐', '说话慢条斯理像在哄人，补刀却最准'],
+    sleuth: ['中二少年', '把推理说成宿命对决，其实很会算票'], poet: ['阴郁占卜师', '满口星象与宿命，语气平静却常一语中的'],
   }),
   compRole: Object.freeze({
     'official/game-core': '规则、存档与重播',
@@ -346,10 +346,10 @@ const en = Object.freeze({
   tonightCast: 'At the table tonight',
   rulesTitle: 'Your role and rules',
   personas: Object.freeze({
-    lawyer: ['Lawyer', 'Cross-examines everyone, never admits a mistake'], rookie: ['Rookie', 'Panics when accused, yet notices small details'],
-    veteran: ['Old Hand', 'A thousand games in; trusts patterns, not feelings'], streamer: ['Streamer', 'Plays to an imaginary crowd, hypes every twist'],
-    scholar: ['Scholar', 'Short sentences, hard evidence, no guessing'], auntie: ['Auntie', 'Reads the vibe; wary of anyone too quiet'],
-    sleuth: ['Sleuth', 'Thinks they are a detective; often wildly wrong'], poet: ['Drama Poet', 'Flowery metaphors, mourns every loss, secretly sharp'],
+    lawyer: ['Sharp Ojou', 'Nitpicks every slip from on high and snaps back when doubted'], rookie: ['Gut Gyaru', 'Skips long logic, trusts her gut and picks a side fast'],
+    veteran: ['Cool Glasses', 'Lays out the timeline cleanly and leads the vote'], streamer: ['Streamer', 'Plays it like a live stream: fast talk and chat memes'],
+    scholar: ['Kuudere', 'Short flat lines on odds and contradictions, with dry jabs'], auntie: ['Soft Senpai', 'Slow and soothing, yet lands the sharpest reads'],
+    sleuth: ['Chuuni', 'Turns every vote into a fated duel, and still counts right'], poet: ['Occultist', 'Calm talk of omens and fate that often hits the mark'],
   }),
   compRole: Object.freeze({
     'official/game-core': 'Rules, saves, and replay',
@@ -466,10 +466,10 @@ const ja = Object.freeze({
   tonightCast: '今夜のメンバー',
   rulesTitle: '役職とルール',
   personas: Object.freeze({
-    lawyer: ['弁護士', '誰にでも詰め寄り、絶対に非を認めない'], rookie: ['弱気新人', '疑われるとすぐ慌てるが観察眼はある'],
-    veteran: ['ベテラン', '何千戦も経験済み。勘より法則を信じる'], streamer: ['配信者', '架空の視聴者に実況し、何でも盛り上げる'],
-    scholar: ['優等生', '言葉は短く証拠重視。当てずっぽうが嫌い'], auntie: ['噂好き', '空気で判断し、無口な人を真っ先に疑う'],
-    sleuth: ['推理好き', '自称名探偵。派手に推理してよく外す'], poet: ['詩人', '比喩だらけで脱落者を悼むが、実は鋭い'],
+    lawyer: ['毒舌お嬢様', '上から言葉尻をとらえ、疑われると強気に言い返す'], rookie: ['直感ギャル', '長い推理は聞かず、直感で迷わず味方を決める'],
+    veteran: ['冷静メガネ', '時系列をきっちり整理して、票をまとめる'], streamer: ['キレ芸配信者', '対局を実況配信のように語る、早口のネタ好き'],
+    scholar: ['クール後輩', '短い言葉で確率と矛盾だけを語り、たまに毒を吐く'], auntie: ['おっとり先輩', 'なだめるようにゆっくり話すのに、指摘はいちばん鋭い'],
+    sleuth: ['中二病青年', '推理を宿命の対決として語るが、票読みは正確'], poet: ['闇の占い師', '星や運命を静かに語り、なぜか核心を突く'],
   }),
   compRole: Object.freeze({
     'official/game-core': 'ルール、保存、リプレイ',
@@ -586,10 +586,10 @@ const ko = Object.freeze({
   tonightCast: '오늘 밤 멤버',
   rulesTitle: '내 역할과 규칙',
   personas: Object.freeze({
-    lawyer: ['독설가', '누구든 따져 묻고 절대 안 물러나요'], rookie: ['신입', '의심받으면 떨지만 작은 걸 잘 봐요'],
-    veteran: ['베테랑', '수천 판 경험, 감보다 패턴을 믿어요'], streamer: ['스트리머', '가상 시청자에게 중계하며 띄워요'],
-    scholar: ['모범생', '짧고 증거만 따져요, 추측은 싫어해요'], auntie: ['소문통', '분위기로 보고 조용한 쪽을 의심해요'],
-    sleuth: ['추리광', '자칭 명탐정, 폼 나게 자주 틀려요'], poet: ['시인', '비유가 많고 과장되지만 꽤 예리해요'],
+    lawyer: ['독설 아가씨', '위에서 말꼬리를 잡고, 의심받으면 바로 받아쳐요'], rookie: ['직감 갸루', '긴 추리는 건너뛰고 직감으로 과감하게 편을 들어요'],
+    veteran: ['냉철한 안경', '시간순을 깔끔하게 정리하고 표를 모아요'], streamer: ['버럭 스트리머', '게임을 생방송처럼 중계하는 빠른 말투의 밈 장인'],
+    scholar: ['얼음 후배', '짧은 말로 확률과 모순만 짚고, 가끔 차갑게 한마디'], auntie: ['느긋한 선배', '달래듯 느리게 말하지만 지적은 가장 날카로워요'],
+    sleuth: ['중2병 청년', '추리를 운명의 대결처럼 말하지만 표 계산은 정확해요'], poet: ['음울한 점술가', '별자리와 운명을 조용히 말하는데, 이상하게 잘 맞혀요'],
   }),
   compRole: Object.freeze({
     'official/game-core': '규칙, 저장, 리플레이',
@@ -633,8 +633,8 @@ const V2 = {
     pickShoot: '你可以開槍帶走一人：點一個座位', pickClaw: '選一位一起帶走：點一個座位', pickBadge: '把警徽交給誰？點一個座位',
     noShootBtn: '不開槍', tearBadgeBtn: '撕掉警徽', yourLastWords: '留下你的遺言', yourCampaign: '輪到你競選發言',
     explodeBtn: '自爆', explodeWhite: '自爆並帶人',
-    personas: { nurse: ['夜班護理師', '輕聲細語，會注意誰在緊張，護著弱勢'], gambler: ['賭徒', '講機率講下注，愛大膽喊話，喜歡唬人'],
-      grandpa: ['固執阿公', '愛講當年，不信講話太快的人，很難被說動'], idol: ['練習生偶像', '開朗又情緒化，被懷疑就很受傷，想被喜歡'] },
+    personas: { nurse: ['治癒護理師', '溫柔勸架護著弱勢，會注意誰在緊張'], gambler: ['腹黑笑臉', '愛打賭、故意反串拱火，看誰先慌'],
+      grandpa: ['熱血笨蛋', '嗓門大、直球站邊，信了誰就挺到底'], idol: ['腹黑女僕', '全程敬語，卻句句帶刺'] },
   },
   'zh-Hans': {
     aiFallbackAny: '这一席这次没有回应，已照规则代为出手',
@@ -667,8 +667,8 @@ const V2 = {
     pickShoot: '你可以开枪带走一人：点一个座位', pickClaw: '选一位一起带走：点一个座位', pickBadge: '把警徽交给谁？点一个座位',
     noShootBtn: '不开枪', tearBadgeBtn: '撕掉警徽', yourLastWords: '留下你的遗言', yourCampaign: '轮到你竞选发言',
     explodeBtn: '自爆', explodeWhite: '自爆并带人',
-    personas: { nurse: ['夜班护士', '轻声细语，会注意谁在紧张，护着弱者'], gambler: ['赌徒', '讲概率讲下注，爱大胆喊话，喜欢唬人'],
-      grandpa: ['倔强大爷', '爱讲当年，不信说话太快的人，很难被说动'], idol: ['练习生偶像', '开朗又情绪化，被怀疑就很受伤，想被喜欢'] },
+    personas: { nurse: ['治愈护士', '温柔劝架护着弱者，会留意谁在紧张'], gambler: ['腹黑笑面', '爱打赌、故意反串拱火，看谁先慌'],
+      grandpa: ['热血笨蛋', '嗓门大、直球站边，信了谁就挺到底'], idol: ['腹黑女仆', '全程敬语，却句句带刺'] },
   },
   en: {
     aiFallbackAny: 'A seat did not answer and played by the rules',
@@ -701,8 +701,8 @@ const V2 = {
     pickShoot: 'You may shoot one seat: tap a seat', pickClaw: 'Pick a seat to take along: tap a seat', pickBadge: 'Who gets the badge? Tap a seat',
     noShootBtn: 'Don\'t shoot', tearBadgeBtn: 'Tear up badge', yourLastWords: 'Leave your last words', yourCampaign: 'Your campaign speech',
     explodeBtn: 'Explode', explodeWhite: 'Explode and take one',
-    personas: { nurse: ['Night Nurse', 'Soft-spoken, spots who looks nervous, defends the weak'], gambler: ['Gambler', 'Talks odds and bets, loves bold calls and bluffs'],
-      grandpa: ['Stubborn Grandpa', 'Tells old stories, distrusts fast talkers, hard to sway'], idol: ['Idol Trainee', 'Bubbly and emotional, hurt by every accusation'] },
+    personas: { nurse: ['Kind Nurse', 'Breaks up fights, shields the underdog, spots who is nervous'], gambler: ['Fox Smile', 'Makes side bets and stirs trouble to see who panics first'],
+      grandpa: ['Hothead', 'Loud and straight, loyal to the end once he trusts you'], idol: ['Sly Maid', 'Perfectly polite, with a barb in every line'] },
   },
   ja: {
     aiFallbackAny: '応答のなかった席をルールで代行しました',
@@ -735,8 +735,8 @@ const V2 = {
     pickShoot: '一人を撃てる：席をタップ', pickClaw: '道連れにする人：席をタップ', pickBadge: 'バッジを誰に渡す？席をタップ',
     noShootBtn: '撃たない', tearBadgeBtn: 'バッジを破る', yourLastWords: '遺言を残す', yourCampaign: 'あなたの選挙演説',
     explodeBtn: '自爆', explodeWhite: '自爆して道連れ',
-    personas: { nurse: ['夜勤ナース', '物静かで、緊張している人に気づき弱い人をかばう'], gambler: ['ギャンブラー', '確率と賭けで語り、大胆な読みとハッタリが好き'],
-      grandpa: ['頑固じいさん', '昔話好きで早口な人を信じない。なかなか動かない'], idol: ['アイドル練習生', '明るく感情的、疑われるとすぐ傷つく'] },
+    personas: { nurse: ['癒し系ナース', 'けんかを止めて弱い人をかばい、緊張している人に気づく'], gambler: ['腹黒スマイル', '賭けを持ちかけて場をかき回し、誰が焦るかを見る'],
+      grandpa: ['熱血バカ', '声が大きく直球で、信じた相手はとことん守る'], idol: ['腹黒メイド', '終始ていねいな敬語なのに、ひと言ずつトゲがある'] },
   },
   ko: {
     aiFallbackAny: '응답하지 않은 자리를 규칙대로 대리했어요',
@@ -769,8 +769,8 @@ const V2 = {
     pickShoot: '한 명을 쏠 수 있어요: 자리를 누르세요', pickClaw: '데려갈 사람: 자리를 누르세요', pickBadge: '배지를 누구에게? 자리를 누르세요',
     noShootBtn: '안 쏘기', tearBadgeBtn: '배지 찢기', yourLastWords: '유언 남기기', yourCampaign: '내 선거 발언 차례',
     explodeBtn: '자폭', explodeWhite: '자폭하며 데려가기',
-    personas: { nurse: ['야간 간호사', '조용하고, 긴장한 사람을 눈치채고 약자를 감싸요'], gambler: ['도박꾼', '확률과 베팅으로 말하고 허세를 즐겨요'],
-      grandpa: ['고집 할아버지', '옛날 얘기를 좋아하고 말 빠른 사람을 안 믿어요'], idol: ['연습생 아이돌', '밝고 감정적, 의심받으면 금방 상처받아요'] },
+    personas: { nurse: ['힐링 간호사', '싸움을 말리고 약자를 감싸며, 누가 긴장했는지 알아채요'], gambler: ['여우 미소', '내기를 걸고 판을 흔들어 누가 먼저 당황하는지 봐요'],
+      grandpa: ['열혈 바보', '목소리 크고 직진, 믿은 사람은 끝까지 지켜요'], idol: ['속검은 메이드', '끝까지 공손한 존댓말인데 말마다 가시가 있어요'] },
   },
 };
 // v3 page: seat cards, person panel, message styles and the side tabs.

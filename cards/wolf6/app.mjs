@@ -766,21 +766,43 @@ export async function play(sdk, manifest) {
     }
   }
 
-  // ---- seat cards: a half-body figure in the persona's colours, the seat number, and the
+  // ---- seat cards: a half-body portrait, the seat number, and the
   // player's own read below the name. Three placements share one set of cards: an ellipse
   // (wide), two rows with the speaker line between them (tall), one scrolling row (short).
-  const LOOKS = [['#2b3346', '#d9c2a6', '#4b5d86'], ['#4a2f33', '#e0c0a3', '#8a3f4a'], ['#2f4a3a', '#cfae8c', '#3f7a5a'], ['#4a3a2f', '#d8b896', '#9a6a3f'],
-    ['#3f2f4a', '#e3c7ab', '#7f5a9a'], ['#2f3a4a', '#dcc0a2', '#4f6f9a'], ['#3a2f4f', '#e6cbb0', '#7a5aa6'], ['#33363d', '#c9a988', '#5d636e'],
-    ['#2f4446', '#d6b99a', '#3f7d80'], ['#46382a', '#e2c4a4', '#a07a3a'], ['#3a1d2a', '#e8cdb3', '#c24d74'], ['#283a2c', '#d0b090', '#5a8a4a']];
-  const look = (id) => LOOKS[Math.max(0, Object.keys(PERSONAS).indexOf(s0().cast?.[id] ?? '')) % LOOKS.length];
-  function figure(id) {
-    const [bg, skin, cloth] = look(id);
-    const f = document.createElementNS(SVGNS, 'svg');
-    f.setAttribute('viewBox', '0 0 58 66');
-    f.setAttribute('preserveAspectRatio', 'xMidYMax slice');
-    f.setAttribute('aria-hidden', 'true');
-    f.innerHTML = `<rect width="58" height="66" fill="${bg}"/><circle cx="29" cy="26" r="12" fill="${skin}"/><path d="M8 66C10 46 48 46 50 66Z" fill="${cloth}"/>`;
-    return f;
+  // Portraits come from art/portraits-meta.json: per persona the picture, its colour, where the
+  // face sits for the tall card, and a square face crop for the round avatar in the log. Until
+  // (or unless) it loads, cards show the persona colour behind the seat number.
+  let portraits = {}, artLoaded = false;
+  const artUrl = (key) => { try { return `url("${game.assets.url(key)}")`; } catch { return 'none'; } };
+  async function loadArt() {
+    if (artLoaded) return;
+    artLoaded = true;
+    for (const [k, key] of [['--wf-bg-day', 'bg-day'], ['--wf-bg-night', 'bg-night'], ['--wf-role-back', 'role-back']]) root.style.setProperty(k, artUrl(key));
+    try {
+      const meta = await (await fetch(game.assets.url('portraits-meta'), { credentials: 'omit' })).json();
+      const next = {};
+      for (const [key, p] of Object.entries(meta.portraits ?? {})) {
+        if (!PERSONAS[p.v3Key]) continue;
+        const W = p.width || 600, H = p.height || 800;
+        const c = p.avatarCrop ?? { x: 0.15, y: 0.09, size: 0.7 };
+        const side = c.size * W;
+        // The face square as a background: scale it to fill the circle, then slide it into view.
+        next[p.v3Key] = { img: artUrl(key), color: p.color, pos: p.cardObjectPosition || '50% 18%',
+          size: `${((W / side) * 100).toFixed(1)}% auto`,
+          at: `${((c.x * W) / (W - side) * 100).toFixed(1)}% ${((c.y * H) / (H - side) * 100).toFixed(1)}%` };
+      }
+      portraits = next;
+      mark();
+    } catch (e) { console.warn('Portraits did not load', e?.message || e); }
+  }
+  const look = (id) => portraits[s0().cast?.[id]] ?? null;
+  // Puts a seat's portrait on an element as CSS variables; the stylesheet draws it.
+  function dress(node, id) {
+    const lk = look(id);
+    node.style.setProperty('--face', lk?.img ?? 'none');
+    node.style.setProperty('--char', lk?.color ?? '#454a5c');
+    if (lk) { node.style.setProperty('--pos', lk.pos); node.style.setProperty('--msize', lk.size); node.style.setProperty('--mat', lk.at); }
+    return node;
   }
   function placeSeats() {
     const seats = SEATS();
@@ -846,9 +868,9 @@ export async function play(sdk, manifest) {
       const tag = id !== ME() ? notes.tags[id] : null;
       box.className = 'hr-wf-seat' + (id === ME() ? ' me' : '') + (alive ? '' : ' out') + (target === id ? ' target' : '') + (witchSees === id ? ' victim' : '') + (st.cls ? ' ' + st.cls : '');
       const p = persona(id);
+      dress(box, id);
       const av = button('hr-wf-avatar', '', () => tapSeat(id));
       av.dataset.fk = 'av-' + id;
-      av.append(figure(id));
       av.setAttribute('aria-label', [name(id), p?.[0], alive ? st.text : deadShort(id), tag ? t[MARK_KEY[tag]] : ''].filter(Boolean).join('，'));
       // Badges sit on the card itself, so every layout keeps them in the same corners.
       av.append(el('span', 'hr-wf-no', String(no(id))));
@@ -961,9 +983,10 @@ export async function play(sdk, manifest) {
     }
     if (line.speech) {
       const li = el('li', 'hr-wf-msg ai');
-      const av = button('hr-wf-mini', String(no(e.speaker)), () => openPerson(e.speaker));
+      const av = dress(button('hr-wf-mini', '', () => openPerson(e.speaker)), e.speaker);
+      av.append(el('span', 'hr-wf-mininum', String(no(e.speaker))));
       av.setAttribute('aria-label', `${name(e.speaker)} ${who(e.speaker)}`);
-      av.style.setProperty('--bg', look(e.speaker)[0]);
+      li.style.setProperty('--char', look(e.speaker)?.color ?? '#454a5c');
       const body = el('div', 'hr-wf-msgbody');
       body.append(el('span', 'hr-wf-who', `${name(e.speaker)} ${who(e.speaker)}${line.tag ? ' · ' + line.tag : ''}${s0().sheriff === e.speaker ? ' · ' + t.badgeShort : ''}`), bubble);
       const tags = typingNow ? [] : claimTags(e);
@@ -1093,8 +1116,7 @@ export async function play(sdk, manifest) {
     const s = s0();
     const p = persona(id);
     person.setAttribute('aria-label', `${name(id)} ${p?.[0] ?? ''}`);
-    const art = el('div', 'hr-wf-part');
-    art.append(figure(id));
+    const art = dress(el('div', 'hr-wf-part'), id);
     const info = el('div', 'hr-wf-pinfo');
     info.append(el('h3', '', `${name(id)} ${p?.[0] ?? ''}`), el('p', 'hr-wf-pline', p?.[1] ?? ''));
     const tags = aboutTags(id);
@@ -1347,7 +1369,6 @@ export async function play(sdk, manifest) {
     const info = el('div', 'hr-wf-intro__info');
     const foot = el('div', 'hr-wf-intro__foot');
     if (stage === 'back') {
-      card.append(el('span', 'hr-wf-card__q', '?'));
       const flip = button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', t.cardBack, deal);
       const b = boardOf(setup.players, setup.level);
       if (prefer !== 'random' && !b[prefer]) prefer = 'random';
@@ -1378,7 +1399,9 @@ export async function play(sdk, manifest) {
       card.addEventListener('click', deal);
     } else {
       const r = myRole();
-      card.append(el('small', '', t.youAre), el('strong', isWolf(r) ? 'wolf' : '', `【${roleName(r)}】`), el('p', '', t[abilityKey(r)]),
+      const pic = el('div', 'hr-wf-card__art');
+      pic.style.setProperty('--art', artUrl('role-' + r));
+      card.append(pic, el('small', '', t.youAre), el('strong', isWolf(r) ? 'wolf' : '', `【${roleName(r)}】`), el('p', '', t[abilityKey(r)]),
         el('p', 'goal', isWolf(r) ? t.goalWolf : t.goalGood), el('p', 'youplay', fill(t.yourSeat, { n: no(ME()) })));
       // The player's seat has a persona too, so the AI seats cannot tell who is human.
       const mine = persona(ME());
@@ -1539,7 +1562,7 @@ export async function play(sdk, manifest) {
   let clock = null, resized = null;
   const startClock = () => { if (!clock) clock = setInterval(tick, 50); };
   const stopClock = () => { if (clock) { clearInterval(clock); clock = null; } };
-  const mount = async () => { booted = true; measure(); if (!resized) { resized = new ResizeObserver(measure); resized.observe(main); } startClock(); dirty = dirtyLog = false; paint(); };
+  const mount = async () => { booted = true; void loadArt(); measure(); if (!resized) { resized = new ResizeObserver(measure); resized.observe(main); } startClock(); dirty = dirtyLog = false; paint(); };
   const barrier = createBarrier({
     sdk, game, root, needs: [], mount,
     unmount: () => { booted = false; stopClock(); gen++; },
