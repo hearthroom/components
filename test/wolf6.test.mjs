@@ -269,9 +269,10 @@ test('secrets stay out of public events, the projection and every other seat\'s 
   for (const id of g.state.seats.filter((x) => x !== human(g) && !g.state.out.includes(x))) {
     const vars = def.steps[`speak_${g.state.ctx[id]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: id } });
     const r = roles(g)[id];
-    if (!isWolf(r)) assert.ok(!vars.record.some((e) => e.channel === 'wolves'));
-    assert.ok(!vars.record.some((e) => e.channel?.startsWith('private:') && e.channel !== 'private:' + id));
-    assert.ok(!('packmates' in vars) || isWolf(r));
+    if (!isWolf(r)) assert.ok(!vars.chronicle.some((e) => e.channel === 'wolves'));
+    assert.ok(!vars.chronicle.some((e) => e.channel?.startsWith('private:') && e.channel !== 'private:' + id));
+    assert.ok(!('packmates' in vars.brief) || isWolf(r));
+    assert.ok(!JSON.stringify(vars.now).includes('"roles"'), 'no other seat\'s role in the turn part');
   }
 });
 
@@ -301,7 +302,9 @@ test('every AI step is isolated and has no automatic fallback; a rule-book move 
   T.assertAllStepsIsolated(def.steps);
   for (const [name, step] of Object.entries(def.steps)) {
     assert.equal(step.fallback, undefined, `${name}: a failed seat waits for the player (retry, switch model or skip)`);
-    T.assertContextConfig({ id: step.context, history: 'append' }, step);
+    const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${step.context}.json`, import.meta.url), 'utf8'));
+    T.assertContextConfig(decl, step);
+    assert.equal(step.tableInput, 'snapshot');
     assert.ok(/^(night|speak|vote|choose)_ai_(\d+)$/.test(name));
   }
   const g = fresh('cursor');
@@ -390,14 +393,14 @@ test('an AI seat is told who it plays, the board and what is asked; the human se
   deal(g, 9, 'advanced', 'villager');
   run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human, { run: false });
   const a = current(g.state);
-  const vars = def.steps[`speak_${g.state.ctx[a.seat]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: a.seat } });
-  assert.ok(vars.persona.length > 20);
-  assert.deepEqual(Object.keys(vars.people).sort(), [...g.state.seats].sort());
-  assert.ok(Object.values(PERSONAS).some((p) => p.label === vars.people[human(g)]));
-  assert.equal(vars.board.players, 9);
-  assert.equal(vars.board.roles.wolfking, 1);
-  assert.equal(vars.why, a.why);
-  assert.ok(!/human|player|guest/i.test(JSON.stringify(vars.people)));
+  const { brief, now } = def.steps[`speak_${g.state.ctx[a.seat]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: a.seat } });
+  assert.ok(brief.persona.length > 20);
+  assert.deepEqual(Object.keys(brief.people).sort(), [...g.state.seats].sort());
+  assert.ok(Object.values(PERSONAS).some((p) => p.label === brief.people[human(g)]));
+  assert.equal(brief.board.players, 9);
+  assert.equal(brief.board.roles.wolfking, 1);
+  assert.equal(now.why, a.why);
+  assert.ok(!/human|player|guest/i.test(JSON.stringify(brief.people)));
 });
 
 test('what a seat turn really sends matches that seat context input schema', async () => {
@@ -413,8 +416,9 @@ test('what a seat turn really sends matches that seat context input schema', asy
       instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }),
       run: async (id, vars, o) => {
         sent.push({ id, vars, o });
-        const target = vars.aliveSeats.find((x) => x !== vars.seatId);
-        const args = o.tool === 'night_act' ? { action: isWolf(vars.role) ? 'kill' : vars.role === 'seer' ? 'check' : 'pass', target: vars.role === 'witch' ? 'none' : target, say: '', note: 'n' }
+        const { seatId, role } = vars.brief;
+        const target = vars.now.aliveSeats.find((x) => x !== seatId);
+        const args = o.tool === 'night_act' ? { action: isWolf(role) ? 'kill' : role === 'seer' ? 'check' : 'pass', target: role === 'witch' ? 'none' : target, say: '', note: 'n' }
           : o.tool === 'day_speak' ? { speech: 's', suspect: target, claim: 'none', check: 'none', result: 'none', explode: false, note: 'n' } : o.tool === 'choose_seat' ? { target: 'none', note: '' } : { target, reason: 'r' };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
       },
@@ -437,8 +441,8 @@ test('what a seat turn really sends matches that seat context input schema', asy
     for (const k of decl.input.schema.required) assert.ok(k in vars, `${id} requires ${k}, which is not sent`);
     assert.ok(decl.tools.includes(o.tool));
     assert.ok(Buffer.byteLength(JSON.stringify(vars)) <= decl.input.maxBytes);
-    assert.equal(o.instance, g.state.table.seats.find((x) => x.seatId === vars.seatId).instanceKey);
-    assert.equal(g.state.ctx[vars.seatId], id, 'each seat answers through its own context');
+    assert.equal(o.instance, g.state.table.seats.find((x) => x.seatId === vars.brief.seatId).instanceKey);
+    assert.equal(g.state.ctx[vars.brief.seatId], id, 'each seat answers through its own context');
   }
 });
 
@@ -455,8 +459,8 @@ test('a round of AI votes runs as one plan: each seat through its own context, a
     context: {
       instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }), quoteMany: async (r) => r.map(() => ({ maxCharge: 5 })),
       run: async (id, vars, o) => {
-        sent.push({ id, seat: vars.seatId, tool: o.tool });
-        return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { target: vars.candidates[0], reason: 'r' } } };
+        sent.push({ id, seat: vars.brief.seatId, tool: o.tool });
+        return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { target: vars.now.candidates[0], reason: 'r' } } };
       },
     },
   };
@@ -568,9 +572,9 @@ test('synthetic SDK failure switch: seat A fails -> switch model on that seat on
           return { callId, status: 'failed', text: '', charged: 0, settled: true, toolCall: null };
         }
         transcript.push({ role: 'assistant', seq, callId, status: 'complete', settled: true, charged: 1 });
-        const target = vars.aliveSeats.find((x) => x !== vars.seatId);
+        const target = vars.now.aliveSeats.find((x) => x !== vars.brief.seatId);
         const args = o.tool === 'day_speak'
-          ? { speech: `Speech from ${vars.seatId}`, suspect: target ?? 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: 'ok' }
+          ? { speech: `Speech from ${vars.brief.seatId}`, suspect: target ?? 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: 'ok' }
           : { target: target ?? 'none', reason: 'r' };
         return { callId, status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
       },
@@ -617,4 +621,36 @@ test('synthetic SDK failure switch: seat A fails -> switch model on that seat on
   assert.equal(g.state.table.cursors[seatB], cursorBefore, 'skipping leaves skipped seat cursor unchanged');
   const autoPass = g.state.table.events.find((e) => e.speaker === seatB && e.kind === 'pass' && e.action?.kind === 'auto');
   assert.ok(autoPass, 'skipped seat records an explicit auto fallback event');
+});
+
+test('a seat\'s next request starts with its previous one through the chronicle, so the cached prefix is reused', () => {
+  // The platform encodes context input as JSON with keys sorted at every level.
+  const canonical = (v) => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}'
+    : JSON.stringify(v ?? null);
+  for (const [n, level] of [[9, 'standard'], [12, 'advanced']]) {
+    const g = fresh(`prefix-${n}`);
+    deal(g, n, level, 'villager');
+    const last = new Map();
+    let checked = 0, kept = 0, moved = 0;
+    for (let i = 0; i < 3000 && g.state.phase !== 'end'; i++) {
+      const a = current(g.state);
+      if (a.seat === human(g)) { humanStep(g, { run: true }); continue; }
+      const vars = def.steps[`${a.kind}_${g.state.ctx[a.seat]}`]?.vars({ ...g.state, table: { ...g.state.table, activeSeat: a.seat } });
+      if (vars) {
+        const text = canonical({ ...vars, hg: { operation: `op${i}` } });
+        const head = text.slice(0, text.indexOf('"hg"') - 2); // through the chronicle's last line
+        const prev = last.get(a.seat);
+        if (prev) {
+          checked += 1;
+          if (text.startsWith(prev)) kept += 1; else moved += 1;
+        }
+        last.set(a.seat, head);
+      }
+      aiStep(g);
+    }
+    assert.ok(checked > 20, `${n}: ${checked} repeat requests`);
+    // Only eviction steps (every 24 events) may move the start of the chronicle.
+    assert.ok(kept / checked >= 0.85, `${n}: ${kept}/${checked} requests kept the previous prefix (${moved} moved)`);
+  }
 });
