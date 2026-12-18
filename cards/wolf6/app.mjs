@@ -358,6 +358,8 @@ export async function play(sdk, manifest) {
   let fellBack = null;
   const STOPPED = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
   const turnStopped = () => STOPPED.includes(turnUx.getState().status);
+  // After a rate-limit countdown the bar retries on its own while no aiTurn is running: wait for it.
+  const turnRetrying = () => !busy && turnUx.getState().status === 'running';
   const FAILED = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
   const turnFailed = () => FAILED.includes(turnUx.getState().status);
   // The failed step names its context (vote_ai_3 -> ai_3); null when nothing is waiting.
@@ -516,13 +518,13 @@ export async function play(sdk, manifest) {
   function stalledCode() {
     if (!watch.key || Date.now() - watch.since <= STALL_MS || turnStopped()) return ''; // the status bar already says why
     // An answer still on its way is slow, not stuck: say so only after two minutes.
-    if (busy) return Date.now() - watch.since > 2 * STALL_MS ? 'waiting-answer' : '';
+    if (busy || turnRetrying()) return Date.now() - watch.since > 2 * STALL_MS ? 'waiting-answer' : '';
     if (refusal) return 'refused: ' + refusal;
     const why = [['boot', !booted], ['menu', !!hud?.drawerOpen], ['settings', settingsOpen], ['barrier', barrier.blocked],
       ['sheet', !shade.hidden || modelPickerOpen], ['locked', !!game.locked], ['turn', turnStopped()], ['advisor', !!advice?.busy]].find(([, on]) => on);
     return why ? 'blocked: ' + why[0] : 'idle: ' + stage;
   }
-  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || modelPickerOpen || !!game.locked || turnStopped() || !!advice?.busy;
+  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || modelPickerOpen || !!game.locked || turnStopped() || turnRetrying() || !!advice?.busy;
 
   // ---- the clock: casting lines, typing, pauses and the hand-offs between stages
   const voteOpenSeq = () => [...s0().table.events].reverse().find((e) => e.action?.kind === 'vote-open')?.seq ?? 0;
