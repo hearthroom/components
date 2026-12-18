@@ -519,3 +519,102 @@ test('a speech that claims a role or announces a check is tagged on its event; a
   seat = current(g.state).seat;
   if (seat !== g.state.human) assert.equal(say({ claim: 'none', check: seat, result: 'good' }).action, undefined);
 });
+
+test('wolf6 delegates failure skip to game-turn-ux onSkip and per-seat model switching to ai-player-roster pickModel', () => {
+  const buildCfg = JSON.parse(readFileSync(new URL('../cards/wolf6/build.json', import.meta.url), 'utf8'));
+  assert.ok(buildCfg.components.includes('community/game-turn-ux'));
+  assert.ok(buildCfg.components.includes('community/ai-player-roster'));
+  const appSrc = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8');
+  assert.match(appSrc, /onSkip:\s*\(\)\s*=>\s*skipSeat\(\)/);
+  assert.match(appSrc, /seatRoster\.pickModel\(/);
+  assert.doesNotMatch(appSrc, /hr-wf-modelrow/, 'hand-rolled model picker list must be removed');
+  assert.doesNotMatch(appSrc, /t\.skipSeat/, 'ops-area skip button must be removed');
+});
+
+test('synthetic SDK failure switch: seat A fails -> switch model on that seat only -> retry recovers; seat B fails -> skip marks fallback', async () => {
+  const stored = new Map();
+  const modelByCtx = new Map();
+  const setModelCalls = [];
+  const failOnceForCtx = new Set();
+  const transcript = [];
+  let seq = 0;
+
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    history: { capabilities: () => ({ available: true }), list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }) },
+    save: { keys: () => [...stored.keys()], get: (k) => stored.get(k), set: async (k, v) => stored.set(k, v), remove: async (k) => stored.delete(k) },
+    batch: { open: async () => ({ batchId: 'local' }), close: async () => ({ settled: true }) },
+    context: {
+      instances: async () => [],
+      list: async () => ({ entries: transcript }),
+      quote: async () => ({ maxCharge: 5 }),
+      models: async (ctx) => ({
+        models: [
+          { id: 'bad-model', name: 'Bad Model', series: 'Alpha' },
+          { id: 'good-model', name: 'Good Model', series: 'Beta' },
+        ],
+        selected: modelByCtx.get(ctx) ?? 'bad-model',
+      }),
+      setModel: async (ctx, modelId) => {
+        setModelCalls.push([ctx, modelId]);
+        if (modelId) modelByCtx.set(ctx, modelId); else modelByCtx.delete(ctx);
+        return { selected: modelByCtx.get(ctx) ?? null };
+      },
+      run: async (ctx, vars, o) => {
+        const callId = `c-${++seq}`;
+        if (failOnceForCtx.has(ctx) && (modelByCtx.get(ctx) ?? 'bad-model') === 'bad-model') {
+          transcript.push({ role: 'assistant', seq, callId, status: 'failed', settled: true, charged: 0 });
+          return { callId, status: 'failed', text: '', charged: 0, settled: true, toolCall: null };
+        }
+        transcript.push({ role: 'assistant', seq, callId, status: 'complete', settled: true, charged: 1 });
+        const target = vars.aliveSeats.find((x) => x !== vars.seatId);
+        const args = o.tool === 'day_speak'
+          ? { speech: `Speech from ${vars.seatId}`, suspect: target ?? 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: 'ok' }
+          : { target: target ?? 'none', reason: 'r' };
+        return { callId, status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
+      },
+    },
+  };
+
+  const g = createGame(makeWolf(T), sdk, { seed: 'fail-switch' });
+  assert.equal(await g.save.startNew('fail-switch'), true);
+  ok(g.dispatch('deal', { players: 6, level: 'easy', prefer: 'villager', lang: 'zh-Hant' }));
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human);
+
+  // Seat A fails on bad-model, switches ONLY seat A's context to good-model, retries and succeeds.
+  const seatA = current(g.state).seat;
+  const ctxA = g.state.ctx[seatA];
+  failOnceForCtx.add(ctxA);
+  ok(g.dispatch('begin_turn', { seatId: seatA }, { source: 'system' }));
+  const stepA = T.attachTable(g.state.table).buildTurnStep(seatA, { step: `speak_${ctxA}` });
+  const rFailA = await g.turn.run([stepA]);
+  assert.equal(rFailA.rows.at(-1).status, 'failed');
+  assert.equal(g.turn.retryable()?.steps?.[0]?.step, `speak_${ctxA}`);
+
+  await sdk.context.setModel(ctxA, 'good-model');
+  assert.deepEqual(setModelCalls, [[ctxA, 'good-model']]);
+  const rRetryA = await g.turn.retry();
+  assert.equal(rRetryA.rows.at(-1).status, 'applied');
+  assert.equal(g.turn.retryable(), null);
+  assert.ok(g.state.table.events.some((e) => e.speaker === seatA && e.kind === 'speech' && e.text === `Speech from ${seatA}`));
+
+  // Advance to another AI seat (Seat B), fail it, then skip via autoMove -> fallback marked as auto.
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human && current(s).seat !== seatA);
+  const seatB = current(g.state).seat;
+  const ctxB = g.state.ctx[seatB];
+  failOnceForCtx.add(ctxB);
+  const cursorBefore = g.state.table.cursors[seatB];
+  ok(g.dispatch('begin_turn', { seatId: seatB }, { source: 'system' }));
+  const stepB = T.attachTable(g.state.table).buildTurnStep(seatB, { step: `speak_${ctxB}` });
+  const rFailB = await g.turn.run([stepB]);
+  assert.equal(rFailB.rows.at(-1).status, 'failed');
+  assert.equal(modelByCtx.get(ctxB) ?? 'bad-model', 'bad-model', 'switching seat A must not change seat B model');
+
+  const fallback = autoMove(g.state);
+  ok(g.dispatch(fallback.name, fallback.args, { source: 'system' }));
+  assert.equal(g.turn.retryable(), null, 'skipping clears retryable state');
+  assert.equal(g.state.table.cursors[seatB], cursorBefore, 'skipping leaves skipped seat cursor unchanged');
+  const autoPass = g.state.table.events.find((e) => e.speaker === seatB && e.kind === 'pass' && e.action?.kind === 'auto');
+  assert.ok(autoPass, 'skipped seat records an explicit auto fallback event');
+});

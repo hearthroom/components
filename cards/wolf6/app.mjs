@@ -13,17 +13,18 @@ import css from './style.mjs';
 const COMPONENTS = [
   { id: 'official/game-core', key: 'game-core' },
   { id: 'community/game-turn-ux', key: 'game-turn-ux' },
+  { id: 'community/ai-player-roster', key: 'ai-player-roster' },
   { id: 'community/game-barrier', key: 'game-barrier' },
   { id: 'official/multi-context-table', key: 'multi-context-table' },
   { id: 'community/game-hud-kit', key: 'game-hud-kit' },
   { id: 'community/virtual-input', key: 'virtual-input' },
 ];
 const NAMES = {
-  'zh-Hant': { 'game-turn-ux': '回合狀態列', 'game-core': '遊戲核心', 'game-barrier': '遊戲防護層', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '遊戲頂欄工具組', 'virtual-input': '虛擬輸入' },
-  'zh-Hans': { 'game-turn-ux': '回合状态栏', 'game-core': '游戏核心', 'game-barrier': '游戏防护层', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '游戏顶栏工具组', 'virtual-input': '虚拟输入' },
-  en: { 'game-turn-ux': 'Turn status bar', 'game-core': 'Game core', 'game-barrier': 'Game barrier', 'multi-context-table': 'Multi-AI table', 'game-hud-kit': 'Game HUD kit', 'virtual-input': 'Virtual input' },
-  ja: { 'game-turn-ux': 'ターン状態バー', 'game-core': 'ゲームコア', 'game-barrier': 'ゲームバリア', 'multi-context-table': 'マルチ AI テーブル', 'game-hud-kit': 'ゲーム HUD キット', 'virtual-input': 'バーチャル入力' },
-  ko: { 'game-turn-ux': '턴 상태 바', 'game-core': '게임 코어', 'game-barrier': '게임 배리어', 'multi-context-table': '멀티 AI 테이블', 'game-hud-kit': '게임 HUD 키트', 'virtual-input': '가상 입력' },
+  'zh-Hant': { 'game-turn-ux': '回合狀態列', 'ai-player-roster': 'AI 席位模型選單', 'game-core': '遊戲核心', 'game-barrier': '遊戲防護層', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '遊戲頂欄工具組', 'virtual-input': '虛擬輸入' },
+  'zh-Hans': { 'game-turn-ux': '回合状态栏', 'ai-player-roster': 'AI 席位模型菜单', 'game-core': '游戏核心', 'game-barrier': '游戏防护层', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '游戏顶栏工具组', 'virtual-input': '虚拟输入' },
+  en: { 'game-turn-ux': 'Turn status bar', 'ai-player-roster': 'AI seat model picker', 'game-core': 'Game core', 'game-barrier': 'Game barrier', 'multi-context-table': 'Multi-AI table', 'game-hud-kit': 'Game HUD kit', 'virtual-input': 'Virtual input' },
+  ja: { 'game-turn-ux': 'ターン状態バー', 'ai-player-roster': 'AI 席モデル選択', 'game-core': 'ゲームコア', 'game-barrier': 'ゲームバリア', 'multi-context-table': 'マルチ AI テーブル', 'game-hud-kit': 'ゲーム HUD キット', 'virtual-input': 'バーチャル入力' },
+  ko: { 'game-turn-ux': '턴 상태 바', 'ai-player-roster': 'AI 좌석 모델 선택', 'game-core': '게임 코어', 'game-barrier': '게임 배리어', 'multi-context-table': '멀티 AI 테이블', 'game-hud-kit': '게임 HUD 키트', 'virtual-input': '가상 입력' },
 };
 const ROLE_ORDER = ['wolf', 'wolfking', 'whitewolf', 'seer', 'witch', 'hunter', 'guard', 'villager'];
 const cap = (r) => r[0].toUpperCase() + r.slice(1);
@@ -181,8 +182,8 @@ export async function play(sdk, manifest) {
   };
 
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
-  const [core, { createBarrier }, { createVirtualInput }, { createGameHud }, T, { createTurnUx }] =
-    await Promise.all(['core', 'barrier', 'virtual-input', 'game-hud-kit', 'multi-context-table', 'game-turn-ux'].map(load));
+  const [core, { createBarrier }, { createVirtualInput }, { createGameHud }, T, { createTurnUx }, { createRoster }] =
+    await Promise.all(['core', 'barrier', 'virtual-input', 'game-hud-kit', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed() });
@@ -213,6 +214,7 @@ export async function play(sdk, manifest) {
   // Model names per AI context for this match (mixed models), kept on this device only.
   let seatModels = (() => { try { return JSON.parse(localStorage.getItem(MODELS_KEY) || 'null'); } catch { return null; } })() || { runId: null, names: {} };
   let modelsBusy = false;
+  let modelPickerOpen = false;
   let advice = null;          // { key, busy, out, failed }
 
   const s0 = () => game.state;
@@ -321,20 +323,37 @@ export async function play(sdk, manifest) {
   const pendingSpeech = () => s0().table.events.some((e) => e.seq > shownSeq && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
   const caughtUp = () => !typing && !nextEntry() && Date.now() >= pauseUntil;
 
+  // Per-seat model picker from community/ai-player-roster: opens the series-grouped catalog
+  // for a single failed AI context without mounting the pre-game lobby.
+  const seatRoster = createRoster({
+    sdk,
+    locale: lang,
+    container: root,
+    requiresTools: true,
+    allowSpectate: false,
+    minPlayers: 1,
+    maxPlayers: AI_CONTEXTS.length,
+    defaultActiveBots: AI_CONTEXTS.length,
+    slots: AI_CONTEXTS.map((id) => ({ seatId: id, contextId: id, allowHuman: false })),
+    personas: [],
+  });
+  sdk.on('dispose', () => seatRoster.unmount());
+
   // One status bar for every AI turn: thinking, cooldown, progress check, and failures with
-  // Retry and Switch model. dismissible: false so closing it cannot start the next turn.
+  // Retry, Switch model and Skip. dismissible: false so closing it cannot start the next turn.
   const turnUx = createTurnUx({
     game, sdk, locale: lang, barrier: true, dismissible: false,
     onStatusChange: () => mark(),
     onSwitchModel: () => openSeatModels(),
+    onSkip: () => skipSeat(),
   });
   const removeBanner = turnUx.renderBanner(main);
   sdk.on('dispose', () => { removeBanner(); turnUx.dispose(); });
 
   // ---- AI seats. Each seat answers through its own context, run through the turn status bar
-  // (community/game-turn-ux). A seat that fails stops the table: the bar offers Retry and
-  // Switch model (that seat's context only), and the card adds Skip, the only path to the
-  // seat's rule-book move. An answer whose arrival is unknown is checked from the bar.
+  // (community/game-turn-ux). A seat that fails stops the table: the bar offers Retry,
+  // Switch model (that seat's context only via community/ai-player-roster), and Skip, the
+  // only path to the seat's rule-book move. An answer whose arrival is unknown is checked from the bar.
   const live = () => game.capabilities.contexts && game.capabilities.saves;
   let fellBack = null;
   const STOPPED = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
@@ -387,62 +406,38 @@ export async function play(sdk, manifest) {
   function skipSeat() {
     const ctx = failedCtx();
     const seat = (ctx && seatOfCtx(ctx)) || current(s0())?.seat;
-    if (!seat || seat === ME()) return;
-    turnUx.dismiss();
-    if (s0().table.activeSeat !== seat && !game.dispatch('begin_turn', { seatId: seat }, { source: 'system' }).ok) { mark(); return; }
+    if (!seat || seat === ME()) return false;
+    if (s0().table.activeSeat !== seat && !game.dispatch('begin_turn', { seatId: seat }, { source: 'system' }).ok) { mark(); return false; }
     const m = autoMove(s0());
     const secret = s0().phase === 'night';
-    if (m && game.dispatch(m.name, m.args, { source: 'system' }).ok) fellBack = { seat: secret ? null : seat, at: Date.now() };
+    if (!m || !game.dispatch(m.name, m.args, { source: 'system' }).ok) { mark(); return false; }
+    fellBack = { seat: secret ? null : seat, at: Date.now() };
     mark();
+    return true;
   }
-  // Switch model for the seat that failed: its own context only, from the full catalogue.
+  // Switch model for the seat that failed: its own context only, via community/ai-player-roster.
   async function openSeatModels() {
     const ctx = failedCtx() || s0().ctx[current(s0())?.seat];
     if (!ctx || !sdk.context?.models) return;
-    let list = null;
-    let loadError = null;
-    try { list = await sdk.context.models(ctx); } catch (e) { loadError = e?.code || e?.message || 'error'; console.warn('Model list did not load', loadError); }
     const secret = failedAtNight();
     const seat = secret ? null : seatOfCtx(ctx);
-    peekFrom = document.activeElement;
-    const box = el('section', 'hr-wf-sheet');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', t.switchTitle);
-    const rows = el('ol', 'hr-wf-peek');
-    const groups = {};
-    for (const m of list?.models ?? []) (groups[m.series || m.family || m.vendor || ''] ||= []).push(m);
-    for (const [series, models] of Object.entries(groups)) {
-      if (series) rows.append(el('li', 'head', series));
-      for (const m of models) {
-        const li = el('li', '');
-        const b = button('hr-wf-btn hr-wf-modelrow' + (list.selected === m.id ? ' on' : ''), m.lane ? `${m.name} · ${m.lane}` : m.name, async () => {
-          try {
-            await sdk.context.setModel(ctx, m.id);
-            // At night the seat stays unnamed, so its new model is not shown on the table either.
-            if (!secret) {
-              seatModels = { runId: s0().table.runId, names: { ...(seatModels.runId === s0().table.runId ? seatModels.names : {}), [ctx]: m.lane ? `${m.name} · ${m.lane}` : m.name } };
-              saveModels();
-            }
-          } catch (e) { console.warn('Model was not switched', e?.message || e); }
-          closePeek();
-        });
-        li.append(b);
-        rows.append(li);
+    const title = seat ? fill(t.switchTitleSeat, { seat: name(seat) }) : t.switchTitle;
+    modelPickerOpen = true;
+    mark();
+    try {
+      const picked = await seatRoster.pickModel(ctx, { title });
+      // At night the seat stays unnamed, so its new model is not shown on the table either.
+      if (picked?.ok && !secret) {
+        const label = picked.modelId ? (picked.lane ? `${picked.modelName} · ${picked.lane}` : picked.modelName) : '';
+        const names = { ...(seatModels.runId === s0().table.runId ? seatModels.names : {}) };
+        if (label) names[ctx] = label; else delete names[ctx];
+        seatModels = { runId: s0().table.runId, names };
+        saveModels();
       }
+    } finally {
+      modelPickerOpen = false;
+      mark();
     }
-    // A list that failed to load is not an empty catalogue: say which, and offer to load it again.
-    if (loadError) {
-      rows.append(el('li', 'empty', fill(t.switchLoadFail, { code: loadError })));
-      const again = el('li', '');
-      again.append(button('hr-wf-btn hr-wf-wide', t.switchReload, () => { closePeek(); void openSeatModels(); }));
-      rows.append(again);
-    } else if (!rows.childElementCount) rows.append(el('li', 'empty', t.switchEmpty));
-    const close = button('hr-wf-close', '×', closePeek);
-    close.setAttribute('aria-label', t.close);
-    box.append(close, el('h2', 'hr-wf-sheettitle', seat ? fill(t.switchTitleSeat, { seat: name(seat) }) : t.switchTitle), el('p', 'hr-wf-hint', t.switchHint), rows);
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
-    shade.replaceChildren(box);
-    shade.hidden = false;
-    close.focus();
   }
   const saveModels = () => { try { localStorage.setItem(MODELS_KEY, JSON.stringify(seatModels)); } catch { /* private mode */ } };
   // Mixed models: one model per series first, so neighbours differ as much as the catalogue
@@ -524,10 +519,10 @@ export async function play(sdk, manifest) {
     if (busy) return Date.now() - watch.since > 2 * STALL_MS ? 'waiting-answer' : '';
     if (refusal) return 'refused: ' + refusal;
     const why = [['boot', !booted], ['menu', !!hud?.drawerOpen], ['settings', settingsOpen], ['barrier', barrier.blocked],
-      ['sheet', !shade.hidden], ['locked', !!game.locked], ['turn', turnStopped()], ['advisor', !!advice?.busy]].find(([, on]) => on);
+      ['sheet', !shade.hidden || modelPickerOpen], ['locked', !!game.locked], ['turn', turnStopped()], ['advisor', !!advice?.busy]].find(([, on]) => on);
     return why ? 'blocked: ' + why[0] : 'idle: ' + stage;
   }
-  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || !!game.locked || turnStopped() || !!advice?.busy;
+  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || modelPickerOpen || !!game.locked || turnStopped() || !!advice?.busy;
 
   // ---- the clock: casting lines, typing, pauses and the hand-offs between stages
   const voteOpenSeq = () => [...s0().table.events].reverse().find((e) => e.action?.kind === 'vote-open')?.seq ?? 0;
@@ -1265,10 +1260,9 @@ export async function play(sdk, manifest) {
       chips.length = 0;
       extra.push(button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.reloadBtn, () => location.reload()));
     } else if (turnFailed() && stage !== 'end') {
-      // Retry and Switch model sit on the status bar; Skip is the card's own rule-book move.
+      // Retry, Switch model and Skip all sit on the status bar; the card only states which seat failed.
       const seat = failedAtNight() ? null : seatOfCtx(failedCtx());
       hint = seat ? fill(t.seatFailed, { seat: name(seat) }) : t.seatFailedAny;
-      extra.unshift(button('hr-wf-btn hr-wf-wide', t.skipSeat, skipSeat));
     } else if (fellBack && Date.now() - fellBack.at < 5000 && stage !== 'end') hint = fellBack.seat ? fill(t.aiFallback, { seat: name(fellBack.seat) }) : t.aiFallbackAny;
     // One line always: whose turn is coming (or what to do), and the player's role and powers.
     const me = roleSummary();

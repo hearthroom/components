@@ -173,8 +173,6 @@ export default `
 .hr-wf-advsus{display:flex;gap:6px}.hr-wf-advsus b{flex:none}
 .hr-wf-advtip{font-weight:600}
 .hr-wf-advisor .hr-wf-btn--link{min-height:36px;padding:0}
-.hr-wf-modelrow{width:100%;justify-content:flex-start;text-align:left}
-.hr-wf-modelrow.on{border-color:var(--chat-accent,#ff6d97);border-width:1.5px}
 .hr-wf-danger{border-color:var(--chat-danger,#e5484d);color:var(--chat-danger,#e5484d)}
 /* status row: what to do or whose turn is coming, and the player's role and powers */
 .hr-wf-statusrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
