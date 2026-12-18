@@ -19,23 +19,19 @@
     "schema": {
       "type": "object",
       "required": [
-        "seatId",
-        "role",
-        "task",
-        "record"
+        "brief",
+        "chronicle",
+        "now"
       ],
       "properties": {
-        "seatId": {
-          "type": "string"
+        "brief": {
+          "type": "object"
         },
-        "role": {
-          "type": "string"
-        },
-        "task": {
-          "type": "string"
-        },
-        "record": {
+        "chronicle": {
           "type": "array"
+        },
+        "now": {
+          "type": "object"
         }
       }
     },

@@ -688,28 +688,31 @@ export function makeWolf(T) {
     return a && a.kind === kind && a.seat === s.human ? null : 'Not your turn';
   };
 
-  // What one AI seat is told besides its visible events: who it is and what is asked now.
-  // A seat's context keeps no history between calls (history: none): each call carries the
-  // seat's whole record for the match, only the events that seat could see.
-  function record(s, seatId) {
-    return tableOf(s).getPrivateTranscript(seatId).map((e) => {
-      const target = e.target ?? e.action?.target ?? null;
-      return { day: e.round, phase: e.phase, channel: e.channel, from: e.speaker, kind: e.kind, ...(e.text ? { text: e.text } : {}), ...(target ? { target } : {}) };
-    });
-  }
-  function seatInfo(s, seatId, task) {
+  // What one AI seat is told. Its context keeps no history between calls (history: none):
+  // each call carries the seat's whole chronicle for the match, only the events that seat could
+  // see. The table lays the input out as brief (fixed all match), chronicle (append-only) and now
+  // (this turn), so a seat's next request starts like its previous one and the cached prefix is reused.
+  const chronicleRow = (e) => {
+    const target = e.target ?? e.action?.target ?? null;
+    return { day: e.round, phase: e.phase, channel: e.channel, from: e.speaker, kind: e.kind, ...(e.text ? { text: e.text } : {}), ...(target ? { target } : {}) };
+  };
+  function seatBrief(s, seatId) {
     const role = s.secret.roles[seatId];
-    const a = current(s);
-    const why = a?.seat === seatId ? a.why : null;
     return {
       role,
       persona: PERSONAS[s.cast[seatId]].play,
       people: Object.fromEntries(s.seats.map((id) => [id, PERSONAS[s.cast[id]].label])),
       board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
       ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id])) } : {}),
-      record: record(s, seatId),
-      day: s.day,
       language: s.lang,
+    };
+  }
+  function seatNow(s, seatId, task) {
+    const role = s.secret.roles[seatId];
+    const a = current(s);
+    const why = a?.seat === seatId ? a.why : null;
+    return {
+      day: s.day,
       living: aliveIds(s),
       sheriff: s.sheriff,
       task,
@@ -725,8 +728,10 @@ export function makeWolf(T) {
   for (const ctx of AI_CONTEXTS) {
     for (const task of Object.keys(TASK_TOOL)) {
       steps[`${task}_${ctx}`] = T.defineTableStep({
-        context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task],
-        extraVars: (s, _input, { seatId }) => seatInfo(s, seatId, task),
+        context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task], input: 'snapshot',
+        brief: (s, _input, { seatId }) => seatBrief(s, seatId),
+        now: (s, _input, { seatId }) => seatNow(s, seatId, task),
+        row: chronicleRow,
         // No automatic fallback: a seat that fails stops the table, and the player chooses to
         // retry, switch that seat's model, or skip (the card then plays autoMove).
       });
