@@ -1551,26 +1551,30 @@ test('1.0.6: turn.cancel() during active narration aborts narration without disc
   assert.deepEqual(f.stored.get('hg-pending'), pendingBefore);
 });
 
-test('1.0.6: compact multi-step turns coalesce post-step writes to N+1 without stalling up to MAX_STEPS', async () => {
+test('1.0.9: compact multi-step unbatched turns coalesce writes to 1 on flush without stalling up to MAX_STEPS', async () => {
   const f = fixture();
   const game = createGame(definition(), f.sdk, { seed: 'coalesce-count' });
 
-  // 5-step turn -> 6 writes (was 10)
+  // 5-step unbatched turn -> 0 immediate writes, 1 write on flush/dispose (was 6 in 1.0.6, 10 in 1.0.5)
   await game.turn.run(Array.from({ length: 5 }, () => ({ step: 'resolve' })));
-  assert.equal(f.writes.length, 6);
+  assert.equal(f.writes.length, 0);
   assert.equal(game.state.value, 10);
+  f.emit('dispose');
+  assert.equal(f.writes.length, 1);
 
-  // 16-step turn (MAX_STEPS) -> 17 writes (< 20/min throttle, completes immediately without 60s stall)
+  // 16-step unbatched turn (MAX_STEPS) -> 1 write on flush (no 20/min throttle stall)
   const f16 = fixture();
   const g16 = createGame(definition(), f16.sdk, { seed: 'coalesce-16' });
   const t0 = Date.now();
   await g16.turn.run(Array.from({ length: 16 }, () => ({ step: 'resolve' })));
-  assert.equal(f16.writes.length, 17);
+  assert.equal(f16.writes.length, 0);
   assert.equal(g16.state.value, 32);
+  f16.emit('dispose');
+  assert.equal(f16.writes.length, 1);
   assert.ok(Date.now() - t0 < 5000);
 });
 
-test('1.0.6: crash or RATE_LIMITED between step i completion and step i+1 persistBeforeSend recovers cleanly via resume', async () => {
+test('1.0.6: crash between step i completion and step i+1 persistBeforeSend on a batched turn recovers cleanly via resume', async () => {
   const f = fixture();
   const origWrite = f.sdk.save.set;
   let step0Key;
@@ -1586,22 +1590,23 @@ test('1.0.6: crash or RATE_LIMITED between step i completion and step i+1 persis
   let writeCount = 0;
   f.sdk.save.set = async (key, value) => {
     writeCount += 1;
-    if (writeCount === 2) {
-      // Simulate Stage SDK RATE_LIMITED on write #21 (step 1 persistBeforeSend)
-      throw Object.assign(new Error('Rate limited'), { code: 'RATE_LIMITED' });
+    if (writeCount === 3) {
+      // Simulate non-rate-limit write failure on step 1 persistBeforeSend (write 1=step0 pre, write 2=step0 post, write 3=step1 pre)
+      throw Object.assign(new Error('Storage offline'), { code: 'NETWORK' });
     }
     return origWrite(key, value);
   };
 
   const game = createGame(definition(), f.sdk, { seed: 'coalesce-recover' });
+  const quoted = await game.turn.plan([{ step: 'resolve' }, { step: 'resolve' }]);
   await assert.rejects(
-    game.turn.run([{ step: 'resolve' }, { step: 'resolve' }]),
-    (err) => err?.code === 'RATE_LIMITED',
+    game.turn.run(quoted, { maxCharge: quoted.maxCharge }),
+    (err) => err?.code === 'NETWORK',
   );
   assert.equal(runs, 1); // Step 1 was never sent
   assert.equal(game.locked, null);
 
-  // Fresh reopen after crash/rate-limit clears: restore + manual resume replays step 0 idempotently
+  // Fresh reopen after crash clears: restore + manual resume preserves step 0 without re-sending it
   f.sdk.save.set = origWrite;
   let replayRuns = 0;
   f.sdk.context.run = async (_id, _vars, opts) => {
@@ -1611,16 +1616,16 @@ test('1.0.6: crash or RATE_LIMITED between step i completion and step i+1 persis
   };
   const reopened = createGame(definition(), f.sdk, { seed: 'coalesce-recover' });
   assert.equal(await reopened.save.restore(), true);
-  assert.equal((await reopened.turn.resume()).rows[0].status, 'unknown');
+  assert.equal((await reopened.turn.resume()).rows[0].status, 'applied');
   const recovered = await reopened.turn.resume({ manual: true });
-  assert.equal(replayRuns, 1);
+  assert.equal(replayRuns, 0);
   assert.deepEqual(recovered.rows.map((r) => r.status), ['applied', 'stopped']);
   assert.equal(recovered.rows[1].error, 'confirmation_required');
   assert.equal(reopened.state.value, 3);
   assert.equal(reopened.locked, null);
 });
 
-test('1.0.6: crash after step 0 succeeds via repair before step 1 persistBeforeSend recovers cleanly', async () => {
+test('1.0.6: crash after step 0 succeeds via repair before step 1 persistBeforeSend on a batched turn recovers cleanly', async () => {
   const f = fixture();
   const def = definition();
   def.steps.resolve.repair = 1;
@@ -1635,23 +1640,23 @@ test('1.0.6: crash after step 0 succeeds via repair before step 1 persistBeforeS
   let writeCount = 0;
   f.sdk.save.set = async (key, value) => {
     writeCount += 1;
-    // write 1 = step 0 attempt 0, write 2 = step 0 attempt 1, write 3 = step 1 persistBeforeSend (fail here)
-    if (writeCount === 3) throw new Error('Crash before step 1');
+    // write 1 = step 0 attempt 0, write 2 = step 0 attempt 1, write 3 = step 0 post-step, write 4 = step 1 persistBeforeSend (fail here)
+    if (writeCount === 4) throw new Error('Crash before step 1');
     return origWrite(key, value);
   };
 
   const game = createGame(def, f.sdk, { seed: 'coalesce-repair' });
-  await assert.rejects(game.turn.run([{ step: 'resolve' }, { step: 'resolve' }]), /Crash before step 1/);
+  const quoted = await game.turn.plan([{ step: 'resolve' }, { step: 'resolve' }]);
+  await assert.rejects(game.turn.run(quoted, { maxCharge: quoted.maxCharge }), /Crash before step 1/);
   assert.equal(admitted.length, 2);
 
   f.sdk.save.set = origWrite;
-  f.sdk.context.run = async (_id, _vars, opts) => {
-    assert.equal(opts.idempotencyKey, admitted[1].key);
-    return { ...model(5), callId: admitted[1].callId };
-  };
+  let replayRuns = 0;
+  f.sdk.context.run = async () => { replayRuns += 1; return model(5); };
   const reopened = createGame(def, f.sdk, { seed: 'coalesce-repair' });
   assert.equal(await reopened.save.restore(), true);
   const recovered = await reopened.turn.resume({ manual: true });
+  assert.equal(replayRuns, 0);
   assert.deepEqual(recovered.rows.map((r) => r.status), ['failed', 'applied', 'stopped']);
   assert.equal(reopened.state.value, 5);
   assert.equal(reopened.locked, null);
@@ -1871,7 +1876,7 @@ function hiddenContextFixture(defOverrides = {}) {
   return { f, def, byScope, scopeId, recordHidden };
 }
 
-test('1.0.6: hidden context (visible:false, omitted from instances()) completes 2-step direct turn with N+1 writes and reloads cleanly', async () => {
+test('1.0.9: hidden context (visible:false, omitted from instances()) completes 2-step direct turn with 1 coalesced write on flush and reloads cleanly', async () => {
   const { f, def } = hiddenContextFixture();
   const game = createGame(def, f.sdk, { seed: 'hidden-b6' });
 
@@ -1880,7 +1885,9 @@ test('1.0.6: hidden context (visible:false, omitted from instances()) completes 
   assert.equal(result.charged, 2);
   assert.equal(game.state.value, 4);
   assert.equal(game.turn.pending(), null);
-  assert.deepEqual(f.writes, ['hg-pending', 'hg-pending', 'hg-pending']);
+  assert.deepEqual(f.writes, []);
+  f.emit('dispose');
+  assert.deepEqual(f.writes, ['hg-pending']);
 
   const reloaded = createGame(def, f.sdk, { seed: 'other' });
   assert.equal(await reloaded.save.restore(), true);
@@ -2195,6 +2202,7 @@ test('1.0.6: restore() and turn.run() are mutually exclusive (107259 boot race r
   const seedGame = createGame(def, f.sdk, { seed: 'race-seed' });
   assert.equal((await seedGame.turn.run([{ step: 'resolve' }, { step: 'resolve' }])).rows.length, 2);
   assert.equal(seedGame.state.value, 4);
+  f.emit('dispose');
 
   // Reopen with a slow archive.list() so initial restore() stays in-flight (107259 timing)
   const releaseArchive = Promise.withResolvers();
