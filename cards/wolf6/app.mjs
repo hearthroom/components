@@ -33,6 +33,7 @@ const CAST = { guard: 'castGuard', wolves: 'castWolves', witch: 'castWitch', see
 const RESULT_KINDS = ['exile', 'tie', 'sheriff', 'badge-lost'];
 const TAGS = [null, 'doubt', 'wolf', 'good'];
 const TAG_KEY = { doubt: 'tagDoubt', wolf: 'tagWolf', good: 'tagGood' };
+const STALL_MS = 60000;
 const CAST_MS = 2000, SLOW_MS = 20000, DAWN_MS = 1200, ARROW_MS = 2000, PAUSE_MS = 600, CPS = 35;
 const NOTES_KEY = 'wolf6:notes';
 const SETUP_KEY = 'wolf6:setup';
@@ -162,6 +163,9 @@ export async function play(sdk, manifest) {
   let bubble = null, bubbleAt = 0; // the seat whose persona line is open, closed after 5 s
   let hud = null;
   let wasCaught = false;
+  let lockSeen = null;
+  let refusal = null;          // why the core last refused to start an AI seat
+  let watch = { key: '', since: 0 }; // when the table last moved while an AI seat is up
   let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
   const sound = blips();
   // Model names per AI context for this match (mixed models), kept on this device only.
@@ -295,7 +299,18 @@ export async function play(sdk, manifest) {
   }
   async function aiTurn(a) {
     const my = gen;
-    if (s0().table.activeSeat !== a.seat && !game.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }).ok) return;
+    if (s0().table.activeSeat !== a.seat) {
+      const bound = game.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' });
+      if (!bound.ok) {
+        // The core refuses while a restore runs or once the conversation needs restoring:
+        // let the barrier offer restore or a new game instead of retrying in silence.
+        if (refusal !== bound.error) console.warn('AI seat could not start', bound.error);
+        refusal = bound.error;
+        if (/new game/i.test(bound.error || '') && !barrier.restoreOffered) barrier.offerRestore();
+        return;
+      }
+    }
+    refusal = null;
     if (live()) {
       try {
         const table = T.attachTable(s0().table);
@@ -410,6 +425,16 @@ export async function play(sdk, manifest) {
   // While one answer is being typed, the next seat's request goes out: never two ahead.
   const queuedSpeech = () => s0().table.events.some((e) => e.seq > Math.max(shownSeq, typing?.seq ?? 0) && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
   // The advisor's answer is a paid call of its own: AI seats wait for it rather than overlap.
+  // Why an AI seat has not moved for a minute, as a short code the page and QA can read.
+  function stalledCode() {
+    if (!watch.key || Date.now() - watch.since <= STALL_MS) return '';
+    // An answer still on its way is slow, not stuck: say so only after two minutes.
+    if (busy) return Date.now() - watch.since > 2 * STALL_MS ? 'waiting-answer' : '';
+    if (refusal) return 'refused: ' + refusal;
+    const why = [['boot', !booted], ['menu', !!hud?.drawerOpen], ['settings', settingsOpen], ['barrier', barrier.blocked],
+      ['sheet', !shade.hidden], ['locked', !!game.locked], ['unsure', unsure], ['advisor', !!advice?.busy]].find(([, on]) => on);
+    return why ? 'blocked: ' + why[0] : 'idle: ' + stage;
+  }
   const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || !!game.locked || unsure || !!advice?.busy;
 
   // ---- the clock: casting lines, typing, pauses and the hand-offs between stages
@@ -455,6 +480,12 @@ export async function play(sdk, manifest) {
     // The player's turn opens when the log has caught up: repaint the moment that changes.
     const caught = caughtUp();
     if (caught !== wasCaught) { wasCaught = caught; mark(); }
+    if ((game.locked ?? null) !== lockSeen) { lockSeen = game.locked ?? null; mark(); }
+    const up = current(s);
+    const key = up && up.seat !== ME() ? `${s.table.nextSeq}|${up.seat}|${up.kind}` : '';
+    if (key !== watch.key) { const was = stalledCode(); watch = { key, since: now }; if (was) mark(); }
+    else if (key && now - watch.since > STALL_MS && !watch.shown) { watch.shown = true; mark(); }
+    else if (key && now - watch.since > 2 * STALL_MS && !watch.long) { watch.long = true; mark(); }
     if (setup.advisor && caught && (stage === 'day' || stage === 'vote') && iAmAlive() && (myTurn('speak') || myTurn('vote')) && advice?.key !== adviceKey()) void askAdvisor();
     void drive();
     if (dirty) { dirty = dirtyLog = false; paint(); }
@@ -499,7 +530,11 @@ export async function play(sdk, manifest) {
 
   // ---- player moves
   const checkedTonight = () => s0().secret.checks.some((c) => c.night === s0().day && c.seer === ME());
+  // A progress lock (newer progress elsewhere, or a save that cannot be confirmed) stops
+  // every turn: say so and ask for a reload instead of waiting in silence.
+  const lockText = () => (game.locked ? (game.locked === 'newer_progress' ? t.newerProgress : t.progressUnverified) : '');
   function deal() {
+    if (game.locked) { mark(); return; }
     try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch { /* private mode */ }
     const r = game.dispatch('deal', { players: setup.players, level: setup.level, prefer, lang }, { source: 'player' });
     if (!r.ok) return;
@@ -882,7 +917,17 @@ export async function play(sdk, manifest) {
       const next = ['seer', 'witch', 'wolf'].find((r) => r !== myRole()) || 'seer';
       extra.push(button('hr-wf-btn', fill(t.playAs, { role: roleName(next) }), () => { prefer = next; stage = 'back'; mark(); }));
     }
-    if (unsure) {
+    const stalled = stalledCode();
+    if (stalled && !game.locked && !unsure) {
+      hint = fill(stalled === 'waiting-answer' ? t.aiWaiting : t.aiStalled, { code: stalled });
+      if (stalled !== 'waiting-answer') extra.push(button('hr-wf-btn hr-wf-wide', t.reloadBtn, () => location.reload()));
+    }
+    if (game.locked) {
+      hint = lockText();
+      extra.length = 0;
+      chips.length = 0;
+      extra.push(button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.reloadBtn, () => location.reload()));
+    } else if (unsure) {
       hint = t.aiUnsure;
       const b = button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.aiRecheck, recheck);
       if (rechecking) b.setAttribute('aria-disabled', 'true');
@@ -984,6 +1029,10 @@ export async function play(sdk, manifest) {
       info.append(pick);
       if (pickerOpen) {
         info.append(chipRow([['random', t.roleRandom], ...ROLE_ORDER.filter((r) => b[r]).map((r) => [r, roleName(r)])], prefer, (r) => { prefer = r; pickerOpen = false; mark(); }));
+      }
+      if (game.locked) {
+        flip.setAttribute('aria-disabled', 'true');
+        foot.append(el('p', 'hr-wf-rule', lockText()), button('hr-wf-btn hr-wf-wide', t.reloadBtn, () => location.reload()));
       }
       foot.append(flip);
       card.addEventListener('click', deal);

@@ -441,7 +441,7 @@ test('what a seat turn really sends matches that seat context input schema', asy
   }
 });
 
-test('a round of AI votes runs as one plan: each seat through its own context, one save write per seat plus one', async () => {
+test('a round of AI votes runs as one plan: each seat through its own context, at most one save write per seat plus one', async () => {
   const stored = new Map();
   const writes = [];
   const sent = [];
@@ -473,7 +473,8 @@ test('a round of AI votes runs as one plan: each seat through its own context, o
   assert.deepEqual(r.rows.map((x) => x.status), ai.map(() => 'applied'));
   assert.deepEqual(sent.map((x) => x.seat), ai);
   assert.deepEqual(sent.map((x) => x.id), ai.map((seat) => g.state.ctx[seat]));
-  assert.equal(writes.length, ai.length + 1);
+  // game-core 1.0.9 coalesces turn saves and flushes later, so a plan writes at most k+1 times.
+  assert.ok(writes.length <= ai.length + 1, `${writes.length} writes for ${ai.length} seats`);
 });
 
 test('fallback speak_auto marks pass events as auto while model silent day_speak does not', () => {

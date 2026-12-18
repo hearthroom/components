@@ -613,6 +613,9 @@ const ko = Object.freeze({
 // 6–12 seats, preset boards, sheriff, last words, shots and explosions.
 const V2 = {
   'zh-Hant': {
+    aiWaiting: '還在等 AI 回應（{code}），超過兩分鐘了。',
+    aiStalled: '牌桌停了超過一分鐘（{code}），可以重新整理網頁後繼續。',
+    newerProgress: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。', progressUnverified: '暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。', reloadBtn: '重新整理',
     modelHintSame: '所有 AI 席都用頂欄模型選擇器選的模型。', modelHintMixed: '每位 AI 從模型目錄的不同系列各挑一個，座位資訊裡看得到是哪個模型。',
     modelsSetting: '正在分配模型…', modelCard: '卡片預設模型', modelLabel: '模型：{name}', setupMixed: '每席不同模型', setupAdvisor: 'AI 參謀', advisorTitle: '參謀', advisorBusy: '分析中…', advisorFail: '參謀這次沒有回應，可以再問一次', advisorAsk: '請參謀分析局勢', advisorAgain: '再問一次', reviewBtn: '復盤', reviewRoles: '全部身分', rvGuard: '守 {seat}', rvKill: '刀 {seat}', rvSaved: '（被救）', rvPoison: '毒 {seat}', rvCheck: '驗 {seat}：{result}', rvDied: '出局：{list}',
     roleWolfking: '狼王', roleWhitewolf: '白狼王', roleHunter: '獵人', roleGuard: '守衛',
@@ -642,6 +645,9 @@ const V2 = {
       grandpa: ['固執阿公', '愛講當年，不信講話太快的人，很難被說動'], idol: ['練習生偶像', '開朗又情緒化，被懷疑就很受傷，想被喜歡'] },
   },
   'zh-Hans': {
+    aiWaiting: '还在等 AI 回应（{code}），超过两分钟了。',
+    aiStalled: '牌桌停了超过一分钟（{code}），可以刷新网页后继续。',
+    newerProgress: '已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。', progressUnverified: '暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。', reloadBtn: '刷新',
     modelHintSame: '所有 AI 席都用顶栏模型选择器选的模型。', modelHintMixed: '每位 AI 从模型目录的不同系列各挑一个，座位信息里看得到是哪个模型。',
     modelsSetting: '正在分配模型…', modelCard: '卡片默认模型', modelLabel: '模型：{name}', setupMixed: '每席不同模型', setupAdvisor: 'AI 参谋', advisorTitle: '参谋', advisorBusy: '分析中…', advisorFail: '参谋这次没有回应，可以再问一次', advisorAsk: '请参谋分析局势', advisorAgain: '再问一次', reviewBtn: '复盘', reviewRoles: '全部身份', rvGuard: '守 {seat}', rvKill: '刀 {seat}', rvSaved: '（被救）', rvPoison: '毒 {seat}', rvCheck: '验 {seat}：{result}', rvDied: '出局：{list}',
     roleWolfking: '狼王', roleWhitewolf: '白狼王', roleHunter: '猎人', roleGuard: '守卫',
@@ -671,6 +677,9 @@ const V2 = {
       grandpa: ['倔强大爷', '爱讲当年，不信说话太快的人，很难被说动'], idol: ['练习生偶像', '开朗又情绪化，被怀疑就很受伤，想被喜欢'] },
   },
   en: {
+    aiWaiting: 'Still waiting for an AI answer ({code}), over two minutes now.',
+    aiStalled: 'The table has not moved for a minute ({code}). Reload the page to continue.',
+    newerProgress: 'There\'s newer game progress. Reload the page, or leave and reopen this card.', progressUnverified: 'Can\'t confirm the game progress right now. Reload the page, or leave and reopen this card.', reloadBtn: 'Reload',
     modelHintSame: 'Every AI seat uses the model picked in the top bar\'s model picker.', modelHintMixed: 'Each AI seat gets a model from a different series in the catalog; tap a seat\'s name to see which.',
     modelsSetting: 'Assigning models…', modelCard: 'Card default model', modelLabel: 'Model: {name}', setupMixed: 'A different model per seat', setupAdvisor: 'AI advisor', advisorTitle: 'Advisor', advisorBusy: 'Thinking…', advisorFail: 'The advisor did not answer this time. Ask again.', advisorAsk: 'Ask the advisor', advisorAgain: 'Ask again', reviewBtn: 'Review', reviewRoles: 'All roles', rvGuard: 'Guarded {seat}', rvKill: 'Attacked {seat}', rvSaved: ' (saved)', rvPoison: 'Poisoned {seat}', rvCheck: 'Checked {seat}: {result}', rvDied: 'Out: {list}',
     roleWolfking: 'Wolf King', roleWhitewolf: 'White Wolf King', roleHunter: 'Hunter', roleGuard: 'Guard',
@@ -700,6 +709,9 @@ const V2 = {
       grandpa: ['Stubborn Grandpa', 'Tells old stories, distrusts fast talkers, hard to sway'], idol: ['Idol Trainee', 'Bubbly and emotional, hurt by every accusation'] },
   },
   ja: {
+    aiWaiting: 'AI の応答を待っています（{code}）。2 分を超えました。',
+    aiStalled: '1 分以上テーブルが止まっています（{code}）。ページを再読み込みして続けてください。',
+    newerProgress: 'より新しい進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。', progressUnverified: '進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。', reloadBtn: '再読み込み',
     modelHintSame: 'AI 席はすべて上部のモデル選択で選んだモデルを使います。', modelHintMixed: 'AI ごとにカタログの別シリーズから一つずつ割り当て、席の名前をタップすると確認できます。',
     modelsSetting: 'モデルを割り当て中…', modelCard: 'カードの既定モデル', modelLabel: 'モデル：{name}', setupMixed: '席ごとに別モデル', setupAdvisor: 'AI 参謀', advisorTitle: '参謀', advisorBusy: '分析中…', advisorFail: '参謀から応答がありませんでした。もう一度どうぞ', advisorAsk: '参謀に分析してもらう', advisorAgain: 'もう一度聞く', reviewBtn: '振り返り', reviewRoles: '全員の役職', rvGuard: '護衛 {seat}', rvKill: '襲撃 {seat}', rvSaved: '（解毒）', rvPoison: '毒 {seat}', rvCheck: '占い {seat}：{result}', rvDied: '退場：{list}',
     roleWolfking: '狼王', roleWhitewolf: '白狼王', roleHunter: '狩人', roleGuard: '騎士',
@@ -729,6 +741,9 @@ const V2 = {
       grandpa: ['頑固じいさん', '昔話好きで早口な人を信じない。なかなか動かない'], idol: ['アイドル練習生', '明るく感情的、疑われるとすぐ傷つく'] },
   },
   ko: {
+    aiWaiting: 'AI 응답을 기다리는 중이에요({code}). 2분이 넘었어요.',
+    aiStalled: '테이블이 1분 넘게 멈췄어요({code}). 페이지를 새로고침한 뒤 계속하세요.',
+    newerProgress: '더 새로운 게임 진행이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열어 주세요.', progressUnverified: '지금은 게임 진행을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열어 주세요.', reloadBtn: '새로고침',
     modelHintSame: '모든 AI 자리는 상단 모델 선택기에서 고른 모델을 써요.', modelHintMixed: 'AI마다 카탈로그의 다른 시리즈에서 하나씩 배정하고, 자리 이름을 누르면 볼 수 있어요.',
     modelsSetting: '모델 배정 중…', modelCard: '카드 기본 모델', modelLabel: '모델: {name}', setupMixed: '자리마다 다른 모델', setupAdvisor: 'AI 참모', advisorTitle: '참모', advisorBusy: '분석 중…', advisorFail: '참모가 이번엔 답하지 않았어요. 다시 물어보세요', advisorAsk: '참모에게 분석 요청', advisorAgain: '다시 묻기', reviewBtn: '복기', reviewRoles: '전체 역할', rvGuard: '보호 {seat}', rvKill: '습격 {seat}', rvSaved: '(해독)', rvPoison: '독 {seat}', rvCheck: '조사 {seat}: {result}', rvDied: '탈락: {list}',
     roleWolfking: '늑대왕', roleWhitewolf: '백랑왕', roleHunter: '사냥꾼', roleGuard: '수호자',
