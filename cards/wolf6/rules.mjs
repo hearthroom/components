@@ -64,9 +64,19 @@ export const LIMITS = { speech: 90, playerSpeech: 120, note: 60, reason: 40, say
 export const SPEAK_WHY = ['campaign', 'sheriffpk', 'day', 'pk', 'last'];
 export const VOTE_WHY = ['sheriff', 'sheriffpk', 'day', 'pk'];
 export const CHOOSE_WHY = ['shoot', 'badge', 'claw', 'direction'];
+// Roles a speech may openly claim: the page tags the speech with it.
+export const CLAIMS = ['seer', 'witch', 'hunter', 'guard', 'villager'];
 
 const num = (id) => ALL_SEATS.indexOf(id) + 1;
 const seatOf = (v) => (ALL_SEATS.includes(v) ? v : null);
+// What a speech openly claims, as the page tags it: a role, and a check on another seat in play.
+function claimOf(s, actor, args) {
+  const role = CLAIMS.includes(args.claim) ? args.claim : null;
+  const seat = seatOf(args.check);
+  const check = seat && seat !== actor && s.seats.includes(seat) && ['wolf', 'good'].includes(args.result) ? seat : null;
+  if (!role && !check) return null;
+  return { ...(role ? { role } : {}), ...(check ? { seat: check, result: args.result } : {}) };
+}
 const label = (id) => `Seat ${num(id)}`;
 const seatList = { enum: [...ALL_SEATS, 'none'] };
 
@@ -95,7 +105,7 @@ export function autoMove(s) {
   const alive = aliveIds(s);
   const role = s.secret.roles[a.seat];
   const turn = s.table.nextSeq;
-  if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', explode: false, note: '' } };
+  if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: '' } };
   if (a.kind === 'vote') return { name: 'vote_auto', args: { target: 'none', reason: '' } };
   if (a.kind === 'choose') {
     if (a.why === 'claw') {
@@ -155,12 +165,13 @@ export const TOOLS = {
     },
   },
   day_speak: {
-    description: 'Your turn to speak (why says which speech). speech goes to the table; suspect is the seat you point at, or none; explode true reveals you as a wolf and ends the day at once (wolves only); note is private.',
+    description: 'Your turn to speak (why says which speech). speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only); note is private.',
     schema: {
-      type: 'object', additionalProperties: false, required: ['speech', 'suspect', 'explode', 'note'],
+      type: 'object', additionalProperties: false, required: ['speech', 'suspect', 'claim', 'check', 'result', 'explode', 'note'],
       properties: {
-        speech: { type: 'string', maxLength: LIMITS.speech }, suspect: seatList, explode: { type: 'boolean' },
-        note: { type: 'string', maxLength: LIMITS.note },
+        speech: { type: 'string', maxLength: LIMITS.speech }, suspect: seatList,
+        claim: { enum: [...CLAIMS, 'none'] }, check: seatList, result: { enum: ['wolf', 'good', 'none'] },
+        explode: { type: 'boolean' }, note: { type: 'string', maxLength: LIMITS.note },
       },
     },
   },
@@ -561,12 +572,13 @@ export function makeWolf(T) {
     else if (s.night?.step === step) bindNext(s, t);
   };
 
-  function speakMove(s, t, actor, text, suspect, note, fallback = false) {
+  // claim: { role, seat, result } the speech announces, kept for the page's tags only.
+  function speakMove(s, t, actor, text, suspect, note, fallback = false, claim = null) {
     const why = s.step.why;
     t.pushEvent({
       round: s.day, phase: why, channel: 'public', speaker: actor, kind: text ? 'speech' : 'pass', text,
       target: suspect && aliveIds(s).includes(suspect) ? suspect : null,
-      ...(fallback ? { action: { kind: 'auto' } } : {}),
+      ...(fallback ? { action: { kind: 'auto' } } : text && claim ? { action: { kind: 'claim', meta: claim } } : {}),
     });
     if (note) t.pushThought(actor, { round: s.day, phase: why, text: note });
   }
@@ -640,7 +652,7 @@ export function makeWolf(T) {
         return [{ type: 'night:acted' }];
       }
       if (kind === 'speak') {
-        speakMove(s, t, actor, args.speech.trim(), seatOf(args.suspect), args.note, !model);
+        speakMove(s, t, actor, args.speech.trim(), seatOf(args.suspect), args.note, !model, claimOf(s, actor, args));
         t.endSeatTurn({ advanceCursor: model });
         if (model && args.explode === true && canExplode(s, actor)) explode(s, t, actor, rng);
         else afterSpeak(s, t, rng);

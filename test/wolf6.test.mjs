@@ -252,7 +252,7 @@ test('a wolf who explodes ends the day at once; the white wolf king takes one se
   deal(h, 8, 'standard', 'villager');
   run(h, (s) => s.phase === 'day' && s.step?.kind === 'speak' && s.step.why === 'day' && isWolf(s.secret.roles[current(s).seat]));
   const wolf = current(h.state).seat;
-  aiStep(h, () => ({ name: 'day_speak', args: { speech: 'Enough.', suspect: 'none', explode: true, note: '' } }));
+  aiStep(h, () => ({ name: 'day_speak', args: { speech: 'Enough.', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: true, note: '' } }));
   assert.ok(h.state.out.includes(wolf));
   assert.ok(h.state.table.events.some((e) => e.action?.kind === 'explode' && e.action.target === wolf));
   assert.equal(h.state.step?.why, 'last');
@@ -333,7 +333,7 @@ test('a twelve-seat match stays inside the save budget even when every line is a
     run(g, (s) => { max = Math.max(max, Buffer.byteLength(JSON.stringify(s))); return false; }, { run: true, text: long(120) }, (s, a) => {
       const vars = def.steps[`${a.kind}_${s.ctx[a.seat]}`].vars({ ...s, table: { ...s.table, activeSeat: a.seat } });
       maxVars = Math.max(maxVars, Buffer.byteLength(JSON.stringify(vars)));
-      if (a.kind === 'speak') return { name: 'day_speak', args: { speech: long(90), suspect: 'none', explode: false, note: long(60) } };
+      if (a.kind === 'speak') return { name: 'day_speak', args: { speech: long(90), suspect: 'none', claim: 'seer', check: s.seats.find((x) => x !== a.seat), result: 'wolf', explode: false, note: long(60) } };
       if (a.kind === 'vote') { const c = s.step.cands.filter((x) => x !== a.seat); return { name: 'day_vote', args: { target: c[0] ?? 'none', reason: long(40) } }; }
       return null;
     });
@@ -415,7 +415,7 @@ test('what a seat turn really sends matches that seat context input schema', asy
         sent.push({ id, vars, o });
         const target = vars.aliveSeats.find((x) => x !== vars.seatId);
         const args = o.tool === 'night_act' ? { action: isWolf(vars.role) ? 'kill' : vars.role === 'seer' ? 'check' : 'pass', target: vars.role === 'witch' ? 'none' : target, say: '', note: 'n' }
-          : o.tool === 'day_speak' ? { speech: 's', suspect: target, explode: false, note: 'n' } : o.tool === 'choose_seat' ? { target: 'none', note: '' } : { target, reason: 'r' };
+          : o.tool === 'day_speak' ? { speech: 's', suspect: target, claim: 'none', check: 'none', result: 'none', explode: false, note: 'n' } : o.tool === 'choose_seat' ? { target: 'none', note: '' } : { target, reason: 'r' };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
       },
     },
@@ -483,7 +483,7 @@ test('fallback speak_auto marks pass events as auto while model silent day_speak
   deal(g, 6, 'easy', 'villager');
   run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human);
   const firstAi = current(g.state).seat;
-  aiStep(g, () => ({ name: 'day_speak', args: { speech: '', suspect: 'none', explode: false, note: '' } }));
+  aiStep(g, () => ({ name: 'day_speak', args: { speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: '' } }));
   run(g, (s) => s.step?.kind === 'speak' && current(s).seat !== s.human && current(s).seat !== firstAi);
   const secondAi = current(g.state).seat;
   aiStep(g);
@@ -502,4 +502,20 @@ test('wolf6 layout styles use container-type:size without viewport units or layo
   assert.match(css, /\.hr-wf-ops\{[^}]*max-height:[^}]*overflow-y:auto/, 'a long action area scrolls inside itself instead of pushing the table away');
   assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/);
   assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/);
+});
+
+test('a speech that claims a role or announces a check is tagged on its event; an empty or self claim is dropped', () => {
+  const g = fresh('claims');
+  deal(g, 9, 'standard', 'villager');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && s.step.why === 'day' && current(s).seat !== s.human, { run: false });
+  const say = (args) => {
+    const seat = current(g.state).seat;
+    aiStep(g, () => ({ name: 'day_speak', args: { speech: 'x', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: '', ...args } }));
+    return g.state.table.events.filter((e) => e.kind === 'speech' && e.speaker === seat).at(-1);
+  };
+  const other = (id) => g.state.seats.find((x) => x !== id && x !== g.state.human);
+  let seat = current(g.state).seat;
+  assert.deepEqual(say({ claim: 'seer', check: other(seat), result: 'wolf' }).action, { kind: 'claim', meta: { role: 'seer', seat: other(seat), result: 'wolf' } });
+  seat = current(g.state).seat;
+  if (seat !== g.state.human) assert.equal(say({ claim: 'none', check: seat, result: 'good' }).action, undefined);
 });

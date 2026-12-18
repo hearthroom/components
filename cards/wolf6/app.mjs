@@ -6,7 +6,7 @@
 // The rules run the day as a queue of steps; the page only paces it: typing, the vote reveal
 // and the dawn banner hold the next AI turn until the player has seen what came before.
 // AI turns go through one async seam, aiTurn(): the only place that changes when the AI turn is wired.
-import { makeWolf, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars } from './rules.mjs';
+import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars } from './rules.mjs';
 import { WOLF_UI, wolfLocale, fill } from './copy.mjs';
 import css from './style.mjs';
 
@@ -32,8 +32,7 @@ const abilityKey = (r) => 'ability' + cap(r);
 const TITLE_KEY = { wolfKing: 'titleWolfKing', caught: 'titleCaught', firstNightCheck: 'titleFirstNightCheck', sixthSense: 'titleSixthSense', goodWin: 'titleGoodWin', fooled: 'titleFooled' };
 const CAST = { guard: 'castGuard', wolves: 'castWolves', witch: 'castWitch', seer: 'castSeer' };
 const RESULT_KINDS = ['exile', 'tie', 'sheriff', 'badge-lost'];
-const TAGS = [null, 'doubt', 'wolf', 'good'];
-const TAG_KEY = { doubt: 'tagDoubt', wolf: 'tagWolf', good: 'tagGood' };
+const MARK_KEY = { doubt: 'markDoubt', wolf: 'markWolf', good: 'markGood' };
 const STALL_MS = 60000;
 const CAST_MS = 2000, SLOW_MS = 20000, DAWN_MS = 1200, ARROW_MS = 2000, PAUSE_MS = 600, CPS = 35;
 const NOTES_KEY = 'wolf6:notes';
@@ -62,7 +61,6 @@ const svg = (inner, box = 20) => {
   return s;
 };
 const PAW = '<circle cx="5" cy="8" r="2"/><circle cx="8.5" cy="4.5" r="2"/><circle cx="11.5" cy="4.5" r="2"/><circle cx="15" cy="8" r="2"/><path d="M10 9c3 0 5 3.5 5 5.5S13 17 10 17s-5-.5-5-2.5S7 9 10 9z"/>';
-const TAG_ICON = { null: '<path d="M10 5v10M5 10h10" stroke="currentColor" stroke-width="2" fill="none"/>', doubt: '<text x="10" y="15" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">?</text>', wolf: PAW, good: '<path d="M5 10.5l3.2 3.2L15 7" stroke="currentColor" stroke-width="2.2" fill="none"/>' };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Tiny synthesized sounds, so the card needs no audio files. */
@@ -107,37 +105,80 @@ export async function play(sdk, manifest) {
   const names = NAMES[lang] || NAMES[lang.startsWith('zh') ? 'zh-Hant' : 'en'];
   sdk.stage.open('full');
 
-  // ---- the frame
+  // ---- the frame: a header, then the board (table, side log, actions), layered panels on top
   const root = el('div', 'hr-card-wolf');
   root.lang = lang;
   const main = el('div', 'hr-wf-main');
   const loading = el('div', 'hr-wf-loading', '…');
+  const head = el('header', 'hr-wf-head');
+  const phaseEl = el('h2', 'hr-wf-phase');
+  const subEl = el('p', 'hr-wf-sub');
+  const headText = el('div', 'hr-wf-headtext');
+  headText.append(phaseEl, subEl);
   const steps = el('ol', 'hr-wf-steps');
+  const advBtn = button('hr-wf-advbtn', '', () => { sideTab = shownTab() === 'advisor' ? 'all' : 'advisor'; mark(); });
+  head.append(headText, steps, advBtn);
   const board = el('div', 'hr-wf-board');
   const table = el('section', 'hr-wf-table');
+  const seatsBox = el('div', 'hr-wf-seats');
   const centre = el('div', 'hr-wf-centre');
   centre.setAttribute('aria-live', 'polite');
+  const strip = el('p', 'hr-wf-strip');
   const arrows = document.createElementNS(SVGNS, 'svg');
   arrows.setAttribute('class', 'hr-wf-arrows');
   arrows.setAttribute('aria-hidden', 'true');
   const seatEls = {};
   let seatKey = '';
-  table.append(arrows, centre);
-  const logBox = el('section', 'hr-wf-logbox');
+  seatsBox.append(centre);
+  table.append(seatsBox, arrows);
+  const side = el('section', 'hr-wf-side');
+  const sideTabs = el('div', 'hr-wf-sidetabs');
+  sideTabs.setAttribute('role', 'tablist');
+  const logBox = el('div', 'hr-wf-logbox');
   const logList = el('ol', 'hr-wf-log');
   logList.setAttribute('aria-live', 'polite');
-  const logHead = el('h3', 'hr-wf-loghead');
-  logBox.append(logHead, logList);
-  board.append(table, logBox);
+  logBox.append(logList);
+  // The log follows the newest line unless the player has scrolled up to read.
+  let stick = true;
+  logBox.addEventListener('scroll', () => { stick = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 48; });
+  const follow = () => { if (stick) logBox.scrollTop = logBox.scrollHeight; };
+  const advBox = el('div', 'hr-wf-advbox');
+  side.append(sideTabs, logBox, advBox);
   const ops = el('div', 'hr-wf-ops');
+  // The person panel does not stop the table: AI seats keep playing while the player reads.
+  const pwrap = el('div', 'hr-wf-pwrap');
+  const person = el('section', 'hr-wf-person');
+  person.setAttribute('role', 'dialog');
+  pwrap.append(person);
+  pwrap.addEventListener('click', (e) => { if (e.target === pwrap) closePerson(); });
+  pwrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePerson(); } });
+  // Fixed parts, so a repaint never pulls the note field out from under the player's typing.
+  const pTop = el('div', 'hr-wf-ptop');
+  const pBody = el('div', 'hr-wf-pbody');
+  const pMarks = el('div', 'hr-wf-marks');
+  pMarks.setAttribute('role', 'group');
+  const pNoteLabel = el('label', 'hr-wf-plabel');
+  const pTabs = el('div', 'hr-wf-ptabs');
+  pTabs.setAttribute('role', 'tablist');
+  const pRows = el('ol', 'hr-wf-prows');
+  person.append(pTop, pBody);
+  board.append(table, strip, side, ops, pwrap);
   const intro = el('div', 'hr-wf-intro');
   const shade = el('div', 'hr-wf-shade');
   shade.addEventListener('click', (e) => { if (e.target === shade) closePeek(); });
-  main.append(loading, steps, board, ops, intro, shade);
-  for (const n of [steps, board, ops, intro]) n.hidden = true;
+  main.append(loading, head, board, intro, shade);
+  for (const n of [head, board, intro, pwrap]) n.hidden = true;
   shade.hidden = true;
   root.append(el('style', '', css), main);
   sdk.stage.el().replaceChildren(root);
+  // Three layouts from the card's own size, matching the container queries in style.mjs.
+  let layout = 'tall';
+  const measure = () => {
+    const w = main.clientWidth, h = main.clientHeight;
+    if (!w || !h) return;
+    const next = w >= 600 && w >= 0.9 * h ? 'wide' : h < 520 ? 'short' : 'tall';
+    if (next !== layout) { layout = next; mark(); }
+  };
 
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
   const [core, { createBarrier }, { createVirtualInput }, { createGameHud }, T, { createTurnUx }] =
@@ -159,9 +200,9 @@ export async function play(sdk, manifest) {
   let aliveView = null;         // seat ids alive as the player last saw them, while a result is held back
   let voteSeq = 0, resultSeq = 0, revealAt = 0, revealDone = false;
   let shownSeq = 0, typing = null, pauseUntil = 0, dawnAt = 0;
-  let notes = { runId: null, tags: {}, suspect: null, draft: '' };
+  let notes = { runId: null, tags: {}, suspect: null, draft: '', memo: {}, acts: [] };
+  let sideTab = null, personId = null, personTab = null, adviceSeen = '';
   let busy = false, booted = false, gen = 0, dirty = true, dirtyLog = false, peekSeat = null, settingsOpen = false;
-  let bubble = null, bubbleAt = 0; // the seat whose persona line is open, closed after 5 s
   let hud = null;
   let wasCaught = false;
   let lockSeen = null;
@@ -173,7 +214,6 @@ export async function play(sdk, manifest) {
   let seatModels = (() => { try { return JSON.parse(localStorage.getItem(MODELS_KEY) || 'null'); } catch { return null; } })() || { runId: null, names: {} };
   let modelsBusy = false;
   let advice = null;          // { key, busy, out, failed }
-  let advisorOpen = true;
 
   const s0 = () => game.state;
   const SEATS = () => s0().seats;
@@ -208,7 +248,8 @@ export async function play(sdk, manifest) {
     if (notes.runId === runId) return;
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(NOTES_KEY)); } catch { /* private mode */ }
-    notes = saved?.runId === runId ? { tags: {}, suspect: null, draft: '', ...saved } : { runId, tags: {}, suspect: null, draft: '' };
+    const blank = { runId, tags: {}, suspect: null, draft: '', memo: {}, acts: [] };
+    notes = saved?.runId === runId ? { ...blank, ...saved } : blank;
   }
   const saveNotes = () => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch { /* private mode */ } };
 
@@ -223,10 +264,11 @@ export async function play(sdk, manifest) {
     const k = e.action?.kind;
     if (e.kind === 'pass' && k === 'auto') return { text: fill(t.fallbackPass, { seat: name(e.speaker) }), fallback: true };
     if (e.kind === 'speech' || e.kind === 'pass') return { who: e.speaker, tag: SPEECH_TAG[e.phase] ? t[SPEECH_TAG[e.phase]] : '', text: e.kind === 'pass' ? t.passLine : e.text, speech: true };
+    if (e.kind === 'vote' && e.speaker === ME()) return { text: e.target ? fill(t.actVote, { seat: name(e.target) }) : t.actAbstained, act: true };
     if (e.kind === 'vote' || e.kind === 'thought') return null;
     if (e.kind === 'signal') return { who: e.speaker, text: e.speaker === ME() ? t.signalSent : e.text, pack: true };
     if (e.kind === 'chat') return { who: e.speaker, text: e.text, pack: true };
-    if (e.kind === 'pick') return { text: fill(e.speaker === ME() ? t.packWantsMe : t.packWants, { who: name(e.speaker), seat: name(e.action.target) }), pack: true };
+    if (e.kind === 'pick') return e.speaker === ME() ? { text: fill(t.packWantsMe, { seat: name(e.action.target) }), act: true } : { who: e.speaker, text: fill(t.packWants, { who: name(e.speaker), seat: name(e.action.target) }), pack: true };
     if (k === 'dawn') {
       const out = e.action.meta.out.map((n) => name(SEATS()[n - 1]));
       return { text: out.length ? fill(t.dawnOut, { list: out.join(t.listSep) }) : t.dawnNone, sys: true };
@@ -270,7 +312,7 @@ export async function play(sdk, manifest) {
         if (k === 'victim' && e.round === nightDay && nightOrder[cast] !== 'witch') return null;
       }
       if (stage === 'dawn' && k !== 'dawn') return null;
-      if (stage === 'vote' && e.seq > voteSeq) return null;
+      if (stage === 'vote' && e.seq > voteSeq && !(e.kind === 'vote' && e.speaker === ME())) return null;
       if (stage === 'reveal' && (!revealDone || e.seq > resultSeq)) return null;
       return e;
     }
@@ -526,7 +568,6 @@ export async function play(sdk, manifest) {
       if (r) { stage = 'reveal'; resultSeq = r.seq; revealAt = now; revealDone = false; juice('vote:reveal'); mark(); }
     }
     if (stage === 'reveal' && !revealDone && now - revealAt >= ARROW_MS) { revealDone = true; mark(); }
-    if (bubble && now - bubbleAt > 5000) { bubble = null; mark(); }
     // The player's turn opens when the log has caught up: repaint the moment that changes.
     const caught = caughtUp();
     if (caught !== wasCaught) { wasCaught = caught; mark(); }
@@ -539,7 +580,7 @@ export async function play(sdk, manifest) {
     if (setup.advisor && caught && (stage === 'day' || stage === 'vote') && iAmAlive() && (myTurn('speak') || myTurn('vote')) && advice?.key !== adviceKey()) void askAdvisor();
     void drive();
     if (dirty) { dirty = dirtyLog = false; paint(); }
-    else if (dirtyLog) { dirtyLog = false; paintLog(); }
+    else if (dirtyLog) { dirtyLog = false; if (!logBox.hidden) paintTyping(); }
   }
 
   function startNight() {
@@ -590,7 +631,8 @@ export async function play(sdk, manifest) {
     if (!r.ok) return;
     juice('card:flip');
     shownSeq = 0; typing = null; aliveView = null;
-    notes = { runId: s0().table.runId, tags: {}, suspect: null, draft: '' }; saveNotes();
+    notes = { runId: s0().table.runId, tags: {}, suspect: null, draft: '', memo: {}, acts: [] }; saveNotes();
+    personId = null; sideTab = null;
     input.value = '';
     seatKey = '';
     stage = 'role';
@@ -600,8 +642,11 @@ export async function play(sdk, manifest) {
     mark();
   }
   function act(cmd, args) {
+    const step = cmd === 'night_choice' ? s0().night?.step : null;
+    // The decision belongs before anything it sets off (the witch's move can run straight into dawn).
+    const before = s0().table.events.at(-1)?.seq ?? 0;
     const r = game.dispatch(cmd, args, { source: 'player' });
-    if (r.ok) { target = null; poisoning = false; if (cmd === 'vote') juice('vote:placed'); }
+    if (r.ok) { target = null; poisoning = false; if (cmd === 'vote') juice('vote:placed'); if (step === 'witch' || step === 'guard') noteAct(step, args, before); }
     mark();
     return r.ok;
   }
@@ -610,31 +655,40 @@ export async function play(sdk, manifest) {
     const step = s.phase === 'night' && s.day === nightDay ? s.night.step : null;
     return step && nightOrder.indexOf(step) === cast && myTurn('night') ? step : null;
   };
-  function tapSeat(id) {
+  function noteAct(step, a, after) {
+    const seat = a.target ? name(a.target) : '';
+    const text = step === 'guard' ? (a.target ? fill(t.actGuard, { seat }) : t.actGuardNone)
+      : a.use === 'save' ? fill(t.actSave, { seat }) : a.use === 'poison' ? fill(t.actPoison, { seat }) : t.actNoPotion;
+    notes.acts.push({ after, round: s0().day, text });
+    saveNotes();
+  }
+  // A tap picks a target only while the player is choosing one and the seat is allowed.
+  function trySelect(id) {
     const s = s0();
-    if (id === ME() && stage !== 'back' && stage !== 'role' && !(nightHere() === 'guard')) { openMine(); return; }
-    if (!aliveShown(id)) return;
+    if (!aliveShown(id)) return false;
     const a = current(s);
     const mine = a?.seat === ME();
     if (stage === 'night') {
       const step = nightHere();
-      if (!step) {
-        if (id === ME()) return;
-        notes.suspect = notes.suspect === id ? null : id; saveNotes(); mark(); return;
-      }
-      if (step === 'wolves' && !isWolf(roleOf(id))) { target = id; mark(); }
-      else if (step === 'guard' && id !== s.secret.lastGuard) { target = id; mark(); }
-      else if (step === 'seer' && !checkedTonight() && id !== ME()) act('night_choice', { use: 'check', target: id });
-      else if (step === 'witch' && poisoning && id !== ME()) { target = id; mark(); }
-      return;
+      if (step === 'wolves' && !isWolf(roleOf(id))) { target = id; mark(); return true; }
+      if (step === 'guard' && id !== s.secret.lastGuard) { target = id; mark(); return true; }
+      if (step === 'seer' && !checkedTonight() && id !== ME()) { act('night_choice', { use: 'check', target: id }); return true; }
+      if (step === 'witch' && poisoning && id !== ME()) { target = id; mark(); return true; }
+      return false;
     }
-    if (stage === 'vote' && mine && a.kind === 'vote' && id !== ME() && s.step.cands.includes(id)) { target = id; mark(); return; }
-    if (stage === 'day' && mine && a.kind === 'choose' && a.why !== 'direction' && chooseOptions(s, ME(), a.why).includes(id)) { target = id; mark(); }
+    if (stage === 'vote' && mine && a.kind === 'vote' && id !== ME() && s.step.cands.includes(id)) { target = id; mark(); return true; }
+    if (stage === 'day' && mine && a.kind === 'choose' && a.why !== 'direction' && chooseOptions(s, ME(), a.why).includes(id)) { target = id; mark(); return true; }
+    return false;
   }
-  function cycleTag(id) {
-    const i = TAGS.indexOf(notes.tags[id] ?? null);
-    const next = TAGS[(i + 1) % TAGS.length];
-    if (next) notes.tags[id] = next; else delete notes.tags[id];
+  function tapSeat(id) {
+    if (stage === 'back' || stage === 'role' || trySelect(id)) return;
+    if (id === ME()) openMine(); else openPerson(id);
+  }
+  // The player's read on a seat: shown on the table card, read by the advisor and the quick lines.
+  function setMark(id, tag) {
+    if (tag) notes.tags[id] = tag; else delete notes.tags[id];
+    if (tag === 'wolf') notes.suspect = id;
+    else if (notes.suspect === id) notes.suspect = SEATS().find((x) => notes.tags[x] === 'wolf') ?? null;
     saveNotes(); mark();
   }
   function sendSpeech() {
@@ -698,53 +752,92 @@ export async function play(sdk, manifest) {
       return li;
     }));
   }
+  function paintHead() {
+    const s = s0();
+    const stepWord = { dawn: t.stepDawn, day: t.stepSpeak, vote: t.stepVote, reveal: t.stepVote }[stage];
+    phaseEl.textContent = stage === 'night' ? fill(t.nightOf, { n: nightDay })
+      : stage === 'end' ? (s.winner === 'good' ? t.goodWins : t.wolfWins)
+        : stepWord ? `${fill(t.dayOf, { n: s.day })} · ${stepWord}` : t.brand;
+    const alive = SEATS().filter(aliveShown).length;
+    subEl.textContent = s.n ? fill(t.subLine, { n: s.n, level: t['level' + cap(s.level || 'standard')], alive })
+      + (s.sheriff && stage !== 'back' ? ' · ' + fill(t.subSheriff, { seat: name(s.sheriff) }) : '') : '';
+    const adv = advisorOn();
+    advBtn.hidden = !adv;
+    if (adv) {
+      const open = shownTab() === 'advisor';
+      if (open && advice?.key) adviceSeen = advice.key;
+      advBtn.textContent = open ? t.backToLog : t.advisorTitle + (advice?.busy ? ' …' : advice?.out && adviceSeen !== advice.key ? ' •' : '');
+      advBtn.setAttribute('aria-pressed', String(open));
+    }
+  }
 
-  // Seats sit on an ellipse, the player at the bottom and the rest clockwise in seat order.
+  // ---- seat cards: a half-body figure in the persona's colours, the seat number, and the
+  // player's own read below the name. Three placements share one set of cards: an ellipse
+  // (wide), two rows with the speaker line between them (tall), one scrolling row (short).
+  const LOOKS = [['#2b3346', '#d9c2a6', '#4b5d86'], ['#4a2f33', '#e0c0a3', '#8a3f4a'], ['#2f4a3a', '#cfae8c', '#3f7a5a'], ['#4a3a2f', '#d8b896', '#9a6a3f'],
+    ['#3f2f4a', '#e3c7ab', '#7f5a9a'], ['#2f3a4a', '#dcc0a2', '#4f6f9a'], ['#3a2f4f', '#e6cbb0', '#7a5aa6'], ['#33363d', '#c9a988', '#5d636e'],
+    ['#2f4446', '#d6b99a', '#3f7d80'], ['#46382a', '#e2c4a4', '#a07a3a'], ['#3a1d2a', '#e8cdb3', '#c24d74'], ['#283a2c', '#d0b090', '#5a8a4a']];
+  const look = (id) => LOOKS[Math.max(0, Object.keys(PERSONAS).indexOf(s0().cast?.[id] ?? '')) % LOOKS.length];
+  function figure(id) {
+    const [bg, skin, cloth] = look(id);
+    const f = document.createElementNS(SVGNS, 'svg');
+    f.setAttribute('viewBox', '0 0 58 66');
+    f.setAttribute('preserveAspectRatio', 'xMidYMax slice');
+    f.setAttribute('aria-hidden', 'true');
+    f.innerHTML = `<rect width="58" height="66" fill="${bg}"/><circle cx="29" cy="26" r="12" fill="${skin}"/><path d="M8 66C10 46 48 46 50 66Z" fill="${cloth}"/>`;
+    return f;
+  }
   function placeSeats() {
     const seats = SEATS();
     const key = seats.join() + '|' + ME();
     if (key === seatKey) return;
     seatKey = key;
-    for (const id of Object.keys(seatEls)) seatEls[id].remove();
-    for (const id of Object.keys(seatEls)) delete seatEls[id];
+    for (const id of Object.keys(seatEls)) { seatEls[id].remove(); delete seatEls[id]; }
     const n = seats.length;
     const mine = seats.indexOf(ME());
+    const top = Math.ceil(n / 2);
     table.dataset.n = String(n);
-    table.classList.toggle('many', n >= 9);
+    seatsBox.style.setProperty('--cols', String(top * 2));
     seats.forEach((id, i) => {
-      const a = (((i - mine + n) % n) / n) * Math.PI * 2;
-      const x = 50 - 39 * Math.sin(a), y = 50 + 36 * Math.cos(a);
       const box = el('div', 'hr-wf-seat');
-      box.style.left = x.toFixed(1) + '%';
-      box.style.top = y.toFixed(1) + '%';
-      box.dataset.side = x < 35 ? 'l' : x > 65 ? 'r' : y > 60 ? 'b' : 't';
+      // wide: you at the bottom of an ellipse, the rest clockwise
+      const a = (((i - mine + n) % n) / n) * Math.PI * 2;
+      box.style.setProperty('--x', (50 - 40 * Math.sin(a)).toFixed(1) + '%');
+      box.style.setProperty('--y', (50 + 37 * Math.cos(a)).toFixed(1) + '%');
+      // tall: 1..top left to right on the top row, the rest right to left below
+      const j = n - 1 - i;
+      box.style.setProperty('--r', i < top ? '1' : '3');
+      box.style.setProperty('--c', String(i < top ? 2 * i + 1 : 2 * j + 1 + (n % 2)));
+      // short: one row starting from you
+      box.style.setProperty('--o', String((i - mine + n) % n));
       seatEls[id] = box;
-      table.append(box);
+      seatsBox.append(box);
     });
   }
-
   function seatStatus(id) {
     const s = s0();
-    if (stage === 'end') return { text: roleName(roleOf(id)), cls: 'role' + (isWolf(roleOf(id)) ? ' wolf' : '') + (aliveShown(id) ? '' : ' gone') };
-    if (!aliveShown(id)) {
-      const d = s.deaths.find((x) => x.seat === id);
-      return { text: d ? fill(d.how === 'vote' ? t.outDay : d.how === 'night' || d.how === 'poison' ? t.outNight : t.outOther, { n: d.day }) : '', cls: 'out' };
-    }
+    if (stage === 'end') return { text: roleName(roleOf(id)), cls: 'role' + (isWolf(roleOf(id)) ? ' wolf' : '') };
+    if (!aliveShown(id)) return { text: '', cls: '' };
     if (stage === 'reveal') {
       const n = s.table.events.filter((e) => e.kind === 'vote' && e.seq > voteSeq && e.seq < resultSeq && e.target === id).length;
       return n ? { text: fill(n === 1 ? t.voteCountOne : t.voteCount, { n }), cls: 'tally' } : { text: '', cls: '' };
     }
-    if (typing && s.table.events.find((e) => e.seq === typing.seq)?.speaker === id) return { text: t.speakingNow, cls: 'speaking' };
+    if (speakerNow() === id) return { text: t.speakingNow, cls: 'speaking' };
     const a = current(s);
-    if (stage === 'day' && a?.kind === 'speak' && a.seat === id) {
-      if (id === ME() && caughtUp()) return { text: t.speakingNow, cls: 'speaking' };
-      if (id !== ME()) return { text: t.preparing, cls: 'next' };
-    }
+    if (stage === 'day' && a?.kind === 'speak' && a.seat === id && id !== ME()) return { text: t.preparing, cls: 'next' };
     if (stage === 'vote' && s.voted.includes(id)) return { text: t.voted, cls: 'voted' };
-    if (notes.suspect === id) return { text: t.tagSuspect, cls: 'suspect' };
     return { text: '', cls: '' };
   }
-
+  // Who the speaker line names: the seat being typed out, or the player once it is their turn.
+  function speakerNow() {
+    if (typing) return s0().table.events.find((e) => e.seq === typing.seq)?.speaker ?? null;
+    const a = current(s0());
+    return stage === 'day' && a?.kind === 'speak' && a.seat === ME() && caughtUp() ? ME() : null;
+  }
+  const deadShort = (id) => {
+    const d = s0().deaths.find((x) => x.seat === id);
+    return !d ? t.deadOther : d.how === 'vote' ? t.deadDay : d.how === 'night' || d.how === 'poison' ? t.deadNight : t.deadOther;
+  };
   function paintSeats() {
     placeSeats();
     const s = s0();
@@ -755,37 +848,24 @@ export async function play(sdk, manifest) {
       const box = seatEls[id];
       const alive = aliveShown(id);
       const st = seatStatus(id);
+      const tag = id !== ME() ? notes.tags[id] : null;
       box.className = 'hr-wf-seat' + (id === ME() ? ' me' : '') + (alive ? '' : ' out') + (target === id ? ' target' : '') + (witchSees === id ? ' victim' : '') + (st.cls ? ' ' + st.cls : '');
       const p = persona(id);
-      const av = button('hr-wf-avatar', id === ME() ? t.you : p ? [...p[0]][0] : String(no(id)), () => tapSeat(id));
+      const av = button('hr-wf-avatar', '', () => tapSeat(id));
       av.dataset.fk = 'av-' + id;
-      av.setAttribute('aria-label', [name(id), p?.[0], st.text, notes.tags[id] ? t[TAG_KEY[notes.tags[id]]] : ''].filter(Boolean).join('，'));
-      const parts = [av, el('span', 'hr-wf-no', String(no(id)))];
-      if (s.sheriff === id && stage !== 'back') parts.push(el('span', 'hr-wf-badge', t.badgeShort));
+      av.append(figure(id));
+      av.setAttribute('aria-label', [name(id), p?.[0], alive ? st.text : deadShort(id), tag ? t[MARK_KEY[tag]] : ''].filter(Boolean).join('，'));
+      // Badges sit on the card itself, so every layout keeps them in the same corners.
+      av.append(el('span', 'hr-wf-no', String(no(id))));
+      if (s.sheriff === id && stage !== 'back') av.append(el('span', 'hr-wf-badge', t.badgeShort));
       if (id !== ME() && isWolf(myRole()) && isWolf(roleOf(id)) && stage !== 'back') {
-        const m = el('span', 'hr-wf-mate'); m.title = t.teammate; m.append(svg(PAW)); parts.push(m);
+        const m = el('span', 'hr-wf-mate'); m.title = t.teammate; m.append(svg(PAW)); av.append(m);
       }
-      if (id in stamps) parts.push(el('span', 'hr-wf-stamp' + (stamps[id] ? ' wolf' : ''), stamps[id] ? t.wolf : t.good));
-      if (id !== ME() && alive && stage !== 'back' && stage !== 'end') {
-        const tag = notes.tags[id] ?? null;
-        const chip = button('hr-wf-tag' + (tag ? ' on ' + tag : ''), '', () => cycleTag(id));
-        chip.dataset.fk = 'tag-' + id;
-        chip.append(svg(TAG_ICON[tag]));
-        chip.setAttribute('aria-label', `${name(id)}：${tag ? t[TAG_KEY[tag]] : t.tagEmpty}`);
-        parts.push(chip);
-      }
-      let nameRow;
-      if (id !== ME() && p) {
-        nameRow = button('hr-wf-name', p[0], () => { bubble = bubble === id ? null : id; bubbleAt = Date.now(); mark(); });
-        nameRow.dataset.fk = 'name-' + id;
-        nameRow.setAttribute('aria-expanded', String(bubble === id));
-      } else nameRow = el('span', 'hr-wf-name', who(id));
-      parts.push(nameRow, el('span', 'hr-wf-status', st.text));
-      if (bubble === id && p) {
-        const b = el('span', 'hr-wf-bubble', p[1] + (modelOf(id) ? `\n${fill(t.modelLabel, { name: modelOf(id) })}` : ''));
-        b.setAttribute('role', 'note');
-        parts.push(b);
-      }
+      if (id in stamps) av.append(el('span', 'hr-wf-stamp' + (stamps[id] ? ' wolf' : ''), stamps[id] ? t.wolf : t.good));
+      if (!alive) av.append(el('span', 'hr-wf-dead', deadShort(id)));
+      const parts = [av];
+      parts.push(el('span', 'hr-wf-name', id === ME() ? t.you : p?.[0] || name(id)));
+      parts.push(st.text ? el('span', 'hr-wf-status', st.text) : el('span', 'hr-wf-status mark' + (tag ? ' ' + tag : ''), tag ? t[MARK_KEY[tag]] : ''));
       box.replaceChildren(...parts);
     }
   }
@@ -793,14 +873,17 @@ export async function play(sdk, manifest) {
   function paintCentre() {
     const s = s0();
     let text = '';
+    const now = speakerNow();
     if (stage === 'night') text = centre.dataset.slow ? t.castSlow : t[CAST[nightOrder[cast]]];
     else if (stage === 'dawn') text = fill(t.dayOf, { n: nightDay });
+    else if (stage === 'day' && now) text = `${t.speakingNow}：${now === ME() ? t.you : `${name(now)} ${who(now)}`}`;
     else if (stage === 'day') text = s.step?.why === 'campaign' || s.step?.why === 'sheriffpk' ? t.campaignNow : s.step?.why === 'last' ? t.lastWordsNow : fill(t.dayOf, { n: s.day });
     else if (stage === 'vote') text = myTurn('vote') ? voteOpenText() : votedText();
     else if (stage === 'reveal') { const r = s.table.events.find((e) => e.seq === resultSeq); text = revealDone && r ? resultText(r) : '…'; }
     else if (stage === 'end') text = s.winner === 'good' ? t.goodWins : t.wolfWins;
     const head = stage === 'night' ? fill(t.nightOf, { n: nightDay }) : '';
     centre.replaceChildren(...(head ? [el('b', '', head)] : []), el('span', '', text));
+    strip.textContent = text;
   }
   // Between the last ballot and the reveal the rules may already be on the next step.
   const votedText = () => {
@@ -811,13 +894,13 @@ export async function play(sdk, manifest) {
 
   function paintArrows() {
     arrows.replaceChildren();
-    if (stage !== 'reveal') return;
+    if (stage !== 'reveal' || layout === 'short') return;
     const box = table.getBoundingClientRect();
     if (!box.width) return;
     arrows.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
     const centreOf = (id) => {
       const r = seatEls[id]?.querySelector('.hr-wf-avatar')?.getBoundingClientRect();
-      return r ? [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2, r.width / 2] : null;
+      return r ? [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2, Math.min(r.width, r.height) / 2] : null;
     };
     const defs = document.createElementNS(SVGNS, 'defs');
     defs.innerHTML = '<marker id="hr-wf-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>';
@@ -828,39 +911,243 @@ export async function play(sdk, manifest) {
       const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
       const line = document.createElementNS(SVGNS, 'line');
       line.setAttribute('x1', a[0] + (dx / len) * a[2]); line.setAttribute('y1', a[1] + (dy / len) * a[2]);
-      const stop = b[2] + 4 + (dy < 0 ? 24 * (-dy / len) : 0);
-      line.setAttribute('x2', b[0] - (dx / len) * stop); line.setAttribute('y2', b[1] - (dy / len) * stop);
+      line.setAttribute('x2', b[0] - (dx / len) * (b[2] + 4)); line.setAttribute('y2', b[1] - (dy / len) * (b[2] + 4));
       line.setAttribute('class', v.speaker === ME() ? 'mine' : '');
       line.setAttribute('marker-end', 'url(#hr-wf-head)');
       arrows.append(line);
     }
   }
 
+  // ---- the side: this round's talk, the full log, or the advisor
+  const advisorOn = () => !!setup.advisor && live() && iAmAlive() && !['back', 'role', 'end'].includes(stage);
+  function shownTab() {
+    if (stage === 'end') return 'all';
+    if (sideTab === 'advisor' && advisorOn()) return 'advisor';
+    if (sideTab === 'round' || sideTab === 'all') return layout === 'wide' ? sideTab : 'all';
+    return layout === 'wide' ? 'round' : 'all';
+  }
+  function paintSide() {
+    const tab = shownTab();
+    const list = [['round', t.tabRound], ['all', t.tabAll], ...(advisorOn() ? [['advisor', t.advisorTitle]] : [])];
+    sideTabs.replaceChildren(...list.map(([k, label]) => {
+      const b = button('hr-wf-sidetab', label + (k === 'advisor' && advice?.busy ? ' …' : ''), () => { sideTab = k; mark(); });
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(k === tab));
+      b.dataset.fk = 'tab-' + k;
+      return b;
+    }));
+    logBox.hidden = tab === 'advisor';
+    advBox.hidden = tab !== 'advisor';
+    if (tab === 'advisor') { if (advice?.key) adviceSeen = advice.key; advBox.replaceChildren(advisorPanel()); }
+    else paintLog();
+  }
+  // Tags under an AI speech: the role it claims, the check it announces, the seat it points at.
+  function claimTags(e) {
+    const out = [];
+    const c = e.action?.kind === 'claim' ? e.action.meta : null;
+    if (c?.role) out.push(['claim', fill(t.claimRole, { role: roleName(c.role) })]);
+    if (c?.seat && SEATS().includes(c.seat)) out.push([c.result === 'wolf' ? 'wolf' : 'good', fill(c.result === 'wolf' ? t.claimWolf : t.claimGood, { seat: name(c.seat) })]);
+    if (e.target && e.target !== c?.seat) out.push(['point', fill(t.pointAt, { seat: name(e.target) })]);
+    return out;
+  }
+  function tagRow(tags) {
+    const row = el('span', 'hr-wf-tags');
+    for (const [k, text] of tags) row.append(el('span', 'hr-wf-ctag ' + k, text));
+    return row;
+  }
+  function msgItem(e, line) {
+    const typingNow = typing?.seq === e.seq;
+    const text = typingNow ? line.text.slice(0, Math.floor(typing.at)) : line.text;
+    const bubble = el('span', 'hr-wf-bubble' + (typingNow ? ' typing' : ''), text);
+    if (line.speech && e.speaker === ME()) {
+      const li = el('li', 'hr-wf-msg me');
+      li.append(el('span', 'hr-wf-who', `${t.you} · ${name(ME())}`), bubble);
+      return li;
+    }
+    if (line.speech) {
+      const li = el('li', 'hr-wf-msg ai');
+      const av = button('hr-wf-mini', String(no(e.speaker)), () => openPerson(e.speaker));
+      av.setAttribute('aria-label', `${name(e.speaker)} ${who(e.speaker)}`);
+      av.style.setProperty('--bg', look(e.speaker)[0]);
+      const body = el('div', 'hr-wf-msgbody');
+      body.append(el('span', 'hr-wf-who', `${name(e.speaker)} ${who(e.speaker)}${line.tag ? ' · ' + line.tag : ''}${s0().sheriff === e.speaker ? ' · ' + t.badgeShort : ''}`), bubble);
+      const tags = typingNow ? [] : claimTags(e);
+      if (tags.length) body.append(tagRow(tags));
+      li.append(av, body);
+      if (typingNow) li.addEventListener('click', () => { typing.at = typing.text.length; mark(); });
+      return li;
+    }
+    if (line.act) return actItem(line.text);
+    const li = el('li', 'hr-wf-msg ' + (line.fallback ? 'fallback' : line.loud ? 'sys loud' : line.sys ? 'sys' : line.secret ? 'secret' : 'pack'));
+    if (line.fallback) li.append(el('span', 'hr-wf-fb', t.fallbackBadge));
+    if (line.secret) li.append(el('span', 'hr-wf-who', t.secretLabel));
+    if (line.pack && line.who && e.kind === 'chat') li.append(el('span', 'hr-wf-who', `${name(line.who)} ${who(line.who)}`));
+    li.append(bubble);
+    return li;
+  }
+  const actItem = (text) => {
+    const li = el('li', 'hr-wf-msg act');
+    li.append(el('span', 'hr-wf-who', t.actLabel), el('span', 'hr-wf-bubble', text));
+    return li;
+  };
+  const headOf = (e) => fill(e.phase === 'night' || e.phase === 'deal' ? t.nightOf : t.dayOf, { n: e.round });
   function paintLog() {
     const s = s0();
     const items = [];
     if (stage === 'end') { paintEnd(items); logList.replaceChildren(...items); return; }
-    let lastHead = '';
+    const rows = [];
+    const acts = [...(notes.acts ?? [])];
+    let top = 0;
     for (const e of s.table.events) {
       const show = e.seq <= shownSeq || typing?.seq === e.seq;
       if (!show || !visible(e)) continue;
       const line = logLine(e);
       if (!line) continue;
-      const head = fill(e.phase === 'night' || e.phase === 'deal' ? t.nightOf : t.dayOf, { n: e.round });
-      if (head !== lastHead) { items.push(el('li', 'head', head)); lastHead = head; }
-      const li = el('li', line.fallback ? 'fallback' : line.loud ? 'sys loud' : line.sys ? 'sys' : line.secret ? 'secret' : line.pack ? 'pack' : '');
-      if (line.fallback) li.append(el('span', 'hr-wf-fb', t.fallbackBadge));
-      else if (line.who) li.append(el('b', '', line.who === ME() ? who(line.who) : `${no(line.who)} ${who(line.who)}`));
-      if (line.tag) li.append(el('span', 'hr-wf-ltag', line.tag));
-      const text = typing?.seq === e.seq ? line.text.slice(0, Math.floor(typing.at)) : line.text;
-      const span = el('span', typing?.seq === e.seq ? 'typing' : '', text);
-      li.append(span);
-      if (typing?.seq === e.seq) li.addEventListener('click', () => { typing.at = typing.text.length; mark(); });
-      items.push(li);
+      while (acts.length && acts[0].after < e.seq) { const a = acts.shift(); rows.push({ head: fill(t.nightOf, { n: a.round }), node: actItem(a.text) }); }
+      rows.push({ head: headOf(e), node: msgItem(e, line) });
+      top = e.seq;
+    }
+    for (const a of acts) if (a.after <= Math.max(top, shownSeq)) rows.push({ head: fill(t.nightOf, { n: a.round }), node: actItem(a.text) });
+    const last = rows.at(-1)?.head;
+    let lastHead = '';
+    for (const r of rows) {
+      if (shownTab() === 'round' && r.head !== last) continue;
+      if (r.head !== lastHead) { items.push(el('li', 'head', r.head)); lastHead = r.head; }
+      items.push(r.node);
     }
     logList.replaceChildren(...items);
-    logBox.scrollTop = logBox.scrollHeight;
-    if (board.scrollHeight > board.clientHeight) board.scrollTop = stage === 'vote' ? 0 : board.scrollHeight;
+    follow();
+  }
+  // While a line types out only its own text changes.
+  function paintTyping() {
+    const node = logList.querySelector('.typing');
+    if (!node || !typing) { paintLog(); return; }
+    node.textContent = typing.text.slice(0, Math.floor(typing.at));
+    follow();
+  }
+
+  // ---- the person panel: who they are, what was said about them, the player's read and notes,
+  // and what they said and voted day by day. Only what the player has already seen.
+  const noteInput = el('input', 'hr-wf-input hr-wf-noteinput');
+  noteInput.type = 'text';
+  noteInput.maxLength = 80;
+  noteInput.id = 'hr-wf-note';
+  noteInput.placeholder = t.notePlaceholder;
+  noteInput.addEventListener('input', () => { if (personId) { notes.memo[personId] = noteInput.value; saveNotes(); } });
+  let personFrom = null; // focus key of what opened the panel; the element itself is rebuilt by then
+  function openPerson(id) {
+    if (!SEATS().includes(id) || id === ME()) return;
+    personFrom = document.activeElement?.dataset?.fk || 'av-' + id;
+    personId = id; personTab = null;
+    noteInput.value = notes.memo?.[id] ?? '';
+    paintPerson();
+    pTop.querySelector('.hr-wf-close')?.focus();
+    mark();
+  }
+  function closePerson() {
+    personId = null;
+    paintPerson();
+    if (personFrom) root.querySelector(`[data-fk="${personFrom}"]`)?.focus();
+    mark();
+  }
+  const seenSpeech = (id) => s0().table.events.filter((e) => e.seq <= shownSeq && visible(e) && (e.kind === 'speech' || e.kind === 'pass') && e.speaker === id);
+  function seenVotes() {
+    const ev = s0().table.events;
+    return ev.filter((e) => isResult(e) && e.seq <= shownSeq).map((r) => {
+      const from = lastOpenBefore(r.seq);
+      return { day: r.round, why: r.action.meta.why, ballots: ev.filter((v) => v.kind === 'vote' && v.seq > from && v.seq < r.seq) };
+    });
+  }
+  const voteKind = (why) => t['voteKind' + cap(why === 'sheriffpk' ? 'sheriffpk' : why)] || t.voteKindDay;
+  function voteRow(v, id) {
+    const mine = v.ballots.find((b) => b.speaker === id);
+    const by = v.ballots.filter((b) => b.target === id).map((b) => name(b.speaker));
+    if (!mine && !by.length) return null;
+    const parts = [];
+    if (mine) parts.push(mine.target ? fill(t.voteFor, { seat: name(mine.target) }) : t.voteNone);
+    if (by.length) parts.push(fill(t.votedBy, { list: by.join(t.listSep) }));
+    return { day: v.day, when: `${fill(t.dayOf, { n: v.day })} · ${voteKind(v.why)}`, text: parts.join(' · '), vote: true };
+  }
+  function aboutTags(id) {
+    const out = [];
+    const s = s0();
+    if (!aliveShown(id)) {
+      const d = s.deaths.find((x) => x.seat === id);
+      if (d) out.push(['dead', fill(d.how === 'vote' ? t.outDay : d.how === 'night' || d.how === 'poison' ? t.outNight : t.outOther, { n: d.day })]);
+    }
+    if (stage === 'end') out.push([isWolf(roleOf(id)) ? 'wolf' : 'good', roleName(roleOf(id))]);
+    if (isWolf(myRole()) && isWolf(roleOf(id))) out.push(['wolf', t.mateMark]);
+    const mine = s.secret.checks.filter((c) => c.seer === ME() && c.target === id).at(-1);
+    if (myRole() === 'seer' && mine) out.push([mine.wolf ? 'wolf' : 'good', fill(t.seerSaw, { result: mine.wolf ? t.wolf : t.good })]);
+    const said = s.table.events.filter((e) => e.seq <= shownSeq && visible(e) && e.kind === 'speech');
+    const own = said.filter((e) => e.speaker === id && e.action?.meta?.role).at(-1);
+    if (own) out.push(['claim', fill(t.claimRole, { role: roleName(own.action.meta.role) })]);
+    for (const e of said) {
+      const c = e.action?.kind === 'claim' ? e.action.meta : null;
+      if (c?.seat === id && e.speaker !== id) out.push([c.result === 'wolf' ? 'wolf' : 'good', fill(c.result === 'wolf' ? t.aboutWolf : t.aboutGood, { by: name(e.speaker) })]);
+    }
+    const pointed = [...new Set(said.filter((e) => e.target === id && e.speaker !== id).map((e) => e.speaker))];
+    if (pointed.length) out.push(['point', fill(t.aboutPointed, { list: pointed.map(name).join(t.listSep) })]);
+    if (modelOf(id)) out.push(['model', fill(t.modelLabel, { name: modelOf(id) })]);
+    return out;
+  }
+  function paintPerson() {
+    pwrap.hidden = !personId || stage === 'back' || stage === 'role';
+    if (pwrap.hidden) return;
+    const id = personId;
+    const s = s0();
+    const p = persona(id);
+    person.setAttribute('aria-label', `${name(id)} ${p?.[0] ?? ''}`);
+    const art = el('div', 'hr-wf-part');
+    art.append(figure(id));
+    const info = el('div', 'hr-wf-pinfo');
+    info.append(el('h3', '', `${name(id)} ${p?.[0] ?? ''}`), el('p', 'hr-wf-pline', p?.[1] ?? ''));
+    const tags = aboutTags(id);
+    if (tags.length) info.append(tagRow(tags));
+    const close = button('hr-wf-close', '×', closePerson);
+    close.setAttribute('aria-label', t.close);
+    close.dataset.fk = 'pclose';
+    pTop.replaceChildren(art, info, close);
+    pMarks.setAttribute('aria-label', t.markTitle);
+    const marks = [];
+    for (const [k, label] of [['wolf', t.markWolf], ['good', t.markGood], ['doubt', t.markDoubt], [null, t.markClear]]) {
+      const on = (notes.tags[id] ?? null) === k && k !== null;
+      const b = button('hr-wf-markbtn' + (k ? ' ' + k : '') + (on ? ' on' : ''), label, () => setMark(id, k));
+      b.dataset.fk = 'mark-' + k;
+      if (k) b.setAttribute('aria-pressed', String(on));
+      marks.push(b);
+    }
+    pMarks.replaceChildren(...marks);
+    pNoteLabel.textContent = t.noteLabel;
+    pNoteLabel.htmlFor = noteInput.id;
+    // Day tabs for each day this seat has spoken, plus the vote record.
+    const lines = seenSpeech(id);
+    const votes = seenVotes().map((v) => voteRow(v, id)).filter(Boolean);
+    const days = [...new Set([...lines.map((e) => e.round), ...votes.map((v) => v.day)])].sort((a, b) => a - b);
+    if (!days.length) days.push(Math.max(1, s.day));
+    if (personTab == null || (personTab !== 'votes' && !days.includes(personTab))) personTab = days.at(-1);
+    const tabs = [];
+    for (const k of [...days, 'votes']) {
+      const b = button('hr-wf-sidetab', k === 'votes' ? t.voteTab : fill(t.dayOf, { n: k }), () => { personTab = k; mark(); });
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(k === personTab));
+      b.dataset.fk = 'ptab-' + k;
+      tabs.push(b);
+    }
+    pTabs.replaceChildren(...tabs);
+    const rows = [];
+    const items = personTab === 'votes' ? votes
+      : [...lines.filter((e) => e.round === personTab).map((e) => ({ when: SPEECH_TAG[e.phase] ? t[SPEECH_TAG[e.phase]] : t.stepSpeak, text: e.kind === 'pass' ? t.passLine : e.text, tags: claimTags(e) })),
+        ...votes.filter((v) => v.day === personTab)];
+    for (const r of items) {
+      const li = el('li', r.vote ? 'vote' : '');
+      li.append(el('small', '', r.when), el('span', '', r.text));
+      if (r.tags?.length) li.append(tagRow(r.tags));
+      rows.push(li);
+    }
+    if (!items.length) rows.push(el('li', 'empty', personTab === 'votes' ? t.noVotes : t.noLines));
+    pRows.replaceChildren(...rows);
+    if (!pBody.childElementCount) pBody.append(pMarks, pNoteLabel, noteInput, pTabs, pRows);
   }
 
   function paintEnd(items) {
@@ -983,9 +1270,14 @@ export async function play(sdk, manifest) {
       hint = seat ? fill(t.seatFailed, { seat: name(seat) }) : t.seatFailedAny;
       extra.unshift(button('hr-wf-btn hr-wf-wide', t.skipSeat, skipSeat));
     } else if (fellBack && Date.now() - fellBack.at < 5000 && stage !== 'end') hint = fellBack.seat ? fill(t.aiFallback, { seat: name(fellBack.seat) }) : t.aiFallbackAny;
-    if (hint) parts.push(el('p', 'hr-wf-hint', hint));
+    // One line always: whose turn is coming (or what to do), and the player's role and powers.
+    const me = roleSummary();
+    if (hint || me) {
+      const row = el('div', 'hr-wf-statusrow');
+      row.append(el('p', 'hr-wf-hint', hint), el('span', 'hr-wf-myrole', me));
+      parts.push(row);
+    }
     if (chips.length) { const row = el('div', 'hr-wf-chips'); row.append(...chips); parts.push(row); }
-    if (setup.advisor && live() && iAmAlive() && !['back', 'role', 'end'].includes(stage)) parts.unshift(advisorPanel());
     opsTop.replaceChildren(...parts);
     fieldRow.hidden = !field;
     if (field) {
@@ -1004,11 +1296,15 @@ export async function play(sdk, manifest) {
     opsBottom.replaceChildren(...(actions.children.length ? [actions] : []));
     ops.classList.toggle('has-field-row', field && !turnFailed() && actions.children.length === 1);
   }
+  function roleSummary() {
+    if (['back', 'role', 'end'].includes(stage)) return '';
+    const r = myRole();
+    const pot = s0().secret.potions;
+    return fill(t.roleLine, { role: roleName(r) }) + (r === 'witch' ? ' · ' + fill(t.potionsLeft, { save: pot.save ? t.potionHave : t.potionGone, poison: pot.poison ? t.potionHave : t.potionGone }) : '');
+  }
   function advisorPanel() {
-    const box = el('details', 'hr-wf-advisor');
-    box.open = advisorOpen;
-    box.addEventListener('toggle', () => { advisorOpen = box.open; });
-    box.append(el('summary', '', advice?.busy ? `${t.advisorTitle} · ${t.advisorBusy}` : t.advisorTitle));
+    const box = el('div', 'hr-wf-advisor');
+    box.append(el('h3', '', advice?.busy ? `${t.advisorTitle} · ${t.advisorBusy}` : t.advisorTitle));
     if (advice?.out) {
       const o = advice.out;
       if (o.read) box.append(el('p', '', o.read));
@@ -1019,7 +1315,7 @@ export async function play(sdk, manifest) {
         box.append(li);
       }
       if (o.tip) box.append(el('p', 'hr-wf-advtip', o.tip));
-    } else if (advice?.failed) box.append(el('p', 'hr-wf-hint', t.advisorFail));
+    } else if (advice?.failed) box.append(el('p', 'hr-wf-advfail', t.advisorFail));
     const ask = button('hr-wf-btn hr-wf-btn--link', advice?.out ? t.advisorAgain : t.advisorAsk, () => { if (!busy) askAdvisor(); });
     if (advice?.busy || busy) ask.setAttribute('aria-disabled', 'true');
     box.append(ask);
@@ -1112,26 +1408,22 @@ export async function play(sdk, manifest) {
 
   function paint() {
     loading.hidden = true;
-    steps.hidden = board.hidden = ops.hidden = false;
+    head.hidden = board.hidden = false;
     root.classList.toggle('is-night', stage === 'night');
     root.dataset.stage = stage;
+    root.dataset.layout = layout;
     if (stage !== 'back') loadNotes();
     const fk = document.activeElement?.dataset?.fk;
+    paintHead();
     paintSteps();
-    logHead.textContent = stage === 'end' ? '' : t.logTitle;
     paintSeats();
     paintCentre();
     paintOps();
-    paintLog();
+    paintSide();
+    paintPerson();
     paintIntro();
     if (fk) root.querySelector(`[data-fk="${fk}"]`)?.focus();
-    requestAnimationFrame(() => {
-      paintArrows();
-      if (stage !== 'end') {
-        logBox.scrollTop = logBox.scrollHeight;
-        if (board.scrollHeight > board.clientHeight) board.scrollTop = stage === 'vote' ? 0 : board.scrollHeight;
-      }
-    });
+    requestAnimationFrame(() => { paintArrows(); if (stage !== 'end') follow(); });
   }
 
   // ---- "my role": the player's card, the rules and what only they know, any time in a match
@@ -1250,10 +1542,10 @@ export async function play(sdk, manifest) {
   }
 
   // ---- lifecycle
-  let clock = null;
+  let clock = null, resized = null;
   const startClock = () => { if (!clock) clock = setInterval(tick, 50); };
   const stopClock = () => { if (clock) { clearInterval(clock); clock = null; } };
-  const mount = async () => { booted = true; startClock(); dirty = dirtyLog = false; paint(); };
+  const mount = async () => { booted = true; measure(); if (!resized) { resized = new ResizeObserver(measure); resized.observe(main); } startClock(); dirty = dirtyLog = false; paint(); };
   const barrier = createBarrier({
     sdk, game, root, needs: [], mount,
     unmount: () => { booted = false; stopClock(); gen++; },
