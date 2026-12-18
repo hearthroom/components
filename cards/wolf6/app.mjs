@@ -12,17 +12,18 @@ import css from './style.mjs';
 
 const COMPONENTS = [
   { id: 'official/game-core', key: 'game-core' },
+  { id: 'community/game-turn-ux', key: 'game-turn-ux' },
   { id: 'community/game-barrier', key: 'game-barrier' },
   { id: 'official/multi-context-table', key: 'multi-context-table' },
   { id: 'community/game-hud-kit', key: 'game-hud-kit' },
   { id: 'community/virtual-input', key: 'virtual-input' },
 ];
 const NAMES = {
-  'zh-Hant': { 'game-core': '遊戲核心', 'game-barrier': '遊戲防護層', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '遊戲頂欄工具組', 'virtual-input': '虛擬輸入' },
-  'zh-Hans': { 'game-core': '游戏核心', 'game-barrier': '游戏防护层', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '游戏顶栏工具组', 'virtual-input': '虚拟输入' },
-  en: { 'game-core': 'Game core', 'game-barrier': 'Game barrier', 'multi-context-table': 'Multi-AI table', 'game-hud-kit': 'Game HUD kit', 'virtual-input': 'Virtual input' },
-  ja: { 'game-core': 'ゲームコア', 'game-barrier': 'ゲームバリア', 'multi-context-table': 'マルチ AI テーブル', 'game-hud-kit': 'ゲーム HUD キット', 'virtual-input': 'バーチャル入力' },
-  ko: { 'game-core': '게임 코어', 'game-barrier': '게임 배리어', 'multi-context-table': '멀티 AI 테이블', 'game-hud-kit': '게임 HUD 키트', 'virtual-input': '가상 입력' },
+  'zh-Hant': { 'game-turn-ux': '回合狀態列', 'game-core': '遊戲核心', 'game-barrier': '遊戲防護層', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '遊戲頂欄工具組', 'virtual-input': '虛擬輸入' },
+  'zh-Hans': { 'game-turn-ux': '回合状态栏', 'game-core': '游戏核心', 'game-barrier': '游戏防护层', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '游戏顶栏工具组', 'virtual-input': '虚拟输入' },
+  en: { 'game-turn-ux': 'Turn status bar', 'game-core': 'Game core', 'game-barrier': 'Game barrier', 'multi-context-table': 'Multi-AI table', 'game-hud-kit': 'Game HUD kit', 'virtual-input': 'Virtual input' },
+  ja: { 'game-turn-ux': 'ターン状態バー', 'game-core': 'ゲームコア', 'game-barrier': 'ゲームバリア', 'multi-context-table': 'マルチ AI テーブル', 'game-hud-kit': 'ゲーム HUD キット', 'virtual-input': 'バーチャル入力' },
+  ko: { 'game-turn-ux': '턴 상태 바', 'game-core': '게임 코어', 'game-barrier': '게임 배리어', 'multi-context-table': '멀티 AI 테이블', 'game-hud-kit': '게임 HUD 키트', 'virtual-input': '가상 입력' },
 };
 const ROLE_ORDER = ['wolf', 'wolfking', 'whitewolf', 'seer', 'witch', 'hunter', 'guard', 'villager'];
 const cap = (r) => r[0].toUpperCase() + r.slice(1);
@@ -139,8 +140,8 @@ export async function play(sdk, manifest) {
   sdk.stage.el().replaceChildren(root);
 
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
-  const [core, { createBarrier }, { createVirtualInput }, { createGameHud }, T] =
-    await Promise.all(['core', 'barrier', 'virtual-input', 'game-hud-kit', 'multi-context-table'].map(load));
+  const [core, { createBarrier }, { createVirtualInput }, { createGameHud }, T, { createTurnUx }] =
+    await Promise.all(['core', 'barrier', 'virtual-input', 'game-hud-kit', 'multi-context-table', 'game-turn-ux'].map(load));
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed() });
@@ -171,7 +172,6 @@ export async function play(sdk, manifest) {
   // Model names per AI context for this match (mixed models), kept on this device only.
   let seatModels = (() => { try { return JSON.parse(localStorage.getItem(MODELS_KEY) || 'null'); } catch { return null; } })() || { runId: null, names: {} };
   let modelsBusy = false;
-  const misses = {};          // context -> fallbacks in a row, for mixed models
   let advice = null;          // { key, busy, out, failed }
   let advisorOpen = true;
 
@@ -279,14 +279,31 @@ export async function play(sdk, manifest) {
   const pendingSpeech = () => s0().table.events.some((e) => e.seq > shownSeq && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
   const caughtUp = () => !typing && !nextEntry() && Date.now() >= pauseUntil;
 
-  // ---- AI seats. Each seat answers through its own context; whatever happens, the seat moves:
-  // a missing or invalid answer falls back to the seat's rule-book move.
-  // When the platform cannot tell whether a seat's answer arrived, the table waits for the
-  // player to check rather than guess; a guess could play the same seat twice.
+  // One status bar for every AI turn: thinking, cooldown, progress check, and failures with
+  // Retry and Switch model. dismissible: false so closing it cannot start the next turn.
+  const turnUx = createTurnUx({
+    game, sdk, locale: lang, barrier: true, dismissible: false,
+    onStatusChange: () => mark(),
+    onSwitchModel: () => openSeatModels(),
+  });
+  const removeBanner = turnUx.renderBanner(main);
+  sdk.on('dispose', () => { removeBanner(); turnUx.dispose(); });
+
+  // ---- AI seats. Each seat answers through its own context, run through the turn status bar
+  // (community/game-turn-ux). A seat that fails stops the table: the bar offers Retry and
+  // Switch model (that seat's context only), and the card adds Skip, the only path to the
+  // seat's rule-book move. An answer whose arrival is unknown is checked from the bar.
   const live = () => game.capabilities.contexts && game.capabilities.saves;
-  let unsure = false;
-  let rechecking = false;
   let fellBack = null;
+  const STOPPED = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
+  const turnStopped = () => STOPPED.includes(turnUx.getState().status);
+  const FAILED = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
+  const turnFailed = () => FAILED.includes(turnUx.getState().status);
+  // The failed step names its context (vote_ai_3 -> ai_3); null when nothing is waiting.
+  const failedCtx = () => { const st = game.turn.retryable?.()?.steps?.[0]?.step; return typeof st === 'string' ? st.slice(st.indexOf('_') + 1) : null; };
+  const seatOfCtx = (ctx) => SEATS().find((id) => s0().ctx[id] === ctx) ?? null;
+  // A failed night step must not name its seat: only the roles of that step act at night.
+  const failedAtNight = () => /^night_/.test(game.turn.retryable?.()?.steps?.[0]?.step ?? '') || s0().phase === 'night';
   // Votes and the pack's night picks go out as one plan for the AI seats up to the player's
   // turn: the rules bind each next seat, and a plan writes the save once per seat plus one.
   function batchSeats(a) {
@@ -312,37 +329,71 @@ export async function play(sdk, manifest) {
     }
     refusal = null;
     if (live()) {
-      try {
-        const table = T.attachTable(s0().table);
-        const batch = batchSeats(a);
-        const r = await game.turn.run(batch.map((seat) => table.buildTurnStep(seat, { step: `${a.kind}_${s0().ctx[seat]}` })));
-        for (const [i, row] of (r?.rows ?? []).entries()) noteMiss(batch[i], row.status === 'fallback' || row.status === 'failed');
-        if (r?.rows?.some((row) => row.status === 'fallback' || row.status === 'failed')) fellBack = { seat: a.seat, at: Date.now() };
-      } catch (e) {
-        console.warn('AI seat turn did not run', e?.message || e);
-      }
-      if (game.turn.pending()) { unsure = true; return; }
-    } else await wait(a.kind === 'vote' ? 400 : 300);
+      const table = T.attachTable(s0().table);
+      // Night steps carry no actor label: the bar must not say who acts in secret.
+      const steps = batchSeats(a).map((seat) => ({ ...table.buildTurnStep(seat, { step: `${a.kind}_${s0().ctx[seat]}` }),
+        actorLabel: a.kind === 'night' ? undefined : name(seat) }));
+      await turnUx.execute(steps).catch((e) => console.warn('AI seat turn did not run', e?.message || e));
+      return;
+    }
+    // Without contexts (local preview) every seat plays its rule-book move.
+    await wait(a.kind === 'vote' ? 400 : 300);
     if (my !== gen) return;
-    if (s0().table.activeSeat === a.seat) {
-      const m = autoMove(s0());
-      if (m) {
-        game.dispatch(m.name, m.args, { source: 'system' });
-        if (live()) fellBack = { seat: a.seat, at: Date.now() };
+    if (s0().table.activeSeat === a.seat) { const m = autoMove(s0()); if (m) game.dispatch(m.name, m.args, { source: 'system' }); }
+  }
+  // Skip: the player gives up on this seat's answer; the seat plays its rule-book move.
+  function skipSeat() {
+    const ctx = failedCtx();
+    const seat = (ctx && seatOfCtx(ctx)) || current(s0())?.seat;
+    if (!seat || seat === ME()) return;
+    turnUx.dismiss();
+    if (s0().table.activeSeat !== seat && !game.dispatch('begin_turn', { seatId: seat }, { source: 'system' }).ok) { mark(); return; }
+    const m = autoMove(s0());
+    const secret = s0().phase === 'night';
+    if (m && game.dispatch(m.name, m.args, { source: 'system' }).ok) fellBack = { seat: secret ? null : seat, at: Date.now() };
+    mark();
+  }
+  // Switch model for the seat that failed: its own context only, from the full catalogue.
+  async function openSeatModels() {
+    const ctx = failedCtx() || s0().ctx[current(s0())?.seat];
+    if (!ctx || !sdk.context?.models) return;
+    let list = null;
+    try { list = await sdk.context.models(ctx); } catch (e) { console.warn('Model list did not load', e?.message || e); }
+    const secret = failedAtNight();
+    const seat = secret ? null : seatOfCtx(ctx);
+    peekFrom = document.activeElement;
+    const box = el('section', 'hr-wf-sheet');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', t.switchTitle);
+    const rows = el('ol', 'hr-wf-peek');
+    const groups = {};
+    for (const m of list?.models ?? []) (groups[m.series || m.family || m.vendor || ''] ||= []).push(m);
+    for (const [series, models] of Object.entries(groups)) {
+      if (series) rows.append(el('li', 'head', series));
+      for (const m of models) {
+        const li = el('li', '');
+        const b = button('hr-wf-btn hr-wf-modelrow' + (list.selected === m.id ? ' on' : ''), m.lane ? `${m.name} · ${m.lane}` : m.name, async () => {
+          try {
+            await sdk.context.setModel(ctx, m.id);
+            // At night the seat stays unnamed, so its new model is not shown on the table either.
+            if (!secret) {
+              seatModels = { runId: s0().table.runId, names: { ...(seatModels.runId === s0().table.runId ? seatModels.names : {}), [ctx]: m.lane ? `${m.name} · ${m.lane}` : m.name } };
+              saveModels();
+            }
+          } catch (e) { console.warn('Model was not switched', e?.message || e); }
+          closePeek();
+        });
+        li.append(b);
+        rows.append(li);
       }
     }
-  }
-  // A mixed-model seat that misses twice in a row goes back to the card's model.
-  function noteMiss(seat, missed) {
-    const ctx = seat && s0().ctx[seat];
-    if (!ctx) return;
-    misses[ctx] = missed ? (misses[ctx] || 0) + 1 : 0;
-    if (misses[ctx] >= 2 && seatModels.names[ctx]) {
-      misses[ctx] = 0;
-      seatModels.names[ctx] = t.modelCard;
-      saveModels();
-      void sdk.context.setModel(ctx, '').catch(() => {});
-    }
+    if (!rows.childElementCount) rows.append(el('li', 'empty', t.switchEmpty));
+    const close = button('hr-wf-close', '×', closePeek);
+    close.setAttribute('aria-label', t.close);
+    box.append(close, el('h2', 'hr-wf-sheettitle', seat ? fill(t.switchTitleSeat, { seat: name(seat) }) : t.switchTitle), el('p', 'hr-wf-hint', t.switchHint), rows);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
+    shade.replaceChildren(box);
+    shade.hidden = false;
+    close.focus();
   }
   const saveModels = () => { try { localStorage.setItem(MODELS_KEY, JSON.stringify(seatModels)); } catch { /* private mode */ } };
   // Mixed models: one model per series first, so neighbours differ as much as the catalogue
@@ -397,18 +448,6 @@ export async function play(sdk, manifest) {
     }
     mark();
   }
-  async function recheck() {
-    if (rechecking) return;
-    rechecking = true;
-    mark();
-    try {
-      await game.turn.resume({ manual: true }).catch((e) => console.warn('AI seat check did not finish', e?.message || e));
-      unsure = !!game.turn.pending();
-    } finally {
-      rechecking = false;
-      mark();
-    }
-  }
   async function drive() {
     if (busy || blocked()) return;
     const s = s0();
@@ -427,15 +466,15 @@ export async function play(sdk, manifest) {
   // The advisor's answer is a paid call of its own: AI seats wait for it rather than overlap.
   // Why an AI seat has not moved for a minute, as a short code the page and QA can read.
   function stalledCode() {
-    if (!watch.key || Date.now() - watch.since <= STALL_MS) return '';
+    if (!watch.key || Date.now() - watch.since <= STALL_MS || turnStopped()) return ''; // the status bar already says why
     // An answer still on its way is slow, not stuck: say so only after two minutes.
     if (busy) return Date.now() - watch.since > 2 * STALL_MS ? 'waiting-answer' : '';
     if (refusal) return 'refused: ' + refusal;
     const why = [['boot', !booted], ['menu', !!hud?.drawerOpen], ['settings', settingsOpen], ['barrier', barrier.blocked],
-      ['sheet', !shade.hidden], ['locked', !!game.locked], ['unsure', unsure], ['advisor', !!advice?.busy]].find(([, on]) => on);
+      ['sheet', !shade.hidden], ['locked', !!game.locked], ['turn', turnStopped()], ['advisor', !!advice?.busy]].find(([, on]) => on);
     return why ? 'blocked: ' + why[0] : 'idle: ' + stage;
   }
-  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || !!game.locked || unsure || !!advice?.busy;
+  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || !!game.locked || turnStopped() || !!advice?.busy;
 
   // ---- the clock: casting lines, typing, pauses and the hand-offs between stages
   const voteOpenSeq = () => [...s0().table.events].reverse().find((e) => e.action?.kind === 'vote-open')?.seq ?? 0;
@@ -918,7 +957,7 @@ export async function play(sdk, manifest) {
       extra.push(button('hr-wf-btn', fill(t.playAs, { role: roleName(next) }), () => { prefer = next; stage = 'back'; mark(); }));
     }
     const stalled = stalledCode();
-    if (stalled && !game.locked && !unsure) {
+    if (stalled && !game.locked) {
       hint = fill(stalled === 'waiting-answer' ? t.aiWaiting : t.aiStalled, { code: stalled });
       if (stalled !== 'waiting-answer') extra.push(button('hr-wf-btn hr-wf-wide', t.reloadBtn, () => location.reload()));
     }
@@ -927,12 +966,12 @@ export async function play(sdk, manifest) {
       extra.length = 0;
       chips.length = 0;
       extra.push(button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.reloadBtn, () => location.reload()));
-    } else if (unsure) {
-      hint = t.aiUnsure;
-      const b = button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.aiRecheck, recheck);
-      if (rechecking) b.setAttribute('aria-disabled', 'true');
-      extra.unshift(b);
-    } else if (fellBack && Date.now() - fellBack.at < 5000 && stage !== 'end') hint = fill(t.aiFallback, { seat: name(fellBack.seat) });
+    } else if (turnFailed() && stage !== 'end') {
+      // Retry and Switch model sit on the status bar; Skip is the card's own rule-book move.
+      const seat = failedAtNight() ? null : seatOfCtx(failedCtx());
+      hint = seat ? fill(t.seatFailed, { seat: name(seat) }) : t.seatFailedAny;
+      extra.unshift(button('hr-wf-btn hr-wf-wide', t.skipSeat, skipSeat));
+    } else if (fellBack && Date.now() - fellBack.at < 5000 && stage !== 'end') hint = fellBack.seat ? fill(t.aiFallback, { seat: name(fellBack.seat) }) : t.aiFallbackAny;
     if (hint) parts.push(el('p', 'hr-wf-hint', hint));
     if (chips.length) { const row = el('div', 'hr-wf-chips'); row.append(...chips); parts.push(row); }
     if (setup.advisor && live() && iAmAlive() && !['back', 'role', 'end'].includes(stage)) parts.unshift(advisorPanel());
@@ -952,7 +991,7 @@ export async function play(sdk, manifest) {
       actions.append(b);
     }
     opsBottom.replaceChildren(...(actions.children.length ? [actions] : []));
-    ops.classList.toggle('has-field-row', field && !unsure && actions.children.length === 1);
+    ops.classList.toggle('has-field-row', field && !turnFailed() && actions.children.length === 1);
   }
   function advisorPanel() {
     const box = el('details', 'hr-wf-advisor');
@@ -1207,7 +1246,7 @@ export async function play(sdk, manifest) {
   const barrier = createBarrier({
     sdk, game, root, needs: [], mount,
     unmount: () => { booted = false; stopClock(); gen++; },
-    onNewGame: () => { game.save.startNew(seed()); stage = 'back'; prefer = 'random'; unsure = false; seatKey = ''; mark(); },
+    onNewGame: () => { game.save.startNew(seed()); stage = 'back'; prefer = 'random'; seatKey = ''; mark(); },
   });
   sdk.on('dispose', () => { booted = false; stopClock(); barrier.dispose(); sound.close(); });
   const fine = !!globalThis.matchMedia?.('(pointer: fine)').matches;
@@ -1258,7 +1297,7 @@ export async function play(sdk, manifest) {
     else if (s.phase === 'night') startNight();
     else if (s.phase === 'day') { if (s.step?.kind === 'vote') startVote(); else stage = 'day'; }
     else stage = 'end';
-    unsure = !!game.turn.pending();
+    turnUx.refresh();
     loadNotes();
     input.value = notes.draft || '';
     mark();
@@ -1269,7 +1308,7 @@ export async function play(sdk, manifest) {
   if (!restored && !barrier.restoreOffered && game.save.startNew(seed()) === false) barrier.offerRestore();
   if (restored) resume();
   await game.turn.resume().catch(() => null);
-  unsure = !!game.turn.pending();
+  turnUx.refresh();
   await mount();
   barrier.mounted();
 }

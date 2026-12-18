@@ -715,7 +715,8 @@ export function makeWolf(T) {
       steps[`${task}_${ctx}`] = T.defineTableStep({
         context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task],
         extraVars: (s, _input, { seatId }) => seatInfo(s, seatId, task),
-        fallback: (s) => { const a = current(s); return a && s.ctx[a.seat] === ctx ? autoMove(s) : null; },
+        // No automatic fallback: a seat that fails stops the table, and the player chooses to
+        // retry, switch that seat's model, or skip (the card then plays autoMove).
       });
     }
   }

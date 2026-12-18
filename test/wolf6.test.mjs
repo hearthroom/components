@@ -297,9 +297,10 @@ test('six-seat saves stay invisible: the game id changed, so their pending turns
   assert.notEqual(def.id, 'wolf-six');
 });
 
-test('every AI step is isolated, and a fallback leaves the seat\'s cursor where it was', () => {
+test('every AI step is isolated and has no automatic fallback; a rule-book move leaves the seat\'s cursor where it was', () => {
   T.assertAllStepsIsolated(def.steps);
   for (const [name, step] of Object.entries(def.steps)) {
+    assert.equal(step.fallback, undefined, `${name}: a failed seat waits for the player (retry, switch model or skip)`);
     T.assertContextConfig({ id: step.context, history: 'append' }, step);
     assert.ok(/^(night|speak|vote|choose)_ai_(\d+)$/.test(name));
   }

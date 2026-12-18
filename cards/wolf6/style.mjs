@@ -145,6 +145,8 @@ button.hr-wf-name::after{content:"";position:absolute;inset:-10px -4px}
 .hr-wf-advsus{display:flex;gap:6px}.hr-wf-advsus b{flex:none}
 .hr-wf-advtip{font-weight:600}
 .hr-wf-advisor .hr-wf-btn--link{min-height:36px;padding:0}
+.hr-wf-modelrow{width:100%;justify-content:flex-start;text-align:left}
+.hr-wf-modelrow.on{border-color:var(--chat-accent,#ff6d97);border-width:1.5px}
 .hr-wf-danger{border-color:var(--chat-danger,#e5484d);color:var(--chat-danger,#e5484d)}
 .hr-wf-ltag{flex:none;padding:0 6px;border-radius:999px;border:1px solid var(--chat-border,#33353b);font-size:11px;color:var(--chat-text-muted,#a9abb2)}
 .hr-wf-log li.loud{color:var(--chat-text,#f2f2f3);font-weight:700}
