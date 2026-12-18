@@ -358,7 +358,8 @@ export async function play(sdk, manifest) {
     const ctx = failedCtx() || s0().ctx[current(s0())?.seat];
     if (!ctx || !sdk.context?.models) return;
     let list = null;
-    try { list = await sdk.context.models(ctx); } catch (e) { console.warn('Model list did not load', e?.message || e); }
+    let loadError = null;
+    try { list = await sdk.context.models(ctx); } catch (e) { loadError = e?.code || e?.message || 'error'; console.warn('Model list did not load', loadError); }
     const secret = failedAtNight();
     const seat = secret ? null : seatOfCtx(ctx);
     peekFrom = document.activeElement;
@@ -386,7 +387,13 @@ export async function play(sdk, manifest) {
         rows.append(li);
       }
     }
-    if (!rows.childElementCount) rows.append(el('li', 'empty', t.switchEmpty));
+    // A list that failed to load is not an empty catalogue: say which, and offer to load it again.
+    if (loadError) {
+      rows.append(el('li', 'empty', fill(t.switchLoadFail, { code: loadError })));
+      const again = el('li', '');
+      again.append(button('hr-wf-btn hr-wf-wide', t.switchReload, () => { closePeek(); void openSeatModels(); }));
+      rows.append(again);
+    } else if (!rows.childElementCount) rows.append(el('li', 'empty', t.switchEmpty));
     const close = button('hr-wf-close', '×', closePeek);
     close.setAttribute('aria-label', t.close);
     box.append(close, el('h2', 'hr-wf-sheettitle', seat ? fill(t.switchTitleSeat, { seat: name(seat) }) : t.switchTitle), el('p', 'hr-wf-hint', t.switchHint), rows);
@@ -437,15 +444,19 @@ export async function play(sdk, manifest) {
     if (advice?.busy || busy || !live()) return;
     advice = { key, busy: true };
     mark();
-    try {
-      const vars = advisorVars(T, s0(), { tags: { ...notes.tags }, language: lang });
-      const r = await sdk.context.run(ADVISOR, vars, { tool: 'advise', instance: 'advisor' });
-      const out = r?.toolCall?.valid ? r.toolCall.args : null;
-      advice = { key, busy: false, out, failed: !out };
-    } catch (e) {
-      console.warn('Advisor did not answer', e?.message || e);
-      advice = { key, busy: false, failed: true };
+    // One quiet second try: a model that skipped the tool once usually calls it the next time.
+    let out = null;
+    for (let attempt = 0; attempt < 2 && !out; attempt++) {
+      try {
+        const vars = advisorVars(T, s0(), { tags: { ...notes.tags }, language: lang });
+        const r = await sdk.context.run(ADVISOR, vars, { tool: 'advise', instance: 'advisor' });
+        out = r?.toolCall?.valid ? r.toolCall.args : null;
+        if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
+      } catch (e) {
+        console.warn('Advisor did not answer', e?.code || e?.message || e);
+      }
     }
+    advice = { key, busy: false, out, failed: !out };
     mark();
   }
   async function drive() {
