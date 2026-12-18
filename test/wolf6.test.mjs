@@ -293,6 +293,10 @@ test('the advisor reads only what the player\'s seat could see', () => {
   assert.equal(wv.packmates.length, 2, 'a wolf player knows the pack, so the advisor may too');
 });
 
+test('six-seat saves stay invisible: the game id changed, so their pending turns never resume here', () => {
+  assert.notEqual(def.id, 'wolf-six');
+});
+
 test('every AI step is isolated, and a fallback leaves the seat\'s cursor where it was', () => {
   T.assertAllStepsIsolated(def.steps);
   for (const [name, step] of Object.entries(def.steps)) {
@@ -324,13 +328,20 @@ test('a twelve-seat match stays inside the save budget even when every line is a
     const g = fresh('size-' + seed);
     deal(g, 12, 'standard', 'villager');
     let max = 0;
+    let maxVars = 0;
     run(g, (s) => { max = Math.max(max, Buffer.byteLength(JSON.stringify(s))); return false; }, { run: true, text: long(120) }, (s, a) => {
+      const vars = def.steps[`${a.kind}_${s.ctx[a.seat]}`].vars({ ...s, table: { ...s.table, activeSeat: a.seat } });
+      maxVars = Math.max(maxVars, Buffer.byteLength(JSON.stringify(vars)));
       if (a.kind === 'speak') return { name: 'day_speak', args: { speech: long(90), suspect: 'none', explode: false, note: long(60) } };
       if (a.kind === 'vote') { const c = s.step.cands.filter((x) => x !== a.seat); return { name: 'day_vote', args: { target: c[0] ?? 'none', reason: long(40) } }; }
       return null;
     });
     // A pending turn stores the whole state and must stay under 64 KiB.
     assert.ok(max < 52 * 1024, `state reached ${max} bytes`);
+    assert.ok(maxVars <= 65536, `a seat's input reached ${maxVars} bytes`);
+    // Every vote of the match survives for the review, even after the table drops old events.
+    const voteDays = new Set(g.state.votes.map((v) => v.day));
+    assert.ok(voteDays.has(1));
   }
 });
 

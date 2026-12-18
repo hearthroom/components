@@ -289,7 +289,8 @@ export async function play(sdk, manifest) {
     const s = s0();
     const list = a.kind === 'vote' ? s.step.order.slice(s.step.at) : a.kind === 'night' && s.night.step === 'wolves' ? s.secret.pending : [a.seat];
     const out = [];
-    for (const id of list) { if (id === ME() || out.length >= 16) break; out.push(id); }
+    // At most four seats a plan: the plan's admission holds every seat's worst case at once.
+    for (const id of list) { if (id === ME() || out.length >= 4) break; out.push(id); }
     return out.length ? out : [a.seat];
   }
   async function aiTurn(a) {
@@ -337,8 +338,6 @@ export async function play(sdk, manifest) {
     if (!live() || !sdk.context?.setModel) return;
     modelsBusy = true; mark();
     try {
-      let wasMixed = false;
-      try { wasMixed = localStorage.getItem(MODELS_KEY + ':on') === '1'; } catch { /* private mode */ }
       if (setup.mixed) {
         const list = await sdk.context.models(ctxs[0]);
         const groups = {};
@@ -351,11 +350,11 @@ export async function play(sdk, manifest) {
             await sdk.context.setModel(ctx, m.id);
             seatModels.names[ctx] = m.lane ? `${m.name} · ${m.lane}` : m.name;
           }
-          try { localStorage.setItem(MODELS_KEY + ':on', '1'); } catch { /* private mode */ }
         }
-      } else if (wasMixed) {
-        for (const ctx of AI_CONTEXTS) await sdk.context.setModel(ctx, '').catch(() => {});
-        try { localStorage.removeItem(MODELS_KEY + ':on'); } catch { /* private mode */ }
+      } else {
+        // Choices persist per account, so read them back from the platform, not this device.
+        const picked = await Promise.all(AI_CONTEXTS.map((ctx) => sdk.context.models(ctx).then((r) => (r?.selected ? ctx : null), () => null)));
+        for (const ctx of picked.filter(Boolean)) await sdk.context.setModel(ctx, '').catch(() => {});
       }
     } catch (e) {
       console.warn('Mixed models could not be set', e?.message || e);
@@ -369,7 +368,7 @@ export async function play(sdk, manifest) {
   // player is asked to speak or vote, and on request; never while it is already running.
   const adviceKey = () => { const st = s0().step; return `${s0().table.runId}:${s0().day}:${st?.kind}:${st?.why}`; };
   async function askAdvisor(key = adviceKey()) {
-    if (advice?.busy || !live()) return;
+    if (advice?.busy || busy || !live()) return;
     advice = { key, busy: true };
     mark();
     try {
@@ -410,7 +409,8 @@ export async function play(sdk, manifest) {
   }
   // While one answer is being typed, the next seat's request goes out: never two ahead.
   const queuedSpeech = () => s0().table.events.some((e) => e.seq > Math.max(shownSeq, typing?.seq ?? 0) && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
-  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || !!game.locked || unsure;
+  // The advisor's answer is a paid call of its own: AI seats wait for it rather than overlap.
+  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || !!game.locked || unsure || !!advice?.busy;
 
   // ---- the clock: casting lines, typing, pauses and the hand-offs between stages
   const voteOpenSeq = () => [...s0().table.events].reverse().find((e) => e.action?.kind === 'vote-open')?.seq ?? 0;
@@ -925,8 +925,8 @@ export async function play(sdk, manifest) {
       }
       if (o.tip) box.append(el('p', 'hr-wf-advtip', o.tip));
     } else if (advice?.failed) box.append(el('p', 'hr-wf-hint', t.advisorFail));
-    const ask = button('hr-wf-btn hr-wf-btn--link', advice?.out ? t.advisorAgain : t.advisorAsk, () => askAdvisor());
-    if (advice?.busy) ask.setAttribute('aria-disabled', 'true');
+    const ask = button('hr-wf-btn hr-wf-btn--link', advice?.out ? t.advisorAgain : t.advisorAsk, () => { if (!busy) askAdvisor(); });
+    if (advice?.busy || busy) ask.setAttribute('aria-disabled', 'true');
     box.append(ask);
     return box;
   }
@@ -1076,7 +1076,6 @@ export async function play(sdk, manifest) {
       li.append(el('small', '', `${no(id)} ${who(id)}`), el('span', '', extra));
       list.append(li);
     }
-    const results = s.table.events.filter(isResult);
     for (let d = 1; d <= s.day; d++) {
       const n = (s.log ?? []).find((x) => x.night === d);
       if (n) {
@@ -1089,11 +1088,14 @@ export async function play(sdk, manifest) {
         parts.push(n.died.length ? fill(t.rvDied, { list: n.died.map(name).join(t.listSep) }) : t.dawnNone);
         for (const p of parts) list.append(el('li', '', p));
       }
-      const rs = results.filter((e) => e.round === d);
+      const rs = (s.votes ?? []).filter((v) => v.day === d);
       if (rs.length) list.append(el('li', 'head', fill(t.dayOf, { n: d })));
-      for (const e of rs) {
-        const votes = voteList(lastOpenBefore(e.seq), e.seq);
-        list.append(el('li', '', resultText(e) + (votes ? ' · ' + votes : '')));
+      for (const v of rs) {
+        const seat = (k) => SEATS()[k - 1];
+        const head = v.why === 'sheriff' || v.why === 'sheriffpk' ? (v.out ? fill(t.sheriffElected, { seat: name(seat(v.out)) }) : t.badgeLost)
+          : v.out ? fill(t.exiled, { seat: name(seat(v.out)), n: v.ballots.filter((b) => b[1] === v.out).length }) : t.tie;
+        const ballots = v.ballots.map(([a, b]) => `${a}→${b || t.abstainShort}`).join(t.listSep);
+        list.append(el('li', '', `${head} · ${ballots}`));
       }
     }
     const close = button('hr-wf-close', '×', closePeek);
