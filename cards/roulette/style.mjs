@@ -121,6 +121,8 @@ export default `
 .hr-rl-result__actions>.hr-rl-btn--primary{grid-column:1/-1;min-height:48px}
 /* table setup panel, keeps the roster mounted while hidden */
 .hr-rl-sheet{display:flex;flex-direction:column;gap:10px;width:100%;max-width:560px;max-height:100%;overflow:hidden;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-radius:16px;background:var(--chat-modal-surface,var(--chat-surface,#2c2e32))}
+.hr-rl-sheet__body{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.hr-rl-sheet__body>.hr-rl-btn{flex:none;min-height:44px;width:100%}
 .hr-rl-roster{flex:1 1 0%;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .hr-rl-sheet>.hr-rl-btn{flex:none;min-height:44px}
 /* result quote & titles */
@@ -191,6 +193,13 @@ export default `
   .hr-rl-go{min-height:46px;font-size:15px}
   .hr-rl-pair .hr-rl-btn{min-height:44px}
 }
+/* setup sheet on H < 600: scroll mixBtn + roster together as one area, keep only Start button pinned */
+@container rl-root (max-height:599.98px){
+  .hr-rl-shade{padding:8px 12px}
+  .hr-rl-sheet{gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .hr-rl-sheet__body{overflow-y:auto;overscroll-behavior:contain;gap:8px}
+  .hr-rl-roster{flex:none;overflow:visible}
+}
 /* wide & compact centre: mag + feed side by side so feed always >= 140h x 300w */
 @container rl-root (min-width:560px) and (max-height:519.98px){
   .hr-rl-centre{flex-direction:row;align-items:stretch;overflow:hidden}
@@ -219,6 +228,8 @@ export default `
   .hr-rl-result__body{padding:10px 14px}
   .hr-rl-result__actions{grid-template-columns:1fr 1fr;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
   .hr-rl-result__actions>.hr-rl-btn--primary{grid-column:auto;min-height:44px}
+  .hr-rl-shade{padding:6px 12px}
+  .hr-rl-sheet{gap:6px;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){.hr-rl-seat,.hr-rl-mag svg.drum g.spin,.hr-rl-odds__bar i{transition:none}.hr-rl-dots i,.hr-rl-mag svg.drum.sway,.hr-card-roulette.certain .hr-rl-table,.hr-rl-odds[data-level="certain"] .hr-rl-odds__bar i{animation:none}.hr-rl-dots i{opacity:.8}}
 `;

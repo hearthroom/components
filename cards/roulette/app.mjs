@@ -122,8 +122,10 @@ export async function play(sdk, manifest) {
   // Seats follow the card's model until the player asks for a mix: the choice, and what it
   // costs, stays theirs. The names land on the seat cards right away.
   const mixBtn = button('hr-rl-btn', '', () => void mixModels());
+  const sheetBody = el('div', 'hr-rl-sheet__body');
+  sheetBody.append(mixBtn, rosterHost);
   const sheetDone = button('hr-rl-btn hr-rl-btn--primary', '', () => start());
-  sheetBox.append(mixBtn, rosterHost, sheetDone);
+  sheetBox.append(sheetBody, sheetDone);
   sheet.append(sheetBox);
   sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
   const shade = el('div', 'hr-rl-shade');
