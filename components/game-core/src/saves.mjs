@@ -1485,7 +1485,10 @@ export function saveSystem(runtime) {
         if (dirtyPending && dirtyPending.epoch === epoch && dirtyPending.revision <= frameRevision) {
           discardDirty(epoch);
         }
-        if (epoch === runtime.epoch && !signal?.aborted && currentJournal(position)?.completed) {
+        const diskJournal = currentJournal(position);
+        const diskG = diskJournal?.commands?.at(-1)?.g ?? diskJournal?.frame?.machine?.g ?? 0;
+        if (epoch === runtime.epoch && !signal?.aborted && diskJournal?.completed &&
+            diskG <= frame.machine.g && (diskJournal.turn ?? 0) <= frame.machine.turn) {
           try { await clearPending(position, true); } catch { /* checkpoint already durable in META */ }
         }
         emit('save:written', { slot: entry.slot, bytes: entry.bytes });
@@ -1521,7 +1524,12 @@ export function saveSystem(runtime) {
     if (runtime.busy || runtime.restoring || runtime.progressLock) return { ok: false, reason: 'denied' };
     const epoch = runtime.epoch;
     const result = await checkpoint(label);
-    if (result.ok && epoch === runtime.epoch && currentJournal()?.completed) {
+    const diskJournal = currentJournal();
+    const diskG = diskJournal?.commands?.at(-1)?.g ?? diskJournal?.frame?.machine?.g ?? 0;
+    const savedG = result.record?.machine?.g ?? -1;
+    const savedTurn = result.record?.machine?.turn ?? -1;
+    if (result.ok && epoch === runtime.epoch && diskJournal?.completed &&
+        diskG <= savedG && (diskJournal.turn ?? 0) <= savedTurn) {
       try {
         await clearPending(currentPosition, true);
       } catch (error) {

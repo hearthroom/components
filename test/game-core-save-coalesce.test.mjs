@@ -788,3 +788,50 @@ test('1.0.9 review #6: turn.cancel() while offline during unbatched step still p
     clock.restore();
   }
 });
+
+test('1.0.9 review #8: checkpoint completing after a concurrent player dispatch flush does not delete newer hg-pending', async () => {
+  const clock = createVirtualClock();
+  try {
+    const f = settledContextFixture();
+    const def = definition();
+    const game = createGame(def, f.sdk, { seed: 'cp-player-race' });
+
+    // Turn 1 coalesces in dirtyPending (value=2, g=1)
+    await clock.runUntil(game.turn.run([{ step: 'resolve' }]));
+
+    // Hold archive.list so checkpoint() pauses mid-flight with snapshot at value=2, g=1
+    const paused = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const origArchive = f.sdk.archive.list;
+    let holdOnce = true;
+    f.sdk.archive.list = async () => {
+      if (holdOnce) {
+        holdOnce = false;
+        paused.resolve();
+        await release.promise;
+      }
+      return origArchive();
+    };
+
+    const cpPromise = game.save.checkpoint('mid');
+    await clock.runUntil(paused.promise);
+
+    // While checkpoint is paused, player dispatches move (+5 -> value=7, g=2), flushing hg-pending at g=2
+    assert.equal(game.dispatch('move', { by: 5 }, { source: 'player' }).ok, true);
+    await clock.flushMicrotasks();
+    assert.equal(f.stored.get('hg-pending')?.commands?.at(-1)?.g, 2);
+
+    // Release checkpoint (which captured g=1): must NOT delete newer hg-pending (g=2)!
+    release.resolve();
+    assert.equal((await clock.runUntil(cpPromise)).ok, true);
+    assert.equal(f.stored.get('hg-pending')?.commands?.at(-1)?.g, 2);
+
+    // Reload restores value=7 (not rolled back to checkpoint's value=2)
+    const reopened = createGame(def, f.sdk, { seed: 'other' });
+    assert.equal(await clock.runUntil(reopened.save.restore()), true);
+    assert.equal(reopened.state.value, 7);
+    f.emit('dispose');
+  } finally {
+    clock.restore();
+  }
+});
