@@ -276,3 +276,259 @@ test('what a seat turn really sends matches that seat context input schema, and 
     assert.ok(decl.tools.includes(o.tool));
   }
 });
+
+// Minimal DOM harness to run cards/roulette/app.mjs play() against real game-core.
+function makeDomStub() {
+  class FakeEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.attrs = new Map();
+      this.dataset = {};
+      this.style = { setProperty() {} };
+      this.hidden = false;
+      this.children = [];
+      this.listeners = new Map();
+      this._text = '';
+      this._classes = new Set();
+      this.classList = {
+        add: (...cs) => cs.forEach((c) => c && this._classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => this._classes.delete(c)),
+        toggle: (c, force) => {
+          const on = force === undefined ? !this._classes.has(c) : !!force;
+          if (on) this._classes.add(c); else this._classes.delete(c);
+          return on;
+        },
+        contains: (c) => this._classes.has(c),
+      };
+    }
+    get className() { return [...this._classes].join(' '); }
+    set className(v) { this._classes = new Set(String(v || '').split(/\s+/).filter(Boolean)); }
+    get textContent() {
+      if (!this.children.length) return this._text;
+      return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('');
+    }
+    set textContent(v) { this.children = []; this._text = String(v ?? ''); }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    removeAttribute(k) { this.attrs.delete(k); }
+    append(...nodes) { this.children.push(...nodes); }
+    prepend(...nodes) { this.children.unshift(...nodes); }
+    replaceChildren(...nodes) { this.children = [...nodes]; this._text = ''; }
+    addEventListener(type, fn) {
+      const list = this.listeners.get(type) || [];
+      list.push(fn);
+      this.listeners.set(type, list);
+    }
+    click() {
+      for (const fn of this.listeners.get('click') || []) fn({ target: this });
+    }
+    focus() {}
+    querySelectorAll(sel) {
+      const out = [];
+      const match = (n) => {
+        if (sel === 'button') return n.tagName === 'BUTTON';
+        if (sel === 'small') return n.tagName === 'SMALL';
+        if (sel.startsWith('.')) return sel.slice(1).split('.').every((c) => n.classList.contains(c));
+        return false;
+      };
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (typeof c === 'string') continue;
+          if (match(c)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+  const stageEl = new FakeEl('div');
+  const prev = {
+    document: globalThis.document,
+    location: globalThis.location,
+    MutationObserver: globalThis.MutationObserver,
+    matchMedia: globalThis.matchMedia,
+  };
+  globalThis.document = {
+    createElement: (tag) => new FakeEl(tag),
+    createElementNS: (_ns, tag) => new FakeEl(tag),
+    activeElement: null,
+  };
+  globalThis.location = { href: import.meta.url };
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  globalThis.matchMedia = () => ({ matches: false });
+  return {
+    stageEl,
+    restore() { Object.assign(globalThis, prev); },
+  };
+}
+
+function makeAppManifest() {
+  const coreUrl = new URL('../components/game-core/src/index.mjs', import.meta.url).href;
+  const dataMod = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+  return {
+    version: 1,
+    assets: {
+      core: { url: coreUrl },
+      barrier: {
+        url: dataMod(`export function createBarrier({ mount }) {
+          return { blocked: false, restoreOffered: false, async whenPlayable() {}, mounted() {}, offerRestore() {}, dispose() {} };
+        }`),
+      },
+      'virtual-input': {
+        url: dataMod(`export const keyLabel = (k) => k;
+        export function createVirtualInput() {
+          return { on() {}, openSettings() {}, destroy() {} };
+        }`),
+      },
+      'game-hud-kit': {
+        url: dataMod(`export function createGameHud() {
+          return { drawerOpen: false, hideTip() {}, destroy() {} };
+        }`),
+      },
+      'ai-player-roster': {
+        url: dataMod(`export function createRoster() {
+          return {
+            async mount() {}, unmount() {},
+            getState() {
+              return {
+                spectating: false,
+                seats: [
+                  { seatId: 's1', kind: 'human' },
+                  { seatId: 's2', kind: 'bot', modelName: 'Model-2', personaId: 'counter' },
+                  { seatId: 's3', kind: 'bot', modelName: 'Model-3', personaId: 'gambler' },
+                ],
+              };
+            },
+            setSpectating() {},
+          };
+        }`),
+      },
+    },
+  };
+}
+
+async function waitUntil(pred, timeoutMs = 6000) {
+  const end = performance.now() + timeoutMs;
+  while (performance.now() < end) {
+    if (pred()) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error('waitUntil timed out');
+}
+
+test('roulette app: valid self-blank keeps turn without false fallback, and slow post-fallback save unlocks player buttons', async () => {
+  const dom = makeDomStub();
+  const realDateNow = Date.now;
+  // Find a deterministic seed (via Date.now) whose chamber starts with [blank, blank, live]
+  // so: s1 shoots s2 (blank, passes to s2) -> s2 shoots self (blank, keeps turn!) ->
+  // s2 shoots s3 (live, passes to s3) -> s3 interrupted -> fallback shoots s1 -> s1's turn.
+  let chosenNow = null;
+  for (let probe = 1700000000000; probe < 1700000005000; probe++) {
+    const g = fresh('roulette:' + probe);
+    ok(g.dispatch('deal', { seats: human(3) }));
+    if (g.state.chamber[0] === 0 && g.state.chamber[1] === 0 && g.state.chamber[2] === 1 && g.state.chamber[3] === 1) {
+      chosenNow = probe;
+      break;
+    }
+  }
+  assert.ok(chosenNow !== null, 'found deterministic test seed');
+
+  const stored = new Map();
+  const calls = [];
+  const disposeHandlers = [];
+  let slowPostFallbackSaveRan = false;
+  const sdk = {
+    user: { get: () => ({ locale: 'zh-Hant' }) },
+    stage: { open() {}, el: () => dom.stageEl, visible: () => true },
+    on(ev, fn) { if (ev === 'dispose') disposeHandlers.push(fn); },
+    capabilities: () => ({ contexts: true, saves: true }),
+    archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    history: { capabilities: () => ({ available: true }), list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }) },
+    save: {
+      keys: () => [...stored.keys()],
+      get: (k) => stored.get(k),
+      // Simulate real network latency (> FLASH_MS=320ms) when game-core persists completed hg-pending after bot_3 fallback.
+      set: async (k, v) => {
+        if (k === 'hg-pending' && v?.completed && calls.at(-1)?.id === 'bot_3') {
+          slowPostFallbackSaveRan = true;
+          await new Promise((r) => setTimeout(r, 420));
+        }
+        stored.set(k, v);
+      },
+      remove: async (k) => { stored.delete(k); },
+    },
+    batch: { open: async () => ({ batchId: 'local' }), close: async () => ({ settled: true }) },
+    context: {
+      instances: async () => [],
+      list: async () => ({ entries: [] }),
+      quote: async () => ({ maxCharge: 5 }),
+      run: async (id, vars, o) => {
+        calls.push({ id, vars, o });
+        if (id === 'bot_2') {
+          const n = calls.filter((c) => c.id === 'bot_2').length;
+          if (n === 1) {
+            return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { shootTarget: 'self', quip: '賭自己空包' } } };
+          }
+          return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { shootTarget: 's3', quip: '換你了' } } };
+        }
+        // bot_3 returns interrupted/output_limit -> triggers game-core fallback (safeMove shoots s1).
+        return { status: 'interrupted', reason: 'interrupted', reasonCode: 'output_limit', settled: true, charged: 3, toolCall: null };
+      },
+    },
+  };
+
+  Date.now = () => chosenNow;
+  try {
+    const { play } = await import('../cards/roulette/app.mjs');
+    await play(sdk, makeAppManifest());
+    Date.now = realDateNow;
+    // Start match from lobby
+    const goBtn = dom.stageEl.querySelector('.hr-rl-go');
+    assert.ok(goBtn, 'start button rendered');
+    goBtn.click();
+    // Dismiss Round 1 load card immediately
+    await waitUntil(() => dom.stageEl.querySelector('.hr-rl-load') !== null, 2000);
+    const shade = dom.stageEl.querySelectorAll('.hr-rl-shade').find((n) => !n.hidden);
+    shade.onclick?.();
+
+    // Human (s1) shoots s2 (shell 0 = blank -> turn passes to s2)
+    await waitUntil(() => {
+      const btn = dom.stageEl.querySelector('.hr-rl-btn.hr-rl-btn--primary');
+      return btn && btn.getAttribute('aria-disabled') !== 'true';
+    }, 2000);
+    dom.stageEl.querySelector('.hr-rl-btn.hr-rl-btn--primary').click();
+
+    // Wait for bot_2's FIRST call (self-blank) to complete.
+    await waitUntil(() => calls.some((c) => c.id === 'bot_2'), 3000);
+    // Give botMove a tick to finish: it MUST NOT overwrite bubble with fallback or jump straight to bot_3 without calling bot_2 a second time!
+    await new Promise((r) => setTimeout(r, 150));
+    const bubbleAfterSelfBlank = dom.stageEl.querySelector('.hr-rl-bubble');
+    assert.equal(bubbleAfterSelfBlank.classList.contains('fallback'), false,
+      `valid self-blank must not trigger fallback banner, got: ${bubbleAfterSelfBlank.textContent}`);
+
+    // Wait for bot_2's SECOND real AI call AND bot_3's interrupted call + 420ms post-fallback save.
+    await waitUntil(() => calls.filter((c) => c.id === 'bot_2').length >= 2 && calls.some((c) => c.id === 'bot_3') && slowPostFallbackSaveRan, 8000);
+    // After bot_3 fallback + slow save completes, it is s1's turn again: fallback bubble shown AND BOTH shoot buttons unlock!
+    await waitUntil(() => {
+      const selfBtn = dom.stageEl.querySelector('.hr-rl-btn.self');
+      const otherBtn = dom.stageEl.querySelector('.hr-rl-btn.hr-rl-btn--primary');
+      return selfBtn && otherBtn &&
+        selfBtn.getAttribute('aria-disabled') !== 'true' &&
+        otherBtn.getAttribute('aria-disabled') !== 'true';
+    }, 5000);
+    const bubbleAfterFallback = dom.stageEl.querySelector('.hr-rl-bubble');
+    assert.equal(bubbleAfterFallback.classList.contains('fallback'), true,
+      `bot_3 interrupted fallback should show fallback banner, got: ${bubbleAfterFallback.textContent}`);
+    assert.equal(slowPostFallbackSaveRan, true, '420ms slow post-fallback save.set(hg-pending) must have run');
+    const magBefore = dom.stageEl.querySelector('.hr-rl-mag').textContent;
+    dom.stageEl.querySelector('.hr-rl-btn.self').click();
+    const magAfter = dom.stageEl.querySelector('.hr-rl-mag').textContent;
+    assert.notEqual(magAfter, magBefore, 'player shoot button must actually fire after bot fallback');
+  } finally {
+    Date.now = realDateNow;
+    for (const fn of disposeHandlers) fn();
+    dom.restore();
+  }
+});

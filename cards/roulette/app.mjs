@@ -152,7 +152,7 @@ export async function play(sdk, manifest) {
   let overlay = null;          // 'load' | 'load-wait' | null; the result is drawn from state
   let roundPause = false;      // watching: every round after the first ends paused
   let autoplay = true, stepOnce = false, settingsOpen = false, sheetOpen = false, booted = false;
-  let thinking = null, gen = 0, timer = null, busy = false, loadTimer = null;
+  let thinking = null, gen = 0, timer = null, busy = false, queuedAt = null, loadTimer = null, bubbleTimer = null, flashTimer = null;
   const keys = {};             // action -> first bound key, for keycaps
   const juice = (name) => { if (!muted) sound.play(name); }; // the hook point for sound and effects
 
@@ -413,7 +413,7 @@ export async function play(sdk, manifest) {
       if (roundPause) {
         rows.push(withKey(button('hr-rl-btn hr-rl-btn--primary hr-rl-go', t.continueNextRound, continueRound), 'next'));
       } else {
-        const auto = button('hr-rl-btn', autoplay ? t.autoPlayOn : t.autoPlayOff, () => { autoplay = !autoplay; schedule(); });
+        const auto = button('hr-rl-btn', autoplay ? t.autoPlayOn : t.autoPlayOff, () => { autoplay = !autoplay; paint(); schedule(); });
         auto.setAttribute('aria-pressed', String(autoplay));
         const next = withKey(button('hr-rl-btn', t.nextStep, () => nextStep()), 'next');
         if (autoplay) next.setAttribute('aria-disabled', 'true');
@@ -563,7 +563,7 @@ export async function play(sdk, manifest) {
     juice('chatter:send');
     paint();
   }
-  function nextStep() { if (!autoplay) { stepOnce = true; schedule(0); } }
+  function nextStep() { if (!autoplay && !busy) { stepOnce = true; schedule(0); } }
   function continueRound() {
     if (!roundPause) return;
     roundPause = false;
@@ -579,6 +579,8 @@ export async function play(sdk, manifest) {
   async function botMove(seatId) {
     const s = game.state;
     if (s.phase !== 'turn' || s.current !== seatId) return { ok: false };
+    const beforeShots = s.fireCount;
+    const beforeMatch = s.match;
     const heard = chatter;
     chatter = '';
     if (live()) {
@@ -595,7 +597,13 @@ export async function play(sdk, manifest) {
         console.warn('AI seat turn did not run', e?.message || e);
       }
       if (game.turn.pending()) { unsure = true; paint(); return { ok: false }; }
-      if (game.state.current !== seatId || game.state.phase !== 'turn') return { ok: true };
+      if (!booted) return { ok: false };
+      if (game.locked) { paint(); return { ok: false }; }
+      // A valid blank on yourself keeps s.current === seatId; check fireCount/match so a landed move never triggers a second fallback shot.
+      if (game.state.fireCount !== beforeShots || game.state.match !== beforeMatch ||
+          game.state.current !== seatId || game.state.phase !== 'turn') {
+        return { ok: true };
+      }
     }
     const r = game.dispatch('take_turn', safeMove(game.state), { source: 'system' });
     if (live() && r.ok) {
@@ -625,6 +633,11 @@ export async function play(sdk, manifest) {
   // ---- turn scheduling: always derived from state, so a restore mid-turn picks up again
   function blockedNow() { return !booted || !!hud?.drawerOpen || settingsOpen || sheetOpen || barrier.blocked || overlay !== null || roundPause || !!game.locked || unsure; }
   function schedule(delay = THINK_MS) {
+    if (busy) {
+      const at = Date.now() + delay;
+      queuedAt = queuedAt === null ? at : Math.max(queuedAt, at);
+      return;
+    }
     clearTimeout(timer);
     const my = ++gen;
     thinking = null;
@@ -637,12 +650,19 @@ export async function play(sdk, manifest) {
       if (my !== gen) return;
       stepOnce = false;
       busy = true;
-      let r;
-      try { r = await botMove(cur.id); } catch { r = { ok: false }; }
-      busy = false;
-      if (my !== gen) return;
-      thinking = null;
-      if (!r?.ok) paint();
+      queuedAt = null;
+      try { await botMove(cur.id); } catch { /* handled via fallback/paint */ } finally {
+        busy = false;
+        thinking = null;
+      }
+      if (!booted) return;
+      const nextAt = queuedAt;
+      queuedAt = null;
+      if (nextAt !== null) {
+        schedule(Math.max(0, nextAt - Date.now()));
+      } else {
+        paint();
+      }
     }, delay);
   }
 
@@ -659,7 +679,8 @@ export async function play(sdk, manifest) {
         const text = e.live ? fill(self ? t.shotLiveSelf : t.shotLiveTarget, { actor: label(by), target: label(at) })
           : fill(self ? t.shotBlankSelf : t.shotBlankTarget, { actor: label(by) });
         say = e.quip ? { who: `${label(by)} · ${nameOf(by)}`, text: e.quip } : { who: label(by), text };
-        if (e.quip) setTimeout(() => { if (say?.text === e.quip) { say = { who: label(by), text }; paint(); } }, BUBBLE_MS);
+        clearTimeout(bubbleTimer);
+        if (e.quip) bubbleTimer = setTimeout(() => { if (say?.text === e.quip) { say = { who: label(by), text }; paint(); } }, BUBBLE_MS);
         if (at?.hp <= 0) say = { who: label(by), text: fill(t.shotOut, { target: label(at) }) };
         if (guess) {
           const right = guess === (e.live ? 'live' : 'blank');
@@ -671,7 +692,8 @@ export async function play(sdk, manifest) {
         }
         if (by.kind === 'bot') mine = null;
         flash = { [e.at]: e.live ? 'hit' : 'blank' };
-        setTimeout(() => { flash = {}; paint(); }, reduced() ? 0 : FLASH_MS);
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => { flash = {}; paint(); }, reduced() ? 0 : FLASH_MS);
         juice(e.live ? 'trigger:live' : 'trigger:blank');
         wait = BUBBLE_MS + (e.quip ? BUBBLE_MS : 0);
       }
@@ -698,10 +720,10 @@ export async function play(sdk, manifest) {
   const mount = async () => { booted = true; paint(); schedule(); };
   const barrier = createBarrier({
     sdk, game, root, needs: [], mount,
-    unmount: () => { booted = false; clearTimeout(timer); gen++; },
+    unmount: () => { booted = false; clearTimeout(timer); queuedAt = null; gen++; },
     onNewGame: () => { unsure = false; return game.save.startNew(seed()); },
   });
-  sdk.on('dispose', () => { clearTimeout(timer); clearTimeout(loadTimer); barrier.dispose(); sound.close(); roster.unmount(); });
+  sdk.on('dispose', () => { booted = false; queuedAt = null; gen++; clearTimeout(timer); clearTimeout(loadTimer); clearTimeout(bubbleTimer); clearTimeout(flashTimer); barrier.dispose(); sound.close(); roster.unmount(); });
   const fine = !!globalThis.matchMedia?.('(pointer: fine)').matches;
   hud = createGameHud({
     container: root, barrier, sdk, locale: lang, field: main, title: t.brand,
