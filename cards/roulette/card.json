@@ -31,6 +31,11 @@
   "hosting": {
     "assets": "library"
   },
+  "model": {
+    "prefer": [
+      "deepseek-v4.1-flash-1017"
+    ]
+  },
   "tools": [
     {
       "name": "take_turn",
