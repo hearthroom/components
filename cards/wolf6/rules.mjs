@@ -474,6 +474,8 @@ export function makeWolf(T) {
     const top = Math.max(0, ...Object.values(count));
     const leaders = Object.keys(count).filter((id) => count[id] === top);
     const out = top > 0 && leaders.length === 1 ? leaders[0] : null;
+    s.votes.push({ day: s.day, why: st.why, ballots: st.order.map((v) => [num(v), sec.votes[v].target ? num(sec.votes[v].target) : 0]),
+      out: out ? num(out) : 0 });
     s.step = null;
     s.voted = [];
     sec.votes = {};
@@ -729,13 +731,15 @@ export function makeWolf(T) {
   const lobbyCtx = Object.fromEntries(lobbySeats.filter((id) => id !== LOBBY.human).map((id, i) => [id, AI_CONTEXTS[i]]));
 
   return {
-    id: 'wolf-six',
-    saveVersion: 2,
+    // A new id, not a saveVersion bump: six-seat saves and their pending turns name steps that
+    // no longer exist, so they must stay invisible to this game rather than be migrated.
+    id: 'wolf-table',
+    saveVersion: 1,
     initial: (seed) => {
       const s = {
         phase: 'lobby', seed: String(seed), match: 0, day: 0, lang: 'en', n: LOBBY.n, level: 'easy', human: LOBBY.human, seats: lobbySeats,
         ctx: lobbyCtx, cast: {}, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false,
-        campaign: null, lastNight: [], winner: null, revealed: null, log: null, secret: freshSecret(),
+        campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null, secret: freshSecret(),
       };
       s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: { maxEvents: 400, maxStateBytes: 44 * 1024 } });
       return s;
@@ -744,7 +748,7 @@ export function makeWolf(T) {
     project: (s) => ({
       phase: s.phase, match: s.match, day: s.day, n: s.n, level: s.level, human: s.human, seats: s.seats, cast: s.cast,
       nightStep: s.phase === 'night' ? s.night.step : null, step: s.step, out: s.out, voted: s.voted, deaths: s.deaths,
-      sheriff: s.sheriff, winner: s.winner, revealed: s.revealed, log: s.log, table: tableOf(s).publicView(),
+      sheriff: s.sheriff, votes: s.votes, winner: s.winner, revealed: s.revealed, log: s.log, table: tableOf(s).publicView(),
     }),
     commands: {
       deal: {
@@ -770,7 +774,7 @@ export function makeWolf(T) {
             n: players, level, human, seats, ctx: Object.fromEntries(seats.filter((id) => id !== human).map((id, i) => [id, AI_CONTEXTS[i]])),
             cast: Object.fromEntries(seats.map((id, i) => [id, pool[i]])),
             day: 1, lang, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false,
-            campaign: null, lastNight: [], winner: null, revealed: null, log: null,
+            campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null,
           });
           s.secret = { ...freshSecret(), roles };
           const t = tableOf(s);
