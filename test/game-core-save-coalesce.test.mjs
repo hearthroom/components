@@ -835,3 +835,33 @@ test('1.0.9 review #8: checkpoint completing after a concurrent player dispatch 
     clock.restore();
   }
 });
+
+test('1.0.9 review #9: player dispatch flush followed immediately (0ms) by turn.run never races or self-locks newer_progress', async () => {
+  const clock = createVirtualClock();
+  try {
+    const f = settledContextFixture();
+    const def = definition();
+    const origSet = f.sdk.save.set;
+    f.sdk.save.set = async (key, value) => {
+      await new Promise((r) => setTimeout(r, 15));
+      return origSet(key, value);
+    };
+    const game = createGame(def, f.sdk, { seed: 'player-then-turn-race' });
+
+    await clock.runUntil(game.turn.run([{ step: 'resolve' }]));
+    // Player acts (starts async flushCoalesced), then IMMEDIATELY starts a 2-step AI turn on the same tick!
+    assert.equal(game.dispatch('move', { by: 1 }, { source: 'player' }).ok, true);
+    const r = await clock.runUntil(game.turn.run([{ step: 'resolve' }, { step: 'resolve' }]));
+    assert.deepEqual(r.rows.map((x) => x.status), ['applied', 'applied']);
+    assert.equal(game.locked, null);
+    assert.equal(game.state.value, 7);
+
+    f.emit('dispose');
+    await clock.advance(50);
+    const reopened = createGame(def, f.sdk, { seed: 'other' });
+    assert.equal(await clock.runUntil(reopened.save.restore()), true);
+    assert.equal(reopened.state.value, 7);
+  } finally {
+    clock.restore();
+  }
+});

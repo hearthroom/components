@@ -988,11 +988,12 @@ export function saveSystem(runtime) {
     const job = writeQueue.then(async () => {
       try {
         const res = await saveSetWithRetry(PENDING, () => {
-          if (!dirtyPending) return null;
+          if (!dirtyPending || dirtyPaused) return null;
           const current = dirtyPending;
           const latestTask = current.epoch === runtime.epoch
             ? refreshCompletedTask(current.task, current.epoch)
             : current.task;
+          if (isDetachedTaskSupersededLocally(latestTask)) return null;
           const packed = packJournals(journalsWith(latestTask));
           if (byteLength(canonical(packed)) > MAX_VALUE) {
             emit('save:over-budget', { bytes: byteLength(canonical(packed)) });
@@ -1034,6 +1035,10 @@ export function saveSystem(runtime) {
     coalescedFlushInFlight = job;
     writeQueue = job.catch(() => {});
     return job.catch(() => {});
+  }
+
+  function awaitCoalescedFlush() {
+    return coalescedFlushInFlight ?? Promise.resolve();
   }
 
   function flushForLifecycle({ detach = true, sync = true } = {}) {
@@ -1916,7 +1921,7 @@ export function saveSystem(runtime) {
       import: importSnapshot },
     capture, captureOutcome, positionMatches, pendingBase, completed, writePending, validatePending, schedulePending, clearPending, packet, checkpoint, turnFrame, baseline,
     adoptPosition, settlePosition, representedPosition, paidConflict, ambiguousOperation, guardStateWrite, stateBehind,
-    pauseCoalesce, resumeCoalesce, flushForLifecycle, flushTaskNow, onPlayerDispatch, discardDirty, abortEpochWaits,
+    pauseCoalesce, resumeCoalesce, awaitCoalescedFlush, flushForLifecycle, flushTaskNow, onPlayerDispatch, discardDirty, abortEpochWaits,
     pending: (position) => {
       const task = currentJournal(position);
       return task?.completed ? null : task;
