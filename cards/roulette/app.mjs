@@ -109,7 +109,7 @@ export async function play(sdk, manifest) {
   const bubble = el('div', 'hr-rl-bubble');
   bubble.setAttribute('aria-live', 'polite');
   const mag = el('div', 'hr-rl-mag');
-  centre.append(bubble, mag);
+  centre.append(mag, bubble);
   const actions = el('div', 'hr-rl-actions');
   table.append(seatsRow, centre, actions);
   // The setup panel keeps the roster mounted while hidden: unmounting it would dispose its state.
@@ -258,7 +258,8 @@ export async function play(sdk, manifest) {
     hearts.setAttribute('role', 'img');
     hearts.setAttribute('aria-label', fill(t.hearts, { n: hp, max: RULES.hearts }));
     for (let i = 0; i < RULES.hearts; i++) hearts.append(HEART(i < hp));
-    card.append(hearts);
+    const foot = el('span', 'hr-rl-seat__foot');
+    foot.append(hearts);
     // A line on the seat: the opening taunt before the match, what a deciding AI is doing,
     // the player's heckle. A fixed-height slot keeps every seat card steady across states.
     const line = prep ? (x.kind === 'bot' ? t[STYLES[styleId(x.persona)][1]] : '')
@@ -268,7 +269,8 @@ export async function play(sdk, manifest) {
     const sayPill = el('span', 'hr-rl-say' + (line ? '' : ' empty'));
     if (line) sayPill.append(el('span', 'hr-rl-say__text', line));
     saySlot.append(sayPill);
-    card.append(saySlot);
+    foot.append(saySlot);
+    card.append(foot);
     if (prep) {
       card.addEventListener('click', () => openSheet());
       card.setAttribute('aria-haspopup', 'dialog');
@@ -344,16 +346,62 @@ export async function play(sdk, manifest) {
     mag.replaceChildren(drum, lines);
   }
 
-  function drawBubble(prep) {
-    let who = null, text = '';
-    if (prep) text = t.lobbyHint;
-    else if (roundPause) text = t.roundPaused;
-    else if (say) ({ who, text } = say);
-    bubble.classList.toggle('fallback', !!(say?.fallback && !prep && !roundPause));
-    const parts = [];
-    if (who) parts.push(el('span', 'hr-rl-bubble__who', who));
-    if (text) parts.push(el('span', 'hr-rl-bubble__text', text));
-    bubble.replaceChildren(...parts);
+  function shotLine(s, sh) {
+    const by = seatOf(s, sh.by), at = seatOf(s, sh.at);
+    if (!by || !at) return null;
+    const self = sh.by === sh.at;
+    const outcome = sh.live
+      ? fill(self ? t.shotLiveSelf : t.shotLiveTarget, { actor: label(by), target: label(at) })
+      : fill(self ? t.shotBlankSelf : t.shotBlankTarget, { actor: label(by) });
+    return {
+      who: sh.quip ? `${label(by)} · ${nameOf(by)}` : label(by),
+      text: sh.quip ? `${sh.quip} — ${outcome}` : outcome,
+      rawQuip: sh.quip || '',
+      outcome,
+    };
+  }
+
+  function drawBubble(s, prep) {
+    const isFallback = !!(say?.fallback && !prep && !roundPause);
+    bubble.classList.toggle('fallback', isFallback);
+    bubble.classList.toggle('is-prep', prep);
+    if (prep) {
+      bubble.replaceChildren(el('span', 'hr-rl-bubble__text', t.lobbyHint));
+      return;
+    }
+    const list = el('ol', 'hr-rl-feed');
+    const shots = s.shots || [];
+    for (const sh of shots) {
+      const entry = shotLine(s, sh);
+      if (!entry) continue;
+      const li = el('li', 'hr-rl-feed__item');
+      li.append(el('span', 'hr-rl-bubble__who', entry.who), el('span', 'hr-rl-bubble__text', entry.text));
+      list.append(li);
+    }
+    const lastShot = shots.length ? shotLine(s, shots.at(-1)) : null;
+    const extra = roundPause ? { who: null, text: t.roundPaused, fallback: false }
+      : say && (!lastShot || say.fallback || (say.text !== lastShot.rawQuip && say.text !== lastShot.outcome))
+        ? say : null;
+    if (extra?.text) {
+      const li = el('li', 'hr-rl-feed__item is-latest' + (extra.fallback ? ' is-fallback' : ''));
+      if (extra.who) li.append(el('span', 'hr-rl-bubble__who', extra.who));
+      li.append(el('span', 'hr-rl-bubble__text', extra.text));
+      list.append(li);
+    } else if (list.children.length) {
+      list.children[list.children.length - 1].classList.add('is-latest');
+    }
+    if (!list.children.length) {
+      const cur = seatOf(s, s.current);
+      const curText = cur?.kind === 'human' ? t.yourTurn : cur ? fill(t.botThinking, { name: nameOf(cur) }) : '';
+      if (curText) {
+        const li = el('li', 'hr-rl-feed__item is-latest');
+        li.append(el('span', 'hr-rl-bubble__text', curText));
+        list.append(li);
+      }
+    }
+    bubble.replaceChildren(list);
+    bubble.scrollTop = bubble.scrollHeight;
+    if (centre.scrollHeight > centre.clientHeight) centre.scrollTop = centre.scrollHeight;
   }
 
   const keycap = (action) => (keys[action] ? el('span', 'hr-rl-key', keyLabel(keys[action])) : null);
@@ -370,6 +418,7 @@ export async function play(sdk, manifest) {
     watch.setAttribute('aria-pressed', String(!!st.spectating));
     const row = el('div', 'hr-rl-pair');
     row.append(setup, watch);
+    actions.classList.add('is-prep');
     actions.replaceChildren(go, row);
   }
 
@@ -399,6 +448,7 @@ export async function play(sdk, manifest) {
   }
 
   function drawActions(s) {
+    actions.classList.remove('is-prep');
     if (s.phase !== 'turn') { actions.replaceChildren(); return; }
     if (unsure) {
       const b = button('hr-rl-btn hr-rl-btn--primary hr-rl-go', t.aiRecheck, recheck);
@@ -479,17 +529,18 @@ export async function play(sdk, manifest) {
     const card = el('section', 'hr-rl-result');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
+    const body = el('div', 'hr-rl-result__body');
     const win = seatOf(s, s.winner);
     const h = el('h2', '', win ? fill(t.winnerTitle, { name: nameOf(win) }) : t.roundPaused);
     h.id = 'hr-rl-result-title';
     card.setAttribute('aria-labelledby', h.id);
-    card.append(el('span', 'hr-rl-champ', t.champion), h);
+    body.append(el('span', 'hr-rl-champ', t.champion), h);
     const quote = topQuote(s);
     if (quote) {
       const q = el('figure', 'hr-rl-quote');
       const by = seatOf(s, quote.seat);
       q.append(el('figcaption', '', t.topQuoteLabel), el('blockquote', '', quote.text), el('span', 'hr-rl-style', `${label(by)} · ${nameOf(by)}`));
-      card.append(q);
+      body.append(q);
     }
     const titles = matchTitles(s);
     const rank = [...s.seats].sort((a, b) => (b.id === s.winner) - (a.id === s.winner) || b.lasted - a.lasted || b.hp - a.hp);
@@ -506,14 +557,14 @@ export async function play(sdk, manifest) {
       c.append(head, el('span', 'hr-rl-title', t[TITLE_KEY[titles[x.id]]]), dl);
       cards.append(c);
     }
-    card.append(cards);
-    if (guessLog.total) card.append(el('p', 'hr-rl-style', `${t.statGuess} ${guessLog.right}/${guessLog.total}`));
+    body.append(cards);
+    if (guessLog.total) body.append(el('p', 'hr-rl-style', `${t.statGuess} ${guessLog.right}/${guessLog.total}`));
     const again = button('hr-rl-btn hr-rl-btn--primary', t.rematch, () => deal(s.seats.map((x) => (x.kind === 'human'
       ? { id: x.id, kind: 'human' } : { id: x.id, kind: 'bot', model: x.model, persona: x.persona })), s.spectating));
     const back = button('hr-rl-btn', t.backToLobby, () => { game.dispatch('lobby', {}, { source: 'player' }); openSheet(); });
     const acts = el('div', 'hr-rl-result__actions');
     acts.append(again, back);
-    card.append(acts);
+    card.append(body, acts);
     shade.onclick = null;
     shade.replaceChildren(card);
     shade.hidden = false;
@@ -541,8 +592,14 @@ export async function play(sdk, manifest) {
     root.classList.toggle('certain', !prep && s.phase === 'turn' && odds(s) === 100);
     drawSeats(s, prep);
     drawMag(s, prep);
-    drawBubble(prep);
     if (prep) drawPrepActions(); else drawActions(s);
+    drawBubble(s, prep);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        bubble.scrollTop = bubble.scrollHeight;
+        if (centre.scrollHeight > centre.clientHeight) centre.scrollTop = centre.scrollHeight;
+      });
+    }
   }
 
   // ---- moves

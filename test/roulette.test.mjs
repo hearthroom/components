@@ -526,9 +526,20 @@ test('roulette app: valid self-blank keeps turn without false fallback, and slow
     dom.stageEl.querySelector('.hr-rl-btn.self').click();
     const magAfter = dom.stageEl.querySelector('.hr-rl-mag').textContent;
     assert.notEqual(magAfter, magBefore, 'player shoot button must actually fire after bot fallback');
+    const feedItems = dom.stageEl.querySelectorAll('.hr-rl-feed__item');
+    assert.ok(feedItems.length >= 4, `roulette feed should keep recent shot lines visible, got ${feedItems.length}`);
   } finally {
     Date.now = realDateNow;
     for (const fn of disposeHandlers) fn();
     dom.restore();
   }
+});
+
+test('roulette layout styles use container-type:size, safe-area inset, and no layout media queries or vw/vh', async () => {
+  const { default: css } = await import('../cards/roulette/style.mjs');
+  assert.match(css, /container:rl-root\/size/);
+  assert.match(css, /container:rl-centre\/size/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/, 'layout must not use vw/vh viewport units');
+  assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/, 'layout must use @container, not @media width/height');
 });

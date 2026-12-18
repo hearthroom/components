@@ -398,3 +398,13 @@ test('fallback speak_auto marks pass events as auto while model silent day_speak
   assert.ok(secondEv, 'fallback pass recorded');
   assert.equal(secondEv.action?.kind, 'auto', 'speak_auto fallback is tagged as auto');
 });
+
+test('wolf6 layout styles use container-type:size without viewport units or layout media width queries', async () => {
+  const { default: css } = await import('../cards/wolf6/style.mjs');
+  assert.match(css, /container:wf-root\/size/);
+  assert.match(css, /container:wf-board\/size/);
+  assert.match(css, /container:wf-table\/size/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/, 'layout must not use vw/vh viewport units');
+  assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/, 'layout must use @container, not @media width/height');
+});

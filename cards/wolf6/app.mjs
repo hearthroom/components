@@ -548,6 +548,7 @@ export async function play(sdk, manifest) {
     }
     logList.replaceChildren(...items);
     logBox.scrollTop = logBox.scrollHeight;
+    if (board.scrollHeight > board.clientHeight) board.scrollTop = stage === 'vote' ? 0 : board.scrollHeight;
   }
 
   function paintEnd(items) {
@@ -649,7 +650,8 @@ export async function play(sdk, manifest) {
       if (!p.on) b.setAttribute('aria-disabled', 'true');
       actions.append(b);
     }
-    opsBottom.replaceChildren(actions);
+    opsBottom.replaceChildren(...(actions.children.length ? [actions] : []));
+    ops.classList.toggle('has-field-row', field && !unsure && actions.children.length === 1);
   }
 
   function quickLines() {
@@ -668,13 +670,16 @@ export async function play(sdk, manifest) {
     intro.hidden = !(stage === 'back' || stage === 'role');
     if (intro.hidden) { intro.replaceChildren(); return; }
     const card = el('div', 'hr-wf-card' + (stage === 'role' ? ' face' : ''));
-    const kids = [];
+    const body = el('div', 'hr-wf-intro__body');
+    const stageWrap = el('div', 'hr-wf-intro__stage' + (stage === 'role' ? ' is-role' : ''));
+    const info = el('div', 'hr-wf-intro__info');
+    const foot = el('div', 'hr-wf-intro__foot');
     if (stage === 'back') {
       card.append(el('span', 'hr-wf-card__q', '?'));
       const flip = button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', t.cardBack, deal);
       const pick = button('hr-wf-btn hr-wf-btn--link', fill(t.rolePick, { role: prefer === 'random' ? t.roleRandom : roleName(prefer) }), () => { pickerOpen = !pickerOpen; mark(); });
       pick.setAttribute('aria-expanded', String(pickerOpen));
-      kids.push(card, el('p', 'hr-wf-lineup', t.lineup), el('p', 'hr-wf-rule', t.winRule), flip, pick);
+      info.append(el('p', 'hr-wf-lineup', t.lineup), el('p', 'hr-wf-rule', t.winRule), pick);
       if (pickerOpen) {
         const row = el('div', 'hr-wf-chips');
         for (const r of ['random', ...ROLES]) {
@@ -682,8 +687,9 @@ export async function play(sdk, manifest) {
           b.setAttribute('aria-pressed', String(prefer === r));
           row.append(b);
         }
-        kids.push(row);
+        info.append(row);
       }
+      foot.append(flip);
       card.addEventListener('click', deal);
     } else {
       const r = myRole();
@@ -698,9 +704,12 @@ export async function play(sdk, manifest) {
         li.append(el('b', '', `${SEATS.indexOf(id) + 1} ${pp[0]}`), el('span', '', pp[1]));
         list.append(li);
       }
-      kids.push(card, el('p', 'hr-wf-castlabel', t.tonightCast), list, button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', fill(t.startNight, { n: 1 }), startNight));
+      info.append(el('p', 'hr-wf-castlabel', t.tonightCast), list);
+      foot.append(button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', fill(t.startNight, { n: 1 }), startNight));
     }
-    intro.replaceChildren(...kids);
+    stageWrap.append(card, info);
+    body.append(stageWrap);
+    intro.replaceChildren(body, foot);
   }
 
   function paint() {
@@ -714,11 +723,17 @@ export async function play(sdk, manifest) {
     logHead.textContent = stage === 'end' ? '' : t.logTitle;
     paintSeats();
     paintCentre();
-    paintLog();
     paintOps();
+    paintLog();
     paintIntro();
     if (fk) root.querySelector(`[data-fk="${fk}"]`)?.focus();
-    requestAnimationFrame(paintArrows);
+    requestAnimationFrame(() => {
+      paintArrows();
+      if (stage !== 'end') {
+        logBox.scrollTop = logBox.scrollHeight;
+        if (board.scrollHeight > board.clientHeight) board.scrollTop = stage === 'vote' ? 0 : board.scrollHeight;
+      }
+    });
   }
 
   // ---- "my role": the player's card, the rules and what only they know, any time in a match
