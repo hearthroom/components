@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "name": "AI 暗夜狼人殺",
-  "summary": "AI 暗夜狼人殺讓你和五位各自保有記憶的 AI 同桌對局。翻牌就開夜，白天聽 AI 發言、貼標籤投票，局末偷看全部 5 位 AI 的內心戲。",
+  "summary": "AI 暗夜狼人殺讓你和 5～11 位各自保有記憶的 AI 同桌對局：選人數與板子，警長、獵人、守衛、白狼王都有，局末還能復盤、偷看每位 AI 的內心戲。",
   "tags": [
     "遊戲",
     "官方示範",
@@ -31,22 +31,24 @@
   "tools": [
     {
       "name": "night_act",
-      "description": "Your night action for nightStep: kill (wolves), check (seer), or save, poison or pass (witch). target is a seat, or none.",
+      "description": "Your night action for nightStep: guard (guard), kill (wolves), save, poison or pass (witch), check (seer). target is a seat, or none. say is one line to your packmates (wolves only, else empty).",
       "schema": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "action",
           "target",
+          "say",
           "note"
         ],
         "properties": {
           "action": {
             "enum": [
+              "guard",
               "kill",
-              "check",
               "save",
               "poison",
+              "check",
               "pass"
             ]
           },
@@ -58,8 +60,18 @@
               "seat_4",
               "seat_5",
               "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
               "none"
             ]
+          },
+          "say": {
+            "type": "string",
+            "maxLength": 60
           },
           "note": {
             "type": "string",
@@ -70,13 +82,14 @@
     },
     {
       "name": "day_speak",
-      "description": "Your turn to speak. speech goes to the table; suspect is the seat you point at, or none; note is private.",
+      "description": "Your turn to speak (why says which speech). speech goes to the table; suspect is the seat you point at, or none; explode true reveals you as a wolf and ends the day at once (wolves only); note is private.",
       "schema": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "speech",
           "suspect",
+          "explode",
           "note"
         ],
         "properties": {
@@ -92,8 +105,17 @@
               "seat_4",
               "seat_5",
               "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
               "none"
             ]
+          },
+          "explode": {
+            "type": "boolean"
           },
           "note": {
             "type": "string",
@@ -104,7 +126,7 @@
     },
     {
       "name": "day_vote",
-      "description": "Your vote: a seat to put out, or none to abstain. reason is private.",
+      "description": "Your vote (why says which vote): one of candidates, or none to abstain. reason is private.",
       "schema": {
         "type": "object",
         "additionalProperties": false,
@@ -121,12 +143,110 @@
               "seat_4",
               "seat_5",
               "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
               "none"
             ]
           },
           "reason": {
             "type": "string",
             "maxLength": 40
+          }
+        }
+      }
+    },
+    {
+      "name": "choose_seat",
+      "description": "Pick a seat for why: shoot (take one seat down with you, or none), badge (hand the sheriff badge on, or none to tear it), claw (the seat you take down). note is private.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "note"
+        ],
+        "properties": {
+          "target": {
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "advise",
+      "description": "Your analysis for the player. read: the state of the table in two or three short sentences. suspects: up to three seats with a short reason each. tip: one concrete thing the player could do now.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "read",
+          "suspects",
+          "tip"
+        ],
+        "properties": {
+          "read": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "suspects": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "seat",
+                "why"
+              ],
+              "properties": {
+                "seat": {
+                  "enum": [
+                    "seat_1",
+                    "seat_2",
+                    "seat_3",
+                    "seat_4",
+                    "seat_5",
+                    "seat_6",
+                    "seat_7",
+                    "seat_8",
+                    "seat_9",
+                    "seat_10",
+                    "seat_11",
+                    "seat_12"
+                  ]
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 50
+                }
+              }
+            }
+          },
+          "tip": {
+            "type": "string",
+            "maxLength": 100
           }
         }
       }

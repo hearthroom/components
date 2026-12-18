@@ -1,6 +1,6 @@
 {
   "id": "ai_2",
-  "name": "3 號席",
+  "name": "AI 2",
   "preset": "contexts/ai_2.preset.json",
   "history": "none",
   "assembly": "platform",
@@ -12,7 +12,8 @@
   "tools": [
     "night_act",
     "day_speak",
-    "day_vote"
+    "day_vote",
+    "choose_seat"
   ],
   "input": {
     "schema": {
@@ -38,8 +39,8 @@
         }
       }
     },
-    "maxBytes": 32768
+    "maxBytes": 65536
   },
-  "contextBudget": 16000,
+  "contextBudget": 32000,
   "maxOutputTokens": 320
 }
