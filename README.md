@@ -10,6 +10,12 @@ This repository contains the shared game-card contracts and the stable official 
 
 All other reusable components (UI kits, input helpers, judges, narrators, templates, audio/FX) live and iterate in the [community source (`hearthroom/components-community`)](https://github.com/hearthroom/components-community). The 5 core components also have matching entries on the same SemVer line in `components-community`; day-to-day iteration happens there, and stable releases are manually promoted here via `node scripts/promote-from-community.mjs <name>@<version>`.
 
+## Stage as canvas, features in components
+
+The play stage and sandbox host act only as a canvas exposing foundational SDK capabilities; they must not render game-specific UI or change shared stage behaviour that affects other cards. Gameplay UI and higher-level wrappers (for example, an in-game model picker) belong in reusable components built on top of the stage's existing capabilities, leaving each card to decide how and where to mount them. If a component needs a foundational capability the stage does not yet expose, request that base capability rather than building UI into the stage.
+
+See [AGENTS.md](AGENTS.md) for AI coding assistant guidance and [CONTRIBUTING.md](CONTRIBUTING.md) for the promotion and review process.
+
 Pin the repository commit when consuming a contract.
 
 | Card or source file | Contract |
