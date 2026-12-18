@@ -1,0 +1,7 @@
+{
+  "components": [
+    "community/ai-player-roster",
+    "community/virtual-input",
+    "community/game-hud-kit"
+  ]
+}

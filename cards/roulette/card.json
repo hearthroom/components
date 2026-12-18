@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "name": "AI 左輪嘴砲桌",
+  "summary": "AI 左輪嘴砲桌讓你與會嗆聲的 AI 同桌試膽。實彈與空包彈全公開，朝自己開空包可連擊、等 AI 時能起鬨，也能點「調桌」換模型或改看 AI 對戰。",
+  "tags": [
+    "遊戲",
+    "官方示範",
+    "策略"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "ai-roulette",
+    "portrait": "cover.png"
+  },
+  "game": {
+    "engine": "dom",
+    "tags": [
+      17389,
+      1677,
+      7178,
+      9,
+      5186,
+      4136,
+      3859,
+      1775,
+      16250,
+      4094
+    ]
+  },
+  "hosting": {
+    "assets": "library"
+  },
+  "tools": [
+    {
+      "name": "take_turn",
+      "description": "Your turn: shootTarget is self or a seat still in; quip is your line to the table.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shootTarget",
+          "quip"
+        ],
+        "properties": {
+          "shootTarget": {
+            "enum": [
+              "self",
+              "s1",
+              "s2",
+              "s3",
+              "s4"
+            ]
+          },
+          "quip": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "id": "bot_2",
+  "name": "2 號席",
+  "preset": "contexts/bot_2.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": [
+    "take_turn"
+  ],
+  "input": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "you",
+        "round",
+        "hearts",
+        "alive",
+        "loaded",
+        "fired",
+        "remaining",
+        "recent",
+        "language",
+        "heckle",
+        "style",
+        "hg"
+      ],
+      "properties": {
+        "you": {
+          "enum": [
+            "s1",
+            "s2",
+            "s3",
+            "s4"
+          ]
+        },
+        "round": {
+          "type": "integer"
+        },
+        "hearts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "alive": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "s1",
+              "s2",
+              "s3",
+              "s4"
+            ]
+          }
+        },
+        "loaded": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "live",
+            "blank"
+          ],
+          "properties": {
+            "live": {
+              "type": "integer"
+            },
+            "blank": {
+              "type": "integer"
+            }
+          }
+        },
+        "fired": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "live",
+            "blank"
+          ],
+          "properties": {
+            "live": {
+              "type": "integer"
+            },
+            "blank": {
+              "type": "integer"
+            }
+          }
+        },
+        "remaining": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "live",
+            "blank"
+          ],
+          "properties": {
+            "live": {
+              "type": "integer"
+            },
+            "blank": {
+              "type": "integer"
+            }
+          }
+        },
+        "recent": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object"
+          }
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "heckle": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "style": {
+          "enum": [
+            "You count rounds: you play the odds in remaining, never a hunch.",
+            "You love the risk: given a fair chance you pull the trigger on yourself for another turn.",
+            "You talk big: every quip tries to rattle the next shooter."
+          ]
+        },
+        "hg": {
+          "type": "object"
+        },
+        "hgRepair": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "maxBytes": 8192
+  },
+  "contextBudget": 6000,
+  "maxOutputTokens": 160
+}

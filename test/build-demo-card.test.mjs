@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
   for (const [engine, hosting] of [['phaser', 'library'], ['three', 'github']]) {
     const out = join(dir, engine);
     execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/minimal', '--engine', engine,
-      '--hosting', hosting, '--repo', 'example/minimal', '--out', out], { cwd: root });
+      '--hosting', hosting, '--repo', 'example/minimal', '--barrier', 'official', '--out', out], { cwd: root });
 
     const card = read(join(out, 'card.json'));
     assert.deepEqual(card.game.tags, seed.game.tags, 'tags are the author\'s own');
@@ -87,7 +87,7 @@ test('a DOM card with extra official components gets them in the lock and as boo
   const dir = mkdtempSync(join(tmpdir(), 'card-build-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/extras', '--engine', 'dom',
-    '--hosting', 'library', '--out', dir], { cwd: root });
+    '--hosting', 'library', '--barrier', 'official', '--out', dir], { cwd: root });
   const card = read(join(dir, 'card.json'));
   assert.equal(card.game.engine, 'dom');
   const manifest = read(join(dir, 'assets/manifest.json'));
@@ -100,11 +100,94 @@ test('a DOM card with extra official components gets them in the lock and as boo
   assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'), readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8'), 'card page intro copied');
 });
 
-test('build.json may only name official components that exist', (t) => {
+test('build.json may only name official or community components that exist', (t) => {
   const dir = mkdtempSync(join(root, 'test/fixtures/cards/tmp-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(join(root, 'test/fixtures/cards/minimal'), dir, { recursive: true });
   writeFileSync(join(dir, 'build.json'), JSON.stringify({ components: ['official/nope'] }));
   assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'dom',
-    '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /official\/nope/);
+    '--hosting', 'library', '--barrier', 'official', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /official\/nope/);
+  writeFileSync(join(dir, 'build.json'), JSON.stringify({ components: ['community/nope'] }));
+  assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'dom',
+    '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /community\/nope/);
+});
+
+test('mixes official core and community components via --community-repo and pins release tag commits', (t) => {
+  const work = mkdtempSync(join(tmpdir(), 'card-build-community-'));
+  t.after(() => {
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 'Suki', GIT_AUTHOR_EMAIL: 'suki@sukisuki.ai', GIT_COMMITTER_NAME: 'Suki', GIT_COMMITTER_EMAIL: 'suki@sukisuki.ai' },
+  }).trim();
+
+  const commRepo = join(work, 'components-community');
+  mkdirSync(join(commRepo, 'components/game-barrier/dist'), { recursive: true });
+  mkdirSync(join(commRepo, 'components/virtual-input/dist'), { recursive: true });
+  mkdirSync(join(commRepo, 'components/game-hud-kit/dist'), { recursive: true });
+  const barrierBytes = Buffer.from('export const createBarrier = () => ({});\n');
+  const inputBytes = Buffer.from('export const createVirtualInput = () => ({});\n');
+  const hudBytes = Buffer.from('export const createGameHud = () => ({});\n');
+  writeFileSync(join(commRepo, 'components/game-barrier/dist/index.mjs'), barrierBytes);
+  writeFileSync(join(commRepo, 'components/game-barrier/component.json'), JSON.stringify({
+    id: 'community/game-barrier', version: '1.1.4', kind: 'ui', engine: 'none', rating: 'G',
+    title: { en: 'Barrier', 'zh-Hant': '擋板' }, summary: { en: 'Barrier', 'zh-Hant': '擋板' },
+    license: 'MIT', authors: ['Hearthroom'], cover: 'media/cover.webp', entry: 'dist/index.mjs',
+    requires: { protocol: 2, capabilities: [], components: { 'official/game-core': '^1.0.0' } },
+    files: [{ path: 'dist/index.mjs', bytes: barrierBytes.length, sha256: sha256(barrierBytes), license: 'MIT' }],
+    provides: { commands: [], events: [], contexts: [], tools: [], variables: null }, saveVersion: 1, agentGuide: 'AGENTS.md',
+  }, null, 2) + '\n');
+  writeFileSync(join(commRepo, 'components/virtual-input/dist/index.mjs'), inputBytes);
+  writeFileSync(join(commRepo, 'components/virtual-input/component.json'), JSON.stringify({
+    id: 'community/virtual-input', version: '1.0.1', kind: 'ui', engine: 'none', rating: 'G',
+    title: { en: 'Input', 'zh-Hant': '輸入' }, summary: { en: 'Input', 'zh-Hant': '輸入' },
+    license: 'MIT', authors: ['Hearthroom'], cover: 'media/cover.webp', entry: 'dist/index.mjs',
+    requires: { protocol: 2, capabilities: [], components: {} },
+    files: [{ path: 'dist/index.mjs', bytes: inputBytes.length, sha256: sha256(inputBytes), license: 'MIT' }],
+    provides: { commands: [], events: [], contexts: [], tools: [], variables: null }, saveVersion: 1, agentGuide: 'AGENTS.md',
+  }, null, 2) + '\n');
+  writeFileSync(join(commRepo, 'components/game-hud-kit/dist/index.mjs'), hudBytes);
+  writeFileSync(join(commRepo, 'components/game-hud-kit/component.json'), JSON.stringify({
+    id: 'community/game-hud-kit', version: '1.0.2', kind: 'ui', engine: 'none', rating: 'G',
+    title: { en: 'HUD', 'zh-Hant': '頂欄' }, summary: { en: 'HUD', 'zh-Hant': '頂欄' },
+    license: 'MIT', authors: ['Hearthroom'], cover: 'media/cover.webp', entry: 'dist/index.mjs',
+    requires: { protocol: 2, capabilities: [], components: { 'community/game-barrier': '^1.1.2' } },
+    files: [{ path: 'dist/index.mjs', bytes: hudBytes.length, sha256: sha256(hudBytes), license: 'MIT' }],
+    provides: { commands: [], events: [], contexts: [], tools: [], variables: null }, saveVersion: 1, agentGuide: 'AGENTS.md',
+  }, null, 2) + '\n');
+  writeFileSync(join(commRepo, 'hearthroom-source.json'), JSON.stringify({
+    protocol: 1, name: 'community', components: ['components/game-barrier', 'components/virtual-input', 'components/game-hud-kit'],
+  }) + '\n');
+
+  git(commRepo, 'init', '-b', 'main');
+  git(commRepo, 'add', '.');
+  git(commRepo, 'commit', '-m', 'release community components');
+  const tagCommit = git(commRepo, 'rev-parse', 'HEAD');
+  git(commRepo, 'tag', 'game-barrier@1.1.4');
+  git(commRepo, 'tag', 'virtual-input@1.0.1');
+  git(commRepo, 'tag', 'game-hud-kit@1.0.2');
+  // Add an unrelated commit after tags to prove lock pins the release tag commit, not HEAD.
+  writeFileSync(join(commRepo, 'README.md'), '# community\n');
+  git(commRepo, 'add', 'README.md');
+  git(commRepo, 'commit', '-m', 'docs update after tags');
+  const headCommit = git(commRepo, 'rev-parse', 'HEAD');
+  assert.notEqual(headCommit, tagCommit);
+
+  const out = join(work, 'out-minimal');
+  execFileSync(process.execPath, [
+    'scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/minimal', '--engine', 'phaser',
+    '--hosting', 'library', '--community-repo', commRepo, '--out', out,
+  ], { cwd: root });
+
+  const lock = read(join(out, 'hearthroom.lock.json'));
+  const barrier = lock.components.find((c) => c.id === 'community/game-barrier');
+  assert.ok(barrier, 'community/game-barrier locked');
+  assert.equal(barrier.source, 'github:hearthroom/components-community');
+  assert.equal(barrier.dir, 'assets/components/community/game-barrier@1.1.4');
+  assert.equal(barrier.commit, tagCommit, 'pins exact release tag commit rather than later HEAD');
+  const core = lock.components.find((c) => c.id === 'official/game-core');
+  assert.ok(core, 'official/game-core locked');
+  assert.equal(core.source, 'github:hearthroom/components');
 });

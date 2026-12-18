@@ -1,0 +1,135 @@
+{
+  "formatVersion": 1,
+  "name": "AI 暗夜狼人殺",
+  "summary": "AI 暗夜狼人殺讓你和五位各自保有記憶的 AI 同桌對局。翻牌就開夜，白天聽 AI 發言、貼標籤投票，局末偷看全部 5 位 AI 的內心戲。",
+  "tags": [
+    "遊戲",
+    "官方示範",
+    "推理"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "wolf-six",
+    "portrait": "cover.png"
+  },
+  "game": {
+    "engine": "dom",
+    "tags": [
+      745697,
+      1687,
+      5716,
+      6426,
+      3871,
+      1684,
+      4182
+    ]
+  },
+  "hosting": {
+    "assets": "library"
+  },
+  "tools": [
+    {
+      "name": "night_act",
+      "description": "Your night action for nightStep: kill (wolves), check (seer), or save, poison or pass (witch). target is a seat, or none.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "target",
+          "note"
+        ],
+        "properties": {
+          "action": {
+            "enum": [
+              "kill",
+              "check",
+              "save",
+              "poison",
+              "pass"
+            ]
+          },
+          "target": {
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "none"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "day_speak",
+      "description": "Your turn to speak. speech goes to the table; suspect is the seat you point at, or none; note is private.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "speech",
+          "suspect",
+          "note"
+        ],
+        "properties": {
+          "speech": {
+            "type": "string",
+            "maxLength": 90
+          },
+          "suspect": {
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "none"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "day_vote",
+      "description": "Your vote: a seat to put out, or none to abstain. reason is private.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "reason"
+        ],
+        "properties": {
+          "target": {
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "none"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      }
+    }
+  ]
+}

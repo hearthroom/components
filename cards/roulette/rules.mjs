@@ -1,11 +1,10 @@
 // AI roulette: the rules core for the multi-model demo card.
 // One human or AI per seat, two hearts each, a fully announced chamber. Every AI seat is
-// its own context, so each seat can run a different model. The chamber order and a
-// magnifier peek stay in the local state; seatVars() builds what one seat may see.
+// its own context, so each seat can run a different model. The chamber order stays in the
+// local state; seatVars() builds what one seat may see.
 export const SEATS = ['s1', 's2', 's3', 's4'];
 export const CONTEXT = { s1: 'bot_1', s2: 'bot_2', s3: 'bot_3', s4: 'bot_4' };
 export const STEP = CONTEXT; // one step per seat, named after its context
-export const ITEMS = ['magnifier', 'eject'];
 export const RULES = { hearts: 2, firstLoad: [2, 4], laterLoads: [[3, 3], [2, 3]], quipMax: 30, recent: 8 };
 
 const next = (s, from) => {
@@ -31,16 +30,8 @@ function load(s, rng, events) {
   s.chamber = shells;
   s.loaded = { live, blank };
   s.fired = { live: 0, blank: 0 };
-  s.peek = null;
-  const dealt = {};
-  if (s.round >= 2) {
-    for (const x of alive(s)) {
-      if (x.item) continue;
-      x.item = ITEMS[rng.int(ITEMS.length)];
-      dealt[x.id] = x.item;
-    }
-  }
-  events.push({ type: 'load', round: s.round, live, blank, dealt });
+  s.revealed = []; // shells shown this round, in order: 1 live, 0 blank
+  events.push({ type: 'load', round: s.round, live, blank });
 }
 
 function finish(s, events) {
@@ -54,34 +45,51 @@ function finish(s, events) {
 }
 
 function fire(s, shooter, target, quip, rng, events) {
+  // Odds before the shot: a blank on yourself at even odds or worse is a bold blank.
+  const bold = (s.loaded.live - s.fired.live) * 2 >= s.chamber.length;
   const shell = s.chamber.shift();
   const live = shell === 1;
   s.fired[live ? 'live' : 'blank']++;
-  s.peek = null;
+  s.revealed.push(shell);
+  s.fireCount++;
   const me = seat(s, shooter);
   const self = target === shooter;
   if (self) {
     me.stats.selfShots++;
-    if (!live) me.stats.selfBlanks++;
+    if (!live) {
+      me.stats.selfBlanks++;
+      me.stats.selfStreak++;
+      me.stats.bestSelfStreak = Math.max(me.stats.bestSelfStreak, me.stats.selfStreak);
+      if (bold) me.stats.boldBlanks++;
+    }
   } else {
     me.stats.shotsAtOthers++;
     if (live) me.stats.hitsOnOthers++;
   }
   if (quip) {
-    if (live || !me.quote) me.quote = quip;
+    // A line said on a live shot outranks one said on a blank.
+    if (live || !me.quoteLive) Object.assign(me, { quote: quip, quoteLive: live, quoteAt: s.fireCount });
     me.lastQuip = quip;
+    me.quipRound = s.round;
   }
   const hit = seat(s, target);
   if (live) {
     hit.hp--;
-    if (hit.hp <= 0) hit.lasted = s.round;
+    if (hit.hp <= 0) {
+      hit.lasted = s.round;
+      hit.diedAfterQuip = hit.quipRound === s.round;
+    }
   }
   s.shots.push({ by: shooter, at: target, live, quip: quip || '' });
   if (s.shots.length > RULES.recent) s.shots.shift();
   events.push({ type: 'shot', by: shooter, at: target, live, quip: quip || '' });
+  if (self && !live && me.stats.selfStreak >= 2) events.push({ type: 'combo', by: shooter, streak: me.stats.selfStreak });
   if (finish(s, events)) return;
-  // A blank on yourself keeps the turn; everything else passes it on.
-  if (!(self && !live) || me.hp <= 0) s.current = next(s, shooter);
+  // A blank on yourself keeps the turn; everything else passes it on, and ends the streak.
+  if (!(self && !live) || me.hp <= 0) {
+    me.stats.selfStreak = 0;
+    s.current = next(s, shooter);
+  }
   if (!s.chamber.length) load(s, rng, events);
 }
 
@@ -89,20 +97,6 @@ function act(s, args, rng) {
   const events = [];
   const me = seat(s, s.current);
   const target = args.shootTarget === 'self' ? me.id : args.shootTarget;
-  if (args.useItem === 'magnifier') {
-    me.item = null;
-    s.peek = { seat: me.id, live: s.chamber[0] === 1 };
-    events.push({ type: 'item', by: me.id, item: 'magnifier' });
-    return events; // the same seat decides again, now knowing this shell
-  }
-  if (args.useItem === 'eject') {
-    me.item = null;
-    const live = s.chamber.shift() === 1;
-    s.fired[live ? 'live' : 'blank']++;
-    s.peek = null;
-    events.push({ type: 'item', by: me.id, item: 'eject', live });
-    if (!s.chamber.length) load(s, rng, events);
-  }
   fire(s, me.id, target, (args.quip || '').slice(0, RULES.quipMax), rng, events);
   return events;
 }
@@ -112,20 +106,40 @@ function illegal(s, args, kind) {
   if (s.phase !== 'turn') return 'Not in a match';
   const me = seat(s, s.current);
   if (me.kind !== kind) return kind === 'human' ? 'Not your turn' : 'Waiting for the player';
-  if (args.useItem !== 'none' && me.item !== args.useItem) return 'You do not hold that item';
-  if (args.useItem === 'magnifier') return s.peek ? 'Already looked at this shell' : null;
   const target = args.shootTarget === 'self' ? me.id : args.shootTarget;
   const hit = seat(s, target);
   if (!hit || hit.hp <= 0) return 'Pick a seat still in the game';
   return null;
 }
 
-/** The first legal move with no item: shoot the next seat still in the game. */
+/** The first legal move: shoot the next seat still in the game. */
 export function safeMove(s) {
-  return { useItem: 'none', shootTarget: next(s, s.current), quip: '' };
+  return { shootTarget: next(s, s.current), quip: '' };
 }
 
-/** What one AI seat may know: public table facts plus its own item and peek. Never the chamber order. */
+/** One result title per seat, first match wins; the copy names each key. */
+export function matchTitles(s) {
+  return Object.fromEntries(s.seats.map((x) => {
+    const t = x.stats;
+    const key = x.diedAfterQuip ? 'bigMouth'
+      : t.bestSelfStreak >= 2 ? 'gambler'
+        : t.boldBlanks >= 1 ? 'lucky'
+          : t.hitsOnOthers >= 2 ? 'sharpshooter'
+            : x.id === s.winner ? 'survivor'
+              : t.selfShots === 0 ? 'cautious' : 'steady';
+    return [x.id, key];
+  }));
+}
+
+/** The line to show largest on the result: one said on a live shot first, then the latest. */
+export function topQuote(s) {
+  const said = s.seats.filter((x) => x.quote);
+  if (!said.length) return null;
+  const best = said.reduce((a, b) => ((b.quoteLive - a.quoteLive) || (b.quoteAt - a.quoteAt)) > 0 ? b : a);
+  return { seat: best.id, text: best.quote };
+}
+
+/** What one AI seat may know: public table facts. Never the chamber order. */
 export function seatVars(s, id, extra = {}) {
   const me = seat(s, id);
   const remaining = { live: s.loaded.live - s.fired.live, blank: s.loaded.blank - s.fired.blank };
@@ -138,8 +152,6 @@ export function seatVars(s, id, extra = {}) {
     loaded: { ...s.loaded },
     fired: { ...s.fired },
     remaining,
-    item: me.item ?? 'none',
-    ...(s.peek?.seat === id ? { peeked: s.peek.live ? 'live' : 'blank' } : {}),
     recent: s.shots.map((x) => ({ by: x.by, at: x.at, live: x.live, quip: x.quip })),
   };
 }
@@ -149,14 +161,22 @@ const target = { enum: ['self', ...SEATS] };
 const move = {
   type: 'object',
   additionalProperties: false,
-  required: ['useItem', 'shootTarget', 'quip'],
-  properties: { useItem: { enum: ['none', ...ITEMS] }, shootTarget: target, quip },
+  required: ['shootTarget', 'quip'],
+  properties: { shootTarget: target, quip },
 };
 
 export const TOOL = {
   name: 'take_turn',
-  description: 'Take your turn. Optionally use the item you hold, then pick who to shoot. A blank on yourself gives you another turn. If you use the magnifier you will be asked again with the result, so shootTarget is ignored that time.',
+  description: 'Your turn: shootTarget is self or a seat still in; quip is your line to the table.',
   schema: move,
+};
+
+// How each play style talks and decides, for the seat's model. The page passes one with the
+// player's latest heckle and the table language as the step input.
+export const STYLE_PLAY = {
+  counter: 'You count rounds: you play the odds in remaining, never a hunch.',
+  gambler: 'You love the risk: given a fair chance you pull the trigger on yourself for another turn.',
+  bluffer: 'You talk big: every quip tries to rattle the next shooter.',
 };
 
 const steps = Object.fromEntries(SEATS.map((id) => [CONTEXT[id], {
@@ -174,7 +194,7 @@ export const roulette = {
   id: 'ai-roulette',
   saveVersion: 1,
   initial: () => ({ phase: 'lobby', match: 0, round: 0, seats: [], current: null, chamber: [], loaded: { live: 0, blank: 0 },
-    fired: { live: 0, blank: 0 }, peek: null, shots: [], winner: null, spectating: false }),
+    fired: { live: 0, blank: 0 }, revealed: [], fireCount: 0, shots: [], winner: null, spectating: false }),
   commands: {
     deal: {
       description: 'Seat the players and load the first round',
@@ -210,12 +230,14 @@ export const roulette = {
         s.match++;
         s.round = 0;
         s.shots = [];
+        s.fireCount = 0;
         s.winner = null;
         s.spectating = spectating || !seats.some((x) => x.kind === 'human');
         s.seats = SEATS.filter((id) => seats.some((x) => x.id === id)).map((id) => {
           const x = seats.find((y) => y.id === id);
-          return { id, kind: x.kind, model: x.model || '', persona: x.persona || '', hp: RULES.hearts, item: null, lasted: 0,
-            quote: '', lastQuip: '', stats: { shotsAtOthers: 0, hitsOnOthers: 0, selfShots: 0, selfBlanks: 0 } };
+          return { id, kind: x.kind, model: x.model || '', persona: x.persona || '', hp: RULES.hearts, lasted: 0,
+            quote: '', quoteLive: false, quoteAt: 0, lastQuip: '', quipRound: 0, diedAfterQuip: false,
+            stats: { shotsAtOthers: 0, hitsOnOthers: 0, selfShots: 0, selfBlanks: 0, selfStreak: 0, bestSelfStreak: 0, boldBlanks: 0 } };
         });
         s.current = s.seats[0].id;
         events.push({ type: 'deal', match: s.match });
@@ -225,7 +247,7 @@ export const roulette = {
     },
     // The AI seat's tool call. A fallback applies the same command with source system.
     take_turn: {
-      description: 'One AI seat uses an item or shoots',
+      description: 'One AI seat shoots',
       sources: ['model', 'system'],
       schema: move,
       validate: (s, args) => illegal(s, args, 'bot'),
@@ -233,7 +255,7 @@ export const roulette = {
     },
     // The same move from the player's buttons.
     shoot: {
-      description: 'The player uses an item or shoots',
+      description: 'The player shoots',
       sources: ['player'],
       schema: move,
       validate: (s, args) => illegal(s, args, 'human'),
@@ -254,7 +276,7 @@ export const roulette = {
       sources: ['player'],
       schema: { type: 'object', additionalProperties: false },
       apply(s) {
-        Object.assign(s, { phase: 'lobby', round: 0, current: null, chamber: [], peek: null, shots: [], winner: null });
+        Object.assign(s, { phase: 'lobby', round: 0, current: null, chamber: [], revealed: [], shots: [], winner: null });
         return [{ type: 'lobby' }];
       },
     },

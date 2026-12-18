@@ -1,6 +1,6 @@
 {
   "components": [
-    "official/virtual-input",
-    "official/game-hud-kit"
+    "community/virtual-input",
+    "community/game-hud-kit"
   ]
 }

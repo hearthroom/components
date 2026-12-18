@@ -7,7 +7,13 @@ import { STARPORT_UI, starportLocale, fill } from './copy.mjs';
 import css from './style.mjs';
 
 const TICK_MS = 1000 / TICK_HZ;
-const COMPONENTS = ['virtual-input', 'engine-phaser', 'game-core', 'game-hud-kit', 'game-barrier'];
+const COMPONENTS = [
+  { id: 'community/virtual-input', key: 'virtual-input' },
+  { id: 'official/engine-phaser', key: 'engine-phaser' },
+  { id: 'official/game-core', key: 'game-core' },
+  { id: 'community/game-hud-kit', key: 'game-hud-kit' },
+  { id: 'community/game-barrier', key: 'game-barrier' },
+];
 const NAMES = {
   'zh-Hant': { 'virtual-input': '虛擬輸入', 'engine-phaser': 'Phaser 2D 引擎', 'game-core': '遊戲核心', 'game-hud-kit': '遊戲頂欄工具組', 'game-barrier': '遊戲防護層' },
   'zh-Hans': { 'virtual-input': '虚拟输入', 'engine-phaser': 'Phaser 2D 引擎', 'game-core': '游戏核心', 'game-hud-kit': '游戏顶栏工具组', 'game-barrier': '游戏防护层' },
@@ -231,7 +237,7 @@ export async function play(sdk, manifest) {
   });
   hud = createGameHud({
     container: root, barrier, sdk, locale: lang, field: playArea, title: t.brand,
-    components: COMPONENTS.map((name) => ({ id: 'official/' + name, name: NAMES[lang][name], role: t.compRole['official/' + name] })),
+    components: COMPONENTS.map(({ id, key }) => ({ id, name: NAMES[lang][key], role: t.compRole[id] })),
     settingsAction: { onClick: () => input?.openSettings(), label: t.pause },
     audio: { muted, onToggle: (on) => { muted = on; adapter?.setMuted(on); try { localStorage.setItem(MUTE_KEY, on ? '1' : '0'); } catch { /* private mode */ } } },
     drawerToggle: { label: t.debugToggle, checked: false, onChange: (on) => { input?.showMonitor(on); root.classList.toggle('monitor', on); adapter?.resize(); } },

@@ -28,11 +28,11 @@ export const STARPORT_UI = Object.freeze({
     watchReplay: '重播本局軌跡',
     viewComponents: '查看本卡組件',
     compRole: Object.freeze({
-      'official/virtual-input': '一套動作表同時驅動手機搖桿、衝刺鍵與電腦改鍵。',
+      'community/virtual-input': '一套動作表同時驅動手機搖桿、衝刺鍵與電腦改鍵。',
       'official/engine-phaser': '負責 2D 太空場地的畫面、碰撞與粒子回饋。',
       'official/game-core': '記錄輸入與亂數種子，局末能完整重播飛行軌跡。',
-      'official/game-hud-kit': '提供頂欄、輕量引導條與這個組件抽屜。',
-      'official/game-barrier': '負責返回鍵、進度還原與環境檢查。',
+      'community/game-hud-kit': '提供頂欄、輕量引導條與這個組件抽屜。',
+      'community/game-barrier': '負責返回鍵、進度還原與環境檢查。',
     }),
   }),
   'zh-Hans': Object.freeze({
@@ -62,11 +62,11 @@ export const STARPORT_UI = Object.freeze({
     watchReplay: '重播本局轨迹',
     viewComponents: '查看本卡组件',
     compRole: Object.freeze({
-      'official/virtual-input': '一套动作表同时驱动手机摇杆、冲刺键和电脑改键。',
+      'community/virtual-input': '一套动作表同时驱动手机摇杆、冲刺键和电脑改键。',
       'official/engine-phaser': '负责 2D 太空场地的画面、碰撞和粒子反馈。',
       'official/game-core': '记录输入和随机种子，局末能完整重播飞行轨迹。',
-      'official/game-hud-kit': '提供顶栏、轻量引导条和这个组件抽屉。',
-      'official/game-barrier': '负责返回键、进度还原和环境检查。',
+      'community/game-hud-kit': '提供顶栏、轻量引导条和这个组件抽屉。',
+      'community/game-barrier': '负责返回键、进度还原和环境检查。',
     }),
   }),
   en: Object.freeze({
@@ -96,11 +96,11 @@ export const STARPORT_UI = Object.freeze({
     watchReplay: 'Replay run',
     viewComponents: 'View components',
     compRole: Object.freeze({
-      'official/virtual-input': 'Drives the touch joystick, dash button, and desktop key bindings from one action map.',
+      'community/virtual-input': 'Drives the touch joystick, dash button, and desktop key bindings from one action map.',
       'official/engine-phaser': 'Renders the 2D arena, collisions, and particle effects.',
       'official/game-core': 'Records inputs and RNG seeds for deterministic end-of-run replay.',
-      'official/game-hud-kit': 'Provides the top header, brief tip bar, and this components drawer.',
-      'official/game-barrier': 'Handles the return button, progress restore, and environment checks.',
+      'community/game-hud-kit': 'Provides the top header, brief tip bar, and this components drawer.',
+      'community/game-barrier': 'Handles the return button, progress restore, and environment checks.',
     }),
   }),
   ja: Object.freeze({
@@ -130,11 +130,11 @@ export const STARPORT_UI = Object.freeze({
     watchReplay: '軌跡をリプレイ',
     viewComponents: '使用コンポーネント',
     compRole: Object.freeze({
-      'official/virtual-input': '1 つの定義でスマホのスティック・ダッシュと PC のキー設定を動かします。',
+      'community/virtual-input': '1 つの定義でスマホのスティック・ダッシュと PC のキー設定を動かします。',
       'official/engine-phaser': '2D アリーナの描画、当たり判定、エフェクトを担当します。',
       'official/game-core': '入力と乱数シードを記録し、終了後に軌跡をそのまま再現します。',
-      'official/game-hud-kit': 'ヘッダー、ガイドバー、このコンポーネント一覧を提供します。',
-      'official/game-barrier': '戻るボタン、進行の復元、環境チェックを担当します。',
+      'community/game-hud-kit': 'ヘッダー、ガイドバー、このコンポーネント一覧を提供します。',
+      'community/game-barrier': '戻るボタン、進行の復元、環境チェックを担当します。',
     }),
   }),
   ko: Object.freeze({
@@ -164,11 +164,11 @@ export const STARPORT_UI = Object.freeze({
     watchReplay: '궤적 리플레이',
     viewComponents: '사용 컴포넌트 보기',
     compRole: Object.freeze({
-      'official/virtual-input': '하나의 동작 정의로 모바일 조이스틱, 대시 버튼, PC 키 설정을 함께 처리해요.',
+      'community/virtual-input': '하나의 동작 정의로 모바일 조이스틱, 대시 버튼, PC 키 설정을 함께 처리해요.',
       'official/engine-phaser': '2D 우주 경기장의 화면, 충돌, 파티클 효과를 담당해요.',
       'official/game-core': '입력과 난수 시드를 기록해 종료 후 비행 궤적을 그대로 재현해요.',
-      'official/game-hud-kit': '상단 바, 안내 줄, 이 컴포넌트 서랍을 제공해요.',
-      'official/game-barrier': '복귀 버튼, 진행 복원, 환경 검사를 담당해요.',
+      'community/game-hud-kit': '상단 바, 안내 줄, 이 컴포넌트 서랍을 제공해요.',
+      'community/game-barrier': '복귀 버튼, 진행 복원, 환경 검사를 담당해요.',
     }),
   }),
 });

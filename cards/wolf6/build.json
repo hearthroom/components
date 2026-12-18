@@ -1,0 +1,7 @@
+{
+  "components": [
+    "official/multi-context-table",
+    "community/virtual-input",
+    "community/game-hud-kit"
+  ]
+}

@@ -1,15 +1,18 @@
 // Builds a game template card folder for one engine and one hosting choice from cards/<name>
-// and the components at this repository's HEAD commit. The component and card files
-// must be committed: the lock pins HEAD and the manifest hash comes from it.
+// and committed official/community components. Component and card files must be committed:
+// the lock pins each component's release tag commit (or repo HEAD when untagged) and hashes
+// its committed manifest bytes.
 // Usage: node scripts/build-demo-card.mjs [--card cards/harbor] --engine phaser|three|dom
-//          --hosting library|github [--repo owner/repo --ref main --root assets] --out <dir>
+//          --hosting library|github [--repo owner/repo --ref main --root assets]
+//          [--community-repo ../components-community] [--barrier official|community] --out <dir>
 //
 // A card folder holds card.json, launch.mjs (relative imports are bundled), and
 // optionally definition.md, welcome.md, README.md, contexts/, art/ (each file becomes an asset
 // keyed by its name without the extension; art.json may set aiGenerated or group per
 // key) and the files game.promoImages lists. The launch rule reads the scripts as
 // assets: core, barrier, and engine/phaser + engine/adapter or engine/three (none for dom).
-// A card's build.json may list more official components ({ "components": ["official/virtual-input"] });
+// A card's build.json may list more official or community components
+// ({ "components": ["community/virtual-input", "community/game-hud-kit"] });
 // each is locked and its dist/index.mjs becomes a boot key named after it (virtual-input).
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -23,18 +26,62 @@ import { build } from 'esbuild';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const at = (...p) => path.join(root, ...p);
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
-const gitBytes = (...args) => execFileSync('git', ['-C', root, ...args]);
+const gitAt = (repoRoot, ...args) => execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8' });
+const gitBytesAt = (repoRoot, ...args) => execFileSync('git', ['-C', repoRoot, ...args]);
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 
 const { values: opts } = parseArgs({ options: {
   card: { type: 'string', default: 'cards/harbor' }, engine: { type: 'string' }, hosting: { type: 'string' }, out: { type: 'string' },
   repo: { type: 'string' }, ref: { type: 'string', default: 'main' }, root: { type: 'string', default: 'assets' },
+  'community-repo': { type: 'string' }, barrier: { type: 'string' },
 } });
 if (!['phaser', 'three', 'dom'].includes(opts.engine)) throw new Error('--engine must be phaser, three or dom');
 if (!['library', 'github'].includes(opts.hosting)) throw new Error('--hosting must be library or github');
 if (!opts.out) throw new Error('--out is required');
 if (opts.hosting === 'github' && !opts.repo) throw new Error('--repo is required for GitHub hosting');
+if (opts.barrier && !['official', 'community'].includes(opts.barrier)) throw new Error('--barrier must be official or community');
+
+const defaultCommunity = process.env.HEARTHROOM_COMMUNITY_COMPONENTS_DIR || path.resolve(root, '..', 'components-community');
+const communityRoot = opts['community-repo']
+  ? path.resolve(opts['community-repo'])
+  : (existsSync(path.join(defaultCommunity, 'hearthroom-source.json')) ? defaultCommunity : null);
+
+const REPO_META = {
+  official: { source: 'github:hearthroom/components', repoRoot: root },
+  community: { source: 'github:hearthroom/components-community', repoRoot: communityRoot },
+};
+
+function resolveComponentRef(id) {
+  const m = /^(official|community)\/([a-z0-9-]+)$/.exec(id);
+  if (!m) throw new Error(`Invalid component reference ${id} (expected official/<name> or community/<name>)`);
+  const [, sourceKind, name] = m;
+  const meta = REPO_META[sourceKind];
+  if (!meta.repoRoot) {
+    throw new Error(`Component ${id} requires --community-repo (or HEARTHROOM_COMMUNITY_COMPONENTS_DIR / sibling ../components-community)`);
+  }
+  const relDir = `components/${name}`;
+  if (!existsSync(path.join(meta.repoRoot, relDir, 'component.json'))) {
+    throw new Error(`Component ${id} not found in ${sourceKind} repo (${meta.repoRoot})`);
+  }
+  return { id, sourceKind, name, relDir, source: meta.source, repoRoot: meta.repoRoot };
+}
+
+function resolveCommitForComponent(ref, headCommit, headManifestBytes) {
+  const manifest = JSON.parse(headManifestBytes.toString('utf8'));
+  const tagRef = `refs/tags/${ref.name}@${manifest.version}`;
+  try {
+    const tagCommit = gitAt(ref.repoRoot, 'rev-list', '-n', '1', tagRef).trim();
+    if (/^[a-f0-9]{40}$/.test(tagCommit)) {
+      const tagManifestBytes = gitBytesAt(ref.repoRoot, 'show', `${tagCommit}:${ref.relDir}/component.json`);
+      if (Buffer.compare(tagManifestBytes, headManifestBytes) === 0) {
+        return tagCommit;
+      }
+    }
+  } catch {
+    // Release tag not present yet (e.g. local dev or fixture); pin HEAD.
+  }
+  return headCommit;
+}
 
 const CARD = path.relative(root, path.resolve(root, opts.card)).split(path.sep).join('/');
 // test/fixtures/cards/ holds the build's own test card.
@@ -48,19 +95,53 @@ const folder = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.
 if (!HARBOR && (!folder || folder === 'harbor-demo')) throw new Error('card.json media.folder must name this card\'s own library folder');
 
 if (HARBOR && opts.engine === 'dom') throw new Error('The harbor template needs a 2D or 3D engine');
-const extras = existsSync(at(CARD, 'build.json')) ? JSON.parse(await readFile(at(CARD, 'build.json'), 'utf8')).components ?? [] : [];
-const EXTRA_DIRS = extras.map((id) => {
-  const name = /^official\/([a-z0-9-]+)$/.exec(id)?.[1];
-  if (!name || !existsSync(at('components', name, 'component.json'))) throw new Error(`build.json names ${id}, which is not an official component here`);
-  return `components/${name}`;
-});
 
-const SOURCE = 'github:hearthroom/components';
-const ENGINE_DIR = opts.engine === 'dom' ? null : `components/engine-${opts.engine}`;
-const COMPONENTS = [...new Set(['components/game-core', ...(ENGINE_DIR ? [ENGINE_DIR] : []), 'components/game-barrier', ...EXTRA_DIRS])];
-const dirty = git('status', '--porcelain', '--', ...COMPONENTS, CARD, ...(HARBOR ? ['components/template-harbor'] : [])).trim();
-if (dirty) throw new Error('Commit the component and card files first:\n' + dirty);
-const commit = git('rev-parse', 'HEAD').trim();
+const barrierKind = opts.barrier
+  || (communityRoot && existsSync(path.join(communityRoot, 'components/game-barrier/component.json')) ? 'community' : 'official');
+const barrierId = `${barrierKind}/game-barrier`;
+const extras = existsSync(at(CARD, 'build.json')) ? JSON.parse(await readFile(at(CARD, 'build.json'), 'utf8')).components ?? [] : [];
+
+const componentIds = [...new Set([
+  'official/game-core',
+  ...(opts.engine === 'dom' ? [] : [`official/engine-${opts.engine}`]),
+  barrierId,
+  ...extras,
+])];
+const COMPONENT_REFS = componentIds.map(resolveComponentRef);
+const byId = Object.fromEntries(COMPONENT_REFS.map((c) => [c.id, c]));
+
+let harborTemplateRoot = null;
+if (HARBOR) {
+  if (communityRoot && existsSync(path.join(communityRoot, 'components/template-harbor/templates/tools.json'))) {
+    harborTemplateRoot = path.join(communityRoot, 'components/template-harbor');
+  } else if (existsSync(at('components/template-harbor/templates/tools.json'))) {
+    harborTemplateRoot = at('components/template-harbor');
+  } else {
+    throw new Error('cards/harbor requires template-harbor (pass --community-repo or keep components/template-harbor)');
+  }
+}
+
+const officialPaths = [
+  ...COMPONENT_REFS.filter((c) => c.sourceKind === 'official').map((c) => c.relDir),
+  CARD,
+  ...(HARBOR && harborTemplateRoot.startsWith(root + path.sep) ? ['components/template-harbor'] : []),
+];
+const officialDirty = gitAt(root, 'status', '--porcelain', '--', ...officialPaths).trim();
+if (officialDirty) throw new Error('Commit the official component and card files first:\n' + officialDirty);
+
+const communityPaths = [
+  ...COMPONENT_REFS.filter((c) => c.sourceKind === 'community').map((c) => c.relDir),
+  ...(HARBOR && communityRoot && harborTemplateRoot.startsWith(communityRoot + path.sep) ? ['components/template-harbor'] : []),
+];
+if (communityPaths.length > 0) {
+  const communityDirty = gitAt(communityRoot, 'status', '--porcelain', '--', ...communityPaths).trim();
+  if (communityDirty) throw new Error('Commit the community component files first:\n' + communityDirty);
+}
+
+const headBySource = {
+  official: gitAt(root, 'rev-parse', 'HEAD').trim(),
+  ...(communityRoot ? { community: gitAt(communityRoot, 'rev-parse', 'HEAD').trim() } : {}),
+};
 
 const out = path.resolve(opts.out);
 // Rebuild in place but keep the CLI sync state, so the next push updates the same card.
@@ -70,16 +151,18 @@ for (const entry of await readdir(out)) {
 }
 await mkdir(path.join(out, 'assets'), { recursive: true });
 
+const ENGINE_ID = opts.engine === 'dom' ? null : `official/engine-${opts.engine}`;
 // Asset keys the launch rule and the template scenes read.
 const KEYS = {
-  core: ['components/game-core', 'dist/index.mjs'], barrier: ['components/game-barrier', 'dist/index.mjs'],
-  ...(HARBOR ? { template: [ENGINE_DIR, 'dist/templates/harbor.mjs'] } : {}),
+  core: ['official/game-core', 'dist/index.mjs'],
+  barrier: [barrierId, 'dist/index.mjs'],
+  ...(HARBOR ? { template: [ENGINE_ID, 'dist/templates/harbor.mjs'] } : {}),
   ...{
-    phaser: { 'engine/phaser': [ENGINE_DIR, 'dist/phaser.esm.min.js'], 'engine/adapter': [ENGINE_DIR, 'dist/index.mjs'] },
-    three: { 'engine/three': [ENGINE_DIR, 'dist/index.mjs'] },
+    phaser: { 'engine/phaser': [ENGINE_ID, 'dist/phaser.esm.min.js'], 'engine/adapter': [ENGINE_ID, 'dist/index.mjs'] },
+    three: { 'engine/three': [ENGINE_ID, 'dist/index.mjs'] },
     dom: {},
   }[opts.engine],
-  ...Object.fromEntries(EXTRA_DIRS.map((dir) => [dir.slice('components/'.length), [dir, 'dist/index.mjs']])),
+  ...Object.fromEntries(extras.map((id) => [byId[id].name, [id, 'dist/index.mjs']])),
 };
 const KIND = { webp: 'image', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', mp3: 'audio', ogg: 'audio', wav: 'audio', m4a: 'audio',
   mp4: 'video', webm: 'video', woff: 'font', woff2: 'font', json: 'json', wasm: 'wasm', js: 'script', mjs: 'script' };
@@ -98,19 +181,23 @@ const dirs = {};
 // The CLI checks installed components against the exact manifest bytes the lock hashes.
 await rm(path.join(out, '.hearthroom/component-manifests'), { recursive: true, force: true });
 await mkdir(path.join(out, '.hearthroom/component-manifests'), { recursive: true });
-for (const dir of COMPONENTS) {
-  const manifestBytes = gitBytes('show', `${commit}:${dir}/component.json`);
+for (const ref of COMPONENT_REFS) {
+  const headCommit = headBySource[ref.sourceKind];
+  const manifestBytes = gitBytesAt(ref.repoRoot, 'show', `${headCommit}:${ref.relDir}/component.json`);
   const manifest = JSON.parse(manifestBytes.toString('utf8'));
+  if (manifest.id !== ref.id) {
+    throw new Error(`Manifest in ${ref.repoRoot}/${ref.relDir} has id ${manifest.id}, expected ${ref.id}`);
+  }
+  const pinnedCommit = resolveCommitForComponent(ref, headCommit, manifestBytes);
   await writeFile(path.join(out, '.hearthroom/component-manifests', sha256(manifestBytes) + '.json'), manifestBytes);
-  const name = manifest.id.split('/')[1];
-  const cardDir = `assets/components/official/${name}@${manifest.version}`;
-  dirs[dir] = cardDir;
+  const cardDir = `assets/components/${ref.sourceKind}/${ref.name}@${manifest.version}`;
+  dirs[ref.id] = cardDir;
   for (const f of manifest.files) {
     await mkdir(path.dirname(path.join(out, cardDir, f.path)), { recursive: true });
-    await cp(at(dir, f.path), path.join(out, cardDir, f.path));
+    await cp(path.join(ref.repoRoot, ref.relDir, f.path), path.join(out, cardDir, f.path));
   }
   lock.components.push({
-    id: manifest.id, version: manifest.version, source: SOURCE, commit,
+    id: manifest.id, version: manifest.version, source: ref.source, commit: pinnedCommit,
     manifestSha256: sha256(manifestBytes), dir: cardDir,
     files: manifest.files.map((f) => ({ path: f.path, sha256: f.sha256 })),
   });
@@ -123,14 +210,13 @@ const add = async (key, relative, group, kind, aiGenerated = false) => {
   const bytes = await readFile(path.join(out, relative));
   assets[key] = { path: relative.replace(/^assets\//, ''), bytes: bytes.length, sha256: sha256(bytes), group, kind, aiGenerated };
 };
-for (const [key, [dir, file]] of Object.entries(KEYS)) await add(key, `${dirs[dir]}/${file}`, 'boot', 'script');
+for (const [key, [compId, file]] of Object.entries(KEYS)) await add(key, `${dirs[compId]}/${file}`, 'boot', 'script');
 // The CLI lists every file under assets/, so component files no launch key names
 // (the harbor template on other cards) are listed too, outside the boot group.
-const keyed = new Set(Object.values(KEYS).map(([dir, file]) => `${dir}/${file}`));
+const keyed = new Set(Object.values(KEYS).map(([compId, file]) => `${compId}/${file}`));
 for (const item of lock.components) {
-  const dir = Object.keys(dirs).find((d) => dirs[d] === item.dir);
   for (const f of item.files) {
-    if (keyed.has(`${dir}/${f.path}`)) continue;
+    if (keyed.has(`${item.id}/${f.path}`)) continue;
     const kind = KIND[f.path.split('.').pop().toLowerCase()];
     if (kind) await add(`${item.id.split('/')[1]}/${f.path}`, `${item.dir}/${f.path}`, 'components', kind);
   }
@@ -183,7 +269,7 @@ if (COVER) card.media.portrait = COVER;
 card.game.engine = opts.engine;
 card.hosting = lock.hosting.assets === 'library' ? { assets: 'library' } : { assets: 'github', github: lock.hosting.github };
 if (HARBOR) {
-  card.tools = JSON.parse(await readFile(at('components/template-harbor/templates/tools.json'), 'utf8'));
+  card.tools = JSON.parse(await readFile(path.join(harborTemplateRoot, 'templates/tools.json'), 'utf8'));
   if (opts.engine === 'three') {
     card.name = card.name.replace('（遊戲範本）', '（3D 遊戲範本）');
     card.game.tags.push(4191); // 3D, after the shared gameplay tags.
@@ -192,11 +278,11 @@ if (HARBOR) {
   }
 }
 
-const contextDir = HARBOR ? 'components/template-harbor/templates/contexts' : `${CARD}/contexts`;
+const contextDir = HARBOR ? path.join(harborTemplateRoot, 'templates/contexts') : at(CARD, 'contexts');
 const contextFiles = HARBOR ? ['harbormaster.json', 'harbormaster.preset.json']
-  : existsSync(at(contextDir)) ? (await readdir(at(contextDir))).filter((f) => f.endsWith('.json')).sort() : [];
+  : existsSync(contextDir) ? (await readdir(contextDir)).filter((f) => f.endsWith('.json')).sort() : [];
 if (contextFiles.length) await mkdir(path.join(out, 'contexts'), { recursive: true });
-for (const file of contextFiles) await cp(at(contextDir, file), path.join(out, 'contexts', file));
+for (const file of contextFiles) await cp(path.join(contextDir, file), path.join(out, 'contexts', file));
 // cards/harbor/README.md documents the repository card, not the card itself.
 for (const file of ['definition.md', 'welcome.md', 'intro.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
 for (const file of card.game.promoImages || []) {
@@ -220,4 +306,12 @@ for (const [name, value] of [['hearthroom.lock', lock], ['assets-manifest', asse
   const validate = ajv.getSchema(`https://hearthroom.github.io/components/contracts/schemas/${name}.schema.json`);
   if (!validate(value)) throw new Error(`${name}: ${JSON.stringify(validate.errors)}`);
 }
-console.log(JSON.stringify({ out, card: CARD, engine: opts.engine, hosting: opts.hosting, commit, assets: Object.keys(assets) }));
+console.log(JSON.stringify({
+  out,
+  card: CARD,
+  engine: opts.engine,
+  hosting: opts.hosting,
+  commit: headBySource.official,
+  ...(headBySource.community ? { communityCommit: headBySource.community } : {}),
+  assets: Object.keys(assets),
+}));

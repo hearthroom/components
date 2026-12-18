@@ -1,0 +1,45 @@
+{
+  "id": "ai_2",
+  "name": "3 號席",
+  "preset": "contexts/ai_2.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": [
+    "night_act",
+    "day_speak",
+    "day_vote"
+  ],
+  "input": {
+    "schema": {
+      "type": "object",
+      "required": [
+        "seatId",
+        "role",
+        "task",
+        "record"
+      ],
+      "properties": {
+        "seatId": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "record": {
+          "type": "array"
+        }
+      }
+    },
+    "maxBytes": 32768
+  },
+  "contextBudget": 16000,
+  "maxOutputTokens": 320
+}

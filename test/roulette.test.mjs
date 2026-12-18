@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, hashState } from '../components/game-core/src/index.mjs';
-import { roulette, seatVars, safeMove, RULES, TOOL, STEP } from '../cards/roulette/rules.mjs';
+import { roulette, seatVars, safeMove, matchTitles, topQuote, RULES, TOOL, STEP } from '../cards/roulette/rules.mjs';
 
 const ok = (r) => (assert.ok(r.ok, r.error), r);
 const fresh = (seed = 'roulette') => createGame(roulette, {}, { seed });
 const human = (seats = 2) => [{ id: 's1', kind: 'human' }, ...['s2', 's3', 's4'].slice(0, seats - 1).map((id) => ({ id, kind: 'bot', model: 'm-' + id }))];
-const move = (shootTarget, useItem = 'none', quip = '') => ({ useItem, shootTarget, quip });
+const move = (shootTarget, quip = '') => ({ shootTarget, quip });
 // Play whoever is current with a legal move until fn says stop.
 function play(g, stop, pick = (s) => safeMove(s)) {
   for (let i = 0; i < 400 && !stop(g.state); i++) {
@@ -25,7 +25,7 @@ test('dealing seats players and loads a public 2 live, 4 blank first round', () 
   assert.deepEqual(s.loaded, { live: 2, blank: 4 });
   assert.equal(s.chamber.length, 6);
   assert.equal(s.chamber.filter(Boolean).length, 2);
-  assert.ok(s.seats.every((x) => x.hp === RULES.hearts && x.item === null), 'no items in round one');
+  assert.ok(s.seats.every((x) => x.hp === RULES.hearts), 'full hearts');
   assert.equal(s.current, 's1');
   assert.equal(s.spectating, false);
 });
@@ -73,45 +73,100 @@ test('turn ownership: the model cannot move for the player and the player cannot
   assert.equal(g.dispatch('take_turn', move('s3'), { source: 'model' }).ok, false, 'no such seat');
 });
 
-test('an empty chamber reloads; items arrive from round two, one each, never stacked', () => {
+test('an empty chamber reloads with a public 5 or 6 shell load and no items', () => {
   const g = fresh('reload');
   ok(g.dispatch('deal', { seats: [{ id: 's2', kind: 'bot' }, { id: 's3', kind: 'bot' }, { id: 's4', kind: 'bot' }] }));
   play(g, (s) => s.round >= 2 || s.phase === 'result');
   assert.notEqual(g.state.phase, 'result', 'seed reaches the case');
   const s = g.state;
-  const total = s.loaded.live + s.loaded.blank;
-  assert.ok([6, 5].includes(total));
-  for (const x of s.seats.filter((y) => y.hp > 0)) assert.ok(['magnifier', 'eject'].includes(x.item));
+  assert.ok([6, 5].includes(s.loaded.live + s.loaded.blank));
+  assert.ok(s.seats.every((x) => !('item' in x)), 'no seat holds an item');
+  assert.ok(!('peek' in s));
 });
 
-test('the magnifier shows the shell to its holder only, then the same seat decides', () => {
-  const g = fresh('peek');
+test('a move is a target and a quip only; an item argument is refused', () => {
+  const g = fresh('move');
   ok(g.dispatch('deal', { seats: [{ id: 's2', kind: 'bot' }, { id: 's3', kind: 'bot' }] }));
-  play(g, (s) => (s.round >= 2 && s.seats.find((x) => x.id === s.current).item === 'magnifier') || s.phase === 'result');
-  assert.notEqual(g.state.phase, 'result', 'seed reaches the case');
-  const who = g.state.current;
-  const other = who === 's2' ? 's3' : 's2';
-  const shell = g.state.chamber[0];
-  ok(g.dispatch('take_turn', move('self', 'magnifier'), { source: 'model' }));
-  assert.equal(g.state.current, who, 'still deciding');
-  assert.equal(seatVars(g.state, who).peeked, shell ? 'live' : 'blank');
-  assert.equal(seatVars(g.state, other).peeked, undefined);
-  assert.equal(g.dispatch('take_turn', move('self', 'magnifier'), { source: 'model' }).ok, false, 'used up');
+  assert.deepEqual(Object.keys(TOOL.schema.properties).sort(), ['quip', 'shootTarget']);
+  assert.equal(g.dispatch('take_turn', { ...move('s3'), useItem: 'none' }, { source: 'model' }).ok, false);
+  assert.ok(!('item' in seatVars(g.state, 's2')));
 });
 
-test('eject discards the shell in public and the same seat still shoots', () => {
-  const g = fresh('eject');
+// Shoot yourself while the next shell is a blank, otherwise the next seat: blanks in a row on yourself.
+const daredevil = (s) => (s.chamber[0] === 0 ? move('self') : safeMove(s));
+
+test('two blanks on yourself in a row raise a combo and keep the best streak', () => {
+  const g = fresh('combo');
   ok(g.dispatch('deal', { seats: [{ id: 's2', kind: 'bot' }, { id: 's3', kind: 'bot' }] }));
-  play(g, (s) => (s.round >= 2 && s.chamber.length > 1 && s.seats.find((x) => x.id === s.current).item === 'eject') || s.phase === 'result');
-  assert.notEqual(g.state.phase, 'result', 'seed reaches the case');
-  const fired = g.state.fired.live + g.state.fired.blank;
-  const r = ok(g.dispatch('take_turn', move('s3', 'eject'), { source: 'model' }));
-  assert.ok(r.events.some((e) => e.type === 'item' && e.item === 'eject' && typeof e.live === 'boolean'));
-  assert.ok(r.events.some((e) => e.type === 'shot'));
-  assert.equal(g.state.fired.live + g.state.fired.blank, fired + 2);
+  const combos = [];
+  for (let i = 0; i < 200 && g.state.phase === 'turn'; i++) {
+    const r = ok(g.dispatch('take_turn', daredevil(g.state), { source: 'model' }));
+    combos.push(...r.events.filter((e) => e.type === 'combo'));
+  }
+  assert.ok(combos.length, 'seed reaches a streak');
+  assert.ok(combos.every((e) => e.streak >= 2));
+  for (const x of g.state.seats) {
+    const mine = combos.filter((e) => e.by === x.id).map((e) => e.streak);
+    if (mine.length) assert.equal(x.stats.bestSelfStreak, Math.max(...mine));
+    else assert.ok(x.stats.bestSelfStreak <= 1);
+  }
 });
 
-test('seat vars never carry the chamber order or anyone else\'s peek', () => {
+test('a blank on yourself at even odds or worse counts as a bold blank', () => {
+  const g = fresh('bold');
+  ok(g.dispatch('deal', { seats: [{ id: 's2', kind: 'bot' }, { id: 's3', kind: 'bot' }, { id: 's4', kind: 'bot' }] }));
+  const want = {};
+  for (let i = 0; i < 300 && g.state.phase === 'turn'; i++) {
+    const s = g.state;
+    const live = s.loaded.live - s.fired.live, left = s.chamber.length;
+    const m = daredevil(s);
+    if (m.shootTarget === 'self' && live * 2 >= left) want[s.current] = (want[s.current] || 0) + 1;
+    ok(g.dispatch('take_turn', m, { source: 'model' }));
+  }
+  assert.ok(Object.keys(want).length, 'seed reaches the case');
+  for (const x of g.state.seats) assert.equal(x.stats.boldBlanks, want[x.id] || 0);
+});
+
+test('a seat that quipped and went out in the same round is marked', () => {
+  const g = fresh('mouth');
+  ok(g.dispatch('deal', { seats: [{ id: 's2', kind: 'bot' }, { id: 's3', kind: 'bot' }, { id: 's4', kind: 'bot' }] }));
+  const quipRound = {}, want = {};
+  for (let i = 0; i < 300 && g.state.phase === 'turn'; i++) {
+    const s = g.state;
+    const round = s.round, by = s.current;
+    const say = i % 2 === 0;
+    const before = Object.fromEntries(s.seats.map((x) => [x.id, x.hp]));
+    ok(g.dispatch('take_turn', move(safeMove(s).shootTarget, say ? '來啊' : ''), { source: 'model' }));
+    if (say) quipRound[by] = round;
+    for (const x of g.state.seats) if (before[x.id] > 0 && x.hp <= 0) want[x.id] = quipRound[x.id] === round;
+  }
+  assert.ok(Object.values(want).some(Boolean), 'seed reaches the case');
+  for (const x of g.state.seats) assert.equal(x.diedAfterQuip, !!want[x.id]);
+});
+
+test('every seat gets one result title and the loudest quote prefers a live shot', () => {
+  const seat = (id, stats, extra = {}) => ({ id, hp: 0, diedAfterQuip: false, quote: '', quoteLive: false, quoteAt: 0,
+    stats: { shotsAtOthers: 0, hitsOnOthers: 0, selfShots: 0, selfBlanks: 0, selfStreak: 0, bestSelfStreak: 0, boldBlanks: 0, ...stats }, ...extra });
+  const s = { winner: 's4', seats: [
+    seat('s1', { bestSelfStreak: 2, selfShots: 2 }, { diedAfterQuip: true, quote: '看好了', quoteLive: true, quoteAt: 3 }),
+    seat('s2', { bestSelfStreak: 3, selfShots: 3 }, { quote: '再來', quoteAt: 9 }),
+    seat('s3', { boldBlanks: 1, selfShots: 1 }),
+    seat('s4', { hitsOnOthers: 2, shotsAtOthers: 3 }, { hp: 1 }),
+  ] };
+  assert.deepEqual(matchTitles(s), { s1: 'bigMouth', s2: 'gambler', s3: 'lucky', s4: 'sharpshooter' });
+  s.seats[3].stats = { ...s.seats[3].stats, hitsOnOthers: 0 };
+  s.seats[2].stats = { ...s.seats[2].stats, boldBlanks: 0 };
+  assert.equal(matchTitles(s).s4, 'survivor');
+  assert.equal(matchTitles(s).s3, 'steady');
+  s.seats[2].stats.selfShots = 0;
+  assert.equal(matchTitles(s).s3, 'cautious');
+  assert.deepEqual(topQuote(s), { seat: 's1', text: '看好了' });
+  s.seats[0].quote = '';
+  assert.deepEqual(topQuote(s), { seat: 's2', text: '再來' });
+  assert.equal(topQuote({ seats: [seat('s1', {})] }), null);
+});
+
+test('seat vars never carry the chamber order', () => {
   const g = fresh('leak');
   ok(g.dispatch('deal', { seats: [{ id: 's1', kind: 'bot' }, { id: 's2', kind: 'bot' }, { id: 's3', kind: 'bot' }] }));
   for (let i = 0; i < 60 && g.state.phase === 'turn'; i++) {
@@ -120,10 +175,8 @@ test('seat vars never carry the chamber order or anyone else\'s peek', () => {
       const text = JSON.stringify(seatVars(s, id));
       assert.ok(!text.includes('chamber'), 'no chamber key');
       assert.ok(!/\[(?:[01],)+[01]\]/.test(text), 'no shell sequence');
-      if (s.peek && s.peek.seat !== id) assert.ok(!text.includes('peeked'));
     }
-    const me = s.seats.find((x) => x.id === s.current);
-    ok(g.dispatch('take_turn', me.item === 'magnifier' && !s.peek ? move('self', 'magnifier') : safeMove(s), { source: 'model' }));
+    ok(g.dispatch('take_turn', safeMove(s), { source: 'model' }));
   }
   for (const step of Object.values(roulette.steps)) assert.equal(step.replay, 'none');
 });
@@ -158,10 +211,68 @@ test('the fallback is a legal shot for the current AI seat only', () => {
 test('quips are capped and the replay reaches the same hash', async () => {
   const g = fresh('replay');
   ok(g.dispatch('deal', { seats: human(3) }));
-  ok(g.dispatch('shoot', move('s2', 'none', '我先開一槍試試看')));
+  ok(g.dispatch('shoot', move('s2', '我先開一槍試試看')));
   play(g, (s) => s.phase === 'result', (s) => ({ ...safeMove(s), quip: 'x'.repeat(40) }));
   assert.ok(g.state.seats.every((x) => x.lastQuip.length <= RULES.quipMax));
   assert.equal(await hashState(g.replay(g.log())), await hashState(g.state));
   ok(g.dispatch('lobby', {}));
   assert.equal(g.state.phase, 'lobby');
+});
+
+test('each round keeps the shells revealed so far, in order', () => {
+  const g = fresh('revealed');
+  ok(g.dispatch('deal', { seats: human(2) }));
+  assert.deepEqual(g.state.revealed, []);
+  let round = g.state.round;
+  const seen = [];
+  play(g, (s) => s.phase !== 'turn' || s.round !== round || seen.length >= 3, (s) => {
+    seen.push(s.chamber[0]);
+    return safeMove(s);
+  });
+  if (g.state.round === round) assert.deepEqual(g.state.revealed, seen);
+  play(g, (s) => s.phase !== 'turn' || s.round >= 2);
+  round = g.state.round;
+  assert.ok(g.state.revealed.length <= g.state.loaded.live + g.state.loaded.blank);
+  assert.equal(g.state.revealed.filter((x) => x === 1).length, g.state.fired.live);
+  assert.equal(g.state.revealed.filter((x) => x === 0).length, g.state.fired.blank);
+});
+
+test('what a seat turn really sends matches that seat context input schema, and the card declares its tool', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { CONTEXT, SEATS, STYLE_PLAY } = await import('../cards/roulette/rules.mjs');
+  const card = JSON.parse(readFileSync(new URL('../cards/roulette/card.json', import.meta.url), 'utf8'));
+  assert.deepEqual(card.tools, [TOOL]);
+  const stored = new Map();
+  const sent = [];
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    history: { capabilities: () => ({ available: true }), list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }) },
+    save: { keys: () => [...stored.keys()], get: (k) => stored.get(k), set: async (k, v) => stored.set(k, v), remove: async (k) => stored.delete(k) },
+    batch: { open: async () => ({ batchId: 'local' }), close: async () => ({ settled: true }) },
+    context: {
+      instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }),
+      run: async (id, vars, o) => {
+        sent.push({ id, vars, o });
+        return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { shootTarget: 'self', quip: '來啊' } } };
+      },
+    },
+  };
+  const g = createGame(roulette, sdk, { seed: 'schema' });
+  assert.equal(await g.save.startNew('schema'), true);
+  ok(g.dispatch('deal', { seats: SEATS.map((id) => ({ id, kind: 'bot', model: 'm', persona: 'p' })), spectating: true }));
+  for (let i = 0; i < 4 && g.state.phase === 'turn'; i++) {
+    const r = await g.turn.run([{ step: CONTEXT[g.state.current], input: { language: 'zh-Hant', heckle: i ? '快點' : '', style: STYLE_PLAY.gambler } }]);
+    assert.equal(r.rows.at(-1).status, 'applied', JSON.stringify(r.rows.at(-1)));
+  }
+  assert.ok(sent.length >= 2);
+  for (const { id, vars, o } of sent) {
+    const decl = JSON.parse(readFileSync(new URL(`../cards/roulette/contexts/${id}.json`, import.meta.url), 'utf8'));
+    const { properties, required } = decl.input.schema;
+    for (const k of Object.keys(vars)) assert.ok(k in properties, `${id} sends ${k}, which its schema does not allow`);
+    for (const k of required) assert.ok(k in vars, `${id} requires ${k}, which is not sent`);
+    assert.ok(properties.style.enum.includes(vars.style));
+    assert.equal(o.tool, TOOL.name);
+    assert.ok(decl.tools.includes(o.tool));
+  }
 });
