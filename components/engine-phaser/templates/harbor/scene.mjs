@@ -1,7 +1,7 @@
 // Minimal playable Phaser template: the harbor game on a 6×6 grid.
 // Tap a neighbouring tile to sail there; tap the dock to sell. Everything drawn
 // here is read from game.state; taps only call ctx.dispatch.
-import { SIZE, DOCK, crateCells } from '../../../template-harbor/src/harbor.mjs';
+import { SIZE, DOCK, crateCells } from '../../../../cards/harbor/harbor.mjs';
 
 const DIRS = [['n', 0, -1], ['s', 0, 1], ['e', 1, 0], ['w', -1, 0]];
 const WEATHER_TINT = { calm: 0x1d4e6b, fog: 0x4a5560, storm: 0x2b2440 };

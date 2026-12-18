@@ -13,24 +13,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: components
+      - uses: actions/checkout@v4
+        with:
+          repository: hearthroom/components-community
+          path: components-community
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run check:dist
-      - run: npm run replay:browser
-      - run: npm run smoke:card
-  synth:
-    # dist/adaptive_synth.wasm is committed so cards and the CLI never need Rust;
-    # rebuilding it here with the pinned toolchain proves it matches the source.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Rebuild the synthesizer
-        run: bash scripts/build-synth.sh
-      - name: The committed wasm matches the source
-        run: |
-          sha256sum components/adaptive-music/dist/adaptive_synth.wasm
-          git diff --exit-code -- components/adaptive-music/dist/adaptive_synth.wasm
+          cache-dependency-path: components/package-lock.json
+      - working-directory: components
+        run: npm ci
+      - working-directory: components
+        run: npm test
+      - working-directory: components
+        run: npm run check:dist
+      - working-directory: components
+        run: npm run replay:browser
+      - working-directory: components
+        run: npm run smoke:card

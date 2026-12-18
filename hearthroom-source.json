@@ -16,19 +16,6 @@
     "components/engine-phaser",
     "components/engine-three",
     "components/engine-godot",
-    "components/template-harbor",
-    "components/game-barrier",
-    "components/virtual-input",
-    "components/ai-player-roster",
-    "components/game-hud-kit",
-    "components/multi-context-table",
-    "components/game-turn-ux",
-    "components/ai-judge",
-    "components/sfx-synth",
-    "components/game-rng-kit",
-    "components/chat-check-roll",
-    "components/game-juice",
-    "components/particle-fx",
-    "components/rpg-sheet-kit"
+    "components/multi-context-table"
   ]
 }

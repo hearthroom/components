@@ -1,6 +1,16 @@
 # Hearthroom official components
 
-This repository contains the shared game-card contracts and the source catalog for official components. Pin the repository commit when consuming a contract.
+This repository contains the shared game-card contracts and the stable official core catalog:
+
+- `official/game-core` — rules engine, deterministic replay, and save core
+- `official/engine-phaser` — Phaser 2D engine adapter
+- `official/engine-three` — Three.js 3D engine adapter
+- `official/engine-godot` — Godot engine adapter
+- `official/multi-context-table` — isolated multi-AI memory table
+
+All other reusable components (UI kits, input helpers, judges, narrators, templates, audio/FX) live and iterate in the [community source (`hearthroom/components-community`)](https://github.com/hearthroom/components-community). The 5 core components also have matching entries on the same SemVer line in `components-community`; day-to-day iteration happens there, and stable releases are manually promoted here via `node scripts/promote-from-community.mjs <name>@<version>`.
+
+Pin the repository commit when consuming a contract.
 
 | Card or source file | Contract |
 | --- | --- |

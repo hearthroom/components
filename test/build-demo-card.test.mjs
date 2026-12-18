@@ -20,7 +20,7 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
   for (const [engine, hosting] of [['phaser', 'library'], ['three', 'github']]) {
     const out = join(dir, engine);
     execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/minimal', '--engine', engine,
-      '--hosting', hosting, '--repo', 'example/minimal', '--barrier', 'official', '--out', out], { cwd: root });
+      '--hosting', hosting, '--repo', 'example/minimal', '--out', out], { cwd: root });
 
     const card = read(join(out, 'card.json'));
     assert.deepEqual(card.game.tags, seed.game.tags, 'tags are the author\'s own');
@@ -59,7 +59,7 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     const lock = read(join(out, 'hearthroom.lock.json'));
     const ids = lock.components.map((c) => c.id);
     assert.deepEqual(ids, [...ids].sort());
-    assert.ok(ids.includes('official/game-barrier'));
+    assert.ok(ids.includes('community/game-barrier'));
     for (const c of lock.components) {
       const cached = readFileSync(join(out, '.hearthroom/component-manifests', c.manifestSha256 + '.json'));
       assert.equal(sha256(cached), c.manifestSha256, c.id + ' manifest cache matches the lock');
@@ -83,18 +83,18 @@ test('a card reusing the harbor media folder is refused', (t) => {
     '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /own library folder/);
 });
 
-test('a DOM card with extra official components gets them in the lock and as boot keys, and no engine', (t) => {
+test('a DOM card with extra community components gets them in the lock and as boot keys, and no engine', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'card-build-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/extras', '--engine', 'dom',
-    '--hosting', 'library', '--barrier', 'official', '--out', dir], { cwd: root });
+    '--hosting', 'library', '--out', dir], { cwd: root });
   const card = read(join(dir, 'card.json'));
   assert.equal(card.game.engine, 'dom');
   const manifest = read(join(dir, 'assets/manifest.json'));
   const boot = Object.entries(manifest.assets).filter(([, a]) => a.group === 'boot').map(([k]) => k).sort();
   assert.deepEqual(boot, ['ai-player-roster', 'barrier', 'core', 'virtual-input']);
   const ids = read(join(dir, 'hearthroom.lock.json')).components.map((c) => c.id);
-  assert.deepEqual(ids, ['official/ai-player-roster', 'official/game-barrier', 'official/game-core', 'official/virtual-input']);
+  assert.deepEqual(ids, ['community/ai-player-roster', 'community/game-barrier', 'community/virtual-input', 'official/game-core']);
   assert.ok(read(join(dir, 'rules.json')).rules[0].replace.includes('/*hr:engine*/"dom"/*/hr:engine*/'));
   assert.ok(!existsSync(join(dir, 'build.json')), 'build settings stay out of the card');
   assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'), readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8'), 'card page intro copied');
@@ -106,7 +106,7 @@ test('build.json may only name official or community components that exist', (t)
   cpSync(join(root, 'test/fixtures/cards/minimal'), dir, { recursive: true });
   writeFileSync(join(dir, 'build.json'), JSON.stringify({ components: ['official/nope'] }));
   assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'dom',
-    '--hosting', 'library', '--barrier', 'official', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /official\/nope/);
+    '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /official\/nope/);
   writeFileSync(join(dir, 'build.json'), JSON.stringify({ components: ['community/nope'] }));
   assert.throws(() => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', dir.slice(root.length), '--engine', 'dom',
     '--hosting', 'library', '--out', join(dir, 'out')], { cwd: root, stdio: 'pipe' }), /community\/nope/);

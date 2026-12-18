@@ -1,6 +1,6 @@
 {
   "components": [
-    "official/virtual-input",
-    "official/ai-player-roster"
+    "community/virtual-input",
+    "community/ai-player-roster"
   ]
 }

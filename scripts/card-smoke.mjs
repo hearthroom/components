@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const communityRoot = process.env.HEARTHROOM_COMMUNITY_COMPONENTS_DIR || path.resolve(root, '..', 'components-community');
 const types = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 const chrome = process.env.CHROME || ({
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -27,13 +28,17 @@ for (const card of cards) {
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const fixed = {
-    '/smoke.html': 'test/card/smoke.html', '/barrier.html': 'test/barrier/barrier.html', '/barrier/index.mjs': 'components/game-barrier/dist/index.mjs',
-    '/phaser-resize.html': 'test/engine/phaser-resize.html', '/engine-phaser/index.mjs': 'components/engine-phaser/dist/index.mjs',
-    '/engine-phaser/phaser.esm.min.js': 'components/engine-phaser/dist/phaser.esm.min.js',
-    '/real-core.html': 'test/barrier/real-core.html', '/game-core/index.mjs': 'components/game-core/dist/index.mjs',
-    '/fixture.mjs': 'components/game-core/conformance/fixture.mjs',
+    '/smoke.html': path.join(root, 'test/card/smoke.html'),
+    '/barrier.html': path.join(root, 'test/barrier/barrier.html'),
+    '/barrier/index.mjs': path.join(communityRoot, 'components/game-barrier/dist/index.mjs'),
+    '/phaser-resize.html': path.join(root, 'test/engine/phaser-resize.html'),
+    '/engine-phaser/index.mjs': path.join(root, 'components/engine-phaser/dist/index.mjs'),
+    '/engine-phaser/phaser.esm.min.js': path.join(root, 'components/engine-phaser/dist/phaser.esm.min.js'),
+    '/real-core.html': path.join(root, 'test/barrier/real-core.html'),
+    '/game-core/index.mjs': path.join(root, 'components/game-core/dist/index.mjs'),
+    '/fixture.mjs': path.join(root, 'components/game-core/conformance/fixture.mjs'),
   }[pathname];
-  const file = fixed ? path.join(root, fixed) : path.join(work, pathname.replace(/^\/gh\//, '/'));
+  const file = fixed || path.join(work, pathname.replace(/^\/gh\//, '/'));
   if (!fixed && !file.startsWith(work + path.sep)) { res.writeHead(403).end(); return; }
   try {
     const body = await readFile(file);

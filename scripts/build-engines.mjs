@@ -20,8 +20,6 @@ await build({ ...common, entryPoints: [at('components/engine-three/src/entry.mjs
 await build({ ...common, entryPoints: [at('components/engine-phaser/src/adapter.mjs')], outfile: at('components/engine-phaser/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/engine-godot/src/entry.mjs')], outfile: at('components/engine-godot/dist/index.mjs') });
 await build({ ...common, entryPoints: [at('components/engine-godot/templates/starter/index.mjs')], outfile: at('components/engine-godot/dist/templates/starter.mjs') });
-await build({ ...common, entryPoints: [at('components/template-harbor/src/harbor.mjs')], outfile: at('components/template-harbor/dist/harbor.mjs') });
-await build({ ...common, entryPoints: [at('components/game-barrier/src/index.mjs')], outfile: at('components/game-barrier/dist/index.mjs') });
 // Library components: one self-contained module each, because the media library gives
 // every file its own URL and a relative import would not resolve.
 for (const [name, { entry, copy = [] }] of Object.entries(LIBRARIES)) {
@@ -72,7 +70,7 @@ async function packedPaths(dir, manifest) {
   return [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-for (const name of ['engine-phaser', 'engine-three', 'engine-godot', 'template-harbor', 'game-barrier', ...Object.keys(LIBRARIES)]) {
+for (const name of ['engine-phaser', 'engine-three', 'engine-godot', ...Object.keys(LIBRARIES)]) {
   const dir = at('components', name);
   // A library gets its manifest when it is ready to publish; until then only its dist is built.
   if (!await stat(path.join(dir, 'component.json')).then(() => true, () => false)) continue;

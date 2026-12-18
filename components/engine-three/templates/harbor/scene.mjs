@@ -1,4 +1,4 @@
-import { SIZE, DOCK, crateCells } from '../../../template-harbor/src/harbor.mjs';
+import { SIZE, DOCK, crateCells } from '../../../../cards/harbor/harbor.mjs';
 import { beacon, ocean, coast, model, ripples, tug } from './harbor-art.mjs';
 
 const DIRS = [

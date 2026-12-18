@@ -1,6 +1,14 @@
 # Contributing to the official source
 
-The official source holds the components the Hearthroom team maintains: the game core, the engine adapters and the components built on them. A component merged here is listed in the catalog on the Games page under the official source.
+The official source holds only the 5 stable core components: `game-core`, `engine-phaser`, `engine-three`, `engine-godot`, and `multi-context-table`. All other components belong in [`hearthroom/components-community`](https://github.com/hearthroom/components-community).
+
+Day-to-day development of the 5 core components also happens in `hearthroom/components-community` on the same SemVer version line. Once a core component release tag is verified there, maintainers manually promote that exact tag into this repository with:
+
+```bash
+node scripts/promote-from-community.mjs <name>@<version>
+```
+
+The promotion script copies the tagged component directory, rewrites only `id` and core dependency prefixes (`community/*` → `official/*`), verifies byte-for-byte `dist/*` SHA-256 identity, and updates `hearthroom-index.json`.
 
 ## Requirements
 
@@ -34,11 +42,13 @@ The team then reviews the code: design, compatibility with the game core and exi
 
 ## Submitting
 
-1. Fork this repository, add your folder under `components/` and list it in `hearthroom-source.json`.
-2. From the repository root, run `hearthroom component submit --to official components/<name>`. It checks the package and its catalog dependencies, then updates `component.json` and `hearthroom-index.json`; commit both with your files.
-3. Open a pull request and fill in the template: build steps, licenses and credits for bundled files, the reason for the rating, and the tests you ran.
+For new components or feature iterations, submit a pull request to [`hearthroom/components-community`](https://github.com/hearthroom/components-community) (see its `AGENTS.md` and `CONTRIBUTING.md`).
 
-After the pull request is merged and the version is approved for release, an upstream maintainer tags the release commit `<name>@<version>`.
+For promoting a verified core release from `components-community` into this repository:
+
+1. Run `node scripts/promote-from-community.mjs <name>@<version>` and verify `npm test`, `npm run check:dist`, and `hearthroom component pack --check --catalog --target official --base "$(git rev-parse origin/main)"`.
+2. Open a pull request with the `Promoted-From:` trailer emitted by the script.
+3. After the pull request is merged, an upstream maintainer tags the release commit `<name>@<version>`.
 
 ## New versions
 
