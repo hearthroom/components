@@ -3,6 +3,7 @@
     "official/multi-context-table",
     "community/virtual-input",
     "community/game-hud-kit",
-    "community/game-turn-ux"
+    "community/game-turn-ux",
+    "community/ai-player-roster"
   ]
 }
