@@ -4,7 +4,7 @@ This component (`official/multi-context-table`) puts several AI characters at on
 
 Under the hood, each AI seat runs on its own declared context (`history: "append"`) with a match-scoped `instanceKey`, receiving only new events allowed by its channel whitelist. Table state is plain JSON that lives directly inside `official/game-core` state and updates inside command `apply(draft)` handlers with full save and replay support. It touches no DOM and makes no network requests.
 
-**When to use it**: Use it whenever two or more AI characters need separate secrets, team-only chat, turn-by-turn decisions, or post-game memory review. Pairs with `official/game-core`, `official/game-turn-ux`, and optionally `official/ai-player-roster`. Skip it if all game information is public or your card uses a single shared AI context.
+**When to use it**: Use it whenever two or more AI characters need separate secrets, team-only chat, turn-by-turn decisions, or post-game memory review. Pairs with `official/game-core`, `community/game-turn-ux`, and optionally `community/ai-player-roster`. Skip it if all game information is public or your card uses a single shared AI context.
 
 ![Four AI seats receiving shared broadcasts while keeping separate private memories with official/multi-context-table.](media/cover.webp)
 
@@ -107,10 +107,25 @@ const def = {
 
 assertAllStepsIsolated(def.steps);
 
-// When running a turn with official/game-turn-ux:
+// When running a turn with community/game-turn-ux:
 game.dispatch('begin_turn', { actor: 'seat_5' }, { source: 'system' });
 const table = attachTable(game.state.table);
 await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
+```
+
+## Two input modes and prompt caching
+
+- **Delta (default, `input: 'delta'`)**: the context sets `history: "append"`. Each call sends only the events this seat has not seen, and the platform keeps the seat's own history.
+- **Snapshot (`input: 'snapshot'`)**: the context sets `history: "none"`. Each call sends everything this seat could see this match. Use it when a seat calls several tools (night action, speech, vote): the platform sends only the step's own tool, so a delta history stops matching the cache whenever the tool changes.
+
+The component lays a snapshot out as `brief` (fixed all match: role, persona, rules), `chronicle` (visible events, only ever appended to) and `now` (what changes each turn: the task, living seats, `unseen` new lines). The platform sorts input keys before sending; these three top-level keys sort in that order and your keys live inside them, so they cannot jump ahead. A seat's next request starts exactly like its previous one, and routes with prompt caching bill that part at the cached rate. When old events are evicted, the chronicle's first line moves only every 24 events, flagged by `now.olderOmitted`. Nothing to configure.
+
+```js
+steps[`speak_${ctx}`] = defineTableStep({
+  context: ctx, tool: 'day_speak', purpose: 'An AI seat speaks', input: 'snapshot',
+  brief: (s, _input, { seatId }) => ({ role: s.roles[seatId], persona: s.personas[seatId] }),
+  now: (s) => ({ task: 'speak', day: s.day }),
+});
 ```
 
 ## API
@@ -136,7 +151,8 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 | `recordTurnCursor(seatId, lastSeenSeq, { source })` | Advances `seatId`'s read cursor monotonically within events visible to `seatId`; requires `source` and advances only when `source === 'model'` |
 | `beginSeatTurn(seatId)`, `getActiveSeat()`, `requireActiveSeat()`, `endSeatTurn({ advanceCursor? })`, `advanceCursor(seatId)` | Binds the acting AI seat in state so model tools cannot spoof another seat, advances the cursor only on committed model turns (pass `advanceCursor: false` on fallback), and lets `endSeatTurn` close quietly on self-elimination or unbound fallback |
 | `buildVars(seatId, extra?)` | Builds plain-JSON `vars` with `seatId`, `runId`, `instanceKey`, `alive`, `aliveSeats`, `cursor`, `lastSeenSeq`, `evictedThroughSeq`, `deltaTruncated`, `delta`, and card-provided `extra` (rejects author-secret and unsafe prototype keys) |
-| `buildTurnStep(seatId, { step, input?, actorLabel? })` | Builds `{ step, input?, instance, actorLabel }` for `official/game-turn-ux` and `game.turn.run`; throws on human or eliminated seats |
+| `buildSeatInput(seatId, { brief?, now?, row?, chronicleStep? })` | Builds snapshot input `{ brief, chronicle, now }`: `chronicle` is the events the seat could see (up to elimination; `row` shapes each line), `now` adds `alive`, `aliveSeats` and `unseen`; author-secret keys are refused here too |
+| `buildTurnStep(seatId, { step, input?, actorLabel? })` | Builds `{ step, input?, instance, actorLabel }` for `community/game-turn-ux` and `game.turn.run`; throws on human or eliminated seats |
 | `getPrivateTranscript(seatId, opts?)` | Returns chronological events visible to `seatId` (up to elimination) for post-game review (`opts`: `privateOnly`, `kinds`, `round`, `phase`) |
 | `publicView()` | Returns a public-only projection (public events, votes, seat status) safe for UI and `game-core` `project(state)` without exposing private channels or notes |
 | `eliminateSeat(seatId)` | Marks a seat eliminated: stops future deltas and turn steps while keeping its transcript up to elimination |
@@ -149,12 +165,12 @@ await turnUx.execute([table.buildTurnStep('seat_5', { step: 'wolf_night' })]);
 
 | Export | Description |
 |---|---|
-| `defineTableStep(options)` | Creates a `game-core` `StepDef` locked to `channel: 'context'` and `replay: 'none'`, wiring `vars` and `fallback` to `TableState` (uses `activeSeat` for single-step turns, pass explicit `seatId` for multi-step `game.turn.plan([stepA, stepB])`; `fallback` degrades without throwing) |
+| `defineTableStep(options)` | Creates a `game-core` `StepDef` (with `input: 'snapshot'`, pass `brief` and `now` and `vars` comes from `buildSeatInput`) locked to `channel: 'context'` and `replay: 'none'`, wiring `vars` and `fallback` to `TableState` (uses `activeSeat` for single-step turns, pass explicit `seatId` for multi-step `game.turn.plan([stepA, stepB])`; `fallback` degrades without throwing) |
 | `deriveRunId(seed, matchNo?)` | Deterministically derives a server-safe `runId` from `seed` and match number so consecutive matches never collide |
 | `redactTableState(tableState)` | Standalone shortcut for `attachTable(tableState).publicView()` |
 | `validateSeatTarget(target, allowedSeatIds, options?)` | Checks that a target is alive, allowed, and non-self, falling back deterministically via `ctx.rng` (or `'abstain'` / `'first'`) |
-| `seatsFromRoster(rosterState, { runId?, channelsForSeat? })` | Converts `official/ai-player-roster` `getState()` into `TableSeatConfig[]` (skips empty seats and omits `promptVars`) |
-| `assertContextConfig(contextDecl, stepDef?)`, `assertAllStepsIsolated(steps)` | Asserts in tests that `contextDecl.history === 'append'` and every step in `def.steps` sets `replay: 'none'` |
+| `seatsFromRoster(rosterState, { runId?, channelsForSeat? })` | Converts `community/ai-player-roster` `getState()` into `TableSeatConfig[]` (skips empty seats and omits `promptVars`) |
+| `assertContextConfig(contextDecl, stepDef?)`, `assertAllStepsIsolated(steps)` | Asserts in tests that `contextDecl.history` fits the step (`'append'` for delta steps, `'none'` for snapshot steps) and every step in `def.steps` sets `replay: 'none'` |
 | `makeInstanceKey(runId, seatId)`, `DEFAULT_LIMITS`, `FORBIDDEN_VAR_KEYS`, `TABLE_STATE_VERSION` | Collision-free server-safe `instanceKey` builder (`^[A-Za-z0-9_-]{1,64}$`) and constants |
 
 ### State size bounds
