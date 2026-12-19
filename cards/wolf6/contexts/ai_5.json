@@ -2,7 +2,16 @@
   "id": "ai_5",
   "name": "AI 5",
   "preset": "contexts/ai_5.preset.json",
-  "history": "none",
+  "history": {
+    "from": "channel",
+    "select": {
+      "audience": [
+        "public",
+        "ai_5"
+      ]
+    },
+    "render": "{{text}}"
+  },
   "assembly": "platform",
   "playerLore": "deny",
   "playerPersona": "omit",
@@ -19,24 +28,16 @@
     "schema": {
       "type": "object",
       "required": [
-        "brief",
-        "chronicle",
-        "now"
+        "task"
       ],
       "properties": {
-        "brief": {
-          "type": "object"
-        },
-        "chronicle": {
-          "type": "array"
-        },
-        "now": {
-          "type": "object"
+        "task": {
+          "type": "string"
         }
       }
     },
     "maxBytes": 65536
   },
-  "contextBudget": 32000,
+  "contextBudget": 128000,
   "maxOutputTokens": 320
 }

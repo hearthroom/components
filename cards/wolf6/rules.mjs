@@ -62,8 +62,10 @@ export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up
 // playerSpeech fits a dictated paragraph; the page shows the count and refuses to send past it.
 export const LIMITS = { speech: 90, playerSpeech: 500, note: 60, reason: 40, say: 60 };
 // The table cuts any text past maxTextChars (240 by default) without an error, so it is raised to
-// the longest speech. Long speeches push the oldest events out sooner under maxStateBytes.
-const TABLE_LIMITS = { maxEvents: 400, maxStateBytes: 44 * 1024, maxTextChars: LIMITS.playerSpeech };
+// the longest speech. The seats' memory is the card stream, not these events: they are for the
+// screen and the rules, and must hold a whole round between two AI calls, since an event evicted
+// before the next call never reaches the stream.
+const TABLE_LIMITS = { maxEvents: 400, maxStateBytes: 48000, maxTextChars: LIMITS.playerSpeech };
 // A table keeps the limits it was made with, so a game saved before a change gets the current
 // ones before the next match starts and before the player speaks.
 const fitLimits = (s) => { Object.assign(s.table.limits, TABLE_LIMITS); };
@@ -699,9 +701,14 @@ export function makeWolf(T) {
   // each call carries the seat's whole chronicle for the match, only the events that seat could
   // see. The table lays the input out as brief (fixed all match), chronicle (append-only) and now
   // (this turn), so a seat's next request starts like its previous one and the cached prefix is reused.
-  const chronicleRow = (e) => {
-    const target = e.target ?? e.action?.target ?? null;
-    return { day: e.round, phase: e.phase, channel: e.channel, from: e.speaker, kind: e.kind, ...(e.text ? { text: e.text } : {}), ...(target ? { target } : {}) };
+  // One event as one line of a seat's record: day, phase, the channel when it is not public, who,
+  // what kind, the seat it points at, the words. A line, not JSON: the key names repeated on
+  // every row were most of a long match's record.
+  // A vote names its seat in the action; a vote for nobody reads "-> none".
+  const recordLine = (e) => {
+    const where = e.channel === 'public' ? '' : ` [${e.channel}]`;
+    const target = e.target ?? e.action?.target ?? (e.kind === 'vote' ? 'none' : null);
+    return `D${e.round} ${e.phase}${where} ${e.speaker} ${e.kind}${target ? ` -> ${target}` : ''}${e.text ? `: ${e.text}` : ''}`;
   };
   function seatBrief(s, seatId) {
     const role = s.secret.roles[seatId];
@@ -735,10 +742,8 @@ export function makeWolf(T) {
   for (const ctx of AI_CONTEXTS) {
     for (const task of Object.keys(TASK_TOOL)) {
       steps[`${task}_${ctx}`] = T.defineTableStep({
-        context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task], input: 'snapshot',
-        brief: (s, _input, { seatId }) => seatBrief(s, seatId),
+        context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task], input: 'channel',
         now: (s, _input, { seatId }) => seatNow(s, seatId, task),
-        row: chronicleRow,
         // No automatic fallback: a seat that fails stops the table, and the player chooses to
         // retry, switch that seat's model, or skip (the card then plays autoMove).
       });
@@ -766,7 +771,14 @@ export function makeWolf(T) {
         ctx: lobbyCtx, cast: {}, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false,
         campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null, secret: freshSecret(),
       };
-      s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: TABLE_LIMITS });
+      s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: TABLE_LIMITS, channel: true });
+      return s;
+    },
+    // The seats' memory: the table writes into the conversation's card stream, and saves, loads
+    // and new games move the stream with the game. Without the stream a seat keeps its own calls.
+    channel: T.tableChannel({ row: recordLine }),
+    branch: (s, { execution, channels }) => {
+      tableOf(s).branchRun(T.deriveRunId(execution), { rotate: !channels });
       return s;
     },
     // Everything the page or a non-table step may read: never roles, picks, potions or open votes.
@@ -802,9 +814,12 @@ export function makeWolf(T) {
             campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null,
           });
           s.secret = { ...freshSecret(), roles };
+          // A table saved before the stream records nowhere: the next match starts on a stream one.
+          if (!s.table.channel) s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: TABLE_LIMITS, channel: true });
           fitLimits(s);
           const t = tableOf(s);
           t.resetRun(T.deriveRunId(s.seed, s.match), seatRows(s, roles));
+          for (const id of seats) if (id !== human) t.pushBrief(id, { seatId: id, ...seatBrief(s, id) });
           const wolves = seats.filter((id) => isWolf(roles[id]));
           say(t, s, 'deal', { channel: 'wolves', text: `The wolves are ${wolves.map((id) => `${label(id)} (${roles[id]})`).join(', ')}.`, action: { kind: 'pack' } });
           startNight(s, t, rng);
