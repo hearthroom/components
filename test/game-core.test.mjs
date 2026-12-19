@@ -1746,29 +1746,34 @@ test('1.0.6: crash between step i completion and step i+1 persistBeforeSend on a
 
   const game = createGame(definition(), f.sdk, { seed: 'coalesce-recover' });
   const quoted = await game.turn.plan([{ step: 'resolve' }, { step: 'resolve' }]);
-  await assert.rejects(
-    game.turn.run(quoted, { maxCharge: quoted.maxCharge }),
-    (err) => err?.code === 'NETWORK',
-  );
+  // 1.2.0: a save that fails with NETWORK before step 1 is sent no longer throws out of the
+  // turn. Step 0 stays applied and step 1 stops, retryable, because it was never sent.
+  const result = await game.turn.run(quoted, { maxCharge: quoted.maxCharge });
+  assert.deepEqual(result.rows.map((r) => [r.status, r.error ?? null]), [['applied', null], ['stopped', 'NETWORK']]);
   assert.equal(runs, 1); // Step 1 was never sent
   assert.equal(game.locked, null);
+  assert.equal(game.state.value, 3);
+  assert.ok(game.turn.retryable(), 'the step that was not sent can be retried');
 
-  // Fresh reopen after crash clears: restore + manual resume preserves step 0 without re-sending it
+  // Fresh reopen: step 0 is kept and is not sent again.
   f.sdk.save.set = origWrite;
+  await game.save.checkpoint();
   let replayRuns = 0;
   f.sdk.context.run = async (_id, _vars, opts) => {
     replayRuns += 1;
-    assert.equal(opts.idempotencyKey, step0Key);
-    return { ...model(3), callId: step0CallId };
+    assert.notEqual(opts.idempotencyKey, step0Key, 'step 0 is not sent again');
+    const callId = f.admit(_vars);
+    f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.length + 1, callId, settled: true });
+    return { ...model(3), callId };
   };
   const reopened = createGame(definition(), f.sdk, { seed: 'coalesce-recover' });
   assert.equal(await reopened.save.restore(), true);
-  assert.equal((await reopened.turn.resume()).rows[0].status, 'applied');
-  const recovered = await reopened.turn.resume({ manual: true });
-  assert.equal(replayRuns, 0);
-  assert.deepEqual(recovered.rows.map((r) => r.status), ['applied', 'stopped']);
-  assert.equal(recovered.rows[1].error, 'confirmation_required');
   assert.equal(reopened.state.value, 3);
+  assert.equal(reopened.locked, null);
+  const retried = await reopened.turn.retry();
+  assert.equal(retried.rows.at(-1).status, 'applied', JSON.stringify(retried.rows));
+  assert.equal(replayRuns, 1);
+  assert.equal(reopened.state.value, 6);
   assert.equal(reopened.locked, null);
 });
 
