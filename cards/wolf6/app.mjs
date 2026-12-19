@@ -39,7 +39,6 @@ const CAST_MS = 2000, SLOW_MS = 20000, DAWN_MS = 1200, ARROW_MS = 2000, PAUSE_MS
 const NOTES_KEY = 'wolf6:notes';
 const SETUP_KEY = 'wolf6:setup';
 const MUTE_KEY = 'wolf6:muted';
-const MODELS_KEY = 'wolf6:models';
 const SVGNS = 'http://www.w3.org/2000/svg';
 
 const el = (tag, cls, text) => {
@@ -216,6 +215,7 @@ export async function play(sdk, manifest) {
   let stage = 'back';           // back | role | night | dawn | day | vote | reveal | end
   let setup = { players: 9, level: 'standard' };
   try { setup = { ...setup, ...JSON.parse(localStorage.getItem(SETUP_KEY) || '{}') }; } catch { /* private mode */ }
+  delete setup.mixed; // models are set per seat in the lobby now
   if (!BOARDS[setup.players]) setup.players = 9;
   if (!BOARDS[setup.players][setup.level]) setup.level = levelsFor(setup.players)[0];
   let prefer = 'random', pickerOpen = false;
@@ -234,9 +234,7 @@ export async function play(sdk, manifest) {
   let watch = { key: '', since: 0 }; // when the table last moved while an AI seat is up
   let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
   const sound = blips();
-  // Model names per AI context for this match (mixed models), kept on this device only.
-  let seatModels = (() => { try { return JSON.parse(localStorage.getItem(MODELS_KEY) || 'null'); } catch { return null; } })() || { runId: null, names: {} };
-  let modelsBusy = false;
+  let modelsBusy = false, modelsFailed = false;
   let modelPickerOpen = false;
   let advice = null;          // { key, busy, out, failed }
 
@@ -262,7 +260,12 @@ export async function play(sdk, manifest) {
   // Notes and seat model labels belong to the match, not to the table's current run: a load moves
   // the run, the match stays the same.
   const MATCH = () => matchKey(T, s0());
-  const modelOf = (id) => (seatModels.runId === MATCH() ? seatModels.names[s0().ctx?.[id]] : '') || '';
+  // A seat's model as the table shows it: the full name with its lane, and the first word of
+  // the name for the small seat card. Labels change only outside the night, so a model switched
+  // for a seat acting at night does not tell the table who acted.
+  let shownModels = {};
+  const modelOf = (id) => shownModels[s0().ctx?.[id]]?.full || '';
+  const modelShortOf = (id) => shownModels[s0().ctx?.[id]]?.short || '';
   const lineup = (n, level) => {
     const b = boardOf(n, level);
     return ROLE_ORDER.filter((r) => b[r]).map((r) => (b[r] > 1 ? `${b[r]} ${roleName(r)}` : roleName(r))).join(t.listSep);
@@ -349,8 +352,8 @@ export async function play(sdk, manifest) {
   const pendingSpeech = () => s0().table.events.some((e) => e.seq > shownSeq && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
   const caughtUp = () => !typing && !nextEntry() && Date.now() >= pauseUntil;
 
-  // Per-seat model picker from community/ai-player-roster: opens the series-grouped catalog
-  // for a single failed AI context without mounting the pre-game lobby.
+  // Each AI context's model, from community/ai-player-roster: the platform keeps it per seat,
+  // so it holds across matches and loads. The lobby lists it; a failed seat can switch it.
   const seatRoster = createRoster({
     sdk,
     locale: lang,
@@ -362,8 +365,22 @@ export async function play(sdk, manifest) {
     defaultActiveBots: AI_CONTEXTS.length,
     slots: AI_CONTEXTS.map((id) => ({ seatId: id, contextId: id, allowHuman: false })),
     personas: [],
+    onChange: () => { if (stage !== 'night') showModels(); mark(); },
   });
   sdk.on('dispose', () => seatRoster.unmount());
+  const seatModel = (ctx) => seatRoster.getState().seats.find((x) => x.seatId === ctx) || null;
+  function showModels() {
+    const seats = seatRoster.getState().seats.filter((x) => x.kind === 'bot');
+    // When every seat follows the chat model, the cards would all say the same thing.
+    const anyOwn = seats.some((x) => x.modelId);
+    shownModels = {};
+    for (const x of seats) {
+      if (!x.modelName) continue;
+      const full = x.modelLane ? `${x.modelName} · ${x.modelLane}` : x.modelName;
+      shownModels[x.seatId] = { full, short: anyOwn ? x.modelName.split(/\s+/)[0] : '' };
+    }
+  }
+  void seatRoster.syncFromHost().catch(() => {});
 
   // One status bar for every AI turn: thinking, cooldown, progress check, and failures with
   // Retry, Switch model and Skip. dismissible: false so closing it cannot start the next turn.
@@ -454,54 +471,23 @@ export async function play(sdk, manifest) {
     modelPickerOpen = true;
     mark();
     try {
-      const picked = await seatRoster.pickModel(ctx, { title });
-      // At night the seat stays unnamed, so its new model is not shown on the table either.
-      if (picked?.ok && !secret) {
-        const label = picked.modelId ? (picked.lane ? `${picked.modelName} · ${picked.lane}` : picked.modelName) : '';
-        const names = { ...(seatModels.runId === MATCH() ? seatModels.names : {}) };
-        if (label) names[ctx] = label; else delete names[ctx];
-        seatModels = { runId: MATCH(), names };
-        saveModels();
-      }
+      // At night the seat stays unnamed; its new label waits for the day (showModels).
+      await seatRoster.pickModel(ctx, { title });
     } finally {
       modelPickerOpen = false;
       mark();
     }
   }
-  const saveModels = () => { try { localStorage.setItem(MODELS_KEY, JSON.stringify(seatModels)); } catch { /* private mode */ } };
-  // Mixed models: one model per series first, so neighbours differ as much as the catalogue
-  // allows. Choices persist per account, so every deal sets or clears them.
-  async function applyModels() {
-    const ctxs = SEATS().filter((id) => id !== ME()).map((id) => s0().ctx[id]);
-    seatModels = { runId: MATCH(), names: {} };
-    if (!live() || !sdk.context?.setModel) return;
-    modelsBusy = true; mark();
-    try {
-      if (setup.mixed) {
-        const list = await sdk.context.models(ctxs[0]);
-        const groups = {};
-        for (const m of list?.models ?? []) (groups[m.series || m.family || m.vendor || m.id] ||= []).push(m);
-        const series = Object.values(groups).sort(() => Math.random() - 0.5);
-        const order = [...series.map((g) => g[0]), ...series.flatMap((g) => g.slice(1))];
-        if (order.length) {
-          for (const [i, ctx] of ctxs.entries()) {
-            const m = order[i % order.length];
-            await sdk.context.setModel(ctx, m.id);
-            seatModels.names[ctx] = m.lane ? `${m.name} · ${m.lane}` : m.name;
-          }
-        }
-      } else {
-        // Choices persist per account, so read them back from the platform, not this device.
-        const picked = await Promise.all(AI_CONTEXTS.map((ctx) => sdk.context.models(ctx).then((r) => (r?.selected ? ctx : null), () => null)));
-        for (const ctx of picked.filter(Boolean)) await sdk.context.setModel(ctx, '').catch(() => {});
-      }
-    } catch (e) {
-      console.warn('Mixed models could not be set', e?.message || e);
-    } finally {
-      modelsBusy = false;
-      saveModels();
-      mark();
-    }
+  // Lobby: one AI context per seat after the player's. The picker is called first thing in the
+  // click, as the stage's own picker needs.
+  function pickSeatModel(i, opener) {
+    void seatRoster.pickModel(AI_CONTEXTS[i], { title: fill(t.seatModelTitle, { n: i + 1 }), opener });
+  }
+  async function allSeatModels(run) {
+    if (modelsBusy) return;
+    modelsBusy = true; modelsFailed = false; mark();
+    try { modelsFailed = !(await run())?.ok; } catch { modelsFailed = true; }
+    finally { modelsBusy = false; mark(); }
   }
   // The advisor: its own context, given only what the player's seat can see. It runs when the
   // player is asked to speak or vote, and on request; never while it is already running.
@@ -618,7 +604,8 @@ export async function play(sdk, manifest) {
     mark();
   }
   function startDawn() {
-    stage = 'dawn'; dawnAt = Date.now(); aliveView = null; target = null;
+    stage = 'dawn'; dawnAt = Date.now(); aliveView = null;
+    showModels(); target = null;
     hud.showBanner(fill(t.dayOf, { n: nightDay }));
     juice((s0().secret.log.at(-1)?.died?.length ?? 0) ? 'dawn:death' : 'dawn:safe');
     void game.save.checkpoint().catch(() => {});
@@ -662,7 +649,6 @@ export async function play(sdk, manifest) {
     stage = 'role';
     advice = null;
     void game.save.checkpoint().catch(() => {});
-    void applyModels();
     mark();
   }
   function act(cmd, args) {
@@ -727,7 +713,7 @@ export async function play(sdk, manifest) {
   function primary() {
     const s = s0();
     if (stage === 'back') return { label: t.cardBack, on: true, fn: deal };
-    if (stage === 'role') return { label: fill(t.startNight, { n: 1 }), on: !modelsBusy, fn: startNight };
+    if (stage === 'role') return { label: fill(t.startNight, { n: 1 }), on: true, fn: startNight };
     if (stage === 'night') {
       const here = nightHere();
       if (here === 'wolves') return { label: target ? fill(t.confirmKill, { seat: name(target) }) : t.tapSeat, on: !!target && !overLimit(),
@@ -921,7 +907,7 @@ export async function play(sdk, manifest) {
       dress(box, id);
       const av = button('hr-wf-avatar', '', () => tapSeat(id));
       av.dataset.fk = 'av-' + id;
-      av.setAttribute('aria-label', [name(id), p?.[0], alive ? st.text : deadShort(id), tag ? t[MARK_KEY[tag]] : ''].filter(Boolean).join('，'));
+      av.setAttribute('aria-label', [name(id), p?.[0], alive ? st.text : deadShort(id), tag ? t[MARK_KEY[tag]] : '', id !== ME() ? modelOf(id) : ''].filter(Boolean).join('，'));
       // Badges sit on the card itself, so every layout keeps them in the same corners.
       av.append(el('span', 'hr-wf-no', String(no(id))));
       if (s.sheriff === id && stage !== 'back') av.append(el('span', 'hr-wf-badge', t.badgeShort));
@@ -932,6 +918,8 @@ export async function play(sdk, manifest) {
       if (!alive) av.append(el('span', 'hr-wf-dead', deadShort(id)));
       const parts = [av];
       parts.push(el('span', 'hr-wf-name', id === ME() ? t.you : p?.[0] || name(id)));
+      const short = id !== ME() && stage !== 'back' ? modelShortOf(id) : '';
+      if (short) { const ml = el('span', 'hr-wf-model', short); ml.setAttribute('aria-hidden', 'true'); parts.push(ml); }
       parts.push(st.text ? el('span', 'hr-wf-status', st.text) : el('span', 'hr-wf-status mark' + (tag ? ' ' + tag : ''), tag ? t[MARK_KEY[tag]] : ''));
       box.replaceChildren(...parts);
     }
@@ -1410,6 +1398,40 @@ export async function play(sdk, manifest) {
     }
     return row;
   }
+  function seatTable() {
+    const box = el('div', 'hr-wf-seatmodels');
+    box.setAttribute('aria-busy', String(modelsBusy));
+    const head = el('div', 'hr-wf-seatmodels__head');
+    head.append(el('p', 'hr-wf-castlabel', t.aiSeats), el('span', 'hr-wf-seatmodels__count', String(setup.players - 1)));
+    const all = el('div', 'hr-wf-seatmodels__all');
+    for (const [label, run] of [[t.followAll, () => seatRoster.clearSeatModels()], [t.shuffleModels, () => seatRoster.randomizeSeatModels()]]) {
+      const b = button('hr-wf-btn hr-wf-seatmodels__btn', modelsBusy ? t.modelsSetting : label, () => allSeatModels(run));
+      if (modelsBusy) b.setAttribute('aria-disabled', 'true');
+      all.append(b);
+    }
+    box.append(head, all);
+    if (modelsFailed) box.append(el('p', 'hr-wf-rule hr-wf-seatmodels__fail', t.modelsFailed));
+    const list = el('ul', 'hr-wf-seatmodels__list');
+    for (let i = 0; i < setup.players - 1; i++) {
+      const m = seatModel(AI_CONTEXTS[i]);
+      const li = el('li', '');
+      const b = button('hr-wf-seatmodel', '', () => pickSeatModel(i, b));
+      const sub = !m?.modelId ? t.seatFollow : m.thinkingDepth ? fill(t.seatDepth, { depth: m.thinkingDepth }) : '';
+      const nameRow = el('span', 'hr-wf-seatmodel__name');
+      nameRow.append(el('span', 'hr-wf-seatmodel__model', m?.modelName || ''));
+      if (m?.modelLane) nameRow.append(el('span', 'hr-wf-seatmodel__lane', m.modelLane));
+      const text = el('span', 'hr-wf-seatmodel__text');
+      text.append(nameRow);
+      if (sub) text.append(el('span', 'hr-wf-seatmodel__sub', sub));
+      b.append(el('span', 'hr-wf-seatmodel__no', fill(t.aiSeatNo, { n: i + 1 })), text);
+      b.setAttribute('aria-label', [fill(t.seatModelTitle, { n: i + 1 }), m?.modelName, m?.modelLane, sub].filter(Boolean).join('，'));
+      if (modelsBusy) b.setAttribute('aria-disabled', 'true');
+      li.append(b);
+      list.append(li);
+    }
+    box.append(list, el('p', 'hr-wf-rule', t.seatsNote));
+    return box;
+  }
   function paintIntro() {
     intro.hidden = !(stage === 'back' || stage === 'role');
     if (intro.hidden) { intro.replaceChildren(); return; }
@@ -1429,12 +1451,12 @@ export async function play(sdk, manifest) {
         el('p', 'hr-wf-lineup', fill(t.lineup, { n: setup.players, list: lineup(setup.players, setup.level) })),
         el('p', 'hr-wf-rule', winRule(setup.players) + (hasSheriff(setup.players) ? ' ' + t.sheriffRule : '')));
       const toggles = el('div', 'hr-wf-chips');
-      for (const [k, label] of [['mixed', t.setupMixed], ['advisor', t.setupAdvisor]]) {
+      for (const [k, label] of [['advisor', t.setupAdvisor]]) {
         const b = button('hr-wf-chipbtn' + (setup[k] ? ' on' : ''), `${setup[k] ? '✓ ' : ''}${label}`, () => { setup[k] = !setup[k]; mark(); });
         b.setAttribute('aria-pressed', String(!!setup[k]));
         toggles.append(b);
       }
-      info.append(toggles, el('p', 'hr-wf-rule', setup.mixed ? t.modelHintMixed : t.modelHintSame));
+      info.append(toggles, seatTable());
       const pick = button('hr-wf-btn hr-wf-btn--link', fill(t.rolePick, { role: prefer === 'random' ? t.roleRandom : roleName(prefer) }), () => { pickerOpen = !pickerOpen; mark(); });
       pick.setAttribute('aria-expanded', String(pickerOpen));
       info.append(pick, button('hr-wf-btn hr-wf-btn--link', `${t.savesBtn} ›`, () => openSaves()));
@@ -1464,9 +1486,7 @@ export async function play(sdk, manifest) {
         list.append(li);
       }
       info.append(el('p', 'hr-wf-castlabel', t.tonightCast), list);
-      const go = button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', modelsBusy ? t.modelsSetting : fill(t.startNight, { n: 1 }), () => { if (!modelsBusy) startNight(); });
-      if (modelsBusy) go.setAttribute('aria-disabled', 'true');
-      foot.append(go);
+      foot.append(button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', fill(t.startNight, { n: 1 }), startNight));
     }
     stageWrap.append(card, info);
     body.append(stageWrap);
