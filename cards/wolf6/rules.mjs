@@ -743,7 +743,10 @@ export function makeWolf(T) {
     for (const task of Object.keys(TASK_TOOL)) {
       steps[`${task}_${ctx}`] = T.defineTableStep({
         context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task], input: 'channel',
-        now: (s, _input, { seatId }) => seatNow(s, seatId, task),
+        // A table off the stream (a match saved before it, or a host without it) sends each seat
+        // the events since its last turn, and its brief every turn: its history keeps the earlier
+        // turns. A whole record every turn would pile up in that history, about three times faster.
+        now: (s, _input, { seatId }) => ({ ...seatNow(s, seatId, task), ...(s.table.channel ? {} : { brief: { seatId, ...seatBrief(s, seatId) } }) }),
         // No automatic fallback: a seat that fails stops the table, and the player chooses to
         // retry, switch that seat's model, or skip (the card then plays autoMove).
       });
@@ -831,7 +834,15 @@ export function makeWolf(T) {
         sources: ['system'],
         schema: { type: 'object', additionalProperties: false, required: ['seatId'], properties: { seatId: { enum: ALL_SEATS } } },
         validate: (s, { seatId }) => (seatId !== s.human && current(s)?.seat === seatId ? null : 'That seat is not up'),
-        apply(s, { seatId }) { tableOf(s).beginSeatTurn(seatId); return [{ type: 'turn' }]; },
+        apply(s, { seatId }) {
+          const t = tableOf(s);
+          // A match saved before the stream switched to per-turn input: its seats move once to
+          // new instances that start from the first event, so no seat gets the record twice
+          // (once in its old calls, once again from the start).
+          if (!s.table.channel && !s.table.runId.endsWith('_d')) t.branchRun(`${s.table.runId}_d`, { rotate: true });
+          t.beginSeatTurn(seatId);
+          return [{ type: 'turn' }];
+        },
       },
       night_act: aiCommand('night', 'night_act', true),
       night_auto: aiCommand('night', 'night_act', false),

@@ -33,6 +33,12 @@
       "properties": {
         "task": {
           "type": "string"
+        },
+        "brief": {
+          "type": "object"
+        },
+        "delta": {
+          "type": "array"
         }
       }
     },

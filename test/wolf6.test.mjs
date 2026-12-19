@@ -15,6 +15,9 @@ const fresh = (seed = 'wolf') => createGame(def, {}, { seed });
 const deal = (g, players = 6, level = 'easy', prefer = 'random') => ok(g.dispatch('deal', { players, level, prefer, lang: 'en' }));
 const roles = (g) => g.state.secret.roles;
 const human = (g) => g.state.human;
+// A seat's input on the stream is the turn alone; without it, brief, chronicle and now.
+const seatOf = (vars) => vars.seatId ?? vars.brief?.seatId;
+const turnOf = (vars) => vars.now ?? vars;
 const findRole = (g, pred, skip = []) => aliveIds(g.state).find((id) => pred(roles(g)[id]) && !skip.includes(id));
 
 // Play one AI move the way the card does before the AI turn is wired: bind the seat, apply its fallback.
@@ -425,9 +428,9 @@ test('what a seat turn really sends matches that seat context input schema', asy
       instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }),
       run: async (id, vars, o) => {
         sent.push({ id, vars, o });
-        const { seatId } = vars;
+        const seatId = seatOf(vars);
         const role = g.state.secret.roles[seatId];
-        const target = vars.aliveSeats.find((x) => x !== seatId);
+        const target = turnOf(vars).aliveSeats.find((x) => x !== seatId);
         const args = o.tool === 'night_act' ? { action: isWolf(role) ? 'kill' : role === 'seer' ? 'check' : 'pass', target: role === 'witch' ? 'none' : target, say: '', note: 'n' }
           : o.tool === 'day_speak' ? { speech: 's', suspect: target, claim: 'none', check: 'none', result: 'none', explode: false, note: 'n' } : o.tool === 'choose_seat' ? { target: 'none', note: '' } : { target, reason: 'r' };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
@@ -448,11 +451,15 @@ test('what a seat turn really sends matches that seat context input schema', asy
   assert.ok(new Set(sent.map((x) => x.o.tool)).size >= 3, 'night, speech and vote all ran');
   for (const { id, vars, o } of sent) {
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url), 'utf8'));
-    for (const k of decl.input.schema.required) assert.ok(k in vars, `${id} requires ${k}, which is not sent`);
+    for (const k of decl.input.schema.required ?? []) assert.ok(k in vars, `${id} requires ${k}, which is not sent`);
+    for (const [k, v] of Object.entries(vars)) {
+      const want = decl.input.schema.properties[k]?.type;
+      if (want) assert.equal(want === 'array' ? Array.isArray(v) : typeof v === (want === 'object' ? 'object' : want), true, `${id}: ${k} is a ${want}`);
+    }
     assert.ok(decl.tools.includes(o.tool));
     assert.ok(Buffer.byteLength(JSON.stringify(vars)) <= decl.input.maxBytes);
-    assert.equal(o.instance, g.state.table.seats.find((x) => x.seatId === vars.seatId).instanceKey);
-    assert.equal(g.state.ctx[vars.seatId], id, 'each seat answers through its own context');
+    assert.equal(o.instance, g.state.table.seats.find((x) => x.seatId === seatOf(vars)).instanceKey);
+    assert.equal(g.state.ctx[seatOf(vars)], id, 'each seat answers through its own context');
   }
 });
 
@@ -469,8 +476,8 @@ test('a round of AI votes runs as one plan: each seat through its own context, a
     context: {
       instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }), quoteMany: async (r) => r.map(() => ({ maxCharge: 5 })),
       run: async (id, vars, o) => {
-        sent.push({ id, seat: vars.seatId, tool: o.tool });
-        return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { target: vars.candidates[0], reason: 'r' } } };
+        sent.push({ id, seat: seatOf(vars), tool: o.tool });
+        return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { target: turnOf(vars).candidates[0], reason: 'r' } } };
       },
     },
   };
@@ -582,9 +589,9 @@ test('synthetic SDK failure switch: seat A fails -> switch model on that seat on
           return { callId, status: 'failed', text: '', charged: 0, settled: true, toolCall: null };
         }
         transcript.push({ role: 'assistant', seq, callId, status: 'complete', settled: true, charged: 1 });
-        const target = vars.aliveSeats.find((x) => x !== vars.seatId);
+        const target = turnOf(vars).aliveSeats.find((x) => x !== seatOf(vars));
         const args = o.tool === 'day_speak'
-          ? { speech: `Speech from ${vars.seatId}`, suspect: target ?? 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: 'ok' }
+          ? { speech: `Speech from ${seatOf(vars)}`, suspect: target ?? 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: 'ok' }
           : { target: target ?? 'none', reason: 'r' };
         return { callId, status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
       },
