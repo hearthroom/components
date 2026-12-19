@@ -92,6 +92,15 @@ const seatList = { enum: [...ALL_SEATS, 'none'] };
 export const aliveIds = (s) => s.seats.filter((id) => !s.out.includes(id));
 
 /** Who is asked to act now: { seat, kind, why } or null. Night answers read the secret: never show an AI seat then. */
+/**
+ * Which match the page's own records (notes, seat model labels) belong to: the runId the deal
+ * gave the table. The table's runId moves on a load and when a match saved before the stream
+ * moves its seats, but the match is the same one. null before the first deal.
+ */
+export function matchKey(T, s) {
+  return s.match >= 1 ? T.deriveRunId(s.seed, s.match) : null;
+}
+
 export function current(s) {
   if (s.phase === 'night') return s.secret.pending.length ? { seat: s.secret.pending[0], kind: 'night', why: s.night.step } : null;
   if (s.phase !== 'day' || !s.step) return null;

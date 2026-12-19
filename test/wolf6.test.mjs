@@ -6,7 +6,7 @@ import * as T from '../components/multi-context-table/src/index.mjs';
 import { withChannel, estimateTokens } from '../components/game-core/test/support/channel-sdk.mjs';
 import {
   makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions,
-  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS,
+  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS, matchKey,
 } from '../cards/wolf6/rules.mjs';
 
 const def = makeWolf(T);
@@ -729,4 +729,24 @@ test('a long player speech reaches the table whole, also in a game saved before 
     const said = g.state.table.events.filter((e) => e.speaker === human(g) && e.kind === 'speech').at(-1);
     assert.equal(said?.text, long, `${name}: the table keeps the whole speech`);
   }
+});
+
+test('the page keys a match by its deal, so a load or an old table moving its seats keeps the player\'s notes', () => {
+  const g = fresh('match-key');
+  deal(g, 9, 'standard', 'villager');
+  const key = matchKey(T, g.state);
+  // Notes saved before the stream were keyed by the deal's runId; the key must still find them.
+  assert.equal(key, g.state.table.runId);
+  // A load from a save slot starts a new execution and the table takes a new runId.
+  const loaded = def.branch(structuredClone(g.state), { execution: 'load-1', channels: true });
+  assert.notEqual(loaded.table.runId, g.state.table.runId);
+  assert.equal(matchKey(T, loaded), key);
+  // A match saved before the stream moves its seats once on its first AI turn.
+  const old = createGame({ ...def, initial: () => { const s = structuredClone(g.state); delete s.table.channel; return s; } }, {}, { seed: 'match-key' });
+  run(old, (s) => current(s)?.seat !== s.human);
+  const before = old.state.table.runId;
+  aiStep(old);
+  assert.notEqual(old.state.table.runId, before);
+  assert.equal(matchKey(T, old.state), key);
+  assert.equal(matchKey(T, fresh('lobby').state), null, 'no match before the first deal');
 });

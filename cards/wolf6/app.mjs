@@ -6,7 +6,7 @@
 // The rules run the day as a queue of steps; the page only paces it: typing, the vote reveal
 // and the dawn banner hold the next AI turn until the player has seen what came before.
 // AI turns go through one async seam, aiTurn(): the only place that changes when the AI turn is wired.
-import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars, LIMITS } from './rules.mjs';
+import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars, LIMITS, matchKey } from './rules.mjs';
 import { WOLF_UI, wolfLocale, fill } from './copy.mjs';
 import css from './style.mjs';
 
@@ -259,7 +259,10 @@ export async function play(sdk, manifest) {
   // The hook point for sound and effects: card:flip, night:start, dawn:safe, dawn:death,
   // vote:placed, vote:reveal, explode, shot, claw, match:end.
   const juice = (key) => { if (!muted) sound.play(key); };
-  const modelOf = (id) => (seatModels.runId === s0().table.runId ? seatModels.names[s0().ctx?.[id]] : '') || '';
+  // Notes and seat model labels belong to the match, not to the table's current run: a load moves
+  // the run, the match stays the same.
+  const MATCH = () => matchKey(T, s0());
+  const modelOf = (id) => (seatModels.runId === MATCH() ? seatModels.names[s0().ctx?.[id]] : '') || '';
   const lineup = (n, level) => {
     const b = boardOf(n, level);
     return ROLE_ORDER.filter((r) => b[r]).map((r) => (b[r] > 1 ? `${b[r]} ${roleName(r)}` : roleName(r))).join(t.listSep);
@@ -269,7 +272,7 @@ export async function play(sdk, manifest) {
   // ---- the player's own notes: tags, top suspect and draft. Kept on this device only, per match;
   // they never go into the game state or any AI input.
   function loadNotes() {
-    const runId = s0().table.runId;
+    const runId = MATCH();
     if (notes.runId === runId) return;
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(NOTES_KEY)); } catch { /* private mode */ }
@@ -455,9 +458,9 @@ export async function play(sdk, manifest) {
       // At night the seat stays unnamed, so its new model is not shown on the table either.
       if (picked?.ok && !secret) {
         const label = picked.modelId ? (picked.lane ? `${picked.modelName} · ${picked.lane}` : picked.modelName) : '';
-        const names = { ...(seatModels.runId === s0().table.runId ? seatModels.names : {}) };
+        const names = { ...(seatModels.runId === MATCH() ? seatModels.names : {}) };
         if (label) names[ctx] = label; else delete names[ctx];
-        seatModels = { runId: s0().table.runId, names };
+        seatModels = { runId: MATCH(), names };
         saveModels();
       }
     } finally {
@@ -470,7 +473,7 @@ export async function play(sdk, manifest) {
   // allows. Choices persist per account, so every deal sets or clears them.
   async function applyModels() {
     const ctxs = SEATS().filter((id) => id !== ME()).map((id) => s0().ctx[id]);
-    seatModels = { runId: s0().table.runId, names: {} };
+    seatModels = { runId: MATCH(), names: {} };
     if (!live() || !sdk.context?.setModel) return;
     modelsBusy = true; mark();
     try {
@@ -652,7 +655,7 @@ export async function play(sdk, manifest) {
     if (!r.ok) return;
     juice('card:flip');
     shownSeq = 0; typing = null; aliveView = null;
-    notes = { runId: s0().table.runId, tags: {}, suspect: null, draft: '', memo: {}, acts: [] }; saveNotes();
+    notes = { runId: MATCH(), tags: {}, suspect: null, draft: '', memo: {}, acts: [] }; saveNotes();
     personId = null; sideTab = null;
     input.value = '';
     seatKey = '';
