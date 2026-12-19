@@ -118,7 +118,8 @@ export async function play(sdk, manifest) {
   headText.append(phaseEl, subEl);
   const steps = el('ol', 'hr-wf-steps');
   const advBtn = button('hr-wf-advbtn', '', () => { sideTab = shownTab() === 'advisor' ? 'all' : 'advisor'; mark(); });
-  head.append(headText, steps, advBtn);
+  const savesBtn = button('hr-wf-advbtn hr-wf-savesbtn', '', () => openSaves());
+  head.append(headText, steps, advBtn, savesBtn);
   const board = el('div', 'hr-wf-board');
   const table = el('section', 'hr-wf-table');
   const seatsBox = el('div', 'hr-wf-seats');
@@ -186,7 +187,9 @@ export async function play(sdk, manifest) {
     await Promise.all(['core', 'barrier', 'virtual-input', 'game-hud-kit', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
-  const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed() });
+  // Save slots (game-core 1.1.0): one autosave per conversation, copies the player keeps,
+  // each named the way the header names that moment.
+  const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: saveLabel } });
 
   // ---- view state that is not game state
   const reduced = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -346,6 +349,7 @@ export async function play(sdk, manifest) {
     onStatusChange: () => mark(),
     onSwitchModel: () => openSeatModels(),
     onSkip: () => skipSeat(),
+    onOpenSlots: () => openSaves(),
   });
   const removeBanner = turnUx.renderBanner(main);
   sdk.on('dispose', () => { removeBanner(); turnUx.dispose(); });
@@ -758,6 +762,7 @@ export async function play(sdk, manifest) {
     const alive = SEATS().filter(aliveShown).length;
     subEl.textContent = s.n ? fill(t.subLine, { n: s.n, level: t['level' + cap(s.level || 'standard')], alive })
       + (s.sheriff && stage !== 'back' ? ' · ' + fill(t.subSheriff, { seat: name(s.sheriff) }) : '') : '';
+    savesBtn.textContent = t.savesBtn;
     const adv = advisorOn();
     advBtn.hidden = !adv;
     if (adv) {
@@ -1389,7 +1394,7 @@ export async function play(sdk, manifest) {
       info.append(toggles, el('p', 'hr-wf-rule', setup.mixed ? t.modelHintMixed : t.modelHintSame));
       const pick = button('hr-wf-btn hr-wf-btn--link', fill(t.rolePick, { role: prefer === 'random' ? t.roleRandom : roleName(prefer) }), () => { pickerOpen = !pickerOpen; mark(); });
       pick.setAttribute('aria-expanded', String(pickerOpen));
-      info.append(pick);
+      info.append(pick, button('hr-wf-btn hr-wf-btn--link', `${t.savesBtn} ›`, () => openSaves()));
       if (pickerOpen) {
         info.append(chipRow([['random', t.roleRandom], ...ROLE_ORDER.filter((r) => b[r]).map((r) => [r, roleName(r)])], prefer, (r) => { prefer = r; pickerOpen = false; mark(); }));
       }
@@ -1526,7 +1531,30 @@ export async function play(sdk, manifest) {
     shade.hidden = false;
     shade.querySelector('[role="tab"][aria-selected="true"]')?.focus();
   }
-  function closePeek() { shade.hidden = true; peekFrom?.focus?.(); mark(); }
+  function closePeek() { removeSaves?.(); removeSaves = null; shade.hidden = true; peekFrom?.focus?.(); mark(); }
+
+  // ---- saves: the save panel of community/game-turn-ux in the shared sheet. A save is named
+  // the way the header names that moment: night N, day N, the end, or not started yet.
+  let removeSaves = null;
+  function saveLabel(s) {
+    if (s.phase === 'night') return fill(t.nightOf, { n: s.day });
+    if (s.phase === 'day') return fill(t.saveDayLabel, { n: s.day });
+    if (s.phase === 'end') return fill(t.saveEndLabel, { n: s.day });
+    return t.saveLobbyLabel;
+  }
+  function openSaves() {
+    if (!game.slots) return;
+    peekFrom = document.activeElement;
+    removeSaves?.();
+    const box = el('section', 'hr-wf-sheet hr-wf-saves');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', t.savesBtn);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
+    shade.replaceChildren(box);
+    shade.hidden = false;
+    removeSaves = turnUx.renderSlots(box, { onClose: closePeek });
+    box.querySelector('button')?.focus();
+    mark();
+  }
   function paintPeek() {
     const s = s0();
     const box = el('section', 'hr-wf-sheet');
