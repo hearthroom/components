@@ -298,6 +298,8 @@ export default `
 .hr-wf-seatmodel__lane{flex:none;padding:0 6px;border:1px solid var(--chat-border,#33353b);border-radius:999px;font-size:12px;line-height:18px}
 .hr-wf-seatmodel__sub{font-size:12px;color:var(--chat-text-muted,#a9abb2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hr-wf-model{max-width:100%;font-size:10px;line-height:12px;color:var(--chat-text-muted,#a9abb2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Short screens pack the seats too tight for a third line; the avatar label and the person panel still name the model. */
+@container wf-main (max-height:519.98px){.hr-wf-model{display:none}}
 .hr-wf-cast li{display:flex;gap:8px;align-items:baseline;font-size:13px}.hr-wf-cast b{flex:none;min-width:5.5em}.hr-wf-cast span{color:var(--chat-text-muted,#a9abb2);min-width:0;overflow-wrap:anywhere}
 .hr-wf-card{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:clamp(160px,52cqh,300px);aspect-ratio:232/300;width:auto;max-width:min(232px,calc(100cqw - 32px));padding:clamp(10px,3cqh,20px);border-radius:18px;border:2px solid var(--chat-text,#f2f2f3);background:var(--wf-role-back,none) center/cover no-repeat,repeating-linear-gradient(135deg,var(--chat-surface,#1e1f24) 0 10px,var(--chat-bg,#17181a) 10px 20px);cursor:pointer;text-align:center}
 .hr-wf-card:not(.face){container:wf-card/size}
