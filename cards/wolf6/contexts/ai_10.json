@@ -1,0 +1,42 @@
+{
+  "id": "ai_10",
+  "name": "AI 10",
+  "preset": "contexts/ai_10.preset.json",
+  "history": "none",
+  "assembly": "platform",
+  "playerLore": "deny",
+  "playerPersona": "omit",
+  "stream": false,
+  "visible": true,
+  "thinking": "off",
+  "tools": [
+    "night_act",
+    "day_speak",
+    "day_vote",
+    "choose_seat"
+  ],
+  "input": {
+    "schema": {
+      "type": "object",
+      "required": [
+        "brief",
+        "chronicle",
+        "now"
+      ],
+      "properties": {
+        "brief": {
+          "type": "object"
+        },
+        "chronicle": {
+          "type": "array"
+        },
+        "now": {
+          "type": "object"
+        }
+      }
+    },
+    "maxBytes": 65536
+  },
+  "contextBudget": 32000,
+  "maxOutputTokens": 320
+}

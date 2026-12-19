@@ -1,74 +1,139 @@
-// Six-seat werewolf: the rules core. One player and five AI seats; every AI seat is its own
-// context with its own memory, run through official/multi-context-table so each seat only
-// ever receives what it may see. Roles, tonight's pick, potions and unrevealed votes live in
-// state.secret, which project() never exposes; the table keeps the channelled record.
+// Werewolf for 6 to 12 seats: the rules core. One player and up to eleven AI seats; every AI
+// seat is its own context with its own memory, run through official/multi-context-table so
+// each seat only ever receives what it may see. Roles, tonight's picks, potions, the guard's
+// choice, unrevealed votes and the night log live in state.secret, which project() never
+// exposes; the table keeps the channelled record.
+// The day is a queue of plain items (campaign, announce, last words, shots, speeches, votes)
+// worked through one interactive step at a time, so a restored save resumes mid-day.
 // makeWolf(T) takes the table module, so the card can load it from its asset manifest.
-export const SEATS = ['seat_1', 'seat_2', 'seat_3', 'seat_4', 'seat_5', 'seat_6'];
-export const HUMAN = 'seat_1';
-export const CONTEXT = { seat_2: 'ai_1', seat_3: 'ai_2', seat_4: 'ai_3', seat_5: 'ai_4', seat_6: 'ai_5' };
-export const ROLES = ['wolf', 'seer', 'witch', 'villager'];
-// Who sits at each seat. Each match draws six, the player's seat included, so no AI seat can
-// tell the human apart by name. label is how the table refers to them, play is the character
-// the model keeps in its speech and notes. The page shows its own localized names.
+export const ALL_SEATS = Array.from({ length: 12 }, (_, i) => `seat_${i + 1}`);
+export const AI_CONTEXTS = Array.from({ length: 11 }, (_, i) => `ai_${i + 1}`);
+export const SIZES = [6, 7, 8, 9, 10, 11, 12];
+export const ROLES = ['wolf', 'wolfking', 'whitewolf', 'seer', 'witch', 'hunter', 'guard', 'villager'];
+export const WOLF_TEAM = ['wolf', 'wolfking', 'whitewolf'];
+export const GODS = ['seer', 'witch', 'hunter', 'guard'];
+export const isWolf = (role) => WOLF_TEAM.includes(role);
+// Preset boards by player count and level: the player picks a level, never single roles.
+export const BOARDS = {
+  6: { easy: { wolf: 2, seer: 1, witch: 1, villager: 2 }, standard: { wolf: 2, seer: 1, witch: 1, hunter: 1, villager: 1 } },
+  7: { easy: { wolf: 2, seer: 1, witch: 1, villager: 3 }, standard: { wolf: 2, seer: 1, witch: 1, hunter: 1, villager: 2 } },
+  8: { easy: { wolf: 2, seer: 1, witch: 1, hunter: 1, villager: 3 }, standard: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 2 } },
+  9: { easy: { wolf: 3, seer: 1, witch: 1, villager: 4 }, standard: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 3 },
+    advanced: { wolfking: 1, wolf: 2, seer: 1, witch: 1, hunter: 1, villager: 3 } },
+  10: { easy: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 4 }, standard: { wolf: 3, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 3 },
+    advanced: { wolfking: 1, wolf: 2, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 3 } },
+  11: { easy: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 5 }, standard: { wolf: 3, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 },
+    advanced: { wolfking: 1, wolf: 2, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 } },
+  12: { easy: { wolf: 4, seer: 1, witch: 1, hunter: 1, villager: 5 }, standard: { wolf: 4, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 },
+    advanced: { whitewolf: 1, wolf: 3, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 } },
+};
+export const LEVELS = ['easy', 'standard', 'advanced'];
+export const levelsFor = (n) => LEVELS.filter((l) => BOARDS[n]?.[l]);
+export const boardOf = (n, level) => BOARDS[n]?.[level] ?? BOARDS[n]?.standard ?? BOARDS[6].easy;
+// Nine seats and up: a sheriff is elected on day 1, and the wolves win by clearing one side
+// (all gods or all villagers). Smaller tables win by numbers.
+export const hasSheriff = (n) => n >= 9;
+export const edgeWin = (n) => n >= 9;
+const NIGHT_ORDER = ['guard', 'wolves', 'witch', 'seer'];
+/** The night steps this board calls, in order, whether or not the role is still alive. */
+export function nightSteps(n, level) {
+  const b = boardOf(n, level);
+  return NIGHT_ORDER.filter((st) => (st === 'wolves' ? true : (b[st] ?? 0) > 0));
+}
+// Who sits at each seat. Each match draws one per seat, the player's seat included, so no AI
+// seat can tell the human apart by name. label is how the table refers to them, play is the
+// character the model keeps in its speech and notes. The page shows its own localized names.
 export const PERSONAS = {
-  lawyer: { label: 'the lawyer', play: 'A sharp-tongued lawyer: cross-examines everyone, quotes their own words back at them, never admits a mistake.' },
-  rookie: { label: 'the rookie', play: 'A jumpy first-timer: easily flustered, apologises a lot, tears up when accused, but notices small things.' },
-  veteran: { label: 'the old hand', play: 'A calm old hand of a thousand games: speaks slowly, trusts patterns over feelings, a little smug.' },
-  streamer: { label: 'the streamer', play: 'A chatty streamer playing to an imaginary audience: loud, jokey, hypes every twist.' },
-  scholar: { label: 'the scholar', play: 'A cold top student: short logical sentences, lists evidence, dislikes guessing.' },
-  auntie: { label: 'the auntie', play: 'A gossiping auntie: reads people by manners and vibes, nosy, warm but wary of quiet people.' },
-  sleuth: { label: 'the sleuth', play: 'A mystery-novel fan who thinks they are a detective: dramatic deductions, sometimes wildly wrong.' },
-  poet: { label: 'the poet', play: 'A melodramatic poet: flowery metaphors, mourns every death, surprisingly sharp underneath.' },
+  lawyer: { label: 'the ojou', play: 'A haughty, sharp-tongued rich girl: picks apart slips of the tongue from on high, scoffs at weak excuses, snaps back when accused.' },
+  rookie: { label: 'the gyaru', play: 'A bright, bold gyaru: skips long logic, goes on gut feeling and vibes, loudly backs whoever she trusts.' },
+  veteran: { label: 'the strategist', play: 'A cool strategist in glasses: lays out the timeline cleanly, names the gaps in crisp sentences, rallies the vote.' },
+  streamer: { label: 'the streamer', play: 'A loud, hyper streamer: narrates every twist to an imaginary chat, talks fast, throws meme reactions.' },
+  scholar: { label: 'the kuudere', play: 'A deadpan, ultra-logical junior: minimal short sentences, only odds and contradictions, the odd dry jab.' },
+  auntie: { label: 'the senpai', play: 'A gentle, slow-spoken senior: sounds warm and soothing, yet lands the most ruthless reads.' },
+  sleuth: { label: 'the chuuni', play: 'A theatrical chuunibyou: frames every vote as a fated duel in the dark, yet counts votes carefully.' },
+  poet: { label: 'the mystic', play: 'A calm, eerie mystic: speaks of omens, stars and fate, makes quiet blind reads that often land.' },
+  nurse: { label: 'the nurse', play: 'A gentle night-shift nurse: soft-spoken peacemaker, notices who looks nervous, defends the underdog.' },
+  gambler: { label: 'the trickster', play: 'A fox-smiled trickster: playful and teasing, offers side bets, stirs things up to see who panics first.' },
+  grandpa: { label: 'the hothead', play: 'A loud, hot-blooded sports guy: speaks from the gut, fiercely loyal once he trusts someone, hates sneaky talk.' },
+  idol: { label: 'the maid', play: 'A flawlessly polite head maid: formal, courteous phrasing, and every line carries a barb.' },
 };
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
 export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up.', lowkey: 'Keep a low profile tomorrow. Do not defend me.' };
-const DECK = ['wolf', 'wolf', 'seer', 'witch', 'villager', 'villager'];
-export const LIMITS = { speech: 90, playerSpeech: 120, note: 60, reason: 40 };
-const NIGHT_STEPS = ['wolves', 'seer', 'witch'];
+export const LIMITS = { speech: 90, playerSpeech: 120, note: 60, reason: 40, say: 60 };
+// Why a seat speaks, votes or picks a seat: told to the model and shown by the page.
+export const SPEAK_WHY = ['campaign', 'sheriffpk', 'day', 'pk', 'last'];
+export const VOTE_WHY = ['sheriff', 'sheriffpk', 'day', 'pk'];
+export const CHOOSE_WHY = ['shoot', 'badge', 'claw', 'direction'];
+// Roles a speech may openly claim: the page tags the speech with it.
+export const CLAIMS = ['seer', 'witch', 'hunter', 'guard', 'villager'];
 
-const num = (id) => SEATS.indexOf(id) + 1;
-const seatOf = (v) => (SEATS.includes(v) ? v : null);
+const num = (id) => ALL_SEATS.indexOf(id) + 1;
+const seatOf = (v) => (ALL_SEATS.includes(v) ? v : null);
+// What a speech openly claims, as the page tags it: a role, and a check on another seat in play.
+function claimOf(s, actor, args) {
+  const role = CLAIMS.includes(args.claim) ? args.claim : null;
+  const seat = seatOf(args.check);
+  const check = seat && seat !== actor && s.seats.includes(seat) && ['wolf', 'good'].includes(args.result) ? seat : null;
+  if (!role && !check) return null;
+  return { ...(role ? { role } : {}), ...(check ? { seat: check, result: args.result } : {}) };
+}
 const label = (id) => `Seat ${num(id)}`;
-const seatList = { enum: [...SEATS, 'none'] };
+const seatList = { enum: [...ALL_SEATS, 'none'] };
 
-/** Who is asked to act now: { seat, kind } or null. Night answers read the secret: never show an AI seat then. */
+export const aliveIds = (s) => s.seats.filter((id) => !s.out.includes(id));
+
+/** Who is asked to act now: { seat, kind, why } or null. Night answers read the secret: never show an AI seat then. */
 export function current(s) {
-  if (s.phase === 'night') return s.secret.pending.length ? { seat: s.secret.pending[0], kind: 'night' } : null;
-  if (s.phase === 'day') return { seat: s.speak.order[s.speak.at], kind: 'speak' };
-  if (s.phase === 'vote') return { seat: s.vote.order[s.vote.at], kind: 'vote' };
-  return null;
+  if (s.phase === 'night') return s.secret.pending.length ? { seat: s.secret.pending[0], kind: 'night', why: s.night.step } : null;
+  if (s.phase !== 'day' || !s.step) return null;
+  const st = s.step;
+  if (st.kind === 'speak' || st.kind === 'vote') return { seat: st.order[st.at], kind: st.kind, why: st.why };
+  return { seat: st.seat, kind: st.kind, why: st.why };
 }
 
-const aliveIds = (s) => s.table.seats.filter((x) => x.alive).map((x) => x.seatId);
+/** Seats the acting seat may pick in a choose step. */
+export function chooseOptions(s, seat, why) {
+  const alive = aliveIds(s);
+  if (why === 'badge') return alive.filter((id) => id !== seat);
+  return alive.filter((id) => id !== seat);
+}
 
 /** The move an AI seat plays when no model answer is available: legal, plain, deterministic. */
 export function autoMove(s) {
   const a = current(s);
-  if (!a || a.seat === HUMAN) return null;
+  if (!a || a.seat === s.human) return null;
   const alive = aliveIds(s);
   const role = s.secret.roles[a.seat];
-  if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', note: '' } };
-  if (a.kind === 'vote') return { name: 'vote_auto', args: { target: 'none', reason: '' } };
   const turn = s.table.nextSeq;
-  if (s.night.step === 'wolves') {
-    const prey = alive.filter((id) => s.secret.roles[id] !== 'wolf');
-    return { name: 'night_auto', args: { action: 'kill', target: prey[turn % prey.length], note: '' } };
+  if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: '' } };
+  if (a.kind === 'vote') return { name: 'vote_auto', args: { target: 'none', reason: '' } };
+  if (a.kind === 'choose') {
+    if (a.why === 'claw') {
+      const prey = chooseOptions(s, a.seat, a.why).filter((id) => !isWolf(s.secret.roles[id]));
+      return { name: 'choose_auto', args: { target: prey.length ? prey[turn % prey.length] : 'none', note: '' } };
+    }
+    return { name: 'choose_auto', args: { target: 'none', note: '' } };
   }
-  if (s.night.step === 'seer' && role === 'seer') {
+  const step = s.night.step;
+  if (step === 'wolves') {
+    const prey = alive.filter((id) => !isWolf(s.secret.roles[id]));
+    return { name: 'night_auto', args: { action: 'kill', target: prey[turn % prey.length], say: '', note: '' } };
+  }
+  if (step === 'seer' && role === 'seer') {
     const seen = new Set(s.secret.checks.map((c) => c.target));
     const open = alive.filter((id) => id !== a.seat && !seen.has(id));
     const pick = open.length ? open : alive.filter((id) => id !== a.seat);
-    return { name: 'night_auto', args: { action: 'check', target: pick[turn % pick.length], note: '' } };
+    return { name: 'night_auto', args: { action: 'check', target: pick[turn % pick.length], say: '', note: '' } };
   }
-  return { name: 'night_auto', args: { action: 'pass', target: 'none', note: '' } };
+  return { name: 'night_auto', args: { action: 'pass', target: 'none', say: '', note: '' } };
 }
 
 /** The player's one-line title for the match. suspect: the seat the player marked as a wolf, if any. */
 export function humanTitle(s, { suspect } = {}) {
-  const role = s.secret.roles[HUMAN];
+  const role = s.secret.roles[s.human];
   if (role === 'seer' && s.secret.checks.some((c) => c.night === 1 && c.wolf)) return 'firstNightCheck';
-  if (role === 'wolf') return s.winner === 'wolf' ? 'wolfKing' : 'caught';
-  if (suspect && s.secret.roles[suspect] === 'wolf') return 'sixthSense';
+  if (isWolf(role)) return s.winner === 'wolf' ? 'wolfKing' : 'caught';
+  if (suspect && isWolf(s.secret.roles[suspect])) return 'sixthSense';
   return s.winner === 'good' ? 'goodWin' : 'fooled';
 }
 
@@ -78,9 +143,9 @@ export function humanTitle(s, { suspect } = {}) {
  * the longest.
  */
 export function bestThought(s) {
-  const lines = s.table.events.filter((e) => e.kind === 'thought' && e.speaker !== HUMAN && e.text);
+  const lines = s.table.events.filter((e) => e.kind === 'thought' && e.speaker !== s.human && e.text);
   if (!lines.length) return null;
-  const wolf = (id) => s.secret.roles[id] === 'wolf';
+  const wolf = (id) => isWolf(s.secret.roles[id]);
   const framed = (e) => s.table.events.some((x) => x.kind === 'speech' && x.speaker === e.speaker && x.round === e.round && x.target && !wolf(x.target));
   const score = (e) => (wolf(e.speaker) ? 1000 + (framed(e) ? 1000 : 0) : 0) + e.text.length;
   const best = lines.reduce((a, b) => (score(b) > score(a) ? b : a));
@@ -90,77 +155,147 @@ export function bestThought(s) {
 // Tool shapes the AI seats answer with. Seats are named the way the table record names them.
 export const TOOLS = {
   night_act: {
-    description: 'Your night action for nightStep: kill (wolves), check (seer), or save, poison or pass (witch). target is a seat, or none.',
+    description: 'Your night action for nightStep: guard (guard), kill (wolves), save, poison or pass (witch), check (seer). target is a seat, or none. say is one line to your packmates (wolves only, else empty).',
     schema: {
-      type: 'object', additionalProperties: false, required: ['action', 'target', 'note'],
-      properties: { action: { enum: ['kill', 'check', 'save', 'poison', 'pass'] }, target: seatList, note: { type: 'string', maxLength: LIMITS.note } },
+      type: 'object', additionalProperties: false, required: ['action', 'target', 'say', 'note'],
+      properties: {
+        action: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass'] }, target: seatList,
+        say: { type: 'string', maxLength: LIMITS.say }, note: { type: 'string', maxLength: LIMITS.note },
+      },
     },
   },
   day_speak: {
-    description: 'Your turn to speak. speech goes to the table; suspect is the seat you point at, or none; note is private.',
+    description: 'Your turn to speak (why says which speech). speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only); note is private.',
     schema: {
-      type: 'object', additionalProperties: false, required: ['speech', 'suspect', 'note'],
-      properties: { speech: { type: 'string', maxLength: LIMITS.speech }, suspect: seatList, note: { type: 'string', maxLength: LIMITS.note } },
+      type: 'object', additionalProperties: false, required: ['speech', 'suspect', 'claim', 'check', 'result', 'explode', 'note'],
+      properties: {
+        speech: { type: 'string', maxLength: LIMITS.speech }, suspect: seatList,
+        claim: { enum: [...CLAIMS, 'none'] }, check: seatList, result: { enum: ['wolf', 'good', 'none'] },
+        explode: { type: 'boolean' }, note: { type: 'string', maxLength: LIMITS.note },
+      },
     },
   },
   day_vote: {
-    description: 'Your vote: a seat to put out, or none to abstain. reason is private.',
+    description: 'Your vote (why says which vote): one of candidates, or none to abstain. reason is private.',
     schema: {
       type: 'object', additionalProperties: false, required: ['target', 'reason'],
       properties: { target: seatList, reason: { type: 'string', maxLength: LIMITS.reason } },
     },
   },
+  choose_seat: {
+    description: 'Pick a seat for why: shoot (take one seat down with you, or none), badge (hand the sheriff badge on, or none to tear it), claw (the seat you take down). note is private.',
+    schema: {
+      type: 'object', additionalProperties: false, required: ['target', 'note'],
+      properties: { target: seatList, note: { type: 'string', maxLength: LIMITS.note } },
+    },
+  },
 };
+// The optional advisor: its own context, reading only what the player's seat can see.
+export const ADVISOR = 'advisor';
+export const ADVISOR_TOOL = {
+  advise: {
+    description: 'Your analysis for the player. read: the state of the table in two or three short sentences. suspects: up to three seats with a short reason each. tip: one concrete thing the player could do now.',
+    schema: {
+      type: 'object', additionalProperties: false, required: ['read', 'suspects', 'tip'],
+      properties: {
+        read: { type: 'string', maxLength: 200 },
+        suspects: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['seat', 'why'],
+          properties: { seat: { enum: ALL_SEATS }, why: { type: 'string', maxLength: 50 } } } },
+        tip: { type: 'string', maxLength: 100 },
+      },
+    },
+  },
+};
+/** What the advisor is told: only the player's own seat's view, never the hidden state. */
+export function advisorVars(T, s, { tags = {}, language = 'en' } = {}) {
+  const me = s.human;
+  const role = s.secret.roles[me];
+  const record = T.attachTable(s.table).getPrivateTranscript(me).map((e) => {
+    const target = e.target ?? e.action?.target ?? null;
+    return { day: e.round, phase: e.phase, channel: e.channel, from: e.speaker, kind: e.kind, ...(e.text ? { text: e.text } : {}), ...(target ? { target } : {}) };
+  });
+  return {
+    seat: me, role, language, day: s.day, living: aliveIds(s), sheriff: s.sheriff,
+    board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
+    ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== me && isWolf(s.secret.roles[id])) } : {}),
+    ...(role === 'witch' ? { potions: { ...s.secret.potions } } : {}),
+    tags, record,
+  };
+}
+const TASK_TOOL = { night: 'night_act', speak: 'day_speak', vote: 'day_vote', choose: 'choose_seat' };
+const TASK_PURPOSE = { night: 'An AI seat takes its night action', speak: 'An AI seat speaks in the day', vote: 'An AI seat votes', choose: 'An AI seat picks a seat' };
 
 export function makeWolf(T) {
   const tableOf = (s) => T.attachTable(s.table);
-  const roleAlive = (s, role) => aliveIds(s).filter((id) => s.secret.roles[id] === role);
-  const channels = (id, role) => (role === 'wolf' ? ['public', 'wolves', 'private:' + id]
+  const roleAlive = (s, pred) => aliveIds(s).filter((id) => pred(s.secret.roles[id]));
+  const channels = (id, role) => (isWolf(role) ? ['public', 'wolves', 'private:' + id]
     : role === 'villager' ? ['public'] : ['public', 'private:' + id]);
   const say = (t, s, phase, event) => t.pushEvent({ round: s.day, phase, speaker: 'system', kind: 'intel', ...event });
+  const clockwise = (s, from, dir = 1) => {
+    // Seats from `from` going round the table, `from` first.
+    const n = s.seats.length;
+    const i = s.seats.indexOf(from);
+    return Array.from({ length: n }, (_, k) => s.seats[(((i + dir * k) % n) + n) % n]);
+  };
 
-  function enterStep(s, t, step) {
+  // ---- night
+  function enterStep(s, t, step, rng) {
     s.night = { step };
     const sec = s.secret;
-    if (step === 'wolves') {
-      const wolves = roleAlive(s, 'wolf');
-      sec.pending = [...wolves.filter((id) => id !== HUMAN), ...wolves.filter((id) => id === HUMAN)];
-    } else if (step === 'seer') {
-      sec.pending = roleAlive(s, 'seer');
-    } else {
-      const witch = roleAlive(s, 'witch')[0];
+    if (step === 'guard') sec.pending = roleAlive(s, (r) => r === 'guard');
+    else if (step === 'wolves') {
+      const wolves = roleAlive(s, isWolf);
+      sec.pending = [...wolves.filter((id) => id !== s.human), ...wolves.filter((id) => id === s.human)];
+    } else if (step === 'seer') sec.pending = roleAlive(s, (r) => r === 'seer');
+    else {
+      const witch = roleAlive(s, (r) => r === 'witch')[0];
       sec.pending = witch && (sec.potions.save || sec.potions.poison) ? [witch] : [];
       if (sec.pending.length && sec.potions.save && sec.kill) {
         say(t, s, 'night', { channel: 'private:' + witch, text: `Tonight the wolves attacked ${label(sec.kill)}.`, action: { kind: 'victim', target: sec.kill } });
       }
     }
-    if (!sec.pending.length) nextStep(s, t);
+    if (!sec.pending.length) nextStep(s, t, rng);
   }
 
-  function nextStep(s, t) {
-    const i = NIGHT_STEPS.indexOf(s.night.step);
+  function nextStep(s, t, rng) {
+    const order = nightSteps(s.n, s.level);
+    const i = order.indexOf(s.night.step);
     if (s.night.step === 'wolves') {
       const sec = s.secret;
-      const human = sec.picks[HUMAN];
-      const first = SEATS.find((id) => id !== HUMAN && sec.picks[id]);
-      sec.kill = human ?? (first ? sec.picks[first] : null);
+      const humanPick = sec.picks[s.human];
+      let kill = humanPick ?? null;
+      if (!kill) {
+        const tally = {};
+        for (const id of Object.keys(sec.picks)) if (sec.picks[id]) tally[sec.picks[id]] = (tally[sec.picks[id]] || 0) + 1;
+        const top = Math.max(0, ...Object.values(tally));
+        kill = Object.values(sec.picks).find((v) => v && tally[v] === top) ?? null;
+      }
+      sec.kill = kill;
       if (sec.kill) say(t, s, 'night', { channel: 'wolves', text: `The pack attacks ${label(sec.kill)} tonight.`, action: { kind: 'attack', target: sec.kill } });
     }
-    if (i + 1 < NIGHT_STEPS.length) enterStep(s, t, NIGHT_STEPS[i + 1]);
-    else dawn(s, t);
+    if (i + 1 < order.length) enterStep(s, t, order[i + 1], rng);
+    else dawn(s, t, rng);
   }
 
-  function startNight(s, t) {
+  function startNight(s, t, rng) {
     s.phase = 'night';
-    Object.assign(s.secret, { pending: [], picks: {}, kill: null, saved: false, poisoned: null });
+    s.step = null;
+    s.queue = [];
+    Object.assign(s.secret, { pending: [], picks: {}, kill: null, saved: false, poisoned: null, guarded: null });
     say(t, s, 'night', { channel: 'public', text: `Night ${s.day} falls.`, action: { kind: 'night' } });
-    enterStep(s, t, 'wolves');
+    enterStep(s, t, nightSteps(s.n, s.level)[0], rng);
   }
 
   function win(s) {
     const alive = aliveIds(s);
-    const wolves = alive.filter((id) => s.secret.roles[id] === 'wolf').length;
+    const roles = s.secret.roles;
+    const wolves = alive.filter((id) => isWolf(roles[id])).length;
     if (wolves === 0) return 'good';
+    if (edgeWin(s.n)) {
+      const gods = alive.filter((id) => GODS.includes(roles[id])).length;
+      const folk = alive.filter((id) => roles[id] === 'villager').length;
+      return gods === 0 || folk === 0 ? 'wolf' : null;
+    }
     return wolves >= alive.length - wolves ? 'wolf' : null;
   }
   function finishIfWon(s, t) {
@@ -169,83 +304,251 @@ export function makeWolf(T) {
     s.phase = 'end';
     s.winner = w;
     s.revealed = { ...s.secret.roles };
+    s.log = s.secret.log.map((x) => ({ ...x }));
     s.night = null;
+    s.step = null;
+    s.queue = [];
     say(t, s, 'end', { channel: 'public', text: w === 'good' ? 'The village wins.' : 'The wolves win.', action: { kind: 'end' } });
     return true;
   }
 
-  function dawn(s, t) {
+  function dawn(s, t, rng) {
     const sec = s.secret;
-    const out = [];
-    if (sec.kill && !sec.saved) out.push(sec.kill);
-    if (sec.poisoned && !out.includes(sec.poisoned)) out.push(sec.poisoned);
-    out.sort((a, b) => num(a) - num(b));
-    for (const id of out) { t.eliminateSeat(id); s.deaths.push({ seat: id, day: s.day, how: 'night' }); }
+    const died = [];
+    if (sec.kill) {
+      const shields = (sec.saved ? 1 : 0) + (sec.guarded === sec.kill ? 1 : 0);
+      // Attacked and poisoned the same night counts as poisoned: no shot.
+      if (shields !== 1) died.push({ seat: sec.kill, how: sec.poisoned === sec.kill ? 'poison' : 'night' });
+    }
+    if (sec.poisoned && !died.some((d) => d.seat === sec.poisoned)) died.push({ seat: sec.poisoned, how: 'poison' });
+    died.sort((a, b) => num(a.seat) - num(b.seat));
+    const check = sec.checks.find((c) => c.night === s.day);
+    sec.log.push({ night: s.day, guard: sec.guarded, kill: sec.kill, saved: sec.saved, poison: sec.poisoned,
+      check: check ? { seer: check.seer, target: check.target, wolf: check.wolf } : null, died: died.map((d) => d.seat) });
+    sec.lastGuard = sec.guarded;
+    sec.dawn = died;
     sec.pending = [];
-    say(t, s, 'dawn', { channel: 'public', text: out.length ? `Day ${s.day} breaks. Out in the night: ${out.map(label).join(', ')}.` : `Day ${s.day} breaks. Nobody died.`,
-      action: { kind: 'dawn', meta: { out: out.map(num) } } });
-    if (finishIfWon(s, t)) return;
-    s.phase = 'day';
     s.night = null;
-    const start = (s.day - 1) % SEATS.length;
-    const order = aliveIds(s).sort((a, b) => ((num(a) - 1 - start + 6) % 6) - ((num(b) - 1 - start + 6) % 6));
-    s.speak = { order, at: 0 };
+    s.phase = 'day';
+    s.step = null;
+    s.queue = s.day === 1 && hasSheriff(s.n) ? [{ do: 'campaign' }, { do: 'announce', talk: true }] : [{ do: 'announce', talk: true }];
+    go(s, t, rng);
   }
 
-  function startVote(s, t) {
-    s.phase = 'vote';
-    s.speak = null;
-    s.vote = { order: aliveIds(s), at: 0 };
-    s.voted = [];
-    s.secret.votes = {};
-    say(t, s, 'vote', { channel: 'public', text: `Day ${s.day}: time to vote.`, action: { kind: 'vote-open' } });
+  // ---- the day: work the queue until a step needs a seat
+  function dying(s, seat, how, last) {
+    const role = s.secret.roles[seat];
+    const items = [];
+    if (last) items.push({ do: 'speak', why: 'last', order: [seat] });
+    if ((role === 'hunter' || role === 'wolfking') && how !== 'poison' && how !== 'explode') items.push({ do: 'choose', why: 'shoot', seat });
+    if (how === 'explode' && role === 'whitewolf') items.push({ do: 'choose', why: 'claw', seat });
+    if (s.sheriff === seat) items.push({ do: 'choose', why: 'badge', seat });
+    items.push({ do: 'bury', seat });
+    return items;
+  }
+  function kill(s, t, seat, how) {
+    if (s.out.includes(seat)) return;
+    s.out.push(seat);
+    // Public cause only: a poisoning reads as a night death, so nobody learns the witch acted.
+    s.deaths.push({ seat, day: s.day, how: how === 'poison' ? 'night' : how });
   }
 
-  function tally(s, t) {
+  // One short public line per finished day: who led, who pointed at whom, the votes and who
+  // went out. The table drops its oldest events once it nears the save budget; the recaps are
+  // newer, so a long match keeps the skeleton of its early days in every seat's record.
+  function recap(s, t) {
+    const day = s.day;
+    const ev = s.table.events.filter((e) => e.round === day);
+    const points = ev.filter((e) => e.kind === 'speech' && e.target && e.phase === 'day').map((e) => `${num(e.speaker)}>${num(e.target)}`);
+    const votes = t.getVotes(day).filter((v) => v.phase === 'day' || v.phase === 'pk').map((v) => `${num(v.voter)}>${v.target ? num(v.target) : '-'}`);
+    const out = s.deaths.filter((d) => d.day === day).map((d) => `Seat ${num(d.seat)} (${d.how})`);
+    const parts = [`Day ${day} recap.`, s.sheriff ? `Sheriff: Seat ${num(s.sheriff)}.` : '', points.length ? `Pointed: ${points.join(' ')}.` : '',
+      votes.length ? `Votes: ${votes.join(' ')}.` : '', `Out: ${out.length ? out.join(', ') : 'nobody'}.`].filter(Boolean);
+    say(t, s, 'recap', { channel: 'public', text: parts.join(' '), action: { kind: 'recap' } });
+  }
+
+  function go(s, t, rng) {
+    while (s.phase === 'day' && !s.step) {
+      // The win is judged once a death has played out: last words, a shot and the badge first.
+      const next = s.queue[0];
+      const dyingNow = next && (next.do === 'bury' || next.do === 'choose' || (next.do === 'speak' && next.why === 'last'));
+      if (!dyingNow && finishIfWon(s, t)) return;
+      const item = s.queue.shift();
+      if (!item) { recap(s, t); s.day++; startNight(s, t, rng); return; }
+      enter(s, t, item, rng);
+    }
+  }
+
+  function enter(s, t, item, rng) {
+    const alive = aliveIds(s);
+    switch (item.do) {
+      case 'campaign': {
+        // AI seats decide by rule: the seer always runs, one wolf may run as a fake, others sometimes.
+        const cands = [];
+        let fakeWolf = false;
+        for (const id of alive) {
+          if (id === s.human) continue;
+          const r = s.secret.roles[id];
+          if (r === 'seer') cands.push(id);
+          else if (isWolf(r) && !fakeWolf && rng.int(2) === 0) { cands.push(id); fakeWolf = true; }
+          else if (!isWolf(r) && rng.int(10) < 3) cands.push(id);
+        }
+        s.campaign = { cands };
+        s.step = { kind: 'run', seat: s.human, why: 'campaign' };
+        if (s.out.includes(s.human)) { s.step = null; s.queue.unshift({ do: 'campaignTalk' }); }
+        return;
+      }
+      case 'campaignTalk': {
+        const cands = s.campaign.cands.filter((id) => alive.includes(id));
+        if (!cands.length || cands.length === alive.length) {
+          s.badgeLost = true;
+          say(t, s, 'campaign', { channel: 'public', text: 'Nobody can be elected: the badge is lost.', action: { kind: 'badge-lost' } });
+          return;
+        }
+        const start = cands[rng.int(cands.length)];
+        const order = clockwise(s, start).filter((id) => cands.includes(id));
+        say(t, s, 'campaign', { channel: 'public', text: `Running for sheriff: ${cands.map(label).join(', ')}.`, action: { kind: 'campaign', meta: { cands: cands.map(num) } } });
+        s.queue.unshift({ do: 'speak', why: 'campaign', order }, { do: 'vote', why: 'sheriff', cands, voters: alive.filter((id) => !cands.includes(id)) });
+        return;
+      }
+      case 'announce': {
+        const died = (s.secret.dawn ?? []).filter((d) => !s.out.includes(d.seat));
+        s.secret.dawn = [];
+        for (const d of died) kill(s, t, d.seat, d.how);
+        say(t, s, 'dawn', { channel: 'public', text: died.length ? `Day ${s.day} breaks. Out in the night: ${died.map((d) => label(d.seat)).join(', ')}.` : `Day ${s.day} breaks. Nobody died.`,
+          action: { kind: 'dawn', meta: { out: died.map((d) => num(d.seat)) } } });
+        s.lastNight = died.map((d) => d.seat);
+        const items = died.flatMap((d) => dying(s, d.seat, d.how, s.day === 1));
+        s.queue.unshift(...items, ...(item.talk ? [{ do: 'talk' }] : []));
+        return;
+      }
+      case 'talk': {
+        if (s.sheriff && alive.includes(s.sheriff)) {
+          if (s.sheriff === s.human) { s.step = { kind: 'choose', why: 'direction', seat: s.human }; return; }
+          s.queue.unshift({ do: 'talkFrom', dir: rng.int(2) ? 1 : -1 });
+          return;
+        }
+        s.queue.unshift({ do: 'talkFrom', dir: 1 });
+        return;
+      }
+      case 'talkFrom': {
+        let order;
+        if (s.sheriff && alive.includes(s.sheriff)) {
+          order = clockwise(s, s.sheriff, item.dir).slice(1).filter((id) => alive.includes(id));
+          order.push(s.sheriff);
+        } else {
+          const dead = (s.lastNight ?? []).slice().sort((a, b) => num(a) - num(b))[0];
+          const from = dead ? clockwise(s, dead).slice(1).find((id) => alive.includes(id)) : alive[rng.int(alive.length)];
+          order = clockwise(s, from).filter((id) => alive.includes(id));
+        }
+        s.queue.unshift({ do: 'speak', why: 'day', order }, { do: 'vote', why: 'day' });
+        return;
+      }
+      case 'speak': {
+        const order = item.why === 'last' ? item.order : item.order.filter((id) => alive.includes(id));
+        if (!order.length) return;
+        s.step = { kind: 'speak', why: item.why, order, at: 0 };
+        return;
+      }
+      case 'vote': {
+        const voters = (item.voters ?? alive).filter((id) => alive.includes(id));
+        const cands = (item.cands ?? alive).filter((id) => alive.includes(id));
+        if (!voters.length || !cands.length) return;
+        s.step = { kind: 'vote', why: item.why, order: voters, at: 0, cands };
+        s.voted = [];
+        s.secret.votes = {};
+        say(t, s, 'vote', { channel: 'public', text: `Day ${s.day}: time to vote (${item.why}).`, action: { kind: 'vote-open', meta: { why: item.why } } });
+        return;
+      }
+      case 'choose': {
+        if (item.why !== 'badge' && item.why !== 'claw' && !chooseOptions(s, item.seat, item.why).length) return;
+        s.step = { kind: 'choose', why: item.why, seat: item.seat };
+        return;
+      }
+      case 'bury':
+        if (t.getSeat(item.seat)?.alive) t.eliminateSeat(item.seat);
+        return;
+      default:
+    }
+  }
+
+  function tally(s, t, rng) {
     const sec = s.secret;
+    const st = s.step;
     const count = {};
-    for (const voter of s.vote.order) {
+    const weighted = st.why === 'day' || st.why === 'pk';
+    for (const voter of st.order) {
       const v = sec.votes[voter];
-      t.recordVote({ round: s.day, voter, target: v.target, privateReason: v.reason || undefined });
-      if (v.target) count[v.target] = (count[v.target] || 0) + 1;
+      t.recordVote({ round: s.day, phase: st.why, voter, target: v.target, privateReason: v.reason || undefined });
+      if (v.target) count[v.target] = (count[v.target] || 0) + (weighted && voter === s.sheriff ? 3 : 2);
     }
     const top = Math.max(0, ...Object.values(count));
     const leaders = Object.keys(count).filter((id) => count[id] === top);
     const out = top > 0 && leaders.length === 1 ? leaders[0] : null;
-    if (out) { t.eliminateSeat(out); s.deaths.push({ seat: out, day: s.day, how: 'vote' }); }
-    say(t, s, 'vote', { channel: 'public', text: out ? `${label(out)} is voted out.` : 'The vote is tied. Nobody is out.', action: { kind: 'exile', target: out } });
-    s.vote = null;
+    s.votes.push({ day: s.day, why: st.why, ballots: st.order.map((v) => [num(v), sec.votes[v].target ? num(sec.votes[v].target) : 0]),
+      out: out ? num(out) : 0 });
+    s.step = null;
     s.voted = [];
     sec.votes = {};
-    if (finishIfWon(s, t)) return;
-    s.day++;
-    startNight(s, t);
+    const tied = top > 0 && leaders.length > 1 ? leaders.sort((a, b) => num(a) - num(b)) : [];
+    if (st.why === 'sheriff' || st.why === 'sheriffpk') {
+      if (out) {
+        s.sheriff = out;
+        say(t, s, 'sheriff', { channel: 'public', text: `${label(out)} is elected sheriff.`, action: { kind: 'sheriff', target: out, meta: { why: st.why } } });
+      } else if (st.why === 'sheriff' && tied.length) {
+        say(t, s, 'sheriff', { channel: 'public', text: `Tie for sheriff: ${tied.map(label).join(', ')} speak again.`, action: { kind: 'tie', meta: { why: st.why, tied: tied.map(num) } } });
+        s.queue.unshift({ do: 'speak', why: 'sheriffpk', order: tied }, { do: 'vote', why: 'sheriffpk', cands: tied, voters: st.order });
+      } else {
+        s.badgeLost = true;
+        say(t, s, 'sheriff', { channel: 'public', text: 'No sheriff is elected: the badge is lost.', action: { kind: 'badge-lost', meta: { why: st.why } } });
+      }
+    } else if (out) {
+      kill(s, t, out, 'vote');
+      say(t, s, 'vote', { channel: 'public', text: `${label(out)} is voted out.`, action: { kind: 'exile', target: out, meta: { why: st.why } } });
+      s.queue = dying(s, out, 'vote', true);
+    } else if (st.why === 'day' && tied.length) {
+      say(t, s, 'vote', { channel: 'public', text: `Tie: ${tied.map(label).join(', ')} speak again, the others vote again.`, action: { kind: 'tie', meta: { why: st.why, tied: tied.map(num) } } });
+      const others = aliveIds(s).filter((id) => !tied.includes(id));
+      s.queue = [{ do: 'speak', why: 'pk', order: tied }, { do: 'vote', why: 'pk', cands: tied, voters: others.length ? others : aliveIds(s) }];
+    } else {
+      say(t, s, 'vote', { channel: 'public', text: 'The vote is tied. Nobody is out.', action: { kind: 'exile', target: null, meta: { why: st.why } } });
+      s.queue = [];
+    }
+    go(s, t, rng);
   }
 
   // ---- the moves, shared by the player, a model answer and a fallback
-  function nightMove(s, t, actor, use, target, rng, strict) {
+  function nightMove(s, t, actor, use, target, rng, strict, line) {
     const sec = s.secret;
-    const role = sec.roles[actor];
     const alive = aliveIds(s);
     const step = s.night.step;
     const fix = (allowed, opts = {}) => (strict ? (allowed.includes(target) ? target : undefined) : T.validateSeatTarget(target, allowed, { rng, ...opts }).target);
-    if (step === 'wolves') {
-      const pick = fix(alive.filter((id) => sec.roles[id] !== 'wolf'));
+    if (step === 'guard') {
+      const allowed = alive.filter((id) => id !== sec.lastGuard);
+      const pick = target === null ? null : fix(allowed, { allowAbstain: true, fallback: 'abstain' });
+      if (pick === undefined) return 'Pick a living seat you did not guard last night';
+      sec.guarded = pick ?? null;
+    } else if (step === 'wolves') {
+      const pick = fix(alive.filter((id) => !isWolf(sec.roles[id])));
       if (pick === undefined) return 'Pick a seat that is not a wolf';
       sec.picks[actor] = pick;
-      if (actor !== HUMAN || roleAlive(s, 'wolf').length > 1) {
+      const packSize = roleAlive(s, isWolf).length;
+      if (line && packSize > 1) t.pushEvent({ round: s.day, phase: 'night', channel: 'wolves', speaker: actor, kind: 'chat', text: line });
+      if (actor !== s.human || packSize > 1) {
         t.pushEvent({ round: s.day, phase: 'night', channel: 'wolves', speaker: actor, kind: 'pick', text: `${label(actor)} wants ${label(pick)}.`, action: { kind: 'pick', target: pick } });
       }
     } else if (step === 'seer') {
       const pick = fix(alive.filter((id) => id !== actor));
       if (pick === undefined) return 'Pick another living seat';
-      const wolf = sec.roles[pick] === 'wolf';
-      sec.checks.push({ night: s.day, target: pick, wolf });
+      const wolf = isWolf(sec.roles[pick]);
+      sec.checks.push({ night: s.day, seer: actor, target: pick, wolf });
       say(t, s, 'night', { channel: 'private:' + actor, text: `${label(pick)} is ${wolf ? 'a wolf' : 'good'}.`, target: pick,
         action: { kind: 'check', target: pick, meta: { result: wolf ? 'wolf' : 'good' } } });
     } else {
+      // The witch may save herself only on the first night, and uses one potion a night.
+      const canSave = sec.potions.save && sec.kill && (sec.kill !== actor || s.day === 1);
       if (use === 'save') {
-        if (!sec.potions.save || !sec.kill) { if (strict) return 'No save is possible'; }
+        if (!canSave) { if (strict) return 'No save is possible'; }
         else { sec.saved = true; sec.potions.save = false; }
       } else if (use === 'poison') {
         const pick = sec.potions.poison ? fix(alive.filter((id) => id !== actor), { allowAbstain: true, fallback: 'abstain' }) : undefined;
@@ -253,31 +556,84 @@ export function makeWolf(T) {
         else { sec.poisoned = pick; sec.potions.poison = false; }
       }
     }
-    void role;
     return null;
   }
-  const afterNightMove = (s, t) => { s.secret.pending.shift(); if (!s.secret.pending.length) nextStep(s, t); };
-
-  function speakMove(s, t, actor, text, suspect, note, fallback = false) {
-    t.pushEvent({
-      round: s.day, phase: 'day', channel: 'public', speaker: actor, kind: text ? 'speech' : 'pass', text,
-      target: suspect && aliveIds(s).includes(suspect) ? suspect : null,
-      ...(fallback ? { action: { kind: 'auto' } } : {}),
-    });
-    if (note) t.pushThought(actor, { round: s.day, phase: 'day', text: note });
+  // Votes and the pack's picks run as one plan of consecutive AI seats (fewer save writes than
+  // one turn each): after an AI seat answers, the next AI seat in the same round is bound here.
+  const batched = (s, a) => a && a.seat !== s.human && (a.kind === 'vote' || (a.kind === 'night' && s.night.step === 'wolves'));
+  function bindNext(s, t) {
+    const a = current(s);
+    if (batched(s, a) && !s.table.activeSeat) t.beginSeatTurn(a.seat);
   }
-  function afterSpeak(s, t) { s.speak.at++; if (s.speak.at >= s.speak.order.length) startVote(s, t); }
+  const afterNightMove = (s, t, rng) => {
+    const step = s.night.step;
+    s.secret.pending.shift();
+    if (!s.secret.pending.length) nextStep(s, t, rng);
+    else if (s.night?.step === step) bindNext(s, t);
+  };
+
+  // claim: { role, seat, result } the speech announces, kept for the page's tags only.
+  function speakMove(s, t, actor, text, suspect, note, fallback = false, claim = null) {
+    const why = s.step.why;
+    t.pushEvent({
+      round: s.day, phase: why, channel: 'public', speaker: actor, kind: text ? 'speech' : 'pass', text,
+      target: suspect && aliveIds(s).includes(suspect) ? suspect : null,
+      ...(fallback ? { action: { kind: 'auto' } } : text && claim ? { action: { kind: 'claim', meta: claim } } : {}),
+    });
+    if (note) t.pushThought(actor, { round: s.day, phase: why, text: note });
+  }
+  function afterSpeak(s, t, rng) {
+    s.step.at++;
+    if (s.step.at >= s.step.order.length) { s.step = null; go(s, t, rng); }
+  }
+  const canExplode = (s, actor) => s.phase === 'day' && s.step?.kind === 'speak' && s.step.why !== 'last'
+    && isWolf(s.secret.roles[actor]) && aliveIds(s).includes(actor);
+  function explode(s, t, actor, rng) {
+    const during = s.step.why;
+    const campaign = during === 'campaign' || during === 'sheriffpk';
+    kill(s, t, actor, 'explode');
+    say(t, s, during, { channel: 'public', text: `${label(actor)} reveals as a wolf and explodes: the day ends.`, action: { kind: 'explode', target: actor } });
+    s.step = null;
+    s.queue = dying(s, actor, 'explode', true);
+    if (campaign) {
+      s.badgeLost = true;
+      s.queue.push({ do: 'announce', talk: false });
+    }
+    go(s, t, rng);
+  }
 
   function voteMove(s, actor, target, reason) {
     s.secret.votes[actor] = { target, reason: reason || '' };
     s.voted.push(actor);
   }
-  function afterVote(s, t) { s.vote.at++; if (s.vote.at >= s.vote.order.length) tally(s, t); }
+  function afterVote(s, t, rng) { s.step.at++; if (s.step.at >= s.step.order.length) tally(s, t, rng); else bindNext(s, t); }
+
+  function chooseMove(s, t, actor, target, rng) {
+    const why = s.step.why;
+    s.step = null;
+    if (why === 'shoot' && target) {
+      kill(s, t, target, 'shot');
+      say(t, s, 'day', { channel: 'public', text: `${label(actor)} shoots ${label(target)}.`, action: { kind: 'shot', target, meta: { by: num(actor) } } });
+      s.queue.unshift(...dying(s, target, 'shot', true));
+    } else if (why === 'shoot') {
+      say(t, s, 'day', { channel: 'public', text: `${label(actor)} does not shoot.`, action: { kind: 'noshot', meta: { by: num(actor) } } });
+    } else if (why === 'claw' && target) {
+      kill(s, t, target, 'claw');
+      say(t, s, 'day', { channel: 'public', text: `${label(actor)} takes ${label(target)} down too.`, action: { kind: 'claw', target, meta: { by: num(actor) } } });
+      s.queue.unshift(...dying(s, target, 'claw', true));
+    } else if (why === 'badge') {
+      s.sheriff = target || null;
+      if (!target) s.badgeLost = true;
+      say(t, s, 'day', { channel: 'public', text: target ? `${label(actor)} hands the badge to ${label(target)}.` : `${label(actor)} tears up the badge.`,
+        action: { kind: 'badge', target: target || null, meta: { by: num(actor) } } });
+    }
+    go(s, t, rng);
+  }
 
   // ---- AI commands: a model answer advances the seat's cursor, a fallback leaves it for the retry
   const aiValidate = (kind) => (s) => {
     const a = current(s);
-    if (!a || a.kind !== kind || a.seat === HUMAN) return 'Not an AI seat\'s turn';
+    if (!a || a.kind !== kind || a.seat === s.human) return 'Not an AI seat\'s turn';
     if (s.table.activeSeat !== a.seat) return 'Bind the acting seat first';
     return null;
   };
@@ -288,23 +644,34 @@ export function makeWolf(T) {
       if (kind === 'night') {
         const target = seatOf(args.target);
         const use = s.night.step === 'witch' ? args.action : null;
-        nightMove(s, t, actor, use, target, rng, false);
+        const line = s.night.step === 'wolves' ? String(args.say || '').trim().slice(0, LIMITS.say) : '';
+        nightMove(s, t, actor, use, target, rng, false, line);
         if (args.note) t.pushThought(actor, { round: s.day, phase: 'night', text: args.note, target });
         t.endSeatTurn({ advanceCursor: model });
-        afterNightMove(s, t);
+        afterNightMove(s, t, rng);
         return [{ type: 'night:acted' }];
       }
       if (kind === 'speak') {
-        speakMove(s, t, actor, args.speech.trim(), seatOf(args.suspect), args.note, !model);
+        speakMove(s, t, actor, args.speech.trim(), seatOf(args.suspect), args.note, !model, claimOf(s, actor, args));
         t.endSeatTurn({ advanceCursor: model });
-        afterSpeak(s, t);
+        if (model && args.explode === true && canExplode(s, actor)) explode(s, t, actor, rng);
+        else afterSpeak(s, t, rng);
         return [{ type: 'speech', seat: actor }];
       }
-      const allowed = aliveIds(s).filter((id) => id !== actor);
+      if (kind === 'choose') {
+        const why = s.step.why;
+        const allowed = chooseOptions(s, actor, why);
+        const pick = T.validateSeatTarget(seatOf(args.target), allowed, { allowAbstain: why !== 'claw', fallback: why === 'claw' ? 'first' : 'abstain', rng }).target ?? null;
+        if (args.note) t.pushThought(actor, { round: s.day, phase: why, text: args.note, target: pick });
+        t.endSeatTurn({ advanceCursor: model });
+        chooseMove(s, t, actor, pick, rng);
+        return [{ type: 'chose', seat: actor }];
+      }
+      const allowed = s.step.cands.filter((id) => id !== actor);
       const target = T.validateSeatTarget(seatOf(args.target), allowed, { allowAbstain: true, fallback: 'abstain', rng }).target ?? null;
       voteMove(s, actor, target, args.reason);
       t.endSeatTurn({ advanceCursor: model });
-      afterVote(s, t);
+      afterVote(s, t, rng);
       return [{ type: 'voted', seat: actor }];
     };
   }
@@ -318,96 +685,129 @@ export function makeWolf(T) {
 
   const humanValidate = (kind) => (s) => {
     const a = current(s);
-    return a && a.kind === kind && a.seat === HUMAN ? null : 'Not your turn';
+    return a && a.kind === kind && a.seat === s.human ? null : 'Not your turn';
   };
 
-  // What one AI seat is told besides its visible events: who it is and what is asked now.
-  // A seat's context keeps no history between calls (history: none): a context with history
-  // carries a standing reserve for memory upkeep that keeps players with small balances out
-  // of every AI turn. Instead each call carries the seat's whole record for the match: only
-  // the events that seat could see, so isolation is the same as with per-seat history.
-  function record(s, seatId) {
-    return tableOf(s).getPrivateTranscript(seatId).map((e) => {
-      const target = e.target ?? e.action?.target ?? null;
-      return { day: e.round, phase: e.phase, channel: e.channel, from: e.speaker, kind: e.kind, ...(e.text ? { text: e.text } : {}), ...(target ? { target } : {}) };
-    });
-  }
-  function seatInfo(s, seatId, task) {
+  // What one AI seat is told. Its context keeps no history between calls (history: none):
+  // each call carries the seat's whole chronicle for the match, only the events that seat could
+  // see. The table lays the input out as brief (fixed all match), chronicle (append-only) and now
+  // (this turn), so a seat's next request starts like its previous one and the cached prefix is reused.
+  const chronicleRow = (e) => {
+    const target = e.target ?? e.action?.target ?? null;
+    return { day: e.round, phase: e.phase, channel: e.channel, from: e.speaker, kind: e.kind, ...(e.text ? { text: e.text } : {}), ...(target ? { target } : {}) };
+  };
+  function seatBrief(s, seatId) {
     const role = s.secret.roles[seatId];
     return {
       role,
-      task,
-      record: record(s, seatId),
-      ...(task === 'night' ? { nightStep: s.night?.step ?? null } : {}),
-      day: s.day,
-      language: s.lang,
-      ...(role === 'wolf' ? { packmates: SEATS.filter((id) => id !== seatId && s.secret.roles[id] === 'wolf') } : {}),
-      ...(role === 'witch' ? { potions: { ...s.secret.potions } } : {}),
       persona: PERSONAS[s.cast[seatId]].play,
-      people: Object.fromEntries(SEATS.map((id) => [id, PERSONAS[s.cast[id]].label])),
+      people: Object.fromEntries(s.seats.map((id) => [id, PERSONAS[s.cast[id]].label])),
+      board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
+      ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id])) } : {}),
+      language: s.lang,
+    };
+  }
+  function seatNow(s, seatId, task) {
+    const role = s.secret.roles[seatId];
+    const a = current(s);
+    const why = a?.seat === seatId ? a.why : null;
+    return {
+      day: s.day,
+      living: aliveIds(s),
+      sheriff: s.sheriff,
+      task,
+      ...(why ? { why } : {}),
+      ...(task === 'night' ? { nightStep: s.night?.step ?? null } : {}),
+      ...(task === 'night' && role === 'witch' ? { potions: { ...s.secret.potions }, canSaveSelf: s.day === 1 } : {}),
+      ...(task === 'night' && role === 'guard' ? { cannotGuard: s.secret.lastGuard } : {}),
+      ...(task === 'vote' && s.step?.cands ? { candidates: s.step.cands.filter((id) => id !== seatId) } : {}),
+      ...(task === 'choose' && why ? { options: chooseOptions(s, seatId, why) } : {}),
     };
   }
   const steps = {};
-  for (const seatId of Object.keys(CONTEXT)) {
-    for (const [task, tool, purpose] of [['night', 'night_act', 'An AI seat takes its night action'],
-      ['speak', 'day_speak', 'An AI seat speaks in the day'], ['vote', 'day_vote', 'An AI seat votes']]) {
-      steps[`${task}_${seatId}`] = T.defineTableStep({
-        seatId, context: CONTEXT[seatId], tool, purpose,
-        extraVars: (s) => seatInfo(s, seatId, task),
-        fallback: (s) => (current(s)?.seat === seatId ? autoMove(s) : null),
+  for (const ctx of AI_CONTEXTS) {
+    for (const task of Object.keys(TASK_TOOL)) {
+      steps[`${task}_${ctx}`] = T.defineTableStep({
+        context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task], input: 'snapshot',
+        brief: (s, _input, { seatId }) => seatBrief(s, seatId),
+        now: (s, _input, { seatId }) => seatNow(s, seatId, task),
+        row: chronicleRow,
+        // No automatic fallback: a seat that fails stops the table, and the player chooses to
+        // retry, switch that seat's model, or skip (the card then plays autoMove).
       });
     }
   }
 
+  const freshSecret = () => ({ roles: {}, pending: [], picks: {}, kill: null, saved: false, poisoned: null, guarded: null, lastGuard: null,
+    potions: { save: true, poison: true }, checks: [], votes: {}, dawn: [], log: [] });
+  const seatRows = (s, roles) => s.seats.map((id) => ({
+    seatId: id, isHuman: id === s.human, ...(id === s.human ? {} : { contextId: s.ctx[id] }),
+    channels: roles ? channels(id, roles[id]) : ['public'], label: label(id),
+  }));
+  const LOBBY = { n: 6, human: 'seat_1' };
+  const lobbySeats = ALL_SEATS.slice(0, LOBBY.n);
+  const lobbyCtx = Object.fromEntries(lobbySeats.filter((id) => id !== LOBBY.human).map((id, i) => [id, AI_CONTEXTS[i]]));
+
   return {
-    id: 'wolf-six',
+    // A new id, not a saveVersion bump: six-seat saves and their pending turns name steps that
+    // no longer exist, so they must stay invisible to this game rather than be migrated.
+    id: 'wolf-table',
     saveVersion: 1,
-    initial: (seed) => ({
-      phase: 'lobby', seed: String(seed), match: 0, day: 0, lang: 'en', cast: {}, night: null, speak: null, vote: null, voted: [],
-      deaths: [], winner: null, revealed: null,
-      secret: { roles: {}, pending: [], picks: {}, kill: null, saved: false, poisoned: null, potions: { save: true, poison: true }, checks: [], votes: {} },
-      table: T.createTableState({ runId: 'lobby', seats: SEATS.map((id) => ({ seatId: id, isHuman: id === HUMAN, contextId: CONTEXT[id], channels: ['public'], label: label(id) })) }),
-    }),
+    initial: (seed) => {
+      const s = {
+        phase: 'lobby', seed: String(seed), match: 0, day: 0, lang: 'en', n: LOBBY.n, level: 'easy', human: LOBBY.human, seats: lobbySeats,
+        ctx: lobbyCtx, cast: {}, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false,
+        campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null, secret: freshSecret(),
+      };
+      s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: { maxEvents: 400, maxStateBytes: 44 * 1024 } });
+      return s;
+    },
     // Everything the page or a non-table step may read: never roles, picks, potions or open votes.
     project: (s) => ({
-      phase: s.phase, match: s.match, day: s.day, cast: s.cast, nightStep: s.phase === 'night' ? s.night.step : null,
-      speak: s.speak, vote: s.vote, voted: s.voted, deaths: s.deaths, winner: s.winner, revealed: s.revealed,
-      table: tableOf(s).publicView(),
+      phase: s.phase, match: s.match, day: s.day, n: s.n, level: s.level, human: s.human, seats: s.seats, cast: s.cast,
+      nightStep: s.phase === 'night' ? s.night.step : null, step: s.step, out: s.out, voted: s.voted, deaths: s.deaths,
+      sheriff: s.sheriff, votes: s.votes, winner: s.winner, revealed: s.revealed, log: s.log, table: tableOf(s).publicView(),
     }),
     commands: {
       deal: {
-        description: 'Deal roles and start the first night',
+        description: 'Deal roles for a board and start the first night',
         sources: ['player'],
-        schema: { type: 'object', additionalProperties: false, required: ['prefer', 'lang'],
-          properties: { prefer: { enum: ['random', ...ROLES] }, lang: { type: 'string', maxLength: 16 } } },
-        validate: (s) => (s.phase === 'lobby' || s.phase === 'end' ? null : 'A match is already running'),
-        apply(s, { prefer, lang }, { rng }) {
-          const deck = [...DECK];
+        schema: { type: 'object', additionalProperties: false, required: ['players', 'level', 'prefer', 'lang'],
+          properties: { players: { enum: SIZES }, level: { enum: LEVELS }, prefer: { enum: ['random', ...ROLES] }, lang: { type: 'string', maxLength: 16 } } },
+        validate: (s, { players, level }) => (s.phase !== 'lobby' && s.phase !== 'end' ? 'A match is already running'
+          : !BOARDS[players]?.[level] ? 'No such board' : null),
+        apply(s, { players, level, prefer, lang }, { rng }) {
+          const board = BOARDS[players][level];
+          const deck = Object.entries(board).flatMap(([r, k]) => Array(k).fill(r));
+          const seats = ALL_SEATS.slice(0, players);
+          const human = seats[rng.int(players)];
           const roles = {};
-          if (prefer !== 'random') { deck.splice(deck.indexOf(prefer), 1); roles[HUMAN] = prefer; }
+          if (prefer !== 'random' && deck.includes(prefer)) { deck.splice(deck.indexOf(prefer), 1); roles[human] = prefer; }
           for (let i = deck.length - 1; i > 0; i--) { const j = rng.int(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-          for (const id of SEATS) if (!roles[id]) roles[id] = deck.shift();
+          for (const id of seats) if (!roles[id]) roles[id] = deck.shift();
           const pool = Object.keys(PERSONAS);
           for (let i = pool.length - 1; i > 0; i--) { const j = rng.int(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-          s.cast = Object.fromEntries(SEATS.map((id, i) => [id, pool[i]]));
           s.match++;
-          Object.assign(s, { day: 1, lang, night: null, speak: null, vote: null, voted: [], deaths: [], winner: null, revealed: null });
-          s.secret = { roles, pending: [], picks: {}, kill: null, saved: false, poisoned: null, potions: { save: true, poison: true }, checks: [], votes: {} };
+          Object.assign(s, {
+            n: players, level, human, seats, ctx: Object.fromEntries(seats.filter((id) => id !== human).map((id, i) => [id, AI_CONTEXTS[i]])),
+            cast: Object.fromEntries(seats.map((id, i) => [id, pool[i]])),
+            day: 1, lang, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false,
+            campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null,
+          });
+          s.secret = { ...freshSecret(), roles };
           const t = tableOf(s);
-          t.resetRun(T.deriveRunId(s.seed, s.match), SEATS.map((id) => ({
-            seatId: id, isHuman: id === HUMAN, ...(id === HUMAN ? {} : { contextId: CONTEXT[id] }), channels: channels(id, roles[id]), label: label(id),
-          })));
-          const wolves = SEATS.filter((id) => roles[id] === 'wolf');
-          say(t, s, 'deal', { channel: 'wolves', text: `The wolves are ${wolves.map(label).join(' and ')}.`, action: { kind: 'pack' } });
-          startNight(s, t);
+          t.resetRun(T.deriveRunId(s.seed, s.match), seatRows(s, roles));
+          const wolves = seats.filter((id) => isWolf(roles[id]));
+          say(t, s, 'deal', { channel: 'wolves', text: `The wolves are ${wolves.map((id) => `${label(id)} (${roles[id]})`).join(', ')}.`, action: { kind: 'pack' } });
+          startNight(s, t, rng);
           return [{ type: 'deal', match: s.match }];
         },
       },
       begin_turn: {
         description: 'Bind the AI seat that acts next',
         sources: ['system'],
-        schema: { type: 'object', additionalProperties: false, required: ['seatId'], properties: { seatId: { enum: Object.keys(CONTEXT) } } },
-        validate: (s, { seatId }) => (current(s)?.seat === seatId ? null : 'That seat is not up'),
+        schema: { type: 'object', additionalProperties: false, required: ['seatId'], properties: { seatId: { enum: ALL_SEATS } } },
+        validate: (s, { seatId }) => (seatId !== s.human && current(s)?.seat === seatId ? null : 'That seat is not up'),
         apply(s, { seatId }) { tableOf(s).beginSeatTurn(seatId); return [{ type: 'turn' }]; },
       },
       night_act: aiCommand('night', 'night_act', true),
@@ -416,23 +816,26 @@ export function makeWolf(T) {
       speak_auto: aiCommand('speak', 'day_speak', false),
       day_vote: aiCommand('vote', 'day_vote', true),
       vote_auto: aiCommand('vote', 'day_vote', false),
+      choose_seat: aiCommand('choose', 'choose_seat', true),
+      choose_auto: aiCommand('choose', 'choose_seat', false),
       night_choice: {
         description: 'The player\'s night action',
         sources: ['player'],
         schema: { type: 'object', additionalProperties: false, required: ['use', 'target'],
-          properties: { use: { enum: ['kill', 'check', 'save', 'poison', 'pass'] }, target: { enum: [...SEATS, null] } } },
-        validate(s, { use, target }) {
+          properties: { use: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass'] }, target: { enum: [...ALL_SEATS, null] },
+            say: { type: 'string', maxLength: LIMITS.say } } },
+        validate(s, { use, target, say: line }) {
           const no = humanValidate('night')(s);
           if (no) return no;
-          const want = { wolves: ['kill'], seer: ['check'], witch: ['save', 'poison', 'pass'] }[s.night.step];
+          const want = { guard: ['guard', 'pass'], wolves: ['kill'], seer: ['check'], witch: ['save', 'poison', 'pass'] }[s.night.step];
           if (!want.includes(use)) return 'Not this night step';
           const draft = structuredClone(s);
-          return nightMove(draft, tableOf(draft), HUMAN, use, target, null, true);
+          return nightMove(draft, tableOf(draft), s.human, use, use === 'pass' ? null : target, null, true, line?.trim());
         },
-        apply(s, { use, target }) {
+        apply(s, { use, target, say: line }, { rng }) {
           const t = tableOf(s);
-          nightMove(s, t, HUMAN, use, target, null, true);
-          afterNightMove(s, t);
+          nightMove(s, t, s.human, use, use === 'pass' ? null : target, null, true, line?.trim());
+          afterNightMove(s, t, rng);
           return [{ type: 'night:acted' }];
         },
       },
@@ -441,12 +844,25 @@ export function makeWolf(T) {
         sources: ['player'],
         schema: { type: 'object', additionalProperties: false, required: ['key'], properties: { key: { enum: Object.keys(SIGNALS) } } },
         validate(s) {
-          if (s.phase !== 'night' || s.secret.roles[HUMAN] !== 'wolf' || !aliveIds(s).includes(HUMAN)) return 'Only a wolf signals, at night';
+          if (s.phase !== 'night' || !isWolf(s.secret.roles[s.human]) || !aliveIds(s).includes(s.human)) return 'Only a wolf signals, at night';
           return s.table.events.some((e) => e.kind === 'signal' && e.round === s.day) ? 'One signal a night' : null;
         },
         apply(s, { key }) {
-          tableOf(s).pushEvent({ round: s.day, phase: 'night', channel: 'wolves', speaker: HUMAN, kind: 'signal', text: SIGNALS[key] });
+          tableOf(s).pushEvent({ round: s.day, phase: 'night', channel: 'wolves', speaker: s.human, kind: 'signal', text: SIGNALS[key] });
           return [{ type: 'signal' }];
+        },
+      },
+      run: {
+        description: 'The player runs for sheriff or not',
+        sources: ['player'],
+        schema: { type: 'object', additionalProperties: false, required: ['join'], properties: { join: { type: 'boolean' } } },
+        validate: humanValidate('run'),
+        apply(s, { join }, { rng }) {
+          if (join) s.campaign.cands.push(s.human);
+          s.step = null;
+          s.queue.unshift({ do: 'campaignTalk' });
+          go(s, tableOf(s), rng);
+          return [{ type: 'run' }];
         },
       },
       speak: {
@@ -454,27 +870,60 @@ export function makeWolf(T) {
         sources: ['player'],
         schema: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', maxLength: LIMITS.playerSpeech } } },
         validate: humanValidate('speak'),
-        apply(s, { text }) {
+        apply(s, { text }, { rng }) {
           const t = tableOf(s);
-          speakMove(s, t, HUMAN, text.trim(), null, '');
-          afterSpeak(s, t);
-          return [{ type: 'speech', seat: HUMAN }];
+          speakMove(s, t, s.human, text.trim(), null, '');
+          afterSpeak(s, t, rng);
+          return [{ type: 'speech', seat: s.human }];
+        },
+      },
+      explode: {
+        description: 'A wolf player reveals and explodes during a speech round',
+        sources: ['player'],
+        schema: { type: 'object', additionalProperties: false, properties: {} },
+        validate: (s) => (canExplode(s, s.human) ? null : 'Only a living wolf, during speeches'),
+        apply(s, _args, { rng }) {
+          explode(s, tableOf(s), s.human, rng);
+          return [{ type: 'explode' }];
         },
       },
       vote: {
         description: 'The player votes, or abstains with null',
         sources: ['player'],
-        schema: { type: 'object', additionalProperties: false, required: ['target'], properties: { target: { enum: [...SEATS, null] } } },
+        schema: { type: 'object', additionalProperties: false, required: ['target'], properties: { target: { enum: [...ALL_SEATS, null] } } },
         validate(s, { target }) {
           const no = humanValidate('vote')(s);
           if (no) return no;
-          return target === null || (target !== HUMAN && aliveIds(s).includes(target)) ? null : 'Pick another living seat';
+          return target === null || (target !== s.human && s.step.cands.includes(target)) ? null : 'Pick one of the candidates';
         },
-        apply(s, { target }) {
+        apply(s, { target }, { rng }) {
           const t = tableOf(s);
-          voteMove(s, HUMAN, target, '');
-          afterVote(s, t);
-          return [{ type: 'voted', seat: HUMAN }];
+          voteMove(s, s.human, target, '');
+          afterVote(s, t, rng);
+          return [{ type: 'voted', seat: s.human }];
+        },
+      },
+      choose: {
+        description: 'The player picks a seat (shoot, badge, claw) or a direction for the day\'s speeches',
+        sources: ['player'],
+        schema: { type: 'object', additionalProperties: false, required: ['target'],
+          properties: { target: { enum: [...ALL_SEATS, null] }, dir: { enum: [1, -1] } } },
+        validate(s, { target, dir }) {
+          const no = humanValidate('choose')(s);
+          if (no) return no;
+          const why = s.step.why;
+          if (why === 'direction') return dir === 1 || dir === -1 ? null : 'Pick a direction';
+          if (target === null) return why === 'claw' ? 'Pick a seat' : null;
+          return chooseOptions(s, s.human, why).includes(target) ? null : 'Pick another living seat';
+        },
+        apply(s, { target, dir }, { rng }) {
+          const t = tableOf(s);
+          if (s.step.why === 'direction') {
+            s.step = null;
+            s.queue.unshift({ do: 'talkFrom', dir });
+            go(s, t, rng);
+          } else chooseMove(s, t, s.human, target, rng);
+          return [{ type: 'chose' }];
         },
       },
     },

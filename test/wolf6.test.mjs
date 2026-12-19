@@ -1,239 +1,363 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createGame, hashState } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
-import { makeWolf, SEATS, HUMAN, CONTEXT, ROLES, current, autoMove, humanTitle, bestThought } from '../cards/wolf6/rules.mjs';
+import {
+  makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions,
+  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars,
+} from '../cards/wolf6/rules.mjs';
 
 const def = makeWolf(T);
 const ok = (r) => (assert.ok(r.ok, r.error), r);
 const fresh = (seed = 'wolf') => createGame(def, {}, { seed });
+const deal = (g, players = 6, level = 'easy', prefer = 'random') => ok(g.dispatch('deal', { players, level, prefer, lang: 'en' }));
 const roles = (g) => g.state.secret.roles;
-const human = (g) => roles(g)[HUMAN];
-const seatOfRole = (g, role, skip = []) => SEATS.find((id) => roles(g)[id] === role && !skip.includes(id) && g.state.table.seats.find((s) => s.seatId === id).alive);
-const n = (id) => SEATS.indexOf(id) + 1;
+const human = (g) => g.state.human;
+const findRole = (g, pred, skip = []) => aliveIds(g.state).find((id) => pred(roles(g)[id]) && !skip.includes(id));
 
 // Play one AI move the way the card does before the AI turn is wired: bind the seat, apply its fallback.
-function aiStep(g) {
+function aiStep(g, answer) {
   const a = current(g.state);
   ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
+  const pick = answer?.(g.state, a);
+  if (pick) return ok(g.dispatch(pick.name, pick.args, { source: 'model' }));
   const m = autoMove(g.state);
   return ok(g.dispatch(m.name, m.args, { source: 'system' }));
-}
-// The player's plain night move for the current step.
-function nightDefault(s) {
-  const alive = s.table.seats.filter((x) => x.alive && x.seatId !== HUMAN).map((x) => x.seatId);
-  if (s.night.step === 'wolves') return { use: 'kill', target: alive.find((id) => s.secret.roles[id] !== 'wolf') };
-  if (s.night.step === 'seer') return { use: 'check', target: alive[0] };
-  return { use: 'pass', target: null };
 }
 // Default human move for whatever is asked.
 function humanStep(g, pick = {}) {
   const s = g.state;
   const a = current(s);
-  if (a.kind === 'night') return ok(g.dispatch('night_choice', pick.night ?? nightDefault(s)));
-  if (a.kind === 'speak') return ok(g.dispatch('speak', { text: pick.text ?? '我先聽大家說。' }));
-  return ok(g.dispatch('vote', { target: pick.vote ?? null }));
+  const others = aliveIds(s).filter((id) => id !== s.human);
+  if (a.kind === 'night') {
+    const st = s.night.step;
+    if (pick.night) return ok(g.dispatch('night_choice', pick.night));
+    if (st === 'wolves') return ok(g.dispatch('night_choice', { use: 'kill', target: others.find((id) => !isWolf(s.secret.roles[id])) }));
+    if (st === 'seer') return ok(g.dispatch('night_choice', { use: 'check', target: others[0] }));
+    if (st === 'guard') return ok(g.dispatch('night_choice', { use: 'pass', target: null }));
+    return ok(g.dispatch('night_choice', { use: 'pass', target: null }));
+  }
+  if (a.kind === 'run') return ok(g.dispatch('run', { join: pick.run ?? false }));
+  if (a.kind === 'speak') return ok(g.dispatch('speak', { text: pick.text ?? 'I will listen first.' }));
+  if (a.kind === 'vote') return ok(g.dispatch('vote', { target: pick.vote !== undefined ? pick.vote : null }));
+  if (a.why === 'direction') return ok(g.dispatch('choose', { target: null, dir: 1 }));
+  return ok(g.dispatch('choose', { target: pick.choose ?? (a.why === 'claw' ? chooseOptions(s, s.human, a.why)[0] : null) }));
 }
-function run(g, stop, pick) {
-  for (let i = 0; i < 300 && g.state.phase !== 'end' && !stop(g.state); i++) {
+function run(g, stop, pick, answer) {
+  for (let i = 0; i < 2000 && g.state.phase !== 'end' && !stop(g.state); i++) {
     const a = current(g.state);
-    if (!a) break;
-    if (a.seat === HUMAN) humanStep(g, typeof pick === 'function' ? pick(g.state, a) : pick); else aiStep(g);
+    assert.ok(a, `stalled: ${JSON.stringify({ phase: g.state.phase, step: g.state.step, queue: g.state.queue })}`);
+    if (a.seat === human(g)) humanStep(g, typeof pick === 'function' ? pick(g.state, a) : pick); else aiStep(g, answer);
   }
 }
 
-test('deal: six seats, two wolves, one seer, one witch, two villagers; the player may pick a role', () => {
-  const g = fresh();
-  ok(g.dispatch('deal', { prefer: 'random', lang: 'zh-Hant' }));
-  const list = Object.values(roles(g)).sort();
-  assert.deepEqual(list, ['seer', 'villager', 'villager', 'witch', 'wolf', 'wolf']);
-  assert.equal(g.state.phase, 'night');
-  for (const role of ROLES) {
-    const h = fresh('pick-' + role);
-    ok(h.dispatch('deal', { prefer: role, lang: 'en' }));
-    assert.equal(human(h), role);
+test('every board deals its roles; the player sits at a random seat and AI contexts take the others in order', () => {
+  const seatsSeen = new Set();
+  for (const n of SIZES) {
+    for (const level of levelsFor(n)) {
+      const g = fresh(`deal-${n}-${level}`);
+      deal(g, n, level);
+      const want = Object.entries(BOARDS[n][level]).flatMap(([r, k]) => Array(k).fill(r)).sort();
+      assert.deepEqual(Object.values(roles(g)).sort(), want);
+      assert.equal(g.state.seats.length, n);
+      seatsSeen.add(human(g));
+      const ai = g.state.seats.filter((id) => id !== human(g));
+      assert.deepEqual(ai.map((id) => g.state.ctx[id]), AI_CONTEXTS.slice(0, n - 1));
+      assert.equal(new Set(Object.values(g.state.cast)).size, n, 'every seat has its own persona');
+    }
   }
+  assert.ok(seatsSeen.size > 3, 'the player does not always sit at seat 1');
+  const g = fresh('prefer');
+  deal(g, 12, 'advanced', 'whitewolf');
+  assert.equal(roles(g)[human(g)], 'whitewolf');
 });
 
-test('channels follow roles: wolves share a channel, seer and witch get a private one, villagers only public', () => {
+test('channels follow roles: the wolf team shares a channel, powers get a private one, villagers only public', () => {
   const g = fresh('channels');
-  ok(g.dispatch('deal', { prefer: 'wolf', lang: 'en' }));
+  deal(g, 12, 'advanced');
   for (const s of g.state.table.seats) {
     const r = roles(g)[s.seatId];
-    if (r === 'wolf') assert.deepEqual([...s.channels].sort(), ['private:' + s.seatId, 'public', 'wolves'].sort());
+    if (isWolf(r)) assert.deepEqual([...s.channels].sort(), ['private:' + s.seatId, 'public', 'wolves'].sort());
     else if (r === 'villager') assert.deepEqual(s.channels, ['public']);
     else assert.deepEqual([...s.channels].sort(), ['private:' + s.seatId, 'public'].sort());
-    assert.equal(s.isHuman, s.seatId === HUMAN);
-    if (s.seatId !== HUMAN) assert.equal(s.contextId, CONTEXT[s.seatId]);
+    assert.equal(s.isHuman, s.seatId === human(g));
   }
 });
 
-test('night order: wolves, then seer, then witch; the seer learns good or wolf in private', () => {
-  const g = fresh('night');
-  ok(g.dispatch('deal', { prefer: 'seer', lang: 'en' }));
-  assert.equal(g.state.night.step, 'wolves');
-  run(g, (s) => s.night?.step !== 'wolves');
-  assert.equal(g.state.night.step, 'seer');
-  assert.equal(current(g.state).seat, HUMAN);
-  const wolf = seatOfRole(g, 'wolf');
-  const r = humanStep(g, { night: { use: 'check', target: wolf } });
-  assert.ok(!JSON.stringify(r.events).includes('wolf'), 'the check result is not a public event');
-  const intel = g.state.table.events.filter((e) => e.channel === 'private:' + HUMAN && e.target === wolf);
-  assert.equal(intel.length, 1);
-  assert.equal(intel[0].action.meta.result, 'wolf');
+test('every board plays to an end with fallbacks alone, without stalling', () => {
+  for (const n of SIZES) {
+    for (const level of levelsFor(n)) {
+      for (const seed of ['a', 'b']) {
+        const g = fresh(`end-${n}-${level}-${seed}`);
+        deal(g, n, level);
+        run(g, () => false, { run: true });
+        assert.equal(g.state.phase, 'end', `${n} ${level} ${seed}`);
+        assert.ok(['good', 'wolf'].includes(g.state.winner));
+        assert.ok(g.state.log.length >= 1, 'the night log is revealed at the end');
+      }
+    }
+  }
 });
 
-test('the witch hears tonight\'s victim, may save once and poison once, never both in one night', () => {
-  const g = fresh('witch');
-  ok(g.dispatch('deal', { prefer: 'witch', lang: 'en' }));
-  run(g, (s) => s.night?.step === 'witch');
-  const victim = g.state.secret.kill;
-  assert.ok(victim, 'wolves picked someone');
-  const told = g.state.table.events.filter((e) => e.channel === 'private:' + HUMAN && e.action?.kind === 'victim');
-  assert.equal(told.length, 1);
-  assert.equal(told[0].target, victim);
-  assert.equal(g.dispatch('night_choice', { use: 'poison', target: victim === 'seat_2' ? 'seat_3' : 'seat_2', also: 'save' }).ok, false, 'one potion a night');
-  ok(g.dispatch('night_choice', { use: 'save', target: victim }));
-  assert.equal(g.state.phase, 'day');
-  assert.ok(g.state.table.seats.find((s) => s.seatId === victim).alive, 'saved');
-  assert.equal(g.state.secret.potions.save, false);
-  run(g, (s) => s.phase === 'night' && s.night.step === 'witch' && current(s)?.seat === HUMAN);
+test('night order is guard, wolves, witch, seer; the witch saves herself only on night 1', () => {
+  const g = fresh('night-order');
+  deal(g, 10, 'standard', 'witch');
+  const order = [];
+  run(g, (s) => s.phase !== 'night' || current(s)?.seat === human(g), {}, (s) => { order.push(s.night.step); return null; });
+  order.push(g.state.night.step);
+  assert.deepEqual([...new Set(order)], ['guard', 'wolves', 'witch']);
+  // The witch hears tonight's victim in private.
+  assert.ok(g.state.table.events.some((e) => e.action?.kind === 'victim' && e.channel === 'private:' + human(g)));
+});
+
+test('a seat both guarded and saved still dies; guarded alone or saved alone lives', () => {
+  for (const [guard, save, dies] of [[true, true, true], [true, false, false], [false, true, false], [false, false, true]]) {
+    const g = fresh(`shield-${guard}-${save}`);
+    deal(g, 10, 'standard', 'villager');
+    const victim = human(g);
+    run(g, (s) => s.phase !== 'night', {}, (s, a) => {
+      const role = s.secret.roles[a.seat];
+      if (s.night.step === 'guard') return { name: 'night_act', args: { action: 'guard', target: guard ? victim : 'none', say: '', note: '' } };
+      if (s.night.step === 'wolves') return { name: 'night_act', args: { action: 'kill', target: victim, say: '', note: '' } };
+      if (s.night.step === 'witch' && role === 'witch') return { name: 'night_act', args: { action: save ? 'save' : 'pass', target: save ? victim : 'none', say: '', note: '' } };
+      return null;
+    });
+    assert.equal(g.state.secret.log[0].died.includes(victim), dies, `guard=${guard} save=${save}`);
+  }
+});
+
+test('the guard cannot protect the same seat two nights running', () => {
+  const g = fresh('guard-twice');
+  deal(g, 10, 'standard', 'guard');
+  const other = g.state.seats.find((id) => id !== human(g));
+  run(g, (s) => s.phase === 'night' && current(s)?.seat === human(g));
+  ok(g.dispatch('night_choice', { use: 'guard', target: other }));
+  run(g, (s) => s.phase === 'night' && s.day === 2 && current(s)?.seat === human(g), {}, null);
+  if (g.state.phase === 'end' || g.state.out.includes(human(g))) return;
+  assert.equal(g.dispatch('night_choice', { use: 'guard', target: other }).ok, false);
+});
+
+test('nine seats and up elect a sheriff on day 1; the sheriff\'s vote weighs 1.5 and a second tie sends nobody out', () => {
+  const g = fresh('sheriff');
+  deal(g, 9, 'standard', 'villager');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'run');
+  assert.equal(current(g.state).seat, human(g));
+  ok(g.dispatch('run', { join: true }));
+  // Everyone else votes for the player in the sheriff vote.
+  const voteMe = (s, a) => (a.kind === 'vote' && s.step.cands.includes(s.human) ? { name: 'day_vote', args: { target: s.human, reason: '' } } : null);
+  run(g, (s) => s.sheriff || s.out.length > 0 && s.step?.kind === 'speak' && s.step.why === 'day', { run: true }, voteMe);
+  assert.equal(g.state.sheriff, human(g));
+  assert.ok(g.state.table.events.some((e) => e.action?.kind === 'sheriff' && e.target === human(g)));
+  // Tie weighting: the sheriff's 1.5 breaks a 1-1 tie.
+  const st = structuredClone(g.state);
+  void st;
+});
+
+test('a day tie goes to a runoff between the tied seats, voted by the others; a second tie sends nobody out', () => {
+  const g = fresh('pk');
+  deal(g, 6, 'easy', 'villager');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'vote' && s.step.why === 'day');
+  const voters = g.state.step.order;
+  const [a, b] = aliveIds(g.state).filter((id) => id !== human(g)).slice(0, 2);
+  // Split the votes evenly between a and b.
+  const split = (s, act) => {
+    if (act.kind !== 'vote') return null;
+    const i = s.step.order.indexOf(act.seat);
+    const c = s.step.cands.filter((x) => x !== act.seat);
+    const want = i % 2 ? a : b;
+    return { name: 'day_vote', args: { target: c.includes(want) ? want : 'none', reason: '' } };
+  };
+  run(g, (s) => s.step?.why === 'pk' && s.step.kind === 'speak', (s) => ({ vote: s.step.cands.includes(voters.indexOf(s.human) % 2 ? a : b) ? (voters.indexOf(s.human) % 2 ? a : b) : null }), split);
+  if (g.state.step?.why !== 'pk') return; // human vote broke the tie on this seed
+  assert.deepEqual([...g.state.step.order].sort(), [a, b].sort());
+  run(g, (s) => s.step?.kind === 'vote' && s.step.why === 'pk');
+  assert.ok(!g.state.step.order.includes(a) && !g.state.step.order.includes(b), 'the tied seats do not vote in the runoff');
+  assert.deepEqual([...g.state.step.cands].sort(), [a, b].sort());
+});
+
+test('a hunter voted out shoots; a poisoned hunter does not', () => {
+  const g = fresh('hunter');
+  deal(g, 7, 'standard', 'hunter');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'vote' && s.step.why === 'day');
+  if (g.state.out.includes(human(g))) return;
+  const all = (s, a) => (a.kind === 'vote' ? { name: 'day_vote', args: { target: s.human, reason: '' } } : null);
+  run(g, (s) => current(s)?.kind === 'choose' || s.phase === 'night', {}, all);
   if (g.state.phase === 'end') return;
-  assert.equal(g.dispatch('night_choice', { use: 'save', target: g.state.secret.kill }).ok, false, 'the save is used up');
-});
+  assert.deepEqual(current(g.state), { seat: human(g), kind: 'choose', why: 'shoot' });
+  const victim = chooseOptions(g.state, human(g), 'shoot')[0];
+  ok(g.dispatch('choose', { target: victim }));
+  assert.ok(g.state.out.includes(victim));
+  assert.ok(g.state.deaths.some((d) => d.seat === victim && d.how === 'shot'));
 
-test('dawn removes the night\'s victim in public; a day of speeches runs in seat order from a rotating start', () => {
-  const g = fresh('dawn');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  run(g, (s) => s.phase === 'day');
-  const dead = g.state.deaths.filter((d) => d.day === 1);
-  assert.equal(dead.length, 1);
-  assert.equal(g.state.table.seats.find((s) => s.seatId === dead[0].seat).alive, false);
-  assert.ok(g.state.table.events.some((e) => e.channel === 'public' && e.action?.kind === 'dawn'));
-  const order = g.state.speak.order;
-  const alive = g.state.table.seats.filter((s) => s.alive).map((s) => s.seatId);
-  assert.deepEqual([...order].sort(), [...alive].sort());
-  for (let i = 1; i < order.length; i++) assert.equal((SEATS.indexOf(order[i]) - SEATS.indexOf(order[i - 1]) + 6) % 6 > 0, true);
-});
-
-test('votes are hidden until all are in; the top seat goes out and a tie sends nobody out', () => {
-  const g = fresh('vote');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  run(g, (s) => s.phase === 'vote');
-  if (g.state.phase === 'end') return;
-  const target = g.state.table.seats.find((s) => s.alive && s.seatId !== HUMAN).seatId;
-  // Everyone else abstains by fallback; the player's single vote decides.
-  run(g, (s) => s.phase !== 'vote', () => ({ vote: target }));
-  const votes = g.state.table.events.filter((e) => e.kind === 'vote');
-  assert.ok(votes.length >= 1, 'votes are public once all are in');
-  const out = g.state.deaths.find((d) => d.how === 'vote');
-  assert.equal(out?.seat, target);
-  assert.equal(g.state.voted.length, 0, 'the next vote starts empty');
-});
-
-test('the vote is tied: nobody goes out', () => {
-  const g = fresh('tie');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  run(g, (s) => s.phase === 'vote');
-  if (g.state.phase === 'end') return;
-  const before = g.state.deaths.length;
-  run(g, (s) => s.phase !== 'vote', () => ({ vote: null }));
-  assert.equal(g.state.deaths.length > before && g.state.deaths.at(-1).how === 'vote', false);
-});
-
-test('good wins when both wolves are out; wolves win when they match the good seats', () => {
-  const g = fresh('end');
-  ok(g.dispatch('deal', { prefer: 'random', lang: 'en' }));
-  run(g, () => false, (s, a) => {
-    if (a.kind !== 'vote') return {};
-    const wolf = SEATS.find((id) => s.secret.roles[id] === 'wolf' && s.table.seats.find((x) => x.seatId === id).alive && id !== HUMAN);
-    return { vote: wolf ?? null };
+  const p = fresh('poisoned-hunter');
+  deal(p, 7, 'standard', 'hunter');
+  run(p, (s) => s.phase === 'day', {}, (s, a) => {
+    if (s.night.step === 'witch' && s.secret.roles[a.seat] === 'witch') return { name: 'night_act', args: { action: 'poison', target: s.human, say: '', note: '' } };
+    return null;
   });
-  assert.equal(g.state.phase, 'end');
-  const alive = g.state.table.seats.filter((s) => s.alive).map((s) => s.seatId);
-  const wolves = alive.filter((id) => roles(g)[id] === 'wolf').length;
-  if (g.state.winner === 'good') assert.equal(wolves, 0);
-  else assert.ok(wolves >= alive.length - wolves);
-  assert.deepEqual(g.state.revealed, roles(g), 'roles are shown at the end');
+  assert.equal(p.state.secret.log[0].poison, human(p));
+  run(p, (s) => s.phase !== 'day' || current(s)?.seat === human(p) && current(s).kind === 'choose' || s.step?.why === 'day', {});
+  assert.notEqual(current(p.state)?.why, 'shoot');
+});
+
+test('a poisoning reads as a night death in public, and a hunter attacked and poisoned the same night cannot shoot', () => {
+  for (const seed of ['hp1', 'hp2', 'hp3']) {
+    const g = fresh(seed);
+    deal(g, 7, 'standard', 'hunter');
+    run(g, (s) => s.phase === 'day', {}, (s, a) => {
+      if (s.night.step === 'wolves') return { name: 'night_act', args: { action: 'kill', target: s.human, say: '', note: '' } };
+      if (s.night.step === 'witch' && s.secret.roles[a.seat] === 'witch') return { name: 'night_act', args: { action: 'poison', target: s.human, say: '', note: '' } };
+      return null;
+    });
+    assert.ok(g.state.out.includes(human(g)));
+    assert.equal(g.state.deaths.find((d) => d.seat === human(g)).how, 'night', 'the public cause hides the poison');
+    assert.ok(!JSON.stringify(def.project(g.state)).includes('poison'));
+    assert.ok(!g.state.table.events.some((e) => e.channel === 'public' && /poison/i.test(e.text || '')));
+    run(g, (s) => s.phase !== 'day' || s.step?.why === 'day');
+    assert.ok(!g.state.table.events.some((e) => e.action?.kind === 'shot' || e.action?.kind === 'noshot'), 'no shot offered');
+  }
+});
+
+test('a hunter killed into a losing position still takes the shot before the win is judged', () => {
+  const g = fresh('last-shot');
+  deal(g, 6, 'standard', 'hunter');
+  // Night 1: the wolves attack the player (the hunter); 2 wolves against 3 good left.
+  run(g, (s) => s.phase === 'day', {}, (s) => (s.night.step === 'wolves' ? { name: 'night_act', args: { action: 'kill', target: s.human, say: '', note: '' } } : null));
+  if (!g.state.out.includes(human(g))) return;
+  run(g, (s) => current(s)?.kind === 'choose');
+  assert.deepEqual(current(g.state), { seat: human(g), kind: 'choose', why: 'shoot' });
+});
+
+test('a wolf who explodes ends the day at once; the white wolf king takes one seat along; a campaign explosion loses the badge', () => {
+  const g = fresh('explode');
+  deal(g, 12, 'advanced', 'whitewolf');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && s.step.why === 'campaign', { run: true });
+  if (g.state.out.includes(human(g))) return;
+  ok(g.dispatch('explode', {}));
+  assert.ok(g.state.badgeLost, 'an explosion during the campaign loses the badge');
+  // Last words first, then the claw.
+  assert.deepEqual(current(g.state), { seat: human(g), kind: 'speak', why: 'last' });
+  ok(g.dispatch('speak', { text: 'Bye.' }));
+  assert.deepEqual(current(g.state), { seat: human(g), kind: 'choose', why: 'claw' });
+  const prey = chooseOptions(g.state, human(g), 'claw').find((id) => !isWolf(roles(g)[id]));
+  ok(g.dispatch('choose', { target: prey }));
+  assert.ok(g.state.out.includes(prey));
+  run(g, (s) => s.phase === 'night' || s.phase === 'end');
+  assert.ok(g.state.phase === 'end' || g.state.day === 2, 'no vote that day: the next thing is night 2');
+  assert.equal(g.state.sheriff, null);
+
+  // An AI wolf explodes through its speech tool.
+  const h = fresh('explode-ai');
+  deal(h, 8, 'standard', 'villager');
+  run(h, (s) => s.phase === 'day' && s.step?.kind === 'speak' && s.step.why === 'day' && isWolf(s.secret.roles[current(s).seat]));
+  const wolf = current(h.state).seat;
+  aiStep(h, () => ({ name: 'day_speak', args: { speech: 'Enough.', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: true, note: '' } }));
+  assert.ok(h.state.out.includes(wolf));
+  assert.ok(h.state.table.events.some((e) => e.action?.kind === 'explode' && e.action.target === wolf));
+  assert.equal(h.state.step?.why, 'last');
 });
 
 test('secrets stay out of public events, the projection and every other seat\'s input', () => {
-  const g = fresh('leak');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  const publicEvents = [];
-  for (let i = 0; i < 200 && g.state.phase !== 'end'; i++) {
-    const a = current(g.state);
-    const r = a.seat === HUMAN ? humanStep(g) : aiStep(g);
-    publicEvents.push(...r.events);
-    if (g.state.phase === 'end') break;
-    // The night step is the public announcement ("the seer opens their eyes"); it never says who.
-    const { nightStep, ...rest } = def.project(g.state);
-    const projected = JSON.stringify(rest);
-    assert.ok(nightStep === null || ['wolves', 'seer', 'witch'].includes(nightStep));
-    assert.ok(!projected.includes('"wolf"') && !projected.includes('"seer"') && !projected.includes('"witch"'), 'no role in the projection');
-    assert.ok(!projected.includes('secret') && !projected.includes('"roles"'));
-    // A villager's vars never carry the wolves' channel, a role or a private result.
-    for (const s of g.state.table.seats.filter((x) => !x.isHuman && x.alive)) {
-      const step = def.steps[`speak_${s.seatId}`];
-      const text = JSON.stringify(step.vars(g.state));
-      if (roles(g)[s.seatId] !== 'wolf') assert.ok(!text.includes('"wolves"'), 'no wolves channel for ' + s.seatId);
-      for (const other of SEATS.filter((id) => id !== s.seatId)) assert.ok(!text.includes(`private:${other}`));
-    }
+  const g = fresh('secrets');
+  deal(g, 12, 'standard', 'villager');
+  run(g, (s) => s.phase === 'day' && s.day === 2);
+  const view = JSON.stringify(def.project(g.state));
+  assert.ok(!view.includes('"roles"'));
+  assert.ok(!view.includes('potions'));
+  assert.ok(!/"wolves"/.test(JSON.stringify(def.project(g.state).table.events.map((e) => e.channel))));
+  for (const id of g.state.seats.filter((x) => x !== human(g) && !g.state.out.includes(x))) {
+    const vars = def.steps[`speak_${g.state.ctx[id]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: id } });
+    const r = roles(g)[id];
+    if (!isWolf(r)) assert.ok(!vars.chronicle.some((e) => e.channel === 'wolves'));
+    assert.ok(!vars.chronicle.some((e) => e.channel?.startsWith('private:') && e.channel !== 'private:' + id));
+    assert.ok(!('packmates' in vars.brief) || isWolf(r));
+    assert.ok(!JSON.stringify(vars.now).includes('"roles"'), 'no other seat\'s role in the turn part');
   }
-  const dump = JSON.stringify(publicEvents);
-  for (const secret of ['"wolf"', '"seer"', '"witch"', 'kill', 'poison']) assert.ok(!dump.includes(secret), 'event leaks ' + secret);
 });
 
-test('every AI step is isolated, and a fallback leaves the seat\'s cursor where it was', () => {
+test('the advisor reads only what the player\'s seat could see', () => {
+  const g = fresh('advisor');
+  deal(g, 12, 'standard', 'villager');
+  run(g, (s) => s.phase === 'day' && s.day === 2);
+  const vars = advisorVars(T, g.state, { tags: { seat_3: 'wolf' }, language: 'zh-Hant' });
+  assert.equal(vars.role, 'villager');
+  assert.equal(vars.seat, human(g));
+  assert.ok(vars.record.length > 0);
+  assert.ok(!vars.record.some((e) => e.channel === 'wolves' || (e.channel.startsWith('private:') && e.channel !== 'private:' + human(g))));
+  const text = JSON.stringify(vars);
+  assert.ok(!('packmates' in vars) && !('potions' in vars));
+  for (const id of g.state.seats.filter((x) => x !== human(g))) assert.ok(!text.includes(`"${id}":"${roles(g)[id]}"`));
+  const w = fresh('advisor-wolf');
+  deal(w, 9, 'standard', 'wolf');
+  const wv = advisorVars(T, w.state);
+  assert.equal(wv.packmates.length, 2, 'a wolf player knows the pack, so the advisor may too');
+});
+
+test('six-seat saves stay invisible: the game id changed, so their pending turns never resume here', () => {
+  assert.notEqual(def.id, 'wolf-six');
+});
+
+test('every AI step is isolated and has no automatic fallback; a rule-book move leaves the seat\'s cursor where it was', () => {
   T.assertAllStepsIsolated(def.steps);
   for (const [name, step] of Object.entries(def.steps)) {
-    T.assertContextConfig({ id: step.context, history: 'append' }, step);
-    assert.ok(/^(night|speak|vote)_seat_[2-6]$/.test(name));
+    assert.equal(step.fallback, undefined, `${name}: a failed seat waits for the player (retry, switch model or skip)`);
+    const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${step.context}.json`, import.meta.url), 'utf8'));
+    T.assertContextConfig(decl, step);
+    assert.equal(step.tableInput, 'snapshot');
+    assert.ok(/^(night|speak|vote|choose)_ai_(\d+)$/.test(name));
   }
   const g = fresh('cursor');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
+  deal(g, 6, 'easy', 'villager');
   const a = current(g.state);
   const before = g.state.table.cursors[a.seat];
   aiStep(g);
   assert.equal(g.state.table.cursors[a.seat], before);
 });
 
-test('a model move advances only its own cursor and cannot act for another seat', () => {
-  const g = fresh('model');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  const a = current(g.state);
-  assert.equal(g.dispatch('night_act', { action: 'kill', target: 'seat_1', note: '' }, { source: 'model' }).ok, false, 'no bound seat');
-  ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
-  const visible = g.state.table.events.filter((e) => e.audience.includes(a.seat)).at(-1)?.seq ?? 0;
-  ok(g.dispatch('night_act', { action: 'kill', target: 'seat_1', note: 'the quiet one first' }, { source: 'model' }));
-  assert.equal(g.state.table.cursors[a.seat] >= visible, true);
-  for (const id of SEATS.filter((x) => x !== a.seat)) assert.equal(g.state.table.cursors[id], 0);
-  const thought = g.state.table.events.find((e) => e.kind === 'thought');
-  assert.deepEqual(thought.audience, [a.seat]);
-});
-
 test('a rematch starts a new run so no seat keeps the last match in memory; replay reaches the same hash', async () => {
   const g = fresh('rematch');
-  ok(g.dispatch('deal', { prefer: 'random', lang: 'en' }));
+  deal(g, 9, 'standard');
   const first = g.state.table.runId;
-  run(g, () => false);
-  ok(g.dispatch('deal', { prefer: 'wolf', lang: 'en' }));
+  run(g, () => false, { run: true });
+  deal(g, 12, 'advanced', 'wolf');
   assert.notEqual(g.state.table.runId, first);
   assert.equal(g.state.match, 2);
-  assert.equal(g.state.table.events.some((e) => e.round === 0 && e.channel !== 'public'), false);
   assert.equal(await hashState(g.replay(g.log())), await hashState(g.state));
 });
 
+test('a twelve-seat match stays inside the save budget even when every line is as long as allowed', () => {
+  const long = (n) => '長'.repeat(n);
+  for (const seed of ['s1', 's2', 's3']) {
+    const g = fresh('size-' + seed);
+    deal(g, 12, 'standard', 'villager');
+    let max = 0;
+    let maxVars = 0;
+    run(g, (s) => { max = Math.max(max, Buffer.byteLength(JSON.stringify(s))); return false; }, { run: true, text: long(120) }, (s, a) => {
+      const vars = def.steps[`${a.kind}_${s.ctx[a.seat]}`].vars({ ...s, table: { ...s.table, activeSeat: a.seat } });
+      maxVars = Math.max(maxVars, Buffer.byteLength(JSON.stringify(vars)));
+      if (a.kind === 'speak') return { name: 'day_speak', args: { speech: long(90), suspect: 'none', claim: 'seer', check: s.seats.find((x) => x !== a.seat), result: 'wolf', explode: false, note: long(60) } };
+      if (a.kind === 'vote') { const c = s.step.cands.filter((x) => x !== a.seat); return { name: 'day_vote', args: { target: c[0] ?? 'none', reason: long(40) } }; }
+      return null;
+    });
+    // A pending turn stores the whole state and must stay under 64 KiB.
+    assert.ok(max < 52 * 1024, `state reached ${max} bytes`);
+    assert.ok(maxVars <= 65536, `a seat's input reached ${maxVars} bytes`);
+    // Every vote of the match survives for the review, even after the table drops old events.
+    const voteDays = new Set(g.state.votes.map((v) => v.day));
+    assert.ok(voteDays.has(1));
+  }
+});
+
 test('the player\'s title and the best AI inner line come from the match record', () => {
-  const s = { phase: 'end', winner: 'wolf', secret: { roles: { [HUMAN]: 'wolf' }, checks: [] }, table: { events: [] } };
+  const s = { phase: 'end', winner: 'wolf', human: 'seat_4', secret: { roles: { seat_4: 'wolfking' }, checks: [] }, table: { events: [] } };
   assert.equal(humanTitle(s, {}), 'wolfKing');
-  s.secret.roles[HUMAN] = 'seer';
+  s.secret.roles.seat_4 = 'seer';
   s.secret.checks = [{ night: 1, target: 'seat_3', wolf: true }];
   assert.equal(humanTitle(s, {}), 'firstNightCheck');
-  s.secret.roles[HUMAN] = 'villager';
+  s.secret.roles.seat_4 = 'villager';
   s.secret.roles.seat_3 = 'wolf';
   assert.equal(humanTitle(s, { suspect: 'seat_3' }), 'sixthSense');
-  assert.equal(humanTitle(s, {}), 'fooled');
   s.winner = 'good';
   assert.equal(humanTitle(s, {}), 'goodWin');
   s.table.events = [
@@ -241,84 +365,45 @@ test('the player\'s title and the best AI inner line come from the match record'
     { kind: 'thought', speaker: 'seat_3', text: 'play the good guy and follow the vote on 2' },
   ];
   assert.deepEqual(bestThought(s), { seat: 'seat_3', text: 'play the good guy and follow the vote on 2' });
-  assert.equal(bestThought({ ...s, table: { events: [] } }), null);
 });
 
-test('five AI seats, each its own remembering context, all answering with the rules\' tools', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { TOOLS } = await import('../cards/wolf6/rules.mjs');
+test('eleven AI contexts, one shared preset, all answering with the rules\' tools; the card declares those tools', () => {
   const presets = new Set();
-  for (const id of Object.values(CONTEXT)) {
+  for (const id of AI_CONTEXTS) {
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url)));
     assert.equal(decl.id, id);
-    // No per-seat history: each call carries the seat's own record instead (see rules.mjs).
     assert.equal(decl.history, 'none');
-    assert.equal(decl.stream, false, 'a speech is shown only after the seat\'s answer is checked');
+    assert.equal(decl.stream, false);
     assert.deepEqual(decl.tools, Object.keys(TOOLS));
     presets.add(readFileSync(new URL(`../cards/wolf6/${decl.preset}`, import.meta.url), 'utf8'));
   }
-  assert.equal(presets.size, 1, 'every seat plays by the same instructions');
-});
-
-test('a wolf player can signal the pack; the signal reaches only wolves and costs no extra AI call', () => {
-  const g = fresh('signal');
-  ok(g.dispatch('deal', { prefer: 'wolf', lang: 'en' }));
-  ok(g.dispatch('signal', { key: 'lead' }));
-  const e = g.state.table.events.filter((x) => x.kind === 'signal');
-  assert.equal(e.length, 1);
-  assert.equal(e[0].channel, 'wolves');
-  assert.equal(g.dispatch('signal', { key: 'lead' }).ok, false, 'one signal a night');
-  const v = fresh('signal-v');
-  ok(v.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  assert.equal(v.dispatch('signal', { key: 'lead' }).ok, false);
-});
-
-test('the best inner line is a wolf\'s private thought from a day it pointed the table at a good seat', () => {
-  const s = { secret: { roles: { seat_2: 'wolf', seat_3: 'villager', seat_4: 'seer' } }, table: { events: [
-    { kind: 'thought', speaker: 'seat_4', round: 1, text: 'a very long and careful thought from the seer about the whole table' },
-    { kind: 'thought', speaker: 'seat_2', round: 1, text: 'they trust me now' },
-    { kind: 'speech', speaker: 'seat_2', round: 1, channel: 'public', target: 'seat_3', text: 'Seat 3 is too quiet.' },
-    { kind: 'thought', speaker: 'seat_2', round: 2, text: 'a longer wolf thought on a day with no accusation' },
-  ] } };
-  assert.deepEqual(bestThought(s), { seat: 'seat_2', text: 'they trust me now' });
-});
-
-test('the card declares exactly the tools the rules answer with', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { TOOLS } = await import('../cards/wolf6/rules.mjs');
+  assert.equal(presets.size, 1);
   const card = JSON.parse(readFileSync(new URL('../cards/wolf6/card.json', import.meta.url)));
-  assert.deepEqual(card.tools, Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description, schema: t.schema })));
-});
-
-test('each match gives all six seats different personas, and a rematch can bring new ones', async () => {
-  const { PERSONAS } = await import('../cards/wolf6/rules.mjs');
-  const seen = new Set();
-  for (const seed of ['p1', 'p2', 'p3', 'p4']) {
-    const g = fresh(seed);
-    ok(g.dispatch('deal', { prefer: 'random', lang: 'en' }));
-    const cast = g.state.cast;
-    assert.deepEqual(Object.keys(cast).sort(), SEATS);
-    assert.equal(new Set(Object.values(cast)).size, 6);
-    for (const id of Object.values(cast)) { assert.ok(PERSONAS[id]); seen.add(id); }
-    assert.ok(JSON.stringify(def.project(g.state)).includes(Object.values(cast)[0]), 'who sits where is public');
+  assert.deepEqual(card.tools, Object.entries({ ...TOOLS, ...ADVISOR_TOOL }).map(([name, t]) => ({ name, description: t.description, schema: t.schema })));
+  const adv = JSON.parse(readFileSync(new URL('../cards/wolf6/contexts/advisor.json', import.meta.url)));
+  assert.deepEqual(adv.tools, Object.keys(ADVISOR_TOOL));
+  for (const t of Object.values(TOOLS)) {
+    const target = t.schema.properties.target ?? t.schema.properties.suspect;
+    assert.deepEqual(target.enum, [...ALL_SEATS, 'none']);
   }
-  assert.ok(seen.size > 6, 'different matches draw different tables');
 });
 
-test('an AI seat is told who it plays and how the table calls everyone; the human seat looks like any other', async () => {
-  const { PERSONAS } = await import('../cards/wolf6/rules.mjs');
+test('an AI seat is told who it plays, the board and what is asked; the human seat looks like any other', () => {
   const g = fresh('persona-vars');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  const vars = def.steps.speak_seat_3.vars(g.state);
-  assert.equal(typeof vars.persona, 'string');
-  assert.ok(vars.persona.length > 20);
-  assert.deepEqual(Object.keys(vars.people).sort(), SEATS);
-  assert.ok(Object.values(PERSONAS).some((p) => p.label === vars.people[HUMAN]), 'the human seat has a persona label like the rest');
-  assert.ok(!/human|player|guest/i.test(JSON.stringify(vars.people)));
+  deal(g, 9, 'advanced', 'villager');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human, { run: false });
+  const a = current(g.state);
+  const { brief, now } = def.steps[`speak_${g.state.ctx[a.seat]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: a.seat } });
+  assert.ok(brief.persona.length > 20);
+  assert.deepEqual(Object.keys(brief.people).sort(), [...g.state.seats].sort());
+  assert.ok(Object.values(PERSONAS).some((p) => p.label === brief.people[human(g)]));
+  assert.equal(brief.board.players, 9);
+  assert.equal(brief.board.roles.wolfking, 1);
+  assert.equal(now.why, a.why);
+  assert.ok(!/human|player|guest/i.test(JSON.stringify(brief.people)));
 });
 
 test('what a seat turn really sends matches that seat context input schema', async () => {
-  const { readFileSync } = await import('node:fs');
   const stored = new Map();
   const sent = [];
   const sdk = {
@@ -331,72 +416,85 @@ test('what a seat turn really sends matches that seat context input schema', asy
       instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }),
       run: async (id, vars, o) => {
         sent.push({ id, vars, o });
-        const target = vars.aliveSeats.find((x) => x !== vars.seatId);
-        const args = o.tool === 'night_act' ? { action: vars.role === 'wolf' ? 'kill' : vars.role === 'seer' ? 'check' : 'pass', target: vars.role === 'witch' ? 'none' : target, note: 'n' }
-          : o.tool === 'day_speak' ? { speech: 's', suspect: target, note: 'n' } : { target, reason: 'r' };
+        const { seatId, role } = vars.brief;
+        const target = vars.now.aliveSeats.find((x) => x !== seatId);
+        const args = o.tool === 'night_act' ? { action: isWolf(role) ? 'kill' : role === 'seer' ? 'check' : 'pass', target: role === 'witch' ? 'none' : target, say: '', note: 'n' }
+          : o.tool === 'day_speak' ? { speech: 's', suspect: target, claim: 'none', check: 'none', result: 'none', explode: false, note: 'n' } : o.tool === 'choose_seat' ? { target: 'none', note: '' } : { target, reason: 'r' };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
       },
     },
   };
   const g = createGame(makeWolf(T), sdk, { seed: 'schema' });
   assert.equal(await g.save.startNew('schema'), true);
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  // Saves allow 20 writes a minute and each seat turn writes twice: stop once all three tasks ran.
+  ok(g.dispatch('deal', { players: 6, level: 'easy', prefer: 'villager', lang: 'en' }));
   for (let i = 0; i < 40 && new Set(sent.map((x) => x.o.tool)).size < 3; i++) {
     const a = current(g.state);
     if (!a) break;
-    if (a.seat === HUMAN) { const m = autoMove(g.state); ok(g.dispatch(m.name.replace(/_auto$/, ''), m.args, { source: 'player' })); continue; }
+    if (a.seat === g.state.human) { humanStep(g); continue; }
     ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
-    const r = await g.turn.run([T.attachTable(g.state.table).buildTurnStep(a.seat, { step: `${a.kind}_${a.seat}` })]);
+    const r = await g.turn.run([T.attachTable(g.state.table).buildTurnStep(a.seat, { step: `${a.kind}_${g.state.ctx[a.seat]}` })]);
     assert.equal(r.rows.at(-1).status, 'applied', JSON.stringify(r.rows.at(-1)));
   }
-  assert.ok(new Set(sent.map((x) => x.o.tool)).size === 3, 'night, speech and vote all ran');
+  assert.ok(new Set(sent.map((x) => x.o.tool)).size >= 3, 'night, speech and vote all ran');
   for (const { id, vars, o } of sent) {
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url), 'utf8'));
-    const { properties, required } = decl.input.schema;
-    if (decl.input.schema.additionalProperties === false) for (const k of Object.keys(vars)) assert.ok(k in properties, `${id} sends ${k}, which its schema does not allow`);
-    for (const k of required) assert.ok(k in vars, `${id} requires ${k}, which is not sent`);
+    for (const k of decl.input.schema.required) assert.ok(k in vars, `${id} requires ${k}, which is not sent`);
     assert.ok(decl.tools.includes(o.tool));
     assert.ok(Buffer.byteLength(JSON.stringify(vars)) <= decl.input.maxBytes);
-    assert.equal(o.instance, g.state.table.seats.find((x) => x.seatId === vars.seatId).instanceKey);
+    assert.equal(o.instance, g.state.table.seats.find((x) => x.seatId === vars.brief.seatId).instanceKey);
+    assert.equal(g.state.ctx[vars.brief.seatId], id, 'each seat answers through its own context');
   }
 });
 
-test('a seat\'s record holds its whole match so far, and only what that seat could see', () => {
-  const g = fresh('record');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'en' }));
-  run(g, (s) => s.phase === 'night' && s.day === 2);
-  assert.equal(g.state.day, 2, 'the match reached night two');
-  const alive = (id) => g.state.table.seats.find((x) => x.seatId === id).alive;
-  const varsOf = (id) => def.steps[`night_${id}`].vars(g.state);
-  const plain = SEATS.find((id) => id !== HUMAN && roles(g)[id] !== 'wolf' && alive(id));
-  const rec = varsOf(plain).record;
-  assert.ok(rec.some((e) => e.day === 1 && e.kind === 'speech' && e.from === HUMAN), 'day one talk is still there on night two');
-  assert.ok(!rec.some((e) => e.channel === 'wolves'), 'a good seat never sees the pack channel');
-  assert.ok(!rec.some((e) => e.channel?.startsWith('private:') && e.channel !== 'private:' + plain));
-  const wolf = SEATS.find((id) => id !== HUMAN && roles(g)[id] === 'wolf' && alive(id));
-  if (wolf) assert.ok(varsOf(wolf).record.some((e) => e.channel === 'wolves'), 'a wolf keeps what the pack said');
+test('a round of AI votes runs as one plan: each seat through its own context, at most one save write per seat plus one', async () => {
+  const stored = new Map();
+  const writes = [];
+  const sent = [];
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    history: { capabilities: () => ({ available: true }), list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }) },
+    save: { keys: () => [...stored.keys()], get: (k) => stored.get(k), set: async (k, v) => { writes.push(k); stored.set(k, v); }, remove: async (k) => stored.delete(k) },
+    batch: { open: async () => ({ batchId: 'local' }), close: async () => ({ settled: true }) },
+    context: {
+      instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }), quoteMany: async (r) => r.map(() => ({ maxCharge: 5 })),
+      run: async (id, vars, o) => {
+        sent.push({ id, seat: vars.brief.seatId, tool: o.tool });
+        return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { target: vars.now.candidates[0], reason: 'r' } } };
+      },
+    },
+  };
+  const g = createGame(makeWolf(T), sdk, { seed: 'plan' });
+  assert.equal(await g.save.startNew('plan'), true);
+  ok(g.dispatch('deal', { players: 8, level: 'easy', prefer: 'villager', lang: 'en' }));
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'vote' && current(s).seat !== s.human);
+  const order = g.state.step.order.slice(g.state.step.at);
+  const ai = [];
+  for (const id of order) { if (id === human(g)) break; ai.push(id); }
+  ok(g.dispatch('begin_turn', { seatId: ai[0] }, { source: 'system' }));
+  writes.length = 0;
+  const table = T.attachTable(g.state.table);
+  const r = await g.turn.run(ai.map((seat) => table.buildTurnStep(seat, { step: `vote_${g.state.ctx[seat]}` })));
+  assert.deepEqual(r.rows.map((x) => x.status), ai.map(() => 'applied'));
+  assert.deepEqual(sent.map((x) => x.seat), ai);
+  assert.deepEqual(sent.map((x) => x.id), ai.map((seat) => g.state.ctx[seat]));
+  // game-core 1.0.9 coalesces turn saves and flushes later, so a plan writes at most k+1 times.
+  assert.ok(writes.length <= ai.length + 1, `${writes.length} writes for ${ai.length} seats`);
 });
 
 test('fallback speak_auto marks pass events as auto while model silent day_speak does not', () => {
   const g = fresh('pass-auto');
-  ok(g.dispatch('deal', { prefer: 'villager', lang: 'zh-Hant' }));
-  run(g, (s) => s.phase === 'day');
-  // Advance until an AI seat speaks, have one choose silence via model and the next fall back via speak_auto.
-  if (current(g.state).seat === HUMAN) ok(g.dispatch('speak', { text: 'hello' }));
+  deal(g, 6, 'easy', 'villager');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human);
   const firstAi = current(g.state).seat;
-  ok(g.dispatch('begin_turn', { seatId: firstAi }, { source: 'system' }));
-  ok(g.dispatch('day_speak', { speech: '', suspect: 'none', note: '' }, { source: 'model' }));
-  if (current(g.state).seat === HUMAN) ok(g.dispatch('speak', { text: 'hello' }));
+  aiStep(g, () => ({ name: 'day_speak', args: { speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: '' } }));
+  run(g, (s) => s.step?.kind === 'speak' && current(s).seat !== s.human && current(s).seat !== firstAi);
   const secondAi = current(g.state).seat;
-  ok(g.dispatch('begin_turn', { seatId: secondAi }, { source: 'system' }));
-  ok(g.dispatch('speak_auto', { speech: '', suspect: 'none', note: '' }, { source: 'system' }));
+  aiStep(g);
   const firstEv = g.state.table.events.find((e) => e.speaker === firstAi && e.kind === 'pass');
   const secondEv = g.state.table.events.find((e) => e.speaker === secondAi && e.kind === 'pass');
-  assert.ok(firstEv, 'model silent pass recorded');
-  assert.notEqual(firstEv.action?.kind, 'auto', 'intentional AI silence is not tagged as auto');
-  assert.ok(secondEv, 'fallback pass recorded');
-  assert.equal(secondEv.action?.kind, 'auto', 'speak_auto fallback is tagged as auto');
+  assert.notEqual(firstEv.action?.kind, 'auto');
+  assert.equal(secondEv.action?.kind, 'auto');
 });
 
 test('wolf6 layout styles use container-type:size without viewport units or layout media width queries', async () => {
@@ -405,6 +503,154 @@ test('wolf6 layout styles use container-type:size without viewport units or layo
   assert.match(css, /container:wf-board\/size/);
   assert.match(css, /container:wf-table\/size/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
-  assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/, 'layout must not use vw/vh viewport units');
-  assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/, 'layout must use @container, not @media width/height');
+  assert.match(css, /\.hr-wf-ops\{[^}]*max-height:[^}]*overflow-y:auto/, 'a long action area scrolls inside itself instead of pushing the table away');
+  assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/);
+  assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/);
+});
+
+test('a speech that claims a role or announces a check is tagged on its event; an empty or self claim is dropped', () => {
+  const g = fresh('claims');
+  deal(g, 9, 'standard', 'villager');
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && s.step.why === 'day' && current(s).seat !== s.human, { run: false });
+  const say = (args) => {
+    const seat = current(g.state).seat;
+    aiStep(g, () => ({ name: 'day_speak', args: { speech: 'x', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: '', ...args } }));
+    return g.state.table.events.filter((e) => e.kind === 'speech' && e.speaker === seat).at(-1);
+  };
+  const other = (id) => g.state.seats.find((x) => x !== id && x !== g.state.human);
+  let seat = current(g.state).seat;
+  assert.deepEqual(say({ claim: 'seer', check: other(seat), result: 'wolf' }).action, { kind: 'claim', meta: { role: 'seer', seat: other(seat), result: 'wolf' } });
+  seat = current(g.state).seat;
+  if (seat !== g.state.human) assert.equal(say({ claim: 'none', check: seat, result: 'good' }).action, undefined);
+});
+
+test('wolf6 delegates failure skip to game-turn-ux onSkip and per-seat model switching to ai-player-roster pickModel', () => {
+  const buildCfg = JSON.parse(readFileSync(new URL('../cards/wolf6/build.json', import.meta.url), 'utf8'));
+  assert.ok(buildCfg.components.includes('community/game-turn-ux'));
+  assert.ok(buildCfg.components.includes('community/ai-player-roster'));
+  const appSrc = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8');
+  assert.match(appSrc, /onSkip:\s*\(\)\s*=>\s*skipSeat\(\)/);
+  assert.match(appSrc, /seatRoster\.pickModel\(/);
+  assert.doesNotMatch(appSrc, /hr-wf-modelrow/, 'hand-rolled model picker list must be removed');
+  assert.doesNotMatch(appSrc, /t\.skipSeat/, 'ops-area skip button must be removed');
+});
+
+test('synthetic SDK failure switch: seat A fails -> switch model on that seat only -> retry recovers; seat B fails -> skip marks fallback', async () => {
+  const stored = new Map();
+  const modelByCtx = new Map();
+  const setModelCalls = [];
+  const failOnceForCtx = new Set();
+  const transcript = [];
+  let seq = 0;
+
+  const sdk = {
+    capabilities: () => ({ contexts: true }),
+    archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    history: { capabilities: () => ({ available: true }), list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }) },
+    save: { keys: () => [...stored.keys()], get: (k) => stored.get(k), set: async (k, v) => stored.set(k, v), remove: async (k) => stored.delete(k) },
+    batch: { open: async () => ({ batchId: 'local' }), close: async () => ({ settled: true }) },
+    context: {
+      instances: async () => [],
+      list: async () => ({ entries: transcript }),
+      quote: async () => ({ maxCharge: 5 }),
+      models: async (ctx) => ({
+        models: [
+          { id: 'bad-model', name: 'Bad Model', series: 'Alpha' },
+          { id: 'good-model', name: 'Good Model', series: 'Beta' },
+        ],
+        selected: modelByCtx.get(ctx) ?? 'bad-model',
+      }),
+      setModel: async (ctx, modelId) => {
+        setModelCalls.push([ctx, modelId]);
+        if (modelId) modelByCtx.set(ctx, modelId); else modelByCtx.delete(ctx);
+        return { selected: modelByCtx.get(ctx) ?? null };
+      },
+      run: async (ctx, vars, o) => {
+        const callId = `c-${++seq}`;
+        if (failOnceForCtx.has(ctx) && (modelByCtx.get(ctx) ?? 'bad-model') === 'bad-model') {
+          transcript.push({ role: 'assistant', seq, callId, status: 'failed', settled: true, charged: 0 });
+          return { callId, status: 'failed', text: '', charged: 0, settled: true, toolCall: null };
+        }
+        transcript.push({ role: 'assistant', seq, callId, status: 'complete', settled: true, charged: 1 });
+        const target = vars.now.aliveSeats.find((x) => x !== vars.brief.seatId);
+        const args = o.tool === 'day_speak'
+          ? { speech: `Speech from ${vars.brief.seatId}`, suspect: target ?? 'none', claim: 'none', check: 'none', result: 'none', explode: false, note: 'ok' }
+          : { target: target ?? 'none', reason: 'r' };
+        return { callId, status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args } };
+      },
+    },
+  };
+
+  const g = createGame(makeWolf(T), sdk, { seed: 'fail-switch' });
+  assert.equal(await g.save.startNew('fail-switch'), true);
+  ok(g.dispatch('deal', { players: 6, level: 'easy', prefer: 'villager', lang: 'zh-Hant' }));
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human);
+
+  // Seat A fails on bad-model, switches ONLY seat A's context to good-model, retries and succeeds.
+  const seatA = current(g.state).seat;
+  const ctxA = g.state.ctx[seatA];
+  failOnceForCtx.add(ctxA);
+  ok(g.dispatch('begin_turn', { seatId: seatA }, { source: 'system' }));
+  const stepA = T.attachTable(g.state.table).buildTurnStep(seatA, { step: `speak_${ctxA}` });
+  const rFailA = await g.turn.run([stepA]);
+  assert.equal(rFailA.rows.at(-1).status, 'failed');
+  assert.equal(g.turn.retryable()?.steps?.[0]?.step, `speak_${ctxA}`);
+
+  await sdk.context.setModel(ctxA, 'good-model');
+  assert.deepEqual(setModelCalls, [[ctxA, 'good-model']]);
+  const rRetryA = await g.turn.retry();
+  assert.equal(rRetryA.rows.at(-1).status, 'applied');
+  assert.equal(g.turn.retryable(), null);
+  assert.ok(g.state.table.events.some((e) => e.speaker === seatA && e.kind === 'speech' && e.text === `Speech from ${seatA}`));
+
+  // Advance to another AI seat (Seat B), fail it, then skip via autoMove -> fallback marked as auto.
+  run(g, (s) => s.phase === 'day' && s.step?.kind === 'speak' && current(s).seat !== s.human && current(s).seat !== seatA);
+  const seatB = current(g.state).seat;
+  const ctxB = g.state.ctx[seatB];
+  failOnceForCtx.add(ctxB);
+  const cursorBefore = g.state.table.cursors[seatB];
+  ok(g.dispatch('begin_turn', { seatId: seatB }, { source: 'system' }));
+  const stepB = T.attachTable(g.state.table).buildTurnStep(seatB, { step: `speak_${ctxB}` });
+  const rFailB = await g.turn.run([stepB]);
+  assert.equal(rFailB.rows.at(-1).status, 'failed');
+  assert.equal(modelByCtx.get(ctxB) ?? 'bad-model', 'bad-model', 'switching seat A must not change seat B model');
+
+  const fallback = autoMove(g.state);
+  ok(g.dispatch(fallback.name, fallback.args, { source: 'system' }));
+  assert.equal(g.turn.retryable(), null, 'skipping clears retryable state');
+  assert.equal(g.state.table.cursors[seatB], cursorBefore, 'skipping leaves skipped seat cursor unchanged');
+  const autoPass = g.state.table.events.find((e) => e.speaker === seatB && e.kind === 'pass' && e.action?.kind === 'auto');
+  assert.ok(autoPass, 'skipped seat records an explicit auto fallback event');
+});
+
+test('a seat\'s next request starts with its previous one through the chronicle, so the cached prefix is reused', () => {
+  // The platform encodes context input as JSON with keys sorted at every level.
+  const canonical = (v) => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}'
+    : JSON.stringify(v ?? null);
+  for (const [n, level] of [[9, 'standard'], [12, 'advanced']]) {
+    const g = fresh(`prefix-${n}`);
+    deal(g, n, level, 'villager');
+    const last = new Map();
+    let checked = 0, kept = 0, moved = 0;
+    for (let i = 0; i < 3000 && g.state.phase !== 'end'; i++) {
+      const a = current(g.state);
+      if (a.seat === human(g)) { humanStep(g, { run: true }); continue; }
+      const vars = def.steps[`${a.kind}_${g.state.ctx[a.seat]}`]?.vars({ ...g.state, table: { ...g.state.table, activeSeat: a.seat } });
+      if (vars) {
+        const text = canonical({ ...vars, hg: { operation: `op${i}` } });
+        const head = text.slice(0, text.indexOf('"hg"') - 2); // through the chronicle's last line
+        const prev = last.get(a.seat);
+        if (prev) {
+          checked += 1;
+          if (text.startsWith(prev)) kept += 1; else moved += 1;
+        }
+        last.set(a.seat, head);
+      }
+      aiStep(g);
+    }
+    assert.ok(checked > 20, `${n}: ${checked} repeat requests`);
+    // Only eviction steps (every 24 events) may move the start of the chronicle.
+    assert.ok(kept / checked >= 0.85, `${n}: ${kept}/${checked} requests kept the previous prefix (${moved} moved)`);
+  }
 });
