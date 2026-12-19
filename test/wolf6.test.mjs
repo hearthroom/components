@@ -5,7 +5,7 @@ import { createGame, hashState } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import {
   makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions,
-  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars,
+  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS,
 } from '../cards/wolf6/rules.mjs';
 
 const def = makeWolf(T);
@@ -652,5 +652,21 @@ test('a seat\'s next request starts with its previous one through the chronicle,
     assert.ok(checked > 20, `${n}: ${checked} repeat requests`);
     // Only eviction steps (every 24 events) may move the start of the chronicle.
     assert.ok(kept / checked >= 0.85, `${n}: ${kept}/${checked} requests kept the previous prefix (${moved} moved)`);
+  }
+});
+
+test('a long player speech reaches the table whole, also in a game saved before the limit was raised', () => {
+  const long = '我是預言家，昨晚驗了三號是查殺，'.repeat(40).slice(0, LIMITS.playerSpeech);
+  assert.equal(long.length, 500);
+  // A lobby saved before the raise kept the table's own 240-character cut in its state.
+  const oldDef = { ...def, initial: (seed) => { const s = def.initial(seed); s.table.limits = T.createTableState({ runId: 'lobby', seats: s.table.seats, limits: { maxEvents: 400, maxStateBytes: 44 * 1024 } }).limits; return s; } };
+  for (const [name, g] of [['new', fresh('long-speech')], ['old save', createGame(oldDef, {}, { seed: 'long-speech' })]]) {
+    deal(g, 9, 'standard');
+    run(g, (s) => current(s)?.seat === s.human && current(s).kind === 'speak');
+    assert.equal(current(g.state)?.kind, 'speak', `${name}: the player gets to speak`);
+    assert.equal(g.dispatch('speak', { text: long + '。' }).ok, false, `${name}: over the limit is refused, not cut`);
+    ok(g.dispatch('speak', { text: long }));
+    const said = g.state.table.events.filter((e) => e.speaker === human(g) && e.kind === 'speech').at(-1);
+    assert.equal(said?.text, long, `${name}: the table keeps the whole speech`);
   }
 });

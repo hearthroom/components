@@ -59,7 +59,14 @@ export const PERSONAS = {
 };
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
 export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up.', lowkey: 'Keep a low profile tomorrow. Do not defend me.' };
-export const LIMITS = { speech: 90, playerSpeech: 120, note: 60, reason: 40, say: 60 };
+// playerSpeech fits a dictated paragraph; the page shows the count and refuses to send past it.
+export const LIMITS = { speech: 90, playerSpeech: 500, note: 60, reason: 40, say: 60 };
+// The table cuts any text past maxTextChars (240 by default) without an error, so it is raised to
+// the longest speech. Long speeches push the oldest events out sooner under maxStateBytes.
+const TABLE_LIMITS = { maxEvents: 400, maxStateBytes: 44 * 1024, maxTextChars: LIMITS.playerSpeech };
+// A table keeps the limits it was made with, so a game saved before a change gets the current
+// ones before the next match starts and before the player speaks.
+const fitLimits = (s) => { Object.assign(s.table.limits, TABLE_LIMITS); };
 // Why a seat speaks, votes or picks a seat: told to the model and shown by the page.
 export const SPEAK_WHY = ['campaign', 'sheriffpk', 'day', 'pk', 'last'];
 export const VOTE_WHY = ['sheriff', 'sheriffpk', 'day', 'pk'];
@@ -759,7 +766,7 @@ export function makeWolf(T) {
         ctx: lobbyCtx, cast: {}, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false,
         campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null, secret: freshSecret(),
       };
-      s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: { maxEvents: 400, maxStateBytes: 44 * 1024 } });
+      s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: TABLE_LIMITS });
       return s;
     },
     // Everything the page or a non-table step may read: never roles, picks, potions or open votes.
@@ -795,6 +802,7 @@ export function makeWolf(T) {
             campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null,
           });
           s.secret = { ...freshSecret(), roles };
+          fitLimits(s);
           const t = tableOf(s);
           t.resetRun(T.deriveRunId(s.seed, s.match), seatRows(s, roles));
           const wolves = seats.filter((id) => isWolf(roles[id]));
@@ -871,6 +879,7 @@ export function makeWolf(T) {
         schema: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', maxLength: LIMITS.playerSpeech } } },
         validate: humanValidate('speak'),
         apply(s, { text }, { rng }) {
+          fitLimits(s);
           const t = tableOf(s);
           speakMove(s, t, s.human, text.trim(), null, '');
           afterSpeak(s, t, rng);
