@@ -2,7 +2,16 @@
   "id": "ai_8",
   "name": "AI 8",
   "preset": "contexts/ai_8.preset.json",
-  "history": "none",
+  "history": {
+    "from": "channel",
+    "select": {
+      "audience": [
+        "public",
+        "ai_8"
+      ]
+    },
+    "render": "{{text}}"
+  },
   "assembly": "platform",
   "playerLore": "deny",
   "playerPersona": "omit",
@@ -19,24 +28,22 @@
     "schema": {
       "type": "object",
       "required": [
-        "brief",
-        "chronicle",
-        "now"
+        "task"
       ],
       "properties": {
+        "task": {
+          "type": "string"
+        },
         "brief": {
           "type": "object"
         },
-        "chronicle": {
+        "delta": {
           "type": "array"
-        },
-        "now": {
-          "type": "object"
         }
       }
     },
     "maxBytes": 65536
   },
-  "contextBudget": 32000,
+  "contextBudget": 128000,
   "maxOutputTokens": 320
 }
