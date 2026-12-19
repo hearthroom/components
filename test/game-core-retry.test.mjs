@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
 import { definition, fixture, model, planSteps, tool } from '../components/game-core/conformance/fixture.mjs';
+import { noise } from '../components/game-core/test/stored-noise.mjs';
 
 function defWithoutFallback(overrides = {}) {
   const base = definition(overrides);
@@ -806,7 +807,7 @@ test('large failed step avoids duplicating tail steps and rejects over-budget tu
   let calls2 = 0;
   f2.sdk.context.run = async () => { calls2 += 1; return model(1); };
   const c = await bootGame(def, f2);
-  await assert.rejects(() => c.turn.run([{ step: 'resolve', input: { extra: 'X'.repeat(63800) } }]), /storage budget/);
+  await assert.rejects(() => c.turn.run([{ step: 'resolve', input: { extra: noise(63800, 6) } }]), /storage budget/);
   assert.equal(calls2, 0);
 });
 
