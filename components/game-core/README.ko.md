@@ -1,21 +1,21 @@
 # 게임 규칙과 저장 코어
 
-이 컴포넌트(`community/game-core`)는 게임 카드의 규칙과 저장을 관리해요. 시작 상태와 각 행동의 규칙(예: 토큰 줍기, 턴 끝내기)을 적어 두면, 코어가 매 조작이 유효한지 검사하고 JSON 상태를 업데이트한 뒤 화면에 다시 그리라고 알려 줘요. AI가 한 수를 둘 때도 똑같은 규칙을 거치기 때문에 점수를 마음대로 바꿀 수 없어요.
+이 컴포넌트(`official/game-core`)는 게임 카드의 규칙과 저장을 관리해요. 시작 상태와 각 행동의 규칙(예: 토큰 줍기, 턴 끝내기)을 적어 두면, 코어가 매 조작이 유효한지 검사하고 JSON 상태를 업데이트한 뒤 화면에 다시 그리라고 알려 줘요. AI가 한 수를 둘 때도 똑같은 규칙을 거치기 때문에 점수를 마음대로 바꿀 수 없어요.
 
 진행 상황은 현재 대화에 자동으로 저장돼요. 새로고침하거나 다른 대화에 다녀오거나 대화를 되감아도 게임 상태가 어긋나지 않아요. AI 단계는 플레이어가 버튼을 누르면 바로 실행되며, 사전 예상이나 상한을 표시하지 않아도 돼요. 연결이 끊겨도 중복 차감되지 않으며 실제 차감은 플랫폼 기록에 표시돼요.
 
 **언제 쓰나요**: 코드로 규칙, 점수, 저장을 다루는 모든 게임 카드에 사용하세요. 다른 공식 컴포넌트 네 가지도 자동으로 이걸 함께 설치해요. 코드 규칙 없이 AI 텍스트만으로 진행하는 순수 텍스트 어드벤처라면 필요 없어요.
 
-![community/game-core가 관리하는 규칙 검증, 대화 저장 동기화, 리플레이 구조](media/cover.webp)
+![official/game-core가 관리하는 규칙 검증, 대화 저장 동기화, 리플레이 구조](media/cover.webp)
 
-*`community/game-core`가 관리하는 규칙 검증, 대화 저장 동기화, 리플레이 구조*
+*`official/game-core`가 관리하는 규칙 검증, 대화 저장 동기화, 리플레이 구조*
 
 ## 설치
 
 컴포넌트 카탈로그에 접근할 수 있는 계정으로 로그인한 뒤, 카드 폴더의 상위 디렉터리에서 실행하세요(`my-game`은 내 폴더 이름으로 바꿔 주세요).
 
 ```sh
-hearthroom component add community/game-core --dir my-game
+hearthroom component add official/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
@@ -30,8 +30,8 @@ import { readFile } from 'node:fs/promises';
 
 const lockUrl = new URL('./hearthroom.lock.json', import.meta.url);
 const { components } = JSON.parse(await readFile(lockUrl, 'utf8'));
-const core = components.find(({ id }) => id === 'community/game-core');
-if (!core) throw new Error('Install community/game-core first.');
+const core = components.find(({ id }) => id === 'official/game-core');
+if (!core) throw new Error('Install official/game-core first.');
 
 const { createGame } = await import(new URL(`${core.dir}/dist/index.mjs`, import.meta.url));
 const game = createGame({

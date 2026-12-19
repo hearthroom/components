@@ -1,21 +1,21 @@
 # 游戏规则与存档核心
 
-这个组件（`community/game-core`）负责游戏卡的规则与存档。你写好开局状态和每个动作的规则（例如捡一枚代币、结束回合），核心会校验每次操作合不合法、更新 JSON 状态，再通知画面重绘。AI 想走一步棋时，也必须经过同一套规则，不能乱改分数。
+这个组件（`official/game-core`）负责游戏卡的规则与存档。你写好开局状态和每个动作的规则（例如捡一枚代币、结束回合），核心会校验每次操作合不合法、更新 JSON 状态，再通知画面重绘。AI 想走一步棋时，也必须经过同一套规则，不能乱改分数。
 
 它同时帮你把进度自动存在这段对话里：玩家刷新、换聊天再回来、回溯对话时，进度都对得上。花积分的 AI 步骤支持先报价再确认，断线也不会重复扣费。
 
 **什么时候用**：只要你的游戏卡有代码规则、分数、存档，或需要让按钮、键盘和 AI 共用同一套操作校验，就装这个组件。其他四个官方组件都会自动带上它。如果你的卡只靠 AI 文字推进、没有代码规则（例如纯文字冒险），就不需要装。
 
-![由 community/game-core 统一管理的操作校验、对话存档与回放流程](media/cover.webp)
+![由 official/game-core 统一管理的操作校验、对话存档与回放流程](media/cover.webp)
 
-*由 `community/game-core` 统一管理的操作校验、对话存档与回放流程*
+*由 `official/game-core` 统一管理的操作校验、对话存档与回放流程*
 
 ## 安装
 
 先登录能访问组件目录的账号，从卡片文件夹的上一层执行（把 `my-game` 换成你的文件夹名）：
 
 ```sh
-hearthroom component add community/game-core --dir my-game
+hearthroom component add official/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
@@ -30,8 +30,8 @@ import { readFile } from 'node:fs/promises';
 
 const lockUrl = new URL('./hearthroom.lock.json', import.meta.url);
 const { components } = JSON.parse(await readFile(lockUrl, 'utf8'));
-const core = components.find(({ id }) => id === 'community/game-core');
-if (!core) throw new Error('Install community/game-core first.');
+const core = components.find(({ id }) => id === 'official/game-core');
+if (!core) throw new Error('Install official/game-core first.');
 
 const { createGame } = await import(new URL(`${core.dir}/dist/index.mjs`, import.meta.url));
 const game = createGame({
