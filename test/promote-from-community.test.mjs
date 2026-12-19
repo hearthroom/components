@@ -259,3 +259,29 @@ test('supports dryRun and rejects path traversal, symlinks, and leading-zero Sem
     /Symlinks are not allowed/i,
   );
 });
+
+test('keeps the official integration test byte for byte; other files come from the tag', async (t) => {
+  const { officialDir, communityDir } = createFixtures(t);
+  // The official repo's integration test finds its neighbours in this repo, the community one
+  // in the community repo, so promoting must not swap one for the other.
+  const officialTest = Buffer.from("import { createTurnUx } from '../../../official-neighbour.mjs';\n");
+  mkdirSync(join(officialDir, 'components/multi-context-table/test'), { recursive: true });
+  writeFileSync(join(officialDir, 'components/multi-context-table/test/integration.test.mjs'), officialTest);
+  mkdirSync(join(communityDir, 'components/multi-context-table/test'), { recursive: true });
+  writeFileSync(join(communityDir, 'components/multi-context-table/test/integration.test.mjs'), "import { createTurnUx } from '../../game-turn-ux/src/index.mjs';\n");
+  writeFileSync(join(communityDir, 'components/multi-context-table/test/table.test.mjs'), 'export const unit = 2;\n');
+  git(communityDir, 'add', '.');
+  git(communityDir, 'commit', '-m', 'tests');
+  git(communityDir, 'tag', 'multi-context-table@1.2.1');
+  const manifest = JSON.parse(readFileSync(join(communityDir, 'components/multi-context-table/component.json'), 'utf8'));
+  manifest.version = '1.2.1';
+  writeFileSync(join(communityDir, 'components/multi-context-table/component.json'), JSON.stringify(manifest, null, 2) + '\n');
+  git(communityDir, 'commit', '-am', '1.2.1');
+  git(communityDir, 'tag', '-f', 'multi-context-table@1.2.1');
+
+  await promoteFromCommunity({ spec: 'multi-context-table@1.2.1', communityRepo: communityDir, targetRoot: officialDir });
+
+  const kept = readFileSync(join(officialDir, 'components/multi-context-table/test/integration.test.mjs'));
+  assert.equal(sha256(kept), sha256(officialTest), 'the official integration test is unchanged');
+  assert.equal(readFileSync(join(officialDir, 'components/multi-context-table/test/table.test.mjs'), 'utf8'), 'export const unit = 2;\n');
+});
