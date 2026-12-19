@@ -188,7 +188,7 @@ export async function play(sdk, manifest) {
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
   // Save slots (game-core 1.1.0): one autosave per conversation, copies the player keeps,
-  // each named the way the header names that moment.
+  // each named by saveLabel below.
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: saveLabel } });
 
   // ---- view state that is not game state
@@ -1534,10 +1534,11 @@ export async function play(sdk, manifest) {
   function closePeek() { removeSaves?.(); removeSaves = null; shade.hidden = true; peekFrom?.focus?.(); mark(); }
 
   // ---- saves: the save panel of community/game-turn-ux in the shared sheet. A save is named
-  // the way the header names that moment: night N, day N, the end, or not started yet.
+  // by its day and whether it is day or night, the end, or not started yet. The name follows the
+  // game state, which can be a step ahead of the screen while a night plays out.
   let removeSaves = null;
   function saveLabel(s) {
-    if (s.phase === 'night') return fill(t.nightOf, { n: s.day });
+    if (s.phase === 'night') return fill(t.saveNightLabel, { n: s.day });
     if (s.phase === 'day') return fill(t.saveDayLabel, { n: s.day });
     if (s.phase === 'end') return fill(t.saveEndLabel, { n: s.day });
     return t.saveLobbyLabel;
