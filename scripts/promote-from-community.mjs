@@ -2,6 +2,8 @@
 // Manually promotes a verified core component release tag from
 // hearthroom/components-community into hearthroom/components on the same SemVer line.
 // No scheduling, thresholds, or automation: operators invoke this script explicitly.
+// The component directory is replaced by the tag's copy, except the official
+// test/integration.test.mjs, which is kept byte for byte when it exists.
 //
 // Usage:
 //   node scripts/promote-from-community.mjs <name>@<version> \
@@ -25,6 +27,7 @@ export const CORE_COMPONENTS = Object.freeze([
 ]);
 
 const CORE_SET = new Set(CORE_COMPONENTS);
+const OFFICIAL_OWN_TEST = 'test/integration.test.mjs';
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const DEFAULT_COMMUNITY_REPO = 'https://github.com/hearthroom/components-community.git';
 
@@ -259,8 +262,16 @@ export async function promoteFromCommunity({
       return { name, version, tag, communityCommit, distHashes: beforeDistHashes, dryRun: true, commitMessage };
     }
 
+    // The official integration test stays: it loads its neighbours from this repo, the
+    // community one from the community repo, so the tag's copy would fail here.
+    const officialOwn = path.join(destDir, OFFICIAL_OWN_TEST);
+    const keptTest = existsSync(officialOwn) ? await readFile(officialOwn) : null;
     await rm(destDir, { recursive: true, force: true });
     await cp(srcComponentDir, destDir, { recursive: true });
+    if (keptTest) {
+      await mkdir(path.dirname(officialOwn), { recursive: true });
+      await writeFile(officialOwn, keptTest);
+    }
     await writeFile(path.join(destDir, 'component.json'), JSON.stringify(manifest, null, 2) + '\n');
 
     for (const entry of await readdir(destDir)) {
