@@ -1416,7 +1416,8 @@ export async function play(sdk, manifest) {
       const m = seatModel(AI_CONTEXTS[i]);
       const li = el('li', '');
       const b = button('hr-wf-seatmodel', '', () => pickSeatModel(i, b));
-      const sub = !m?.modelId ? t.seatFollow : m.thinkingDepth ? fill(t.seatDepth, { depth: m.thinkingDepthLabel || m.thinkingDepth }) : '';
+      // Until the stage has answered for the seat, say so rather than "follows the chat model".
+      const sub = m?.modelKnown === false ? t.seatLoading : !m?.modelId ? t.seatFollow : m.thinkingDepth ? fill(t.seatDepth, { depth: m.thinkingDepthLabel || m.thinkingDepth }) : '';
       const nameRow = el('span', 'hr-wf-seatmodel__name');
       nameRow.append(el('span', 'hr-wf-seatmodel__model', m?.modelName || ''));
       if (m?.modelLane) nameRow.append(el('span', 'hr-wf-seatmodel__lane', m.modelLane));
