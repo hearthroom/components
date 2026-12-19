@@ -171,6 +171,26 @@ export async function play(sdk, manifest) {
   main.append(loading, head, board, intro, shade);
   for (const n of [head, board, intro, pwrap]) n.hidden = true;
   shade.hidden = true;
+  // An open sheet is modal: keyboard focus stays in it. Tab past its last control wraps to the
+  // first, and focus that lands behind it (a sheet that opened without taking focus, or Tab
+  // from outside) moves into it.
+  // A control repainted on every frame keeps keyboard focus by its data-fk key (see paint).
+  const focusKey = (node, key) => { node.dataset.fk = key; return node; };
+  const sheetControls = () => [...shade.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((n) => !n.disabled && n.getClientRects().length > 0);
+  shade.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || shade.hidden) return;
+    const list = sheetControls();
+    if (!list.length) return;
+    const edge = e.shiftKey ? list[0] : list.at(-1);
+    if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? list.at(-1) : list[0]).focus(); }
+  });
+  root.addEventListener('focusin', (e) => {
+    if (!shade.hidden && !shade.contains(e.target)) sheetControls()[0]?.focus();
+  });
+  new MutationObserver(() => {
+    if (!shade.hidden && !shade.contains(document.activeElement)) sheetControls()[0]?.focus();
+  }).observe(shade, { attributes: true, attributeFilter: ['hidden'], childList: true });
   root.append(el('style', '', css), main);
   sdk.stage.el().replaceChildren(root);
   // Three layouts from the card's own size, matching the container queries in style.mjs.
@@ -1181,14 +1201,14 @@ export async function play(sdk, manifest) {
     const card = el('li', 'hr-wf-quote');
     if (best) {
       card.append(el('small', '', t.bestLine), el('q', '', best.text.slice(0, 60)), el('cite', '', `${who(best.seat)} · ${roleName(roleOf(best.seat))}`));
-      card.append(button('hr-wf-btn hr-wf-peekbtn', `${fill(t.peekAll, { n: SEATS().length - 1 })} ›`, () => openPeek(best.seat)));
-    } else card.append(button('hr-wf-btn hr-wf-peekbtn', `${fill(t.peekAll, { n: SEATS().length - 1 })} ›`, () => openPeek(firstAi)));
+      card.append(focusKey(button('hr-wf-btn hr-wf-peekbtn', `${fill(t.peekAll, { n: SEATS().length - 1 })} ›`, () => openPeek(best.seat)), 'peek'));
+    } else card.append(focusKey(button('hr-wf-btn hr-wf-peekbtn', `${fill(t.peekAll, { n: SEATS().length - 1 })} ›`, () => openPeek(firstAi)), 'peek'));
     items.push(card);
     const title = el('li', 'hr-wf-title');
     title.append(el('small', '', t.yourTitle), el('span', 'hr-wf-chip', t[TITLE_KEY[humanTitle(s, { suspect: notes.suspect })]]));
     items.push(title);
     const review = el('li', 'hr-wf-title');
-    review.append(button('hr-wf-btn', `${t.reviewBtn} ›`, openReview));
+    review.append(focusKey(button('hr-wf-btn', `${t.reviewBtn} ›`, openReview), 'review'));
     items.push(review);
   }
 
