@@ -1140,6 +1140,35 @@ test('completed games from other conversations that fill the pending key make ro
   }
 });
 
+test('a direct AI step in a new game also makes room beside completed games of other conversations', { timeout: 5000 }, async () => {
+  const f = fixture();
+  const big = definition({ initial: seed => ({ seed, value: 0, data: 'a'.repeat(55000) }) });
+  const small = definition({ initial: seed => ({ seed, value: 0, data: 'b'.repeat(5500) }) });
+  const first = createGame(big, f.sdk);
+  await first.turn.run(await first.turn.plan(planSteps), { maxCharge: 3 });
+  let missing = nextGameEvent(first, 'save:missing');
+  f.transcript.id = 'other';
+  f.emit('conversation:switch', { conversationId: 'other' });
+  await missing;
+  const second = createGame(small, f.sdk);
+  await second.save.restore().catch(() => {});
+  assert.equal(second.save.startNew(), true);
+  await second.turn.run(await second.turn.plan(planSteps), { maxCharge: 3 });
+  missing = nextGameEvent(second, 'save:missing');
+  f.transcript.id = 'third';
+  f.emit('conversation:switch', { conversationId: 'third' });
+  await missing;
+  assert.equal(second.save.startNew(), true);
+  const result = await second.turn.run([{ step: 'resolve', input: {} }]);
+  assert.ok(result.rows.length > 0 && result.rows.every((row) => row.status === 'applied'), JSON.stringify(result.rows));
+  for (const [id, def] of [['opaque', big], ['other', small]]) {
+    f.transcript.id = id;
+    const reopened = createGame(def, f.sdk);
+    assert.equal(await reopened.save.restore(), true, id);
+    assert.equal(reopened.state.value, 2, id);
+  }
+});
+
 test('a full journal never evicts a paid checkpoint from a different conversation', { timeout: 5000 }, async () => {
   const f = fixture();
   const def = definition({ initial: seed => ({ seed, value: 0, data: 'a'.repeat(36000) }) });

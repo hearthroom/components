@@ -1283,10 +1283,10 @@ export async function play(sdk, manifest) {
       extra.length = 0;
       chips.length = 0;
       extra.push(button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.reloadBtn, () => location.reload()));
-    } else if (turnFailed() && stage !== 'end') {
-      // Retry, Switch model and Skip all sit on the status bar; the card only states which seat failed.
-      const seat = failedAtNight() ? null : seatOfCtx(failedCtx());
-      hint = seat ? fill(t.seatFailed, { seat: name(seat) }) : t.seatFailedAny;
+    } else if (turnStopped() && stage !== 'end') {
+      // The status bar states why the turn stopped and offers Retry, Switch model and Skip;
+      // a second line here would repeat it, and "no response" is wrong for most of those causes.
+      hint = '';
     } else if (fellBack && Date.now() - fellBack.at < 5000 && stage !== 'end') hint = fellBack.seat ? fill(t.aiFallback, { seat: name(fellBack.seat) }) : t.aiFallbackAny;
     // One line always: whose turn is coming (or what to do), and the player's role and powers.
     const me = roleSummary();
