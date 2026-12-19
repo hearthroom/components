@@ -39,7 +39,7 @@
       "license": "MIT"
     }
   ],
-  "id": "official/game-core",
+  "id": "community/game-core",
   "kind": "core",
   "license": "MIT",
   "provides": {

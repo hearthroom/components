@@ -149,7 +149,7 @@ uses channel=context and does not imply anything about Agent mode.
 
 ## Runtime conformance
 
-Run the shared checks on the files from a pinned `official/game-core` bundle
+Run the shared checks on the files from a pinned `community/game-core` bundle
 with `node conformance/run.mjs`. The command loads the sibling
 `dist/index.mjs`. The SDK fixtures use synthetic records and make no network
 or paid calls. The component's `npm test` registers the same runtime cases

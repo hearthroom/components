@@ -1,21 +1,21 @@
 # Game rules and save core
 
-This component (`official/game-core`) manages your game card's rules and saves. You define the starting state and each allowed action (such as picking up a token or ending a turn). The core validates every move, updates the JSON state, and notifies your UI to redraw. When the AI makes a move, it goes through the same rules and cannot alter scores directly.
+This component (`community/game-core`) manages your game card's rules and saves. You define the starting state and each allowed action (such as picking up a token or ending a turn). The core validates every move, updates the JSON state, and notifies your UI to redraw. When the AI makes a move, it goes through the same rules and cannot alter scores directly.
 
 Progress is saved automatically to the current chat, so reloading, switching chats, or rewinding keeps the game state in sync. Paid AI turns support cost quotes and confirmation before running, and won't double-charge if the connection drops.
 
 **When to use it**: Add this component whenever your game card has programmatic rules, scores, saves, or needs buttons, keyboard controls, and AI moves to share the same validation. The other four official components install it automatically. Skip it for pure text adventures with no coded rules.
 
-![Rule validation, chat save sync, and deterministic replay managed by official/game-core.](media/cover.webp)
+![Rule validation, chat save sync, and deterministic replay managed by community/game-core.](media/cover.webp)
 
-*Rule validation, chat save sync, and deterministic replay managed by `official/game-core`.*
+*Rule validation, chat save sync, and deterministic replay managed by `community/game-core`.*
 
 ## Install
 
 Sign in with an account that can access the component catalog, then run these commands from the parent folder of your card (replace `my-game` with your folder name):
 
 ```sh
-hearthroom component add official/game-core --dir my-game
+hearthroom component add community/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
@@ -30,8 +30,8 @@ import { readFile } from 'node:fs/promises';
 
 const lockUrl = new URL('./hearthroom.lock.json', import.meta.url);
 const { components } = JSON.parse(await readFile(lockUrl, 'utf8'));
-const core = components.find(({ id }) => id === 'official/game-core');
-if (!core) throw new Error('Install official/game-core first.');
+const core = components.find(({ id }) => id === 'community/game-core');
+if (!core) throw new Error('Install community/game-core first.');
 
 const { createGame } = await import(new URL(`${core.dir}/dist/index.mjs`, import.meta.url));
 const game = createGame({

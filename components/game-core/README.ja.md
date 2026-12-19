@@ -1,21 +1,21 @@
 # ゲームルールとセーブコア
 
-このコンポーネント（`official/game-core`）は、ゲームカードのルールとセーブをまとめて管理します。初期状態と各アクションのルール（例：トークンを拾う、ターンを終える）を定義すると、コアが操作の妥当性を検証して JSON 状態を更新し、画面へ再描画を通知します。AI が手を打つときも同じルールを通るため、スコアを勝手に書き換えることはできません。
+このコンポーネント（`community/game-core`）は、ゲームカードのルールとセーブをまとめて管理します。初期状態と各アクションのルール（例：トークンを拾う、ターンを終える）を定義すると、コアが操作の妥当性を検証して JSON 状態を更新し、画面へ再描画を通知します。AI が手を打つときも同じルールを通るため、スコアを勝手に書き換えることはできません。
 
 進行状況はその会話に自動で保存されます。ページの再読み込み、会話の切り替え、巻き戻しをしても状態が食い違いません。AI ターンはプレイヤーの操作でそのまま実行でき、事前の見積もりや上限表示は不要です。通信が切れても二重課金を防ぎ、実際の消費はプラットフォームの操作履歴に表示されます。
 
 **使いどころ**：コードでルールやスコア、セーブを管理したいゲームカード全般で使います。他の公式コンポーネント 4 つも自動でこれを同梱します。AI の文章だけで進むテキストアドベンチャーのように、コードのルールが不要なカードには要りません。
 
-![official/game-core が管理するルール検証・会話セーブ同期・リプレイの仕組み](media/cover.webp)
+![community/game-core が管理するルール検証・会話セーブ同期・リプレイの仕組み](media/cover.webp)
 
-*`official/game-core` が管理するルール検証・会話セーブ同期・リプレイの仕組み*
+*`community/game-core` が管理するルール検証・会話セーブ同期・リプレイの仕組み*
 
 ## インストール
 
 コンポーネントカタログにアクセスできるアカウントでログインし、カードフォルダの 1 つ上の階層で実行します（`my-game` は自分のフォルダ名に置き換えてください）。
 
 ```sh
-hearthroom component add official/game-core --dir my-game
+hearthroom component add community/game-core --dir my-game
 hearthroom component verify my-game
 ```
 
@@ -30,8 +30,8 @@ import { readFile } from 'node:fs/promises';
 
 const lockUrl = new URL('./hearthroom.lock.json', import.meta.url);
 const { components } = JSON.parse(await readFile(lockUrl, 'utf8'));
-const core = components.find(({ id }) => id === 'official/game-core');
-if (!core) throw new Error('Install official/game-core first.');
+const core = components.find(({ id }) => id === 'community/game-core');
+if (!core) throw new Error('Install community/game-core first.');
 
 const { createGame } = await import(new URL(`${core.dir}/dist/index.mjs`, import.meta.url));
 const game = createGame({
