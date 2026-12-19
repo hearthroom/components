@@ -1,4 +1,5 @@
 import { byteLength, canonical, clone, executionId, hashState, initialMachine } from './state.mjs';
+import { turnError } from './errors.mjs';
 
 const META = 'hg-meta';
 const PENDING = 'hg-pending';
@@ -624,7 +625,7 @@ export function saveSystem(runtime) {
     for (const conversation of knownConversations()) {
       if (retainedRoutes.has(conversation) || await savedProgress(entries, conversation)) continue;
       if (checkpoint && await savedProgress(previousEntries, conversation)) {
-        throw Object.assign(new Error('The checkpoint index cannot retain all paid saves'), { code: 'save_over_budget' });
+        throw turnError('save_over_budget', 'The checkpoint index cannot retain all paid saves');
       }
       throw newerBundle();
     }
@@ -705,7 +706,7 @@ export function saveSystem(runtime) {
       if (needsAsync) return false;
       if (checkpoint && previousEntries.some((entry) => entry.conversation === conversation &&
           entry.position && coversKnownProgress(entry.position, conversation))) {
-        throw Object.assign(new Error('The checkpoint index cannot retain all paid saves'), { code: 'save_over_budget' });
+        throw turnError('save_over_budget', 'The checkpoint index cannot retain all paid saves');
       }
       throw newerBundle();
     }
@@ -719,7 +720,7 @@ export function saveSystem(runtime) {
 
     async function sleepForRateLimit(error) {
       if (waitSignal?.aborted) throw abortError();
-      if (!allowPostEpoch && epoch !== runtime.epoch) throw new Error('Conversation changed');
+      if (!allowPostEpoch && epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
       if (allowPostEpoch && runtime.progressLock) return false;
       const now = Date.now();
       firstRateLimitAt ??= now;
@@ -748,13 +749,13 @@ export function saveSystem(runtime) {
 
     for (;;) {
       if (waitSignal?.aborted) throw abortError();
-      if (!allowPostEpoch && epoch !== runtime.epoch) throw new Error('Conversation changed');
+      if (!allowPostEpoch && epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
       if (allowPostEpoch && runtime.progressLock) return { skipped: true };
 
       if (!isRemoval) {
         for (;;) {
           if (waitSignal?.aborted) throw abortError();
-          if (!allowPostEpoch && epoch !== runtime.epoch) throw new Error('Conversation changed');
+          if (!allowPostEpoch && epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
           if (allowPostEpoch && runtime.progressLock) return { skipped: true };
           const now = Date.now();
           pruneWrites(now);
@@ -765,7 +766,7 @@ export function saveSystem(runtime) {
       }
 
       if (waitSignal?.aborted) throw abortError();
-      if (!allowPostEpoch && epoch !== runtime.epoch) throw new Error('Conversation changed');
+      if (!allowPostEpoch && epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
       if (allowPostEpoch && runtime.progressLock) return { skipped: true };
 
       const materialized = materialize();
@@ -785,7 +786,7 @@ export function saveSystem(runtime) {
       }
 
       if (waitSignal?.aborted) throw abortError();
-      if (!allowPostEpoch && epoch !== runtime.epoch) throw new Error('Conversation changed');
+      if (!allowPostEpoch && epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
       if (allowPostEpoch && runtime.progressLock) return { skipped: true };
 
       if (isRemoval) {
@@ -1002,7 +1003,7 @@ export function saveSystem(runtime) {
           const packed = packJournals(journalsWith(latestTask));
           if (byteLength(canonical(packed)) > MAX_VALUE) {
             emit('save:over-budget', { bytes: byteLength(canonical(packed)) });
-            throw Object.assign(new Error('Pending turn exceeds the storage budget'), { code: 'save_over_budget' });
+            throw turnError('save_over_budget', 'Pending turn exceeds the storage budget');
           }
           return {
             value: packed,
@@ -1080,7 +1081,7 @@ export function saveSystem(runtime) {
     const bytes = byteLength(canonical(packed));
     if (bytes > limit) {
       emit('save:over-budget', { bytes });
-      throw new Error('Pending turn exceeds the storage budget');
+      throw turnError('save_over_budget', 'Pending turn exceeds the storage budget');
     }
     try {
       guardPaid(task.position, task.inFlight, statePosition ?? task.position);
@@ -1094,14 +1095,14 @@ export function saveSystem(runtime) {
   }
 
   async function schedulePending(task, epoch) {
-    if (epoch !== runtime.epoch) throw new Error('Conversation changed');
+    if (epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
     await parkOthers(task, MAX_VALUE);
-    if (epoch !== runtime.epoch) throw new Error('Conversation changed');
+    if (epoch !== runtime.epoch) throw turnError('conversation_changed', 'Conversation changed');
     const packed = packJournals(journalsWith(task));
     const bytes = byteLength(canonical(packed));
     if (bytes > MAX_VALUE) {
       emit('save:over-budget', { bytes });
-      throw new Error('Pending turn exceeds the storage budget');
+      throw turnError('save_over_budget', 'Pending turn exceeds the storage budget');
     }
     const firstDirtyAt = dirtyStreakEpoch === epoch && dirtyStreakSince !== null ? dirtyStreakSince : Date.now();
     dirtyStreakSince = firstDirtyAt;
@@ -1228,7 +1229,7 @@ export function saveSystem(runtime) {
 
   async function storedPositions({ requireReadable = false } = {}) {
     if (!runtime.capabilities().saves) {
-      if (requireReadable && sdk.save?.get) throw new Error('Save storage is unavailable');
+      if (requireReadable && sdk.save?.get) throw turnError('save_unavailable', 'Save storage is unavailable');
       return [];
     }
     const pending = get(PENDING);
@@ -1236,13 +1237,13 @@ export function saveSystem(runtime) {
       const meta = get(META);
       if (sdk.save.keys().some(key => (key === PENDING && pending == null) ||
           ((key === META || KEYS.includes(key)) && meta == null))) {
-        throw new Error('Save storage is incomplete');
+        throw turnError('save_unavailable', 'Save storage is incomplete');
       }
     }
     const records = unpackJournals(pending);
     if (requireReadable && pending != null &&
         ((!pending.position && !Array.isArray(pending.journals)) || records.some(task => !task?.position))) {
-      throw new Error('Cannot identify saved journals');
+      throw turnError('save_unavailable', 'Cannot identify saved journals');
     }
     const positions = withParked(records).filter(task => task.game === def.id).map(task => task.position);
     for (const entry of index().entries) {
@@ -1252,7 +1253,7 @@ export function saveSystem(runtime) {
           entry.position.conversation !== position.conversation ||
           entry.position.historyKey !== position.historyKey ||
           entry.position.archiveId !== position.archiveId))) {
-        throw new Error('Cannot identify a saved checkpoint');
+        throw turnError('save_unavailable', 'Cannot identify a saved checkpoint');
       }
       if (position) positions.push(position);
     }
@@ -1260,7 +1261,7 @@ export function saveSystem(runtime) {
         !position.conversation || (position.historyKey !== null &&
           (typeof position.historyKey !== 'string' || !position.historyKey)) ||
         (Object.hasOwn(position, 'archiveId') && (typeof position.archiveId !== 'string' || !position.archiveId)))) {
-      throw new Error('Cannot identify a saved conversation');
+      throw turnError('save_unavailable', 'Cannot identify a saved conversation');
     }
     return positions;
   }
@@ -1892,14 +1893,14 @@ export function saveSystem(runtime) {
     const bytes = byteLength(canonical(initialPacked));
     if (bytes > limit) {
       emit('save:over-budget', { bytes });
-      throw new Error('Pending turn exceeds the storage budget');
+      throw turnError('save_over_budget', 'Pending turn exceeds the storage budget');
     }
     await set(PENDING, () => {
       const packed = packJournals(journalsWith(snapshotTask, limit));
       const nextBytes = byteLength(canonical(packed));
       if (nextBytes > limit) {
         emit('save:over-budget', { bytes: nextBytes });
-        throw new Error('Pending turn exceeds the storage budget');
+        throw turnError('save_over_budget', 'Pending turn exceeds the storage budget');
       }
       return {
         value: packed,
