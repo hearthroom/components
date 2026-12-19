@@ -16,6 +16,10 @@ const licenses = [
 ];
 const notices = await Promise.all(licenses.map(async ([name, pkg, file]) =>
   name + '\n' + (await readFile(new URL('../node_modules/' + pkg + '/' + file, import.meta.url), 'utf8')).trim()));
+// fflate's deflate and inflate are vendored as source (save slots); its MIT notice sits in
+// that file's header, which the minified build would drop.
+const vendored = await readFile(new URL('src/vendor/fflate.mjs', root), 'utf8');
+notices.push('fflate\n' + vendored.slice(vendored.indexOf('/*') + 2, vendored.indexOf('*/')).trim());
 const bundledNotice = '/*! Game Core (MIT)\n\n' + notices.join('\n\n') + '\n*/';
 const output = await build({
   entryPoints: [fileURLToPath(new URL('src/index.mjs', root))],
