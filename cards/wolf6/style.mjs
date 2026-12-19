@@ -312,6 +312,8 @@ export default `
 .hr-wf-minebody{flex:1 1 0%;min-height:0;display:flex;flex-direction:column;gap:6px;padding:28px 20px 8px;overflow-y:auto}
 .hr-wf-minebody h2{margin:0 0 4px;font-size:15px}.hr-wf-minebody strong{font-size:22px}.hr-wf-minebody strong.wolf{color:var(--chat-danger,#e5484d)}
 .hr-wf-minebody p{margin:0}.hr-wf-minebody p.goal{color:var(--chat-text-muted,#a9abb2);font-size:13px}
+.hr-wf-sheet.hr-wf-saves{padding:0 0 env(safe-area-inset-bottom);overflow:hidden}
+.hr-wf-saves>.hr-slots{max-width:none;flex:1 1 auto;min-height:0;border-radius:inherit}
 .hr-wf-shade{position:absolute;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
 .hr-wf-sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:520px;max-height:90%;min-height:0;padding:14px 0 calc(10px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:var(--chat-modal-bg,var(--chat-bg,#17181a));color:var(--chat-modal-text,var(--chat-text,#f2f2f3));overflow:hidden}
 @container wf-root (min-width:600px){.hr-wf-shade{align-items:center;padding:12px}.hr-wf-sheet{border-radius:20px;max-height:90%}}

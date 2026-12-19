@@ -776,6 +776,7 @@ const V2 = {
 // v3 page: seat cards, person panel, message styles and the side tabs.
 const V3 = {
   'zh-Hant': {
+    savesBtn: "存檔", saveDayLabel: "第 {n} 天白天", saveNightLabel: "第 {n} 天晚上", saveEndLabel: "第 {n} 天・終局", saveLobbyLabel: "還沒開局",
     markTitle: '我的判斷', markWolf: '狼？', markGood: '好人？', markDoubt: '不確定', markClear: '清除',
     noteLabel: '筆記（只有你看得到）', notePlaceholder: '例：第 1 天幫人擋刀，太刻意',
     deadNight: '夜死', deadDay: '放逐', deadOther: '出局',
@@ -790,6 +791,7 @@ const V3 = {
     mateMark: '狼隊友', seerSaw: '你驗過：{result}',
   },
   'zh-Hans': {
+    savesBtn: "存档", saveDayLabel: "第 {n} 天白天", saveNightLabel: "第 {n} 天晚上", saveEndLabel: "第 {n} 天・终局", saveLobbyLabel: "还没开局",
     markTitle: '我的判断', markWolf: '狼？', markGood: '好人？', markDoubt: '不确定', markClear: '清除',
     noteLabel: '笔记（只有你看得到）', notePlaceholder: '例：第 1 天帮人挡刀，太刻意',
     deadNight: '夜死', deadDay: '放逐', deadOther: '出局',
@@ -804,6 +806,7 @@ const V3 = {
     mateMark: '狼队友', seerSaw: '你验过：{result}',
   },
   en: {
+    savesBtn: "Saves", saveDayLabel: "Day {n}", saveNightLabel: "Day {n}, night", saveEndLabel: "Day {n} · Game over", saveLobbyLabel: "Not started",
     markTitle: 'My read', markWolf: 'Wolf?', markGood: 'Good?', markDoubt: 'Unsure', markClear: 'Clear',
     noteLabel: 'Notes (only you see these)', notePlaceholder: 'e.g. covered for someone on day 1, too eager',
     deadNight: 'Night', deadDay: 'Voted', deadOther: 'Out',
@@ -818,6 +821,7 @@ const V3 = {
     mateMark: 'Packmate', seerSaw: 'You checked: {result}',
   },
   ja: {
+    savesBtn: "セーブ", saveDayLabel: "{n} 日目・昼", saveNightLabel: "{n} 日目・夜", saveEndLabel: "{n} 日目・終局", saveLobbyLabel: "開始前",
     markTitle: 'あなたの見立て', markWolf: '人狼？', markGood: '村人？', markDoubt: '保留', markClear: '消す',
     noteLabel: 'メモ（あなただけに表示）', notePlaceholder: '例：1日目に誰かをかばっていて不自然',
     deadNight: '夜死', deadDay: '追放', deadOther: '脱落',
@@ -832,6 +836,7 @@ const V3 = {
     mateMark: '仲間の人狼', seerSaw: '占い結果：{result}',
   },
   ko: {
+    savesBtn: "저장", saveDayLabel: "{n}일째 낮", saveNightLabel: "{n}일째 밤", saveEndLabel: "{n}일째 · 게임 끝", saveLobbyLabel: "시작 전",
     markTitle: '내 판단', markWolf: '늑대?', markGood: '시민?', markDoubt: '보류', markClear: '지우기',
     noteLabel: '메모 (나만 보여요)', notePlaceholder: '예: 1일차에 누군가를 감싸서 수상함',
     deadNight: '밤사망', deadDay: '추방', deadOther: '탈락',
