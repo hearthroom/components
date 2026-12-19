@@ -6,7 +6,7 @@
 // The rules run the day as a queue of steps; the page only paces it: typing, the vote reveal
 // and the dawn banner hold the next AI turn until the player has seen what came before.
 // AI turns go through one async seam, aiTurn(): the only place that changes when the AI turn is wired.
-import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars } from './rules.mjs';
+import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars, LIMITS } from './rules.mjs';
 import { WOLF_UI, wolfLocale, fill } from './copy.mjs';
 import css from './style.mjs';
 
@@ -714,7 +714,7 @@ export async function play(sdk, manifest) {
   }
   function sendSpeech() {
     const text = input.value.trim();
-    if (!text || !myTurn('speak') || !caughtUp()) return;
+    if (!text || overLimit() || !myTurn('speak') || !caughtUp()) return;
     if (act('speak', { text })) { input.value = ''; notes.draft = ''; saveNotes(); shownSeq = Math.max(...s0().table.events.map((e) => e.seq)); }
   }
   const myTurn = (kind) => { const a = current(s0()); return a?.seat === ME() && a.kind === kind; };
@@ -727,15 +727,15 @@ export async function play(sdk, manifest) {
     if (stage === 'role') return { label: fill(t.startNight, { n: 1 }), on: !modelsBusy, fn: startNight };
     if (stage === 'night') {
       const here = nightHere();
-      if (here === 'wolves') return { label: target ? fill(t.confirmKill, { seat: name(target) }) : t.tapSeat, on: !!target,
-        fn: () => { if (act('night_choice', { use: 'kill', target, say: input.value.trim().slice(0, 60) })) { input.value = ''; notes.draft = ''; saveNotes(); } } };
+      if (here === 'wolves') return { label: target ? fill(t.confirmKill, { seat: name(target) }) : t.tapSeat, on: !!target && !overLimit(),
+        fn: () => { if (act('night_choice', { use: 'kill', target, say: input.value.trim() })) { input.value = ''; notes.draft = ''; saveNotes(); } } };
       if (here === 'guard') return { label: target ? fill(t.confirmGuard, { seat: name(target) }) : t.tapSeat, on: !!target, fn: () => act('night_choice', { use: 'guard', target }) };
       if (nightOrder[cast] === 'seer' && myRole() === 'seer' && iAmAlive() && checkedTonight() && !seerAck) return { label: t.endNight, on: true, fn: () => { seerAck = true; mark(); } };
       if (here === 'seer') return { label: t.tapSeat, on: false, fn: null };
       if (here === 'witch' && poisoning) return { label: target ? fill(t.confirmPoison, { seat: name(target) }) : t.tapSeat, on: !!target, fn: () => act('night_choice', { use: 'poison', target }) };
       return null;
     }
-    if (stage === 'day' && myTurn('speak') && caughtUp()) return { label: t.send, on: !!input.value.trim(), fn: sendSpeech };
+    if (stage === 'day' && myTurn('speak') && caughtUp()) return { label: t.send, on: !!input.value.trim() && !overLimit(), fn: sendSpeech };
     if (stage === 'day' && myTurn('choose') && caughtUp()) {
       const why = s.step.why;
       if (why === 'direction') return null;
@@ -749,14 +749,34 @@ export async function play(sdk, manifest) {
   }
 
   // ---- drawing
-  const input = el('input', 'hr-wf-input');
-  input.type = 'text';
-  input.maxLength = 120;
+  // A soft limit: dictation and paste may run past it, the count says by how much and sending
+  // waits, so nothing the player said is cut off without them seeing it.
+  const input = el('textarea', 'hr-wf-input');
+  input.rows = 1;
+  let fieldMax = LIMITS.playerSpeech;
+  const overLimit = () => input.value.trim().length > fieldMax;
   input.placeholder = t.speakPlaceholder;
   input.setAttribute('aria-label', t.speakPlaceholder);
-  input.addEventListener('input', () => { notes.draft = input.value; saveNotes(); count.textContent = `${input.value.length}/${input.maxLength}`; mark(); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const p = primary(); if (p?.on) p.fn(); } });
   const count = el('span', 'hr-wf-count');
+  count.setAttribute('aria-live', 'polite');
+  // The field grows with the text up to its CSS max-height, then scrolls inside.
+  function fitField() {
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+    const over = input.value.trim().length - fieldMax;
+    count.textContent = over > 0 ? fill(t.overLimit, { n: over }) : `${input.value.length}/${fieldMax}`;
+    count.classList.toggle('over', over > 0);
+    fieldRow.classList.toggle('over', over > 0);
+  }
+  input.addEventListener('input', () => { notes.draft = input.value; saveNotes(); fitField(); mark(); });
+  // On a touch keyboard Enter starts a new line and the button sends; with a keyboard Enter sends
+  // and Shift+Enter starts a new line.
+  const touchKeys = () => matchMedia('(pointer: coarse)').matches;
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.shiftKey || touchKeys()) return;
+    e.preventDefault();
+    const p = primary(); if (p?.on) p.fn();
+  });
   // The field stays in the page between paints, so typing keeps its focus and the phone keyboard.
   const opsTop = el('div', 'hr-wf-opstop');
   const fieldRow = el('div', 'hr-wf-field');
@@ -1224,7 +1244,7 @@ export async function play(sdk, manifest) {
     const chips = [];
     let field = false;
     const extra = [];
-    input.maxLength = 120;
+    fieldMax = LIMITS.playerSpeech;
     input.placeholder = t.speakPlaceholder;
     if (stage === 'night') {
       const here = nightHere();
@@ -1232,7 +1252,7 @@ export async function play(sdk, manifest) {
       else if (here === 'wolves') {
         const wants = s.table.events.filter((e) => e.kind === 'pick' && e.round === s.day && e.speaker !== ME());
         hint = wants.length ? wants.map((e) => fill(t.packWants, { who: name(e.speaker), seat: name(e.action.target) })).join('；') : t.pickKill;
-        if (roleAliveCount((r) => isWolf(r)) > 1) { field = true; input.maxLength = 60; input.placeholder = t.packSayPlaceholder; }
+        if (roleAliveCount((r) => isWolf(r)) > 1) { field = true; fieldMax = LIMITS.say; input.placeholder = t.packSayPlaceholder; }
         if (!s.table.events.some((e) => e.kind === 'signal' && e.round === s.day)) {
           for (const key of ['lead', 'lowkey']) chips.push(button('hr-wf-chipbtn', t[key === 'lead' ? 'signalLead' : 'signalLowkey'], () => act('signal', { key })));
         }
@@ -1287,7 +1307,7 @@ export async function play(sdk, manifest) {
           const left = a?.kind === 'speak' ? order.indexOf(ME()) - order.indexOf(a.seat) + (typing ? 1 : 0) : 0;
           hint = left > 0 ? fill(t.waitTurn, { n: left }) : '';
         }
-        for (const text of quickLines()) chips.push(button('hr-wf-chipbtn', text, () => { input.value = text.slice(0, 120); notes.draft = input.value; saveNotes(); mark(); input.focus(); }));
+        for (const text of quickLines()) chips.push(button('hr-wf-chipbtn', text, () => { input.value = text; notes.draft = input.value; saveNotes(); fitField(); mark(); input.focus(); }));
       }
       if (canExplode()) extra.push(button('hr-wf-btn hr-wf-danger', s0().secret.roles[ME()] === 'whitewolf' ? t.explodeWhite : t.explodeBtn, () => act('explode', {})));
       if (typing) extra.push(button('hr-wf-btn hr-wf-btn--link', t.nextSpeaker, () => { typing.at = typing.text.length; mark(); }));
@@ -1325,7 +1345,7 @@ export async function play(sdk, manifest) {
     fieldRow.hidden = !field;
     if (field) {
       if (document.activeElement !== input && input.value !== (notes.draft || '')) input.value = notes.draft || '';
-      count.textContent = `${input.value.length}/${input.maxLength}`;
+      fitField();
     }
     const p = primary();
     const actions = el('div', 'hr-wf-actions');
