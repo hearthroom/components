@@ -398,6 +398,8 @@ test('eleven AI contexts, one shared preset, all answering with the rules\' tool
   }
   assert.equal(presets.size, 1);
   const card = JSON.parse(readFileSync(new URL('../cards/wolf6/card.json', import.meta.url)));
+  // No author model: a seat left to follow runs on the player's own model, not a card pick.
+  assert.equal(card.model, undefined);
   assert.deepEqual(card.tools, Object.entries({ ...TOOLS, ...ADVISOR_TOOL }).map(([name, t]) => ({ name, description: t.description, schema: t.schema })));
   const adv = JSON.parse(readFileSync(new URL('../cards/wolf6/contexts/advisor.json', import.meta.url)));
   assert.deepEqual(adv.tools, Object.keys(ADVISOR_TOOL));
