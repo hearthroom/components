@@ -385,8 +385,8 @@ test('eleven AI contexts, one shared preset, all answering with the rules\' tool
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url)));
     assert.equal(decl.id, id);
     assert.deepEqual(decl.history, { from: 'channel', select: { audience: ['public', id] }, render: '{{text}}' });
-    // A seat's context size is the tier the player picks for it, as in the main chat.
-    assert.equal(decl.contextBudget, undefined);
+    // Until the platform's context tiers are live, a seat keeps a 128K budget.
+    assert.equal(decl.contextBudget, 128000);
     assert.equal(decl.stream, false);
     // One tool for every step; the model's own thinking default and output ceiling apply, and
     // the prompt, not a token cap, keeps a speech to its length.
