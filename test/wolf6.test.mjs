@@ -790,3 +790,18 @@ test('the page keys a match by its deal, so a load or an old table moving its se
   assert.equal(matchKey(T, old.state), key);
   assert.equal(matchKey(T, fresh('lobby').state), null, 'no match before the first deal');
 });
+
+test('a seat whose answer is sent again is told what was wrong and what this task\'s move needs', async () => {
+  const { repairLine } = await import('../cards/wolf6/rules.mjs');
+  const missing = repairLine('vote', { code: 'tool_missing', hint: 'generic' });
+  assert.match(missing, /no tool call/);
+  assert.match(missing, /kind "vote", target/);
+  const rejected = repairLine('night', { code: 'command_rejected', detail: 'This turn\'s task is night: call move again with kind "night" and action.' });
+  assert.match(rejected, /not accepted: This turn's task is night/);
+  assert.match(rejected, /kind "night", action/);
+  for (const task of ['night', 'speak', 'vote', 'choose']) assert.match(repairLine(task, {}), new RegExp(`kind "${task}"`));
+  const moves = Object.entries(def.steps).filter(([, step]) => step.tool === 'move');
+  assert.equal(moves.length, 44);
+  for (const [name, step] of moves) assert.equal(step.repairHint(def.initial, {}, { code: 'tool_missing' }), repairLine(name.split('_')[0], { code: 'tool_missing' }), name);
+});
+

@@ -195,6 +195,20 @@ export const TOOLS = {
     },
   },
 };
+// What a seat is told when its answer must be sent again: what was wrong, then what this task's
+// move needs. game-core sends it as hgRepair in place of its generic line.
+const TASK_MOVE = {
+  night: 'This turn\'s task is night: call move with kind "night", action (guard, kill, save, poison, check or pass, as your role allows), target (a seat, or none) and note.',
+  speak: 'This turn\'s task is speak: call move with kind "speak", speech (what you say to the table) and note; suspect, claim, check and result may be none.',
+  vote: 'This turn\'s task is vote: call move with kind "vote", target (a seat from candidates, or from living when there are no candidates, or none) and note.',
+  choose: 'This turn\'s task is choose: call move with kind "choose", target (one of options, or none) and note.',
+};
+export function repairLine(task, spec) {
+  const detail = typeof spec?.detail === 'string' ? spec.detail.trim().slice(0, 300) : '';
+  const why = spec?.code === 'tool_missing' ? 'Your last answer had no tool call.'
+    : detail ? `Your last call was not accepted: ${detail}` : 'Your last call was not accepted.';
+  return `${why} ${TASK_MOVE[task]}`;
+}
 // The fields each task needs; the rest default to none.
 const MOVE_NEEDS = { night: ['action', 'target'], speak: ['speech'], vote: ['target'], choose: ['target'] };
 const MOVE_DEFAULTS = { action: 'pass', target: 'none', say: '', speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, reason: '', note: '' };
@@ -766,6 +780,7 @@ export function makeWolf(T) {
     for (const task of Object.keys(TASK_PURPOSE)) {
       steps[`${task}_${ctx}`] = T.defineTableStep({
         context: ctx, tool: 'move', purpose: TASK_PURPOSE[task], input: 'channel',
+        repairHint: (_s, _input, spec) => repairLine(task, spec),
         // A table off the stream (a match saved before it, or a host without it) sends each seat
         // the events since its last turn, and its brief every turn: its history keeps the earlier
         // turns. A whole record every turn would pile up in that history, about three times faster.
