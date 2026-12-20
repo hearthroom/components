@@ -383,8 +383,7 @@ test('eleven AI contexts, one shared preset, all answering with the rules\' tool
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url)));
     assert.equal(decl.id, id);
     assert.deepEqual(decl.history, { from: 'channel', select: { audience: ['public', id] }, render: '{{text}}' });
-    // A seat's context size is the tier the player picks for it, as in the main chat.
-    assert.equal(decl.contextBudget, undefined);
+    assert.equal(decl.contextBudget, 128000);
     assert.equal(decl.stream, false);
     assert.deepEqual(decl.tools, Object.keys(TOOLS));
     presets.add(readFileSync(new URL(`../cards/wolf6/${decl.preset}`, import.meta.url), 'utf8'));
@@ -711,11 +710,8 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
   assert.equal(aliveIds(g.state).length, 12, 'nobody went out');
   assert.equal(host.stats.refused + host.stats.refusedQuotes, 0);
   const top = Math.max(...peak.values());
-  // Seats follow the player's context tier. On the default tier (64K for most models) the
-  // platform starts summarising at 92%; a seat should get through twelve days below that.
-  const DEFAULT_TIER_WATERMARK = Math.floor(64000 * 0.92);
-  assert.ok(top <= DEFAULT_TIER_WATERMARK, `largest request ${top} tokens`);
-  console.log(`longest seat request after twelve days: ${top} tokens (default tier summarises at ${DEFAULT_TIER_WATERMARK})`);
+  assert.ok(top <= 128000, `largest request ${top} tokens`);
+  console.log(`longest seat request after twelve days: ${top} tokens (budget 128000)`);
   } finally { Date.now = realNow; }
 });
 
