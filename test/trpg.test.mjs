@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
-import { trpg, verdict, outcomes } from '../cards/trpg/game.mjs';
+import { trpg, verdict, outcomes, LINE_MAX } from '../cards/trpg/game.mjs';
 
 const play = () => createGame(trpg, {}, { seed: 'table' });
 const reply = {
@@ -16,6 +16,17 @@ const reply = {
 };
 const seal = (g) => g.dispatch('seal', reply, { source: 'model' });
 const move = (g, to) => g.dispatch('move', { to }).ok;
+
+test('a card line longer than a line is kept and cut with an ellipsis, not refused', () => {
+  const g = play();
+  move(g, 1);
+  const long = JSON.parse(JSON.stringify(reply));
+  long.great.line = '骰'.repeat(LINE_MAX + 10);
+  assert.ok(g.dispatch('seal', long, { source: 'model' }).ok);
+  assert.equal(Array.from(g.state.hand.great.line).length, LINE_MAX);
+  assert.ok(g.state.hand.great.line.endsWith('…'));
+  assert.equal(g.state.hand.pass.line, 'pass');
+});
 
 test('first declaration: walk to well, spend one matching sticker, reject forged dice and results', () => {
   const g = play();

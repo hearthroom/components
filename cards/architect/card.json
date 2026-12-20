@@ -47,13 +47,11 @@
           },
           "line": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 90
+            "minLength": 1
           },
           "sign": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 14
+            "minLength": 1
           },
           "bet": {
             "type": "string",
@@ -66,8 +64,7 @@
           },
           "blocks": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 320
+            "minLength": 1
           },
           "obey": {
             "type": "string",
@@ -120,8 +117,7 @@
           },
           "line": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 90
+            "minLength": 1
           }
         },
         "required": [

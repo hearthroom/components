@@ -2,7 +2,7 @@ import { dictionary } from '../cards/werewolf/i18n.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/dist/index.mjs';
-import { guild, actors, cup, tickMs, route, sight, evidence, patrol } from '../cards/werewolf/game.mjs';
+import { guild, actors, cup, tickMs, route, sight, evidence, patrol, LINE_MAX } from '../cards/werewolf/game.mjs';
 const game = () => createGame(guild, {}, { seed: 'night' });
 function doIt(g, name, args = {}, source = 'player') {
   const result = g.dispatch(name, args, { source });
@@ -45,6 +45,19 @@ test('walls block light and walking, records and planting survive replay', () =>
 const reply = { line: '別拿我的手套作文章。', pick: 0 };
 const votes = { you: -2, seer: 0, cook: 0, knight: 2, clerk: 0 };
 const table = { ...Object.fromEntries(actors.map((id) => [id, reply])), votes };
+test('a witness line longer than a line is kept and cut with an ellipsis, not refused', () => {
+  const g = game();
+  enter(g);
+  doIt(g, 'plant', { who: 'knight' });
+  ticks(g, 120);
+  const long = { ...reply, line: '證'.repeat(LINE_MAX + 15) };
+  doIt(g, 'testify', { ...Object.fromEntries(actors.map((id) => [id, long])), votes }, 'model');
+  for (const l of g.state.minutes.at(-1).lines) {
+    assert.equal(Array.from(l.line).length, LINE_MAX);
+    assert.ok(l.line.endsWith('…'));
+  }
+});
+
 test('only the game can expel a suspect, evidence and deltas cannot be forged', () => {
   const g = game();
   enter(g);

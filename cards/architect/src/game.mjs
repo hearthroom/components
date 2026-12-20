@@ -8,6 +8,22 @@ const object = (properties) => ({
   additionalProperties: false,
 });
 const str = (maxLength) => ({ type: 'string', minLength: 1, maxLength });
+// What the model writes carries no length cap in the tool: a refused call stops the room. A long
+// line or sign is cut with an ellipsis (fit); a layout past BLOCKS_MAX is malformed, so the room
+// falls back to its own layout, as it does for any layout that does not compile.
+const text = { type: 'string', minLength: 1 };
+export const LIMITS = { line: 90, sign: 14, blocks: 320 };
+/** A text cut to n characters, marked with an ellipsis when it was longer. */
+export function fit(value, n) {
+  const chars = Array.from(String(value ?? '').trim());
+  return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
+}
+const fitted = (a) => ({
+  ...a,
+  line: fit(a.line, LIMITS.line),
+  ...('sign' in a ? { sign: fit(a.sign, LIMITS.sign) } : {}),
+  ...('blocks' in a && Array.from(a.blocks).length > LIMITS.blocks ? { blocks: '' } : {}),
+});
 const options = (...values) => ({ type: 'string', enum: values });
 export const verdicts = { kept: '說到做到', miss: '當場打臉', twist: '鑽了字眼', none: '未判定' };
 export const guesses = {
@@ -17,12 +33,12 @@ export const guesses = {
   rescue: '你會向我求救',
 };
 export const presets = ['我不碰金幣', '我三次以內就能過', '我不撞你的擴音器'];
-export const reportSchema = object({ verdict: options('kept', 'miss', 'twist'), line: str(90) });
+export const reportSchema = object({ verdict: options('kept', 'miss', 'twist'), line: text });
 export const judgeSchema = object({
   ...reportSchema.properties,
-  sign: str(14),
+  sign: text,
   bet: options(...Object.keys(guesses)),
-  blocks: str(320),
+  blocks: text,
   obey: options('floor', 'plans'),
   defy: options('chandelier', 'dungeon'),
   chaos: options('waiting', 'exit'),
@@ -191,7 +207,7 @@ function intervention(final) {
           : null,
     apply: (s, a) => {
       s.next = a.confirmed || '';
-      return settle(s, a);
+      return settle(s, fitted(a));
     },
   };
 }
