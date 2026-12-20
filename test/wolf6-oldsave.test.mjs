@@ -38,7 +38,7 @@ test('an old mid-match save plays to the end with seats that know their role; th
       context: { instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }),
         run: async (id, vars, o) => { sent.push({ id, vars: structuredClone(vars), tool: o.tool, phase: g0.phase });
           const move = (g0.old ? autoOld : autoMove)(g0.g.state);
-          return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: move.args } }; } },
+          return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: o.tool === 'move' ? { kind: (vars.now ?? vars).task, note: '', ...move.args } : move.args } }; } },
     };
     const read = (f) => JSON.parse(readFileSync(new URL(`../cards/wolf6/${f}`, import.meta.url), 'utf8'));
     const contexts = AI_CONTEXTS.map((id) => read(`contexts/${id}.json`));
