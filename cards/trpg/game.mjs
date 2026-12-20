@@ -12,8 +12,16 @@ const object = (properties) => ({
   additionalProperties: false,
 });
 const skill = { type: 'string', enum: skills };
+// The longest line on a card. The schema carries no cap: a longer line is cut with an ellipsis
+// (fit), never refused, since a refused call stops the scene.
+export const LINE_MAX = 48;
+/** A text cut to n characters, marked with an ellipsis when it was longer. */
+export function fit(text, n) {
+  const chars = Array.from(String(text ?? '').trim());
+  return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
+}
 const card = object({
-  line: { type: 'string', minLength: 1, maxLength: 48 },
+  line: { type: 'string', minLength: 1 },
   block: { type: 'string', enum: pieces },
 });
 export const sealSchema = object({
@@ -125,7 +133,7 @@ const seal = {
         : null,
   apply(s, a) {
     s.backup = null;
-    s.hand = a;
+    s.hand = { ...a, ...Object.fromEntries(outcomes.map((k) => [k, { ...a[k], line: fit(a[k].line, LINE_MAX) }])) };
     if (s.sticker) s.stickers--;
     s.phase = 'throw';
     return [{ type: 'sealed' }];

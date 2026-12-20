@@ -84,6 +84,13 @@ export function choices(s) {
     return a;
   });
 }
+// The longest line the hero says; past it the line is cut with an ellipsis.
+export const LINE_MAX = 80;
+/** A text cut to n characters, marked with an ellipsis when it was longer. */
+export function fit(text, n) {
+  const chars = Array.from(String(text ?? '').trim());
+  return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
+}
 // Dialogue is always a text node. Drop markup from new lines and older saves.
 export function plainLine(line) {
   return line.replace(/<!--[\s\S]*?-->|<\/?[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi, '').trim();
@@ -152,13 +159,14 @@ export const salvage = {
       schema({
         hitLevel: { type: 'string', enum: ['miss', 'graze', 'direct'] },
         item: { type: 'integer', minimum: 0, maximum: 1 },
-        line: { type: 'string', minLength: 1, maxLength: 80 },
+        // No length cap: a long line is cut with an ellipsis (fit), never refused.
+        line: { type: 'string', minLength: 1 },
       }),
       (s, a) => (s.phase !== 'ask' || !plainLine(a.line) ? 'not questioning' : null),
       (s, a) => {
         const c = cases[s.id],
           names = { miss: c.surface, graze: c.clue, direct: c.gold }[a.hitLevel];
-        s.rounds.push({ ...a, line: plainLine(a.line), name: names[a.item], bag: s.bag });
+        s.rounds.push({ ...a, line: fit(plainLine(a.line), LINE_MAX), name: names[a.item], bag: s.bag });
         s.phase = 'reply';
         return [{ type: 'judged' }];
       },

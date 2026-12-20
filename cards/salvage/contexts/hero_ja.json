@@ -67,6 +67,5 @@
     },
     "maxBytes": 12288
   },
-  "contextBudget": 8000,
-  "maxOutputTokens": 300
+  "contextBudget": 8000
 }

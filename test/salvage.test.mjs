@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
-import { cases, salvage, daily, randomCase, pool, cast, choices, inquiry } from '../cards/salvage/game.mjs';
+import { cases, salvage, daily, randomCase, pool, cast, choices, inquiry, LINE_MAX } from '../cards/salvage/game.mjs';
 
 const fresh = (id = 0) => createGame(salvage, {}, { seed: 'daily:' + id });
 const reply = (g, hitLevel, item = 0) =>
@@ -592,6 +592,15 @@ test('retort keeps only dialogue and rejects empty markup without using a round'
   assert.equal(g.state.rounds.length, 0);
   assert.ok(answer('<b title="a > b">沒證據！</b> 2 < 3，5 > 4').ok);
   assert.equal(g.state.rounds[0].line, '沒證據！ 2 < 3，5 > 4');
+});
+
+test('a retort longer than a line is kept and cut with an ellipsis, not refused', () => {
+  const g = fresh();
+  assert.ok(g.dispatch('finish', { ms: 20000 }).ok);
+  assert.ok(g.dispatch('retort', { hitLevel: 'graze', item: 0, line: '說'.repeat(LINE_MAX + 20) }, { source: 'model' }).ok);
+  const line = g.state.rounds[0].line;
+  assert.equal(Array.from(line).length, LINE_MAX);
+  assert.ok(line.endsWith('…'));
 });
 
 test('a refused quote keeps the wait time and a refused hold saves only evidence', async () => {

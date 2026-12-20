@@ -38,8 +38,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 48
+                "minLength": 1
               },
               "block": {
                 "type": "string",
@@ -54,8 +53,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 48
+                "minLength": 1
               },
               "block": {
                 "type": "string",
@@ -70,8 +68,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 48
+                "minLength": 1
               },
               "block": {
                 "type": "string",
@@ -86,8 +83,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 48
+                "minLength": 1
               },
               "block": {
                 "type": "string",

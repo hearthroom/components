@@ -42,8 +42,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 80
+                "minLength": 1
               },
               "pick": {
                 "type": "integer",
@@ -61,8 +60,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 80
+                "minLength": 1
               },
               "pick": {
                 "type": "integer",
@@ -80,8 +78,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 80
+                "minLength": 1
               },
               "pick": {
                 "type": "integer",
@@ -99,8 +96,7 @@
             "properties": {
               "line": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 80
+                "minLength": 1
               },
               "pick": {
                 "type": "integer",
@@ -170,8 +166,7 @@
         "properties": {
           "line": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "minLength": 1
           },
           "pick": {
             "type": "integer",
@@ -232,8 +227,7 @@
         "properties": {
           "line": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "minLength": 1
           },
           "pick": {
             "type": "integer",
@@ -294,8 +288,7 @@
         "properties": {
           "line": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "minLength": 1
           },
           "pick": {
             "type": "integer",
@@ -356,8 +349,7 @@
         "properties": {
           "line": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "minLength": 1
           },
           "pick": {
             "type": "integer",

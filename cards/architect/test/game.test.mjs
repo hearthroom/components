@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../../../components/game-core/dist/index.mjs';
 import { rooms, compile, solve, actions, orient } from '../src/room.mjs';
-import { architect, defaults } from '../src/game.mjs';
+import { architect, defaults, LIMITS } from '../src/game.mjs';
 const make = () => createGame(architect, {}, { seed: 'proof' });
 function dispatch(g, n, args = {}, source = 'player') {
   const result = g.dispatch(n, args, { source });
@@ -56,6 +56,18 @@ test('idle rescue unlocks after fifteen seconds, does not charge, predicts the n
   dispatch(g, 'idle');
   dispatch(g, 'rescue');
   assert.equal(g.state.seal.opened, true);
+});
+test('a long line or sign is cut with an ellipsis and a long layout falls back, none of them refused', () => {
+  const g = make();
+  clear(g);
+  const a = { ...defaults(0), confirmed: '走到門口', line: '話'.repeat(LIMITS.line + 9), sign: '牌'.repeat(LIMITS.sign + 3), blocks: 'x'.repeat(LIMITS.blocks + 1) };
+  dispatch(g, 'judge', a, 'model');
+  assert.equal(Array.from(g.state.line).length, LIMITS.line);
+  assert.ok(g.state.line.endsWith('…'));
+  assert.equal(Array.from(g.state.sign).length, LIMITS.sign);
+  assert.ok(g.state.sign.endsWith('…'));
+  assert.equal(g.state.replaced, true);
+  assert.equal(g.state.blocks, rooms[1]);
 });
 test('a wildly shaken room plants honey next and the ledger cannot be forged by model fields', () => {
   const g = make();

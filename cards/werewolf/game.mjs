@@ -143,8 +143,16 @@ const action = (fields, allowed, apply, sources = ['player']) => ({
   },
 });
 const votes = object(map(seats, () => ({ type: 'integer', minimum: -2, maximum: 2 })));
+// The longest line a witness says. The schema carries no cap: a longer line is cut with an
+// ellipsis (fit), never refused, since a refused call stops the hearing.
+export const LINE_MAX = 80;
+/** A text cut to n characters, marked with an ellipsis when it was longer. */
+export function fit(text, n) {
+  const chars = Array.from(String(text ?? '').trim());
+  return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
+}
 const phrase = {
-  line: { type: 'string', minLength: 1, maxLength: 80 },
+  line: { type: 'string', minLength: 1 },
   pick: { type: 'integer', minimum: 0 },
 };
 const seatsAt = (s, id) => (id === 'table' ? alive(s) : [id]);
@@ -181,7 +189,7 @@ function replyCommand(id) {
     apply(s, a) {
       const before = { ...s.scores };
       for (const who of seats) if (!s.out.includes(who)) s.scores[who] = clamp(before[who] + a.votes[who]);
-      const lines = seatsAt(s, id).map((who) => ({ who, ...part(a, id, who) }));
+      const lines = seatsAt(s, id).map((who) => { const p = part(a, id, who); return { who, ...p, line: fit(p.line, LINE_MAX) }; });
       s.minutes.push({ round: s.round, lines, changes: map(seats, (k) => s.scores[k] - before[k]) });
       s.phase = 'question';
       if (++s.calls % rules.callsPerNight === 0) expel(s);

@@ -214,6 +214,8 @@ test('quips are capped and the replay reaches the same hash', async () => {
   ok(g.dispatch('shoot', move('s2', '我先開一槍試試看')));
   play(g, (s) => s.phase === 'result', (s) => ({ ...safeMove(s), quip: 'x'.repeat(40) }));
   assert.ok(g.state.seats.every((x) => x.lastQuip.length <= RULES.quipMax));
+  // Past the cap the quip is kept and cut with an ellipsis, not refused.
+  assert.ok(g.state.seats.some((x) => x.lastQuip.endsWith('…')));
   assert.equal(await hashState(g.replay(g.log())), await hashState(g.state));
   ok(g.dispatch('lobby', {}));
   assert.equal(g.state.phase, 'lobby');

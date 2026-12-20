@@ -97,7 +97,7 @@ function act(s, args, rng) {
   const events = [];
   const me = seat(s, s.current);
   const target = args.shootTarget === 'self' ? me.id : args.shootTarget;
-  fire(s, me.id, target, (args.quip || '').slice(0, RULES.quipMax), rng, events);
+  fire(s, me.id, target, fit(args.quip, RULES.quipMax), rng, events);
   return events;
 }
 
@@ -156,7 +156,14 @@ export function seatVars(s, id, extra = {}) {
   };
 }
 
-const quip = { type: 'string', maxLength: 60 };
+// No length cap in the schema: a model's long quip is cut with an ellipsis (fit), never refused,
+// since a refused call stops the table.
+const quip = { type: 'string' };
+/** A text cut to n characters, marked with an ellipsis when it was longer. */
+export function fit(text, n) {
+  const chars = Array.from(String(text ?? '').trim());
+  return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
+}
 const target = { enum: ['self', ...SEATS] };
 const move = {
   type: 'object',
