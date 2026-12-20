@@ -388,11 +388,12 @@ test('eleven AI contexts, one shared preset, all answering with the rules\' tool
     // A seat's context size is the tier the player picks for it, as in the main chat.
     assert.equal(decl.contextBudget, undefined);
     assert.equal(decl.stream, false);
-    // One tool for every step; the model's own thinking default and output ceiling apply, and
-    // the prompt, not a token cap, keeps a speech to its length.
+    // One tool for every step and the model's own thinking default. The prompt, not a token
+    // cap, keeps a speech to its length: a context left without maxOutputTokens gets the
+    // platform's 2048, so the seats name the 32K the platform's chat presets allow.
     assert.deepEqual(decl.tools, ['move']);
     assert.equal(decl.thinking, undefined);
-    assert.equal(decl.maxOutputTokens, undefined);
+    assert.equal(decl.maxOutputTokens, 32000);
     presets.add(readFileSync(new URL(`../cards/wolf6/${decl.preset}`, import.meta.url), 'utf8'));
   }
   assert.equal(presets.size, 1);
@@ -400,7 +401,8 @@ test('eleven AI contexts, one shared preset, all answering with the rules\' tool
   assert.deepEqual(card.tools, Object.entries({ ...TOOLS, ...ADVISOR_TOOL }).map(([name, t]) => ({ name, description: t.description, schema: t.schema })));
   const adv = JSON.parse(readFileSync(new URL('../cards/wolf6/contexts/advisor.json', import.meta.url)));
   assert.deepEqual(adv.tools, Object.keys(ADVISOR_TOOL));
-  assert.equal(adv.maxOutputTokens, undefined);
+  // Half the advisor's 32K budget: its prompt and input need the rest.
+  assert.equal(adv.maxOutputTokens, 16000);
   for (const t of Object.values(TOOLS)) {
     const target = t.schema.properties.target ?? t.schema.properties.suspect;
     assert.deepEqual(target.enum, [...ALL_SEATS, 'none']);
