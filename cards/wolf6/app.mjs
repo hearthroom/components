@@ -36,6 +36,8 @@ const RESULT_KINDS = ['exile', 'tie', 'sheriff', 'badge-lost'];
 const MARK_KEY = { doubt: 'markDoubt', wolf: 'markWolf', good: 'markGood' };
 const STALL_MS = 60000;
 const CAST_MS = 2000, SLOW_MS = 20000, DAWN_MS = 1200, ARROW_MS = 2000, PAUSE_MS = 600, CPS = 35;
+// A long speech types faster, so none takes much more than TYPE_S seconds to appear.
+const TYPE_S = 6;
 const NOTES_KEY = 'wolf6:notes';
 const SETUP_KEY = 'wolf6:setup';
 const MUTE_KEY = 'wolf6:muted';
@@ -566,7 +568,7 @@ export async function play(sdk, manifest) {
     }
     if (stage === 'dawn' && now - dawnAt >= DAWN_MS && !typing && !nextEntry()) { stage = 'day'; mark(); }
     if (typing) {
-      typing.at = reduced() ? typing.text.length : typing.at + ((now - typing.last) / 1000) * CPS;
+      typing.at = reduced() ? typing.text.length : typing.at + ((now - typing.last) / 1000) * Math.max(CPS, typing.text.length / TYPE_S);
       typing.last = now;
       if (typing.at >= typing.text.length) { shownSeq = typing.seq; typing = null; pauseUntil = now + (reduced() ? 0 : PAUSE_MS); mark(); }
       else dirtyLog = true;

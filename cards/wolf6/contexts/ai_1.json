@@ -17,12 +17,8 @@
   "playerPersona": "omit",
   "stream": false,
   "visible": true,
-  "thinking": "off",
   "tools": [
-    "night_act",
-    "day_speak",
-    "day_vote",
-    "choose_seat"
+    "move"
   ],
   "input": {
     "schema": {
@@ -44,5 +40,5 @@
     },
     "maxBytes": 65536
   },
-  "maxOutputTokens": 320
+  "maxOutputTokens": 32000
 }

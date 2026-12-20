@@ -35,18 +35,24 @@
   },
   "tools": [
     {
-      "name": "night_act",
-      "description": "Your night action for nightStep: guard (guard), kill (wolves), save, poison or pass (witch), check (seer). target is a seat, or none. say is one line to your packmates (wolves only, else empty).",
+      "name": "move",
+      "description": "Your answer to this turn. kind is the turn's task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is a seat or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain; reason is private. choose: target is the seat for why (shoot, badge, claw), or none. note is always private.",
       "schema": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "action",
-          "target",
-          "say",
+          "kind",
           "note"
         ],
         "properties": {
+          "kind": {
+            "enum": [
+              "night",
+              "speak",
+              "vote",
+              "choose"
+            ]
+          },
           "action": {
             "enum": [
               "guard",
@@ -75,35 +81,10 @@
             ]
           },
           "say": {
-            "type": "string",
-            "maxLength": 60
+            "type": "string"
           },
-          "note": {
-            "type": "string",
-            "maxLength": 60
-          }
-        }
-      }
-    },
-    {
-      "name": "day_speak",
-      "description": "Your turn to speak (why says which speech). speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only); note is private.",
-      "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "speech",
-          "suspect",
-          "claim",
-          "check",
-          "result",
-          "explode",
-          "note"
-        ],
-        "properties": {
           "speech": {
-            "type": "string",
-            "maxLength": 90
+            "type": "string"
           },
           "suspect": {
             "enum": [
@@ -159,79 +140,11 @@
           "explode": {
             "type": "boolean"
           },
-          "note": {
-            "type": "string",
-            "maxLength": 60
-          }
-        }
-      }
-    },
-    {
-      "name": "day_vote",
-      "description": "Your vote (why says which vote): one of candidates, or none to abstain. reason is private.",
-      "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "target",
-          "reason"
-        ],
-        "properties": {
-          "target": {
-            "enum": [
-              "seat_1",
-              "seat_2",
-              "seat_3",
-              "seat_4",
-              "seat_5",
-              "seat_6",
-              "seat_7",
-              "seat_8",
-              "seat_9",
-              "seat_10",
-              "seat_11",
-              "seat_12",
-              "none"
-            ]
-          },
           "reason": {
-            "type": "string",
-            "maxLength": 40
-          }
-        }
-      }
-    },
-    {
-      "name": "choose_seat",
-      "description": "Pick a seat for why: shoot (take one seat down with you, or none), badge (hand the sheriff badge on, or none to tear it), claw (the seat you take down). note is private.",
-      "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "target",
-          "note"
-        ],
-        "properties": {
-          "target": {
-            "enum": [
-              "seat_1",
-              "seat_2",
-              "seat_3",
-              "seat_4",
-              "seat_5",
-              "seat_6",
-              "seat_7",
-              "seat_8",
-              "seat_9",
-              "seat_10",
-              "seat_11",
-              "seat_12",
-              "none"
-            ]
+            "type": "string"
           },
           "note": {
-            "type": "string",
-            "maxLength": 60
+            "type": "string"
           }
         }
       }

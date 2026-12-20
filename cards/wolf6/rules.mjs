@@ -42,30 +42,34 @@ export function nightSteps(n, level) {
 }
 // Who sits at each seat. Each match draws one per seat, the player's seat included, so no AI
 // seat can tell the human apart by name. label is how the table refers to them, play is the
-// character the model keeps in its speech and notes. The page shows its own localized names.
+// seat's reasoning style and voice: which clues it notices first, and how it sounds. The page
+// shows its own localized names.
 export const PERSONAS = {
-  lawyer: { label: 'the ojou', play: 'A haughty, sharp-tongued rich girl: picks apart slips of the tongue from on high, scoffs at weak excuses, snaps back when accused.' },
-  rookie: { label: 'the gyaru', play: 'A bright, bold gyaru: skips long logic, goes on gut feeling and vibes, loudly backs whoever she trusts.' },
-  veteran: { label: 'the strategist', play: 'A cool strategist in glasses: lays out the timeline cleanly, names the gaps in crisp sentences, rallies the vote.' },
-  streamer: { label: 'the streamer', play: 'A loud, hyper streamer: narrates every twist to an imaginary chat, talks fast, throws meme reactions.' },
-  scholar: { label: 'the kuudere', play: 'A deadpan, ultra-logical junior: minimal short sentences, only odds and contradictions, the odd dry jab.' },
-  auntie: { label: 'the senpai', play: 'A gentle, slow-spoken senior: sounds warm and soothing, yet lands the most ruthless reads.' },
-  sleuth: { label: 'the chuuni', play: 'A theatrical chuunibyou: frames every vote as a fated duel in the dark, yet counts votes carefully.' },
-  poet: { label: 'the mystic', play: 'A calm, eerie mystic: speaks of omens, stars and fate, makes quiet blind reads that often land.' },
-  nurse: { label: 'the nurse', play: 'A gentle night-shift nurse: soft-spoken peacemaker, notices who looks nervous, defends the underdog.' },
-  gambler: { label: 'the trickster', play: 'A fox-smiled trickster: playful and teasing, offers side bets, stirs things up to see who panics first.' },
-  grandpa: { label: 'the hothead', play: 'A loud, hot-blooded sports guy: speaks from the gut, fiercely loyal once he trusts someone, hates sneaky talk.' },
-  idol: { label: 'the maid', play: 'A flawlessly polite head maid: formal, courteous phrasing, and every line carries a barb.' },
+  lawyer: { label: 'the ojou', play: 'Reads wording: quotes a seat\'s own words back and shows where they clash with an earlier line or a vote. A haughty rich girl: scoffs at weak excuses, snaps back when accused.' },
+  rookie: { label: 'the gyaru', play: 'Reads reactions: who got defensive when named, who went quiet, who changed tone, then says plainly whom she trusts and why. A bright, bold gyaru, casual and direct.' },
+  veteran: { label: 'the strategist', play: 'Reads the timeline: sets each seat\'s claims day by day against the night results, names the gaps and proposes the vote. A cool strategist in glasses, crisp and orderly.' },
+  streamer: { label: 'the streamer', play: 'Reads vote maps: who voted with whom across the days, which seats move together as a bloc. A loud, quick streamer who throws in the odd meme reaction.' },
+  scholar: { label: 'the kuudere', play: 'Reads the numbers: how many wolves can be left, which claims cannot all be true, how likely each seat is. A deadpan junior: short sentences, the odd dry jab.' },
+  auntie: { label: 'the senpai', play: 'Reads motive: what each seat gained from its push or vote, and who benefits if the current suspect goes out. A gentle, slow-spoken senior who lands the most ruthless conclusions.' },
+  sleuth: { label: 'the chuuni', play: 'Reads pressure: who steered each elimination and whose push others followed, counting the votes carefully. A theatrical chuunibyou who frames every vote as a fated duel.' },
+  poet: { label: 'the mystic', play: 'Reads the nights: whom the wolves killed and whom they spared, and what that says about whom they fear. A calm, eerie mystic who speaks of omens, each pointing at a concrete fact.' },
+  nurse: { label: 'the nurse', play: 'Reads consistency: whether a seat\'s words and deeds match, and looks for what clears a seat wrongly accused and whose case the accusation rests on. A soft-spoken night-shift nurse.' },
+  gambler: { label: 'the trickster', play: 'Reads answers under pressure: puts a pointed question to a seat, watches how it answers and who rushes to help. A fox-smiled trickster, teasing, offering side bets.' },
+  grandpa: { label: 'the hothead', play: 'Reads flip-flops: who said one thing and voted another, who dropped a suspect without a reason; votes decisively. A loud, hot-blooded sports guy, loyal once convinced.' },
+  idol: { label: 'the maid', play: 'Reads precise phrasing: points out the exact phrase that does not fit, the claim worded too carefully. A flawlessly polite head maid whose every line carries a barb.' },
 };
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
 export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up.', lowkey: 'Keep a low profile tomorrow. Do not defend me.' };
 // playerSpeech fits a dictated paragraph; the page shows the count and refuses to send past it.
-export const LIMITS = { speech: 90, playerSpeech: 500, note: 60, reason: 40, say: 60 };
+// An AI seat may say as much as the player (speech); note holds a seat's read of the table.
+export const LIMITS = { speech: 500, playerSpeech: 500, note: 300, reason: 200, say: 200 };
 // The table cuts any text past maxTextChars (240 by default) without an error, so it is raised to
 // the longest speech. The seats' memory is the card stream, not these events: they are for the
 // screen and the rules, and must hold a whole round between two AI calls, since an event evicted
 // before the next call never reaches the stream.
-const TABLE_LIMITS = { maxEvents: 400, maxStateBytes: 48000, maxTextChars: LIMITS.playerSpeech };
+// 40000 bytes still holds a whole day of full-length speeches and notes, and leaves the rest of
+// the state room under the 64 KiB a pending turn may store.
+const TABLE_LIMITS = { maxEvents: 400, maxStateBytes: 40000, maxTextChars: LIMITS.playerSpeech };
 // A table keeps the limits it was made with, so a game saved before a change gets the current
 // ones before the next match starts and before the player speaks.
 const fitLimits = (s) => { Object.assign(s.table.limits, TABLE_LIMITS); };
@@ -170,43 +174,38 @@ export function bestThought(s) {
   return { seat: best.speaker, text: best.text };
 }
 
-// Tool shapes the AI seats answer with. Seats are named the way the table record names them.
+// The tool the AI seats answer with. Seats are named the way the table record names them.
+// One tool for every AI turn: a seat calls the same tool whatever the step, so the tool list at
+// the head of its request never changes (the cached prefix stays) and no model can call the
+// wrong one; the turn's task says which step it answers, and move checks the fields that task
+// needs. The schema carries no length cap: text past a limit is cut with an ellipsis (fit),
+// never refused, since a refused call stops the table.
 export const TOOLS = {
-  night_act: {
-    description: 'Your night action for nightStep: guard (guard), kill (wolves), save, poison or pass (witch), check (seer). target is a seat, or none. say is one line to your packmates (wolves only, else empty).',
+  move: {
+    description: 'Your answer to this turn. kind is the turn\'s task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is a seat or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain; reason is private. choose: target is the seat for why (shoot, badge, claw), or none. note is always private.',
     schema: {
-      type: 'object', additionalProperties: false, required: ['action', 'target', 'say', 'note'],
+      type: 'object', additionalProperties: false, required: ['kind', 'note'],
       properties: {
-        action: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass'] }, target: seatList,
-        say: { type: 'string', maxLength: LIMITS.say }, note: { type: 'string', maxLength: LIMITS.note },
+        kind: { enum: ['night', 'speak', 'vote', 'choose'] },
+        action: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass'] }, target: seatList, say: { type: 'string' },
+        speech: { type: 'string' }, suspect: seatList, claim: { enum: [...CLAIMS, 'none'] }, check: seatList,
+        result: { enum: ['wolf', 'good', 'none'] }, explode: { type: 'boolean' },
+        reason: { type: 'string' }, note: { type: 'string' },
       },
     },
   },
-  day_speak: {
-    description: 'Your turn to speak (why says which speech). speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only); note is private.',
-    schema: {
-      type: 'object', additionalProperties: false, required: ['speech', 'suspect', 'claim', 'check', 'result', 'explode', 'note'],
-      properties: {
-        speech: { type: 'string', maxLength: LIMITS.speech }, suspect: seatList,
-        claim: { enum: [...CLAIMS, 'none'] }, check: seatList, result: { enum: ['wolf', 'good', 'none'] },
-        explode: { type: 'boolean' }, note: { type: 'string', maxLength: LIMITS.note },
-      },
-    },
-  },
-  day_vote: {
-    description: 'Your vote (why says which vote): one of candidates, or none to abstain. reason is private.',
-    schema: {
-      type: 'object', additionalProperties: false, required: ['target', 'reason'],
-      properties: { target: seatList, reason: { type: 'string', maxLength: LIMITS.reason } },
-    },
-  },
-  choose_seat: {
-    description: 'Pick a seat for why: shoot (take one seat down with you, or none), badge (hand the sheriff badge on, or none to tear it), claw (the seat you take down). note is private.',
-    schema: {
-      type: 'object', additionalProperties: false, required: ['target', 'note'],
-      properties: { target: seatList, note: { type: 'string', maxLength: LIMITS.note } },
-    },
-  },
+};
+// The fields each task needs; the rest default to none.
+const MOVE_NEEDS = { night: ['action', 'target'], speak: ['speech'], vote: ['target'], choose: ['target'] };
+const MOVE_DEFAULTS = { action: 'pass', target: 'none', say: '', speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: false, reason: '', note: '' };
+/** A text cut to n characters, marked with an ellipsis when it was longer. */
+export function fit(text, n) {
+  const chars = Array.from(String(text ?? '').trim());
+  return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
+}
+const fitMove = (args) => {
+  const m = { ...MOVE_DEFAULTS, ...args };
+  return { ...m, say: fit(m.say, LIMITS.say), speech: fit(m.speech, LIMITS.speech), reason: fit(m.reason, LIMITS.reason), note: fit(m.note, LIMITS.note) };
 };
 // The optional advisor: its own context, reading only what the player's seat can see.
 export const ADVISOR = 'advisor';
@@ -240,7 +239,6 @@ export function advisorVars(T, s, { tags = {}, language = 'en' } = {}) {
     tags, record,
   };
 }
-const TASK_TOOL = { night: 'night_act', speak: 'day_speak', vote: 'day_vote', choose: 'choose_seat' };
 const TASK_PURPOSE = { night: 'An AI seat takes its night action', speak: 'An AI seat speaks in the day', vote: 'An AI seat votes', choose: 'An AI seat picks a seat' };
 
 export function makeWolf(T) {
@@ -662,7 +660,7 @@ export function makeWolf(T) {
       if (kind === 'night') {
         const target = seatOf(args.target);
         const use = s.night.step === 'witch' ? args.action : null;
-        const line = s.night.step === 'wolves' ? String(args.say || '').trim().slice(0, LIMITS.say) : '';
+        const line = s.night.step === 'wolves' ? args.say : '';
         nightMove(s, t, actor, use, target, rng, false, line);
         if (args.note) t.pushThought(actor, { round: s.day, phase: 'night', text: args.note, target });
         t.endSeatTurn({ advanceCursor: model });
@@ -693,13 +691,29 @@ export function makeWolf(T) {
       return [{ type: 'voted', seat: actor }];
     };
   }
-  const aiCommand = (kind, tool, model) => ({
-    description: model ? `One AI seat answers: ${kind}` : `One AI seat plays its fallback: ${kind}`,
-    sources: [model ? 'model' : 'system'],
-    schema: TOOLS[tool].schema,
+  // The rule-book move a skipped seat plays: the same fields, filled by autoMove.
+  const autoCommand = (kind) => ({
+    description: `One AI seat plays its fallback: ${kind}`,
+    sources: ['system'],
+    schema: { ...TOOLS.move.schema, required: [] },
     validate: aiValidate(kind),
-    apply: aiApply(kind, model),
+    apply: (s, args, ctx) => aiApply(kind, false)(s, fitMove(args), ctx),
   });
+  // A model's answer, whichever step is up. A missing field is refused with what to send, and
+  // that refusal is what the seat is told on its retry.
+  const moveCommand = {
+    description: 'One AI seat answers its turn',
+    sources: ['model'],
+    schema: TOOLS.move.schema,
+    validate(s, args) {
+      const a = current(s);
+      const base = a ? aiValidate(a.kind)(s) : 'Not an AI seat\'s turn';
+      if (base) return base;
+      const missing = MOVE_NEEDS[a.kind].filter((k) => args[k] === undefined);
+      return missing.length ? `This turn's task is ${a.kind}: call move again with kind "${a.kind}" and ${missing.join(' and ')}.` : null;
+    },
+    apply: (s, args, ctx) => aiApply(current(s).kind, true)(s, fitMove(args), ctx),
+  };
 
   const humanValidate = (kind) => (s) => {
     const a = current(s);
@@ -749,9 +763,9 @@ export function makeWolf(T) {
   }
   const steps = {};
   for (const ctx of AI_CONTEXTS) {
-    for (const task of Object.keys(TASK_TOOL)) {
+    for (const task of Object.keys(TASK_PURPOSE)) {
       steps[`${task}_${ctx}`] = T.defineTableStep({
-        context: ctx, tool: TASK_TOOL[task], purpose: TASK_PURPOSE[task], input: 'channel',
+        context: ctx, tool: 'move', purpose: TASK_PURPOSE[task], input: 'channel',
         // A table off the stream (a match saved before it, or a host without it) sends each seat
         // the events since its last turn, and its brief every turn: its history keeps the earlier
         // turns. A whole record every turn would pile up in that history, about three times faster.
@@ -853,14 +867,11 @@ export function makeWolf(T) {
           return [{ type: 'turn' }];
         },
       },
-      night_act: aiCommand('night', 'night_act', true),
-      night_auto: aiCommand('night', 'night_act', false),
-      day_speak: aiCommand('speak', 'day_speak', true),
-      speak_auto: aiCommand('speak', 'day_speak', false),
-      day_vote: aiCommand('vote', 'day_vote', true),
-      vote_auto: aiCommand('vote', 'day_vote', false),
-      choose_seat: aiCommand('choose', 'choose_seat', true),
-      choose_auto: aiCommand('choose', 'choose_seat', false),
+      move: moveCommand,
+      night_auto: autoCommand('night'),
+      speak_auto: autoCommand('speak'),
+      vote_auto: autoCommand('vote'),
+      choose_auto: autoCommand('choose'),
       night_choice: {
         description: 'The player\'s night action',
         sources: ['player'],
