@@ -390,6 +390,7 @@ export async function play(sdk, manifest) {
     onSwitchModel: () => openSeatModels(),
     onSkip: () => skipSeat(),
     onOpenSlots: () => openSaves(),
+    modelOf: (failure) => reportModel(failure?.step),
   });
   const removeBanner = turnUx.renderBanner(main);
   sdk.on('dispose', () => { removeBanner(); turnUx.dispose(); });
@@ -410,6 +411,15 @@ export async function play(sdk, manifest) {
   const failedCtx = () => { const st = game.turn.retryable?.()?.steps?.[0]?.step; return typeof st === 'string' ? st.slice(st.indexOf('_') + 1) : null; };
   const seatOfCtx = (ctx) => SEATS().find((id) => s0().ctx[id] === ctx) ?? null;
   // A failed night step must not name its seat: only the roles of that step act at night.
+  // The error report's model line: the failing seat's model as the platform last told us
+  // (not the chat model). Left out at night, when naming it could show who was acting.
+  function reportModel(step) {
+    if (typeof step !== 'string' || /^night_/.test(step) || s0().phase === 'night') return '';
+    const m = seatModel(step.slice(step.indexOf('_') + 1));
+    if (!m || m.modelKnown === false || !m.modelName) return '';
+    if (!m.modelId) return `${m.modelName} (follows the chat model)`;
+    return m.modelLane ? `${m.modelName} · ${m.modelLane}` : m.modelName;
+  }
   const failedAtNight = () => /^night_/.test(game.turn.retryable?.()?.steps?.[0]?.step ?? '') || s0().phase === 'night';
   // Votes and the pack's night picks go out as one plan for the AI seats up to the player's
   // turn: the rules bind each next seat, and a plan writes the save once per seat plus one.
