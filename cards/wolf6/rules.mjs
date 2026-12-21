@@ -828,17 +828,18 @@ export function makeWolf(T) {
     };
   }
   const seatPeople = (s) => Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${PERSONAS[s.cast[id]].label})`]));
-  // A match dealt before the current voices keeps its first brief in the record. Each turn of
-  // such a match carries the current persona and seat names, which replace the old ones; the
-  // role and the rest of the brief stand. A current brief needs nothing, so its turns stay small.
+  // A match dealt before the current brief keeps its first brief in the record. Each turn of
+  // such a match carries what changed since (the persona, the seat names, the playbook), which
+  // replaces the old; the role and the rest of the brief stand. A current brief needs nothing,
+  // so its turns stay small; an old one costs its fields on every turn (about 1 KB with a playbook).
   function briefUpdate(s, seatId) {
     const event = s.table.channel && s.table.events.find((e) => e.kind === 'brief' && e.channel === `private:${seatId}`);
     if (!event) return null;
     let stored;
     try { stored = JSON.parse(event.text); } catch { return null; }
-    const persona = PERSONAS[s.cast[seatId]].play;
-    const people = seatPeople(s);
-    return stored.persona === persona && JSON.stringify(stored.people) === JSON.stringify(people) ? null : { persona, people };
+    const now = { persona: PERSONAS[s.cast[seatId]].play, people: seatPeople(s), playbook: playbookFor(s.secret.roles[seatId], s.n, s.level) };
+    const changed = Object.entries(now).filter(([k, v]) => JSON.stringify(stored[k]) !== JSON.stringify(v));
+    return changed.length ? Object.fromEntries(changed) : null;
   }
   function seatNow(s, seatId, task) {
     const role = s.secret.roles[seatId];
