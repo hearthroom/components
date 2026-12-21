@@ -97,7 +97,6 @@ const zhHant = Object.freeze({
   youPlay: '今晚你扮演「{name}」',
   aiUnsure: '這一手的結果還沒確認，確認後牌桌才會繼續',
   aiRecheck: '確認結果',
-  aiFallback: '{seat}這次沒有回應，已照規則代為出手',
   fallbackBadge: '代',
   fallbackPass: '{seat}這次沒有回應，已跳過本輪發言',
   packWantsMe: '你想刀 {seat}',
@@ -217,7 +216,6 @@ const zhHans = Object.freeze({
   youPlay: '今晚你扮演“{name}”',
   aiUnsure: '这一手的结果还没确认，确认后牌桌才会继续',
   aiRecheck: '确认结果',
-  aiFallback: '{seat}这次没有回应，已按规则代为出手',
   fallbackBadge: '代',
   fallbackPass: '{seat}这次没有回应，已跳过本轮发言',
   packWantsMe: '你想刀 {seat}',
@@ -337,7 +335,6 @@ const en = Object.freeze({
   youPlay: 'Tonight you play as {name}',
   aiUnsure: "This move isn't confirmed yet. The table will continue once it is.",
   aiRecheck: 'Check result',
-  aiFallback: "{seat} didn't answer this time, so the rules chose a move.",
   fallbackBadge: 'Auto',
   fallbackPass: "{seat} didn't answer this time, so this turn was skipped.",
   packWantsMe: 'You want {seat}',
@@ -457,7 +454,6 @@ const ja = Object.freeze({
   youPlay: '今夜のあなたは「{name}」',
   aiUnsure: 'この手の結果がまだ確認できていません。確認でき次第進みます',
   aiRecheck: '結果を確認',
-  aiFallback: '{seat}は今回応答しなかったため、ルールに沿って代行しました',
   fallbackBadge: '代',
   fallbackPass: '{seat}は今回応答しなかったため、この発言をスキップしました',
   packWantsMe: 'あなたは{seat}を狙いたい',
@@ -577,7 +573,6 @@ const ko = Object.freeze({
   youPlay: '오늘 밤 나는 ‘{name}’',
   aiUnsure: '이 행동의 결과가 아직 확인되지 않았어요. 확인되면 진행돼요',
   aiRecheck: '결과 확인',
-  aiFallback: '{seat} 응답이 없어 규칙에 따라 대신 행동했어요',
   fallbackBadge: '대리',
   fallbackPass: '{seat} 응답이 없어 이번 발언을 건너뛰었어요',
   packWantsMe: '나 → {seat} 지목',
@@ -603,7 +598,7 @@ const ko = Object.freeze({
 // 6–12 seats, preset boards, sheriff, last words, shots and explosions.
 const V2 = {
   'zh-Hant': {
-    aiFallbackAny: '這一席這次沒有回應，已照規則代為出手',
+   
     switchTitle: '換模型', switchTitleSeat: '替 {seat}換模型', compRole: { 'community/game-turn-ux': 'AI 回合狀態、失敗時重試、換模型與跳過', 'community/ai-player-roster': '單席 AI 模型選擇選單' },
     aiWaiting: '還在等 AI 回應（{code}），超過兩分鐘了。',
     aiStalled: '牌桌停了超過一分鐘（{code}），可以重新整理網頁後繼續。',
@@ -637,7 +632,7 @@ const V2 = {
       grandpa: ['熱血笨蛋', '嗓門大、直球站邊，信了誰就挺到底'], idol: ['腹黑女僕', '全程敬語，卻句句帶刺'] },
   },
   'zh-Hans': {
-    aiFallbackAny: '这一席这次没有回应，已照规则代为出手',
+   
     switchTitle: '换模型', switchTitleSeat: '替 {seat}换模型', compRole: { 'community/game-turn-ux': 'AI 回合状态、失败时重试、换模型与跳过', 'community/ai-player-roster': '单席 AI 模型选择菜单' },
     aiWaiting: '还在等 AI 回应（{code}），超过两分钟了。',
     aiStalled: '牌桌停了超过一分钟（{code}），可以刷新网页后继续。',
@@ -671,7 +666,7 @@ const V2 = {
       grandpa: ['热血笨蛋', '嗓门大、直球站边，信了谁就挺到底'], idol: ['腹黑女仆', '全程敬语，却句句带刺'] },
   },
   en: {
-    aiFallbackAny: 'A seat did not answer and played by the rules',
+   
     switchTitle: 'Switch model', switchTitleSeat: 'Switch model for {seat}', compRole: { 'community/game-turn-ux': 'AI turn status, retry, model switch and skip on failure', 'community/ai-player-roster': 'Per-seat AI model picker' },
     aiWaiting: 'Still waiting for an AI answer ({code}), over two minutes now.',
     aiStalled: 'The table has not moved for a minute ({code}). Reload the page to continue.',
@@ -705,7 +700,7 @@ const V2 = {
       grandpa: ['Hothead', 'Loud and straight, loyal to the end once he trusts you'], idol: ['Sly Maid', 'Perfectly polite, with a barb in every line'] },
   },
   ja: {
-    aiFallbackAny: '応答のなかった席をルールで代行しました',
+   
     switchTitle: 'モデルを変更', switchTitleSeat: '{seat}のモデルを変更', compRole: { 'community/game-turn-ux': 'AI ターンの状態、失敗時の再試行・モデル変更・スキップ', 'community/ai-player-roster': '席ごとの AI モデル選択メニュー' },
     aiWaiting: 'AI の応答を待っています（{code}）。2 分を超えました。',
     aiStalled: '1 分以上テーブルが止まっています（{code}）。ページを再読み込みして続けてください。',
@@ -739,7 +734,7 @@ const V2 = {
       grandpa: ['熱血バカ', '声が大きく直球で、信じた相手はとことん守る'], idol: ['腹黒メイド', '終始ていねいな敬語なのに、ひと言ずつトゲがある'] },
   },
   ko: {
-    aiFallbackAny: '응답하지 않은 자리를 규칙대로 대리했어요',
+   
     switchTitle: '모델 변경', switchTitleSeat: '{seat} 모델 변경', compRole: { 'community/game-turn-ux': 'AI 턴 상태, 실패 시 재시도·모델 변경·건너뛰기', 'community/ai-player-roster': '좌석별 AI 모델 선택 메뉴' },
     aiWaiting: 'AI 응답을 기다리는 중이에요({code}). 2분이 넘었어요.',
     aiStalled: '테이블이 1분 넘게 멈췄어요({code}). 페이지를 새로고침한 뒤 계속하세요.',

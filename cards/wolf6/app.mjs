@@ -385,12 +385,12 @@ export async function play(sdk, manifest) {
   void seatRoster.syncFromHost().catch(() => {});
 
   // One status bar for every AI turn: thinking, cooldown, progress check, and failures with
-  // Retry, Switch model and Skip. dismissible: false so closing it cannot start the next turn.
+  // Retry and Switch model. No Skip: a skipped seat's rule-book move loses what it would have
+  // said and done. dismissible: false so closing it cannot start the next turn.
   const turnUx = createTurnUx({
     game, sdk, locale: lang, barrier: true, dismissible: false,
     onStatusChange: () => mark(),
     onSwitchModel: () => openSeatModels(),
-    onSkip: () => skipSeat(),
     onOpenSlots: () => openSaves(),
     seatModel: (state) => reportModel(state?.error?.step),
   });
@@ -398,11 +398,10 @@ export async function play(sdk, manifest) {
   sdk.on('dispose', () => { removeBanner(); turnUx.dispose(); });
 
   // ---- AI seats. Each seat answers through its own context, run through the turn status bar
-  // (community/game-turn-ux). A seat that fails stops the table: the bar offers Retry,
-  // Switch model (that seat's context only via community/ai-player-roster), and Skip, the
-  // only path to the seat's rule-book move. An answer whose arrival is unknown is checked from the bar.
+  // (community/game-turn-ux). A seat that fails stops the table: the bar offers Retry and
+  // Switch model (that seat's context only via community/ai-player-roster). An answer whose
+  // arrival is unknown is checked from the bar.
   const live = () => game.capabilities.contexts && game.capabilities.saves;
-  let fellBack = null;
   const STOPPED = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
   const turnStopped = () => STOPPED.includes(turnUx.getState().status);
   // After a rate-limit countdown the bar retries on its own while no aiTurn is running: wait for it.
@@ -412,12 +411,11 @@ export async function play(sdk, manifest) {
   // The failed step names its context (vote_ai_3 -> ai_3); null when nothing is waiting.
   const failedCtx = () => { const st = game.turn.retryable?.()?.steps?.[0]?.step; return typeof st === 'string' ? st.slice(st.indexOf('_') + 1) : null; };
   const seatOfCtx = (ctx) => SEATS().find((id) => s0().ctx[id] === ctx) ?? null;
-  // A failed night step must not name its seat: only the roles of that step act at night.
   // The error report's seat model line: the failing seat's model as the platform last told
-  // us (the report gives the chat model separately). Left out at night, when naming it
-  // could show who was acting.
+  // us (the report gives the chat model separately). Written at night too: the report's step
+  // field already names the seat (night_ai_N), so leaving the model out hid nothing.
   function reportModel(step) {
-    if (typeof step !== 'string' || /^night_/.test(step) || s0().phase === 'night') return '';
+    if (typeof step !== 'string') return '';
     const m = seatModel(step.slice(step.indexOf('_') + 1));
     if (!m || m.modelKnown === false || !m.modelName) return '';
     if (!m.modelId) return `${m.modelName} (follows the chat model)`;
@@ -460,19 +458,6 @@ export async function play(sdk, manifest) {
     await wait(a.kind === 'vote' ? 400 : 300);
     if (my !== gen) return;
     if (s0().table.activeSeat === a.seat) { const m = autoMove(s0()); if (m) game.dispatch(m.name, m.args, { source: 'system' }); }
-  }
-  // Skip: the player gives up on this seat's answer; the seat plays its rule-book move.
-  function skipSeat() {
-    const ctx = failedCtx();
-    const seat = (ctx && seatOfCtx(ctx)) || current(s0())?.seat;
-    if (!seat || seat === ME()) return false;
-    if (s0().table.activeSeat !== seat && !game.dispatch('begin_turn', { seatId: seat }, { source: 'system' }).ok) { mark(); return false; }
-    const m = autoMove(s0());
-    const secret = s0().phase === 'night';
-    if (!m || !game.dispatch(m.name, m.args, { source: 'system' }).ok) { mark(); return false; }
-    fellBack = { seat: secret ? null : seat, at: Date.now() };
-    mark();
-    return true;
   }
   // Switch model for the seat that failed: its own context only, via community/ai-player-roster.
   async function openSeatModels() {
@@ -1333,10 +1318,10 @@ export async function play(sdk, manifest) {
       chips.length = 0;
       extra.push(button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.reloadBtn, () => location.reload()));
     } else if (turnStopped() && stage !== 'end') {
-      // The status bar states why the turn stopped and offers Retry, Switch model and Skip;
+      // The status bar states why the turn stopped and offers Retry and Switch model;
       // a second line here would repeat it, and "no response" is wrong for most of those causes.
       hint = '';
-    } else if (fellBack && Date.now() - fellBack.at < 5000 && stage !== 'end') hint = fellBack.seat ? fill(t.aiFallback, { seat: name(fellBack.seat) }) : t.aiFallbackAny;
+    }
     // One line always: whose turn is coming (or what to do), and the player's role and powers.
     const me = roleSummary();
     if (hint || me) {
