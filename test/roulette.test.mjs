@@ -545,3 +545,20 @@ test('roulette layout styles use container-type:size, safe-area inset, and no la
   assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/, 'layout must not use vw/vh viewport units');
   assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/, 'layout must use @container, not @media width/height');
 });
+
+test('nobody aims at a person: every shot is fired at the balloon, in every language, prompt and card text', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { ROULETTE_UI } = await import('../cards/roulette/copy.mjs');
+  const { STYLE_PLAY } = await import('../cards/roulette/rules.mjs');
+  const dir = new URL('../cards/roulette/', import.meta.url);
+  const read = (f) => readFileSync(new URL(f, dir), 'utf8');
+  const texts = [
+    ...Object.entries(ROULETTE_UI).flatMap(([lang, t]) => Object.entries(t).filter(([, v]) => typeof v === 'string').map(([k, v]) => [`${lang}.${k}`, v])),
+    ...['definition.md', 'welcome.md', 'intro.md', 'card.json'].map((f) => [f, read(f)]),
+    ...readdirSync(new URL('contexts/', dir)).map((f) => [f, read('contexts/' + f)]),
+    ['TOOL', JSON.stringify(TOOL)], ['STYLE_PLAY', JSON.stringify(STYLE_PLAY)],
+  ];
+  // Shooting yourself or a person, in the five languages; the gun only ever fires at the balloon.
+  const aimed = /朝自己開|朝自己开|朝\s*\{target\}\s*開|朝\s*\{target\}\s*开|朝目標開|朝目标开|朝對手開|朝对手开|對自己開|对自己开|死最快|\bshoot (?:self|yourself|\{target\}|target)|\bat yourself|\bon yourself|\btrigger on\b|自分に撃|自分には撃|\{target\} に撃|相手に撃|자신에게 쏘|자기한텐 안 쏨|에게 쏘기|한테 쏠|너한테 쏴|revolver roulette|fire the next round at yourself/i;
+  for (const [where, text] of texts) assert.doesNotMatch(text, aimed, where);
+});
