@@ -174,7 +174,7 @@ const move = {
 
 export const TOOL = {
   name: 'take_turn',
-  description: 'Your turn: shootTarget is self or a seat still in; quip is your line to the table.',
+  description: 'Your turn: shootTarget is who stands under the balloon for this shot, self or a seat still in; quip is your line to the table.',
   schema: move,
 };
 
@@ -182,7 +182,7 @@ export const TOOL = {
 // player's latest heckle and the table language as the step input.
 export const STYLE_PLAY = {
   counter: 'You count rounds: you play the odds in remaining, never a hunch.',
-  gambler: 'You love the risk: given a fair chance you pull the trigger on yourself for another turn.',
+  gambler: 'You love the risk: given a fair chance you stand under the balloon yourself for another turn.',
   bluffer: 'You talk big: every quip tries to rattle the next shooter.',
 };
 
