@@ -41,11 +41,9 @@ export function nightSteps(n, level) {
   return NIGHT_ORDER.filter((st) => (st === 'wolves' ? true : (b[st] ?? 0) > 0));
 }
 // Who sits at each seat. Each match draws one per seat, the player's seat included, so no AI
-// seat can tell the human apart by name. label is how the table refers to them, play is the
-// seat's reasoning style and voice: which clues it notices first, and how it sounds. The page
-// shows its own localized names.
-// A persona is only a voice: label is the nickname the player sees, play how the seat sounds.
-// Nothing here may touch what a seat notices, trusts or votes: the reasoning is the same for all.
+// seat can tell the human apart by name. A persona is only a voice: label is the nickname the
+// player sees, play how the seat sounds. Nothing here may touch what a seat notices, trusts or
+// votes: the reasoning is the same for all. The page shows its own localized names.
 export const PERSONAS = {
   lawyer: { label: 'ojou', play: 'A haughty rich girl: talks down to the table and snaps back when accused.' },
   rookie: { label: 'gyaru', play: 'A bright gyaru: casual, slangy and direct.' },
@@ -257,6 +255,72 @@ export function advisorVars(T, s, { tags = {}, language = 'en' } = {}) {
   };
 }
 const TASK_PURPOSE = { night: 'An AI seat takes its night action', speak: 'An AI seat speaks in the day', vote: 'An AI seat votes', choose: 'An AI seat picks a seat' };
+
+// How each role plays well on this table, from cards/wolf6/docs/strategy-guide.md: its decision
+// rules and the usual mistakes, written as facts of this table with what follows from them, so
+// a seat weighs them against the record instead of obeying a ban. A seat is sent only its own
+// role, so no good seat reads the wolves' plays, and only the lines its board can use (a guard,
+// a hunter, a wolfking, a sheriff, a side that can be cleared). It rides in the brief, one stream event of at most
+// 2048 bytes, so every role on every board stays within 1200 bytes (the test holds it).
+const PLAY = {
+  wolf: (b) => [
+    b.edge ? 'Goal: get good seats voted out. Clearing the thinner side in board.roles, gods or villagers, wins, so kills pay most there.'
+      : 'Goal: get good seats voted out until the wolves equal the good seats.',
+    `A witch with both potions${b.guard ? ', the guard' : ''} and a claimed seer cost the village most${b.hunter ? '; a killed hunter shoots back' : ''}. Agree the target in the wolves channel.`,
+    'A false reading has to fit the public record and explain the kills away; defending a packmate openly ties you to it.',
+    'A pack voting as one block shows in the public votes.',
+    `A fake seer claim works early and sure, with a check in your first sentences${b.sheriff ? ', on the campaign if you run' : ''}. Voting out a packmate who is going anyway keeps your cover.`,
+    `Exploding trades one wolf for a day with no exile and an extra night${b.sheriff ? '' : '; on six to eight seats that rarely pays'}.`,
+    'Usual mistakes: a vague fake claim, words and votes pointing different ways.',
+  ],
+  wolfking: () => [
+    'As wolfking your shot makes going out to the vote a trade: the seer or the witch is the seat worth taking.',
+  ],
+  whitewolf: (b) => [
+    `As whitewolf your claw comes only with exploding, so being voted out wastes it; a hunter you take still shoots. Checked and likely out, exploding first takes the seer.${b.sheriff ? " On the campaign last night's victim may still be listed: taking it wastes the claw." : ''}`,
+  ],
+  seer: (b) => [
+    'Goal: get your checks out and lead the vote onto wolves.',
+    b.sheriff ? 'As an AI seer you always run for sheriff: open with last night\'s check and the two seats you will check next, so if you die the badge goes to a seat you cleared.'
+      : 'Claim on day 1 with your check, then push the vote onto a seat you found a wolf.',
+    'With no last words after the first night, each day\'s speech should hold every check you have.',
+    'Checks tell most on loud seats with an unclear stance and on seats backing a rival claim; a seat already cleared tells you nothing new.',
+    'Against a rival seer, press your own checks and whom the rival chose to clear or accuse and why then, rather than defending yourself.',
+    'Usual mistakes: hinting instead of claiming, giving the check late in the speech.',
+  ],
+  witch: (b) => [
+    'Goal: save a key good seat and poison a wolf.',
+    'A first-night save is usually worth it, since a save kept long can be lost with you.',
+    'Poison pays with evidence: a seat checked as a wolf that survived the vote, or a false seer.',
+    `${b.hunter ? 'Poisoning a claimed hunter wastes his shot' : ''}${b.hunter && b.wolfking ? ', and poisoning' : b.wolfking ? 'Poisoning' : ''}${b.wolfking ? ' the likely wolfking removes his' : ''}${b.hunter || b.wolfking ? '. ' : ''}Revealing yourself early draws the attack.`,
+    'Usual mistakes: poisoning on night 1 with no information, acting as if you still knew the victim after the save is gone.',
+  ],
+  hunter: () => [
+    'Goal: take a wolf with your shot.',
+    'Playing as a villager keeps you alive; claiming hunter as you are about to be voted out can turn the vote.',
+    'The shot belongs to the seat with the strongest case: a checked wolf, a false seer, then the seat whose votes and words clash most. With no clear case, keeping the shot beats taking a good seat.',
+    'Usual mistakes: claiming hunter too early, shooting without a case.',
+  ],
+  guard: () => [
+    'Goal: block the wolves\' attack. You act before the wolves, so you never know their target.',
+    'Guarding yourself or nobody is allowed. The witch usually saves on night 1, and a seat both guarded and saved dies, so guarding nobody that night avoids killing her target.',
+    'Later the claimed seer or the sheriff is the likely target; the wolves expect that too, so alternating with yourself keeps them guessing. Once the witch\'s save is gone, guarding the likely target carries no risk.',
+    'Revealing yourself early draws the attack.',
+  ],
+  villager: (b) => [
+    'Goal: find the wolves with your vote and keep the gods alive.',
+    'A false god claim from you confuses the real gods; claiming villager is open to you.',
+    ...(b.sheriff ? ['Put on the campaign, say whom you believe and how you will vote.'] : []),
+    ...(b.edge ? ['Villagers are a side of their own here: if they are all out the wolves win, so your survival counts.'] : []),
+    'Usual mistakes: following the vote without a reason, switching suspects without a reason.',
+  ],
+};
+export function playbookFor(role, n, level) {
+  const roles = boardOf(n, level);
+  const b = { guard: (roles.guard ?? 0) > 0, hunter: (roles.hunter ?? 0) > 0, wolfking: (roles.wolfking ?? 0) > 0, sheriff: hasSheriff(n), edge: edgeWin(n) };
+  const lines = isWolf(role) && role !== 'wolf' ? [...PLAY.wolf(b), ...PLAY[role](b)] : PLAY[role](b);
+  return lines.join(' ');
+}
 
 export function makeWolf(T) {
   const tableOf = (s) => T.attachTable(s.table);
@@ -755,12 +819,26 @@ export function makeWolf(T) {
     const role = s.secret.roles[seatId];
     return {
       role,
-      persona: PERSONAS[s.cast[seatId]].play,
-      people: Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${PERSONAS[s.cast[id]].label})`])),
+      playbook: playbookFor(role, s.n, s.level),
       board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
       ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id])) } : {}),
+      people: seatPeople(s),
       language: s.lang,
+      persona: PERSONAS[s.cast[seatId]].play,
     };
+  }
+  const seatPeople = (s) => Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${PERSONAS[s.cast[id]].label})`]));
+  // A match dealt before the current voices keeps its first brief in the record. Each turn of
+  // such a match carries the current persona and seat names, which replace the old ones; the
+  // role and the rest of the brief stand. A current brief needs nothing, so its turns stay small.
+  function briefUpdate(s, seatId) {
+    const event = s.table.channel && s.table.events.find((e) => e.kind === 'brief' && e.channel === `private:${seatId}`);
+    if (!event) return null;
+    let stored;
+    try { stored = JSON.parse(event.text); } catch { return null; }
+    const persona = PERSONAS[s.cast[seatId]].play;
+    const people = seatPeople(s);
+    return stored.persona === persona && JSON.stringify(stored.people) === JSON.stringify(people) ? null : { persona, people };
   }
   function seatNow(s, seatId, task) {
     const role = s.secret.roles[seatId];
@@ -778,6 +856,7 @@ export function makeWolf(T) {
       ...(task === 'vote' && s.step?.cands ? { candidates: s.step.cands.filter((id) => id !== seatId) } : {}),
       ...(task === 'choose' && why ? { options: chooseOptions(s, seatId, why) } : {}),
       ...(task === 'speak' && a?.seat === seatId && s.step?.kind === 'speak' ? { speakingOrder: speakingOrder(s.step) } : {}),
+      ...(() => { const u = briefUpdate(s, seatId); return u ? { briefUpdate: u } : {}; })(),
     };
   }
   // This round's speakers in turn, so a seat neither picks at seats still to come nor waits on
