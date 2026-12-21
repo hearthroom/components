@@ -479,7 +479,7 @@ test('each AI seat reads how its own role plays on this board, and no good seat 
   }
 });
 
-test('a match dealt before the persona change speaks with the current voice and seat names', () => {
+test('a match dealt before the current brief speaks with the current voice, seat names and playbook', () => {
   const g = fresh('old-brief');
   deal(g, 9, 'advanced', 'villager');
   run(g, (s) => s.step?.kind === 'speak' && current(s).seat !== s.human, { run: false });
@@ -492,7 +492,10 @@ test('a match dealt before the persona change speaks with the current voice and 
   const { playbook: _gone, ...older } = brief;
   event.text = JSON.stringify({ ...older, persona: 'Reads flip-flops; votes decisively. A loud sports guy, loyal once convinced.',
     people: Object.fromEntries(Object.keys(brief.people).map((id) => [id, 'the hothead'])) });
-  assert.deepEqual(nowOf().briefUpdate, { persona: brief.persona, people: brief.people });
+  assert.deepEqual(nowOf().briefUpdate, { persona: brief.persona, people: brief.people, playbook: brief.playbook });
+  // Dealt after the voice change but before the playbooks: only the playbook is added.
+  event.text = JSON.stringify({ ...older, persona: brief.persona, people: brief.people });
+  assert.deepEqual(nowOf().briefUpdate, { playbook: brief.playbook });
 });
 
 test('what a seat turn really sends matches that seat context input schema', async () => {
