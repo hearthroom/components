@@ -5,7 +5,7 @@ import { createGame, hashState } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { withChannel, estimateTokens } from '../components/game-core/test/support/channel-sdk.mjs';
 import {
-  makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions, playbookFor,
+  makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions, playbookFor, guideSections,
   current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS, matchKey,
 } from '../cards/wolf6/rules.mjs';
 
@@ -452,30 +452,26 @@ test('a persona sets only how a seat sounds, never what it notices, trusts or vo
   assert.doesNotMatch(prompt, /never fault|not had its turn|Comment only on|nobody has spoken before you|except as the very first speech/);
 });
 
-test('each AI seat reads how its own role plays on this board, and no good seat reads the wolves\' plays', () => {
-  const WOLF_PLAY = /\b(pack|packmates?|fake seer|explod\w*)\b/i;
-  for (const n of SIZES) {
-    for (const level of levelsFor(n)) {
-      const board = BOARDS[n][level];
-      const g = fresh(`playbook-${n}-${level}`);
-      deal(g, n, level);
-      for (const id of g.state.seats.filter((x) => x !== human(g))) {
-        const text = g.state.table.events.find((e) => e.kind === 'brief' && e.channel === `private:${id}`).text;
-        assert.equal(JSON.parse(text).playbook, playbookFor(roles(g)[id], n, level));
-        assert.ok(Buffer.byteLength(text) <= 1900, `${n} ${level} ${roles(g)[id]}: brief ${Buffer.byteLength(text)} bytes`);
-      }
-      for (const role of Object.keys(board)) {
-        const play = playbookFor(role, n, level);
-        assert.ok(play.length > 200, `${n} ${level} ${role}`);
-        assert.ok(Buffer.byteLength(play) <= 1200, `${n} ${level} ${role}: ${Buffer.byteLength(play)} bytes`);
-        if (!isWolf(role)) assert.doesNotMatch(play, WOLF_PLAY, `${n} ${level} ${role}`);
-        if (role === 'wolfking' || role === 'whitewolf') assert.ok(play.startsWith(playbookFor('wolf', n, level)), role);
-        if (!board.guard) assert.doesNotMatch(play, /guard/i, `${n} ${level} ${role}`);
-        if (!board.hunter) assert.doesNotMatch(play, /hunter/i, `${n} ${level} ${role}`);
-        if (!board.wolfking) assert.doesNotMatch(play, /wolfking/i, `${n} ${level} ${role}`);
-        if (!(n >= 9)) assert.doesNotMatch(play, /sheriff|badge|campaign/i, `${n} ${level} ${role}`);
-      }
-    }
+test('every seat shares the whole strategy guide, and its brief points at its own role\'s sections', () => {
+  const prompt = JSON.parse(readFileSync(new URL('../cards/wolf6/contexts/ai_1.preset.json', import.meta.url), 'utf8')).st.prompts[0].content;
+  const paras = prompt.split('\n\n');
+  const at = (re) => paras.findIndex((p) => re.test(p));
+  // werewolf first, then the rules, the role, the guide, the daily reasoning, and the voice last.
+  assert.ok(at(/^You are playing werewolf/) === 0);
+  assert.ok(at(/^Win\./) < at(/^Your role decides/) && at(/^Your role decides/) < at(/^Strategy guide\./));
+  assert.ok(at(/^Villager\./) < at(/^Before each speech or vote/));
+  assert.match(paras.at(-1), /^Your persona is only your voice/);
+  for (const role of Object.keys(BOARDS[12].advanced).concat('wolfking')) {
+    for (const name of guideSections(role)) assert.ok(at(new RegExp(`^${name}( \\(|\\.)`)) > at(/^Strategy guide\./), `${role}: ${name}`);
+    assert.equal(playbookFor(role), `See the ${guideSections(role).join(' and ')} section${guideSections(role).length > 1 ? 's' : ''} of the strategy guide.`);
+  }
+  // Facts and what follows from them, not bans: the seat weighs them against the record.
+  assert.doesNotMatch(prompt, /\b(never|do not|don't) (poison|shoot|explode|claim|guard|vote|question)\b/i);
+  const g = fresh('playbook');
+  deal(g, 12, 'advanced');
+  for (const id of g.state.seats.filter((x) => x !== human(g))) {
+    const text = g.state.table.events.find((e) => e.kind === 'brief' && e.channel === `private:${id}`).text;
+    assert.equal(JSON.parse(text).playbook, playbookFor(roles(g)[id]));
   }
 });
 
