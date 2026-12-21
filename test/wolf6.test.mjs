@@ -5,7 +5,7 @@ import { createGame, hashState } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { withChannel, estimateTokens } from '../components/game-core/test/support/channel-sdk.mjs';
 import {
-  makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions,
+  makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions, playbookFor,
   current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS, matchKey,
 } from '../cards/wolf6/rules.mjs';
 
@@ -450,6 +450,49 @@ test('a persona sets only how a seat sounds, never what it notices, trusts or vo
   // The order is information only: the seat decides itself whom to question.
   assert.match(prompt, /speakingOrder gives this round's speakers in turn/);
   assert.doesNotMatch(prompt, /never fault|not had its turn|Comment only on|nobody has spoken before you|except as the very first speech/);
+});
+
+test('each AI seat reads how its own role plays on this board, and no good seat reads the wolves\' plays', () => {
+  const WOLF_PLAY = /\b(pack|packmates?|fake seer|explod\w*)\b/i;
+  for (const n of SIZES) {
+    for (const level of levelsFor(n)) {
+      const board = BOARDS[n][level];
+      const g = fresh(`playbook-${n}-${level}`);
+      deal(g, n, level);
+      for (const id of g.state.seats.filter((x) => x !== human(g))) {
+        const text = g.state.table.events.find((e) => e.kind === 'brief' && e.channel === `private:${id}`).text;
+        assert.equal(JSON.parse(text).playbook, playbookFor(roles(g)[id], n, level));
+        assert.ok(Buffer.byteLength(text) <= 1900, `${n} ${level} ${roles(g)[id]}: brief ${Buffer.byteLength(text)} bytes`);
+      }
+      for (const role of Object.keys(board)) {
+        const play = playbookFor(role, n, level);
+        assert.ok(play.length > 200, `${n} ${level} ${role}`);
+        assert.ok(Buffer.byteLength(play) <= 1200, `${n} ${level} ${role}: ${Buffer.byteLength(play)} bytes`);
+        if (!isWolf(role)) assert.doesNotMatch(play, WOLF_PLAY, `${n} ${level} ${role}`);
+        if (role === 'wolfking' || role === 'whitewolf') assert.ok(play.startsWith(playbookFor('wolf', n, level)), role);
+        if (!board.guard) assert.doesNotMatch(play, /guard/i, `${n} ${level} ${role}`);
+        if (!board.hunter) assert.doesNotMatch(play, /hunter/i, `${n} ${level} ${role}`);
+        if (!board.wolfking) assert.doesNotMatch(play, /wolfking/i, `${n} ${level} ${role}`);
+        if (!(n >= 9)) assert.doesNotMatch(play, /sheriff|badge|campaign/i, `${n} ${level} ${role}`);
+      }
+    }
+  }
+});
+
+test('a match dealt before the persona change speaks with the current voice and seat names', () => {
+  const g = fresh('old-brief');
+  deal(g, 9, 'advanced', 'villager');
+  run(g, (s) => s.step?.kind === 'speak' && current(s).seat !== s.human, { run: false });
+  const st = structuredClone(g.state);
+  const seat = current(st).seat;
+  const nowOf = () => def.steps[`speak_${st.ctx[seat]}`].vars({ ...st, table: { ...st.table, activeSeat: seat } }, undefined, { channels: true });
+  const event = st.table.events.find((e) => e.kind === 'brief' && e.channel === `private:${seat}`);
+  const brief = JSON.parse(event.text);
+  assert.equal(nowOf().briefUpdate, undefined, 'a current brief needs no update');
+  const { playbook: _gone, ...older } = brief;
+  event.text = JSON.stringify({ ...older, persona: 'Reads flip-flops; votes decisively. A loud sports guy, loyal once convinced.',
+    people: Object.fromEntries(Object.keys(brief.people).map((id) => [id, 'the hothead'])) });
+  assert.deepEqual(nowOf().briefUpdate, { persona: brief.persona, people: brief.people });
 });
 
 test('what a seat turn really sends matches that seat context input schema', async () => {
