@@ -447,7 +447,9 @@ test('a persona sets only how a seat sounds, never what it notices, trusts or vo
   const prompt = JSON.parse(readFileSync(new URL('../cards/wolf6/contexts/ai_1.preset.json', import.meta.url), 'utf8')).st.prompts[0].content;
   assert.doesNotMatch(prompt, /persona decides|how you read the table/);
   assert.match(prompt, /never changes what you notice, how you reason or how you vote/);
-  assert.match(prompt, /never fault it for not speaking/);
+  // The order is information only: the seat decides itself whom to question.
+  assert.match(prompt, /speakingOrder gives this round's speakers in turn/);
+  assert.doesNotMatch(prompt, /never fault|not had its turn|Comment only on|nobody has spoken before you|except as the very first speech/);
 });
 
 test('what a seat turn really sends matches that seat context input schema', async () => {
