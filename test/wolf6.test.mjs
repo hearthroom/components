@@ -420,11 +420,34 @@ test('an AI seat is told who it plays, the board and what is asked; the human se
   const now = def.steps[`speak_${g.state.ctx[a.seat]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: a.seat } }, undefined, { channels: true });
   assert.ok(brief.persona.length > 20);
   assert.deepEqual(Object.keys(brief.people).sort(), [...g.state.seats].sort());
-  assert.ok(Object.values(PERSONAS).some((p) => p.label === brief.people[human(g)]));
+  for (const id of g.state.seats) assert.match(brief.people[id], new RegExp(`^Seat ${ALL_SEATS.indexOf(id) + 1} \\(\\w`));
   assert.equal(brief.board.players, 9);
   assert.equal(brief.board.roles.wolfking, 1);
   assert.equal(now.why, a.why);
   assert.ok(!/human|player|guest/i.test(JSON.stringify(brief.people)));
+});
+
+test('a speaking seat is told this round\'s order: its place, who already spoke and who is still to come', () => {
+  const g = fresh('speak-order');
+  deal(g, 9, 'advanced', 'villager');
+  const nowOf = (s) => def.steps[`speak_${s.ctx[current(s).seat]}`].vars({ ...s, table: { ...s.table, activeSeat: current(s).seat } }, undefined, { channels: true });
+  run(g, (s) => s.step?.kind === 'speak' && s.step.at === 0 && current(s).seat !== s.human, { run: false });
+  let st = g.state.step;
+  assert.deepEqual(nowOf(g.state).speakingOrder, { seats: st.order, you: 1, spoke: [], next: st.order.slice(1) });
+  run(g, (s) => s.step?.kind === 'speak' && s.step.at >= 2 && current(s).seat !== s.human, { run: false });
+  st = g.state.step;
+  assert.deepEqual(nowOf(g.state).speakingOrder, { seats: st.order, you: st.at + 1, spoke: st.order.slice(0, st.at), next: st.order.slice(st.at + 1) });
+});
+
+test('a persona sets only how a seat sounds, never what it notices, trusts or votes', () => {
+  for (const [key, p] of Object.entries(PERSONAS)) {
+    assert.doesNotMatch(p.play, /\b(reads?|vote[sd]?|voting|trusts?|suspects?|clues?|evidence|loyal|decisive(ly)?|bets?|counts?)\b/i, key);
+    assert.doesNotMatch(p.label, /hot|bold|cool|sharp|kind|sly|soft|gut/i, key);
+  }
+  const prompt = JSON.parse(readFileSync(new URL('../cards/wolf6/contexts/ai_1.preset.json', import.meta.url), 'utf8')).st.prompts[0].content;
+  assert.doesNotMatch(prompt, /persona decides|how you read the table/);
+  assert.match(prompt, /never changes what you notice, how you reason or how you vote/);
+  assert.match(prompt, /never fault it for not speaking/);
 });
 
 test('what a seat turn really sends matches that seat context input schema', async () => {

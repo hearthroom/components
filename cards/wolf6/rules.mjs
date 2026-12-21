@@ -44,19 +44,21 @@ export function nightSteps(n, level) {
 // seat can tell the human apart by name. label is how the table refers to them, play is the
 // seat's reasoning style and voice: which clues it notices first, and how it sounds. The page
 // shows its own localized names.
+// A persona is only a voice: label is the nickname the player sees, play how the seat sounds.
+// Nothing here may touch what a seat notices, trusts or votes: the reasoning is the same for all.
 export const PERSONAS = {
-  lawyer: { label: 'the ojou', play: 'Reads wording: quotes a seat\'s own words back and shows where they clash with an earlier line or a vote. A haughty rich girl: scoffs at weak excuses, snaps back when accused.' },
-  rookie: { label: 'the gyaru', play: 'Reads reactions: who got defensive when named, who went quiet, who changed tone, then says plainly whom she trusts and why. A bright, bold gyaru, casual and direct.' },
-  veteran: { label: 'the strategist', play: 'Reads the timeline: sets each seat\'s claims day by day against the night results, names the gaps and proposes the vote. A cool strategist in glasses, crisp and orderly.' },
-  streamer: { label: 'the streamer', play: 'Reads vote maps: who voted with whom across the days, which seats move together as a bloc. A loud, quick streamer who throws in the odd meme reaction.' },
-  scholar: { label: 'the kuudere', play: 'Reads the numbers: how many wolves can be left, which claims cannot all be true, how likely each seat is. A deadpan junior: short sentences, the odd dry jab.' },
-  auntie: { label: 'the senpai', play: 'Reads motive: what each seat gained from its push or vote, and who benefits if the current suspect goes out. A gentle, slow-spoken senior who lands the most ruthless conclusions.' },
-  sleuth: { label: 'the chuuni', play: 'Reads pressure: who steered each elimination and whose push others followed, counting the votes carefully. A theatrical chuunibyou who frames every vote as a fated duel.' },
-  poet: { label: 'the mystic', play: 'Reads the nights: whom the wolves killed and whom they spared, and what that says about whom they fear. A calm, eerie mystic who speaks of omens, each pointing at a concrete fact.' },
-  nurse: { label: 'the nurse', play: 'Reads consistency: whether a seat\'s words and deeds match, and looks for what clears a seat wrongly accused and whose case the accusation rests on. A soft-spoken night-shift nurse.' },
-  gambler: { label: 'the trickster', play: 'Reads answers under pressure: puts a pointed question to a seat, watches how it answers and who rushes to help. A fox-smiled trickster, teasing, offering side bets.' },
-  grandpa: { label: 'the hothead', play: 'Reads flip-flops: who said one thing and voted another, who dropped a suspect without a reason; votes decisively. A loud, hot-blooded sports guy, loyal once convinced.' },
-  idol: { label: 'the maid', play: 'Reads precise phrasing: points out the exact phrase that does not fit, the claim worded too carefully. A flawlessly polite head maid whose every line carries a barb.' },
+  lawyer: { label: 'ojou', play: 'A haughty rich girl: talks down to the table and snaps back when accused.' },
+  rookie: { label: 'gyaru', play: 'A bright gyaru: casual, slangy and direct.' },
+  veteran: { label: 'glasses', play: 'Cool and crisp: short, orderly sentences and no small talk.' },
+  streamer: { label: 'streamer', play: 'A loud, quick streamer: fast talk and the odd meme reaction.' },
+  scholar: { label: 'kouhai', play: 'A deadpan junior: short flat sentences and the odd dry jab.' },
+  auntie: { label: 'senpai', play: 'A gentle senior: slow, soothing sentences, even when the point is harsh.' },
+  sleuth: { label: 'chuuni', play: 'A theatrical chuunibyou: dramatic words about fate and destined duels.' },
+  poet: { label: 'fortune teller', play: 'A calm, eerie fortune teller: a quiet voice that likes omens and stars as figures of speech.' },
+  nurse: { label: 'nurse', play: 'A soft-spoken night-shift nurse: gentle, calming words.' },
+  gambler: { label: 'fox face', play: 'A fox-smiled tease: playful and teasing, with a sly grin in the words.' },
+  grandpa: { label: 'sporty boy', play: 'A loud sporty boy: hot-blooded exclamations and sports talk.' },
+  idol: { label: 'maid', play: 'A flawlessly polite head maid: formal words with a barb in them.' },
 };
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
 export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up.', lowkey: 'Keep a low profile tomorrow. Do not defend me.' };
@@ -706,7 +708,8 @@ export function makeWolf(T) {
       return [{ type: 'voted', seat: actor }];
     };
   }
-  // The rule-book move a skipped seat plays: the same fields, filled by autoMove.
+  // The rule-book move, filled by autoMove: what a seat plays in the local preview (no contexts),
+  // and what an older save replays where a seat was skipped.
   const autoCommand = (kind) => ({
     description: `One AI seat plays its fallback: ${kind}`,
     sources: ['system'],
@@ -753,7 +756,7 @@ export function makeWolf(T) {
     return {
       role,
       persona: PERSONAS[s.cast[seatId]].play,
-      people: Object.fromEntries(s.seats.map((id) => [id, PERSONAS[s.cast[id]].label])),
+      people: Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${PERSONAS[s.cast[id]].label})`])),
       board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
       ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id])) } : {}),
       language: s.lang,
@@ -774,7 +777,13 @@ export function makeWolf(T) {
       ...(task === 'night' && role === 'guard' ? { cannotGuard: s.secret.lastGuard } : {}),
       ...(task === 'vote' && s.step?.cands ? { candidates: s.step.cands.filter((id) => id !== seatId) } : {}),
       ...(task === 'choose' && why ? { options: chooseOptions(s, seatId, why) } : {}),
+      ...(task === 'speak' && a?.seat === seatId && s.step?.kind === 'speak' ? { speakingOrder: speakingOrder(s.step) } : {}),
     };
+  }
+  // This round's speakers in turn, so a seat neither picks at seats still to come nor waits on
+  // a seat that already spoke. you counts from 1.
+  function speakingOrder({ order, at }) {
+    return { seats: order, you: at + 1, spoke: order.slice(0, at), next: order.slice(at + 1) };
   }
   const steps = {};
   for (const ctx of AI_CONTEXTS) {
@@ -787,7 +796,7 @@ export function makeWolf(T) {
         // turns. A whole record every turn would pile up in that history, about three times faster.
         now: (s, _input, { seatId }) => ({ ...seatNow(s, seatId, task), ...(s.table.channel ? {} : { brief: { seatId, ...seatBrief(s, seatId) } }) }),
         // No automatic fallback: a seat that fails stops the table, and the player chooses to
-        // retry, switch that seat's model, or skip (the card then plays autoMove).
+        // retry or switch that seat's model.
       });
     }
   }
