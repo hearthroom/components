@@ -576,12 +576,12 @@ test('a speech that claims a role or announces a check is tagged on its event; a
   if (seat !== g.state.human) assert.equal(say({ claim: 'none', check: seat, result: 'good' }).action, undefined);
 });
 
-test('wolf6 delegates failure skip to game-turn-ux onSkip and per-seat model switching to ai-player-roster pickModel', () => {
+test('a failed seat offers Retry and Switch model, never Skip: skipping would lose what the seat would have said and done', () => {
   const buildCfg = JSON.parse(readFileSync(new URL('../cards/wolf6/build.json', import.meta.url), 'utf8'));
   assert.ok(buildCfg.components.includes('community/game-turn-ux'));
   assert.ok(buildCfg.components.includes('community/ai-player-roster'));
   const appSrc = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8');
-  assert.match(appSrc, /onSkip:\s*\(\)\s*=>\s*skipSeat\(\)/);
+  assert.doesNotMatch(appSrc, /onSkip|skipSeat/, 'the status bar must not offer Skip');
   assert.match(appSrc, /seatRoster\.pickModel\(/);
   assert.doesNotMatch(appSrc, /hr-wf-modelrow/, 'hand-rolled model picker list must be removed');
   assert.doesNotMatch(appSrc, /t\.skipSeat/, 'ops-area skip button must be removed');
