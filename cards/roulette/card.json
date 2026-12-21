@@ -15,6 +15,9 @@
   },
   "game": {
     "engine": "dom",
+    "promoImages": [
+      "promo/balloon-table.png"
+    ],
     "tags": [
       17389,
       1677,
