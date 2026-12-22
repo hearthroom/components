@@ -184,3 +184,14 @@ test('deaths, the badge and the votes still add up after the table drops its old
   assert.deepEqual(new Set(left.out.map((d) => d.seat)), new Set(s.out));
   assert.equal(left.votes.length, s.votes.length);
 });
+
+test('a shot decided in the night runs while the page shows the night, and the page does not tell', () => {
+  let asked = 0;
+  for (const seed of ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']) playThrough(deal({ players: 12, level: 'advanced', seed }), {}, (s, p) => {
+    if (s.phase !== 'night' || current(s)?.kind !== 'choose') return;
+    asked += 1;
+    assert.deepEqual(livePage(s), { kind: 'night' });
+    assert.equal(mayRun(s, p), p.at === 'live' && unread(s, p) === 0, 'it waits for the night page like every night step');
+  });
+  assert.ok(asked, 'no seat had to decide in the night');
+});

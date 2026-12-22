@@ -7,7 +7,7 @@ import { withChannel, estimateTokens } from '../components/game-core/test/suppor
 import {
   makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, SEAT_TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions, playbookFor, guideSections,
   current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS, matchKey, countOf, boardOf, edgeWin, GODS,
-  stepFor, stepInfo, repairLine,
+  stepFor, stepInfo, repairLine, toolFor,
 } from '../cards/wolf6/rules.mjs';
 import { fill, reply } from './support/wolf6-answer.mjs';
 
@@ -234,9 +234,8 @@ test('a hunter or wolfking who does not shoot is told so alone: no public line, 
     deal(g, 9, 'advanced');
     let asked = null;
     run(g, (s) => {
-      if (current(s)?.why === 'shoot' && current(s).seat !== s.human) asked = current(s).seat;
-      return s.phase === 'end' || (asked && s.step?.why !== 'shoot');
-    }, undefined, (s, a) => (a.why === 'shoot' ? { target: 'none' } : null));
+      return s.phase === 'end' || s.table.events.some((e) => e.action?.kind === 'noshot' && (asked = `seat_${e.action.meta.by}`) !== s.human);
+    }, undefined, (s, a) => (a.why === 'shoot' ? { target: 'none' } : toolFor(s) === 'last_words_shot' ? { shoot: 'none' } : null));
     if (!asked) continue;
     held++;
     const s = g.state;

@@ -146,7 +146,7 @@ export async function play(sdk, manifest) {
     if (live()) {
       const table = T.attachTable(s0().table), at = Date.now(), seats = batch(a);
       // Night steps carry no actor label: nothing on the page may say who acts in secret.
-      const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: stepFor(s0(), id) }), actorLabel: a.kind === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
+      const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: stepFor(s0(), id) }), actorLabel: s0().phase === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
       const r = await turnUx.execute(steps).catch((e) => { console.warn('AI seat turn did not run', e?.message || e); return null; });
       if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) pace = [...pace, (Date.now() - at) / seats.length].slice(-30);
       return;
@@ -160,7 +160,7 @@ export async function play(sdk, manifest) {
   async function drive() {
     if (busy || blocked() || explodeWaits || !ready()) return;
     const a = current(s0());
-    if (a.kind === 'night' && !night) return;
+    if (s0().phase === 'night' && !night) return;
     busy = true;
     try { await aiTurn(a); } finally { busy = false; mark(); }
   }
@@ -186,7 +186,9 @@ export async function play(sdk, manifest) {
   }
   function runNight() {
     const s = s0(), plan = night.clock.keep().plan.map((x) => x.step);
-    const engine = s.phase === 'night' && s.day === night.day ? plan.indexOf(s.night.step) : plan.length;
+    // A seat deciding its shot in the night comes after everyone's part of that step and before the
+    // next one: the player's own part is over, and the page says nothing of it.
+    const engine = s.phase === 'night' && s.day === night.day ? plan.indexOf(s.night.step) + (current(s)?.kind === 'choose' ? 0.5 : 0) : plan.length;
     const step = night.clock.view().step;
     if (night.clock.tick(clock, { engine, holding: !night.acked && ownResult(), fast: fast === 'dawn' })) { mark(); if (night.clock.view().step !== step) saveNotes(); }
     // The player's part of the night takes the draft's place: it waits for them to stop typing too.
@@ -690,10 +692,11 @@ export async function play(sdk, manifest) {
   const paintNow = () => paint();
   function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
-  // Only a wolf is asked to speak with its own tool: the report a player pastes may not name it.
+  // A wolf speaks with its own tool, and so do the last words of a seat that may shoot: the report a
+  // player pastes may not name either.
   function dayReport() {
     const st = turnUx.getState();
-    return turnUx.reportText(st.error?.step ? { ...st, error: { ...st.error, step: st.error.step.replace(/^wolf_/, 'table_') } } : st);
+    return turnUx.reportText(st.error?.step ? { ...st, error: { ...st.error, step: st.error.step.replace(/^(wolf_speech|last_words_shot)/, 'table_speech') } } : st);
   }
   const ACT = {
     next() { if (night) { if (night.done) endNight(); else if (night.hold) { night.hold = false; night.open = true; mark(); } return; } turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },

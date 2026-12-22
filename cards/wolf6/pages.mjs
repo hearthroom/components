@@ -54,7 +54,7 @@ export function toLatest(s, p) {
 export function mayRun(s, p, { paused = false, fast = false } = {}) {
   const a = current(s);
   if (paused || !a || a.seat === s.human) return false;
-  if (a.kind === 'night') return p.at === 'live' && unread(s, p) === 0;
+  if (s.phase === 'night') return p.at === 'live' && unread(s, p) === 0;
   return fast || unread(s, p) === 0;
 }
 

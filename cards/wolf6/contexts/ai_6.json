@@ -36,6 +36,7 @@
     "sheriff_withdraw",
     "table_speech",
     "wolf_speech",
+    "last_words_shot",
     "cast_vote",
     "pick_seat"
   ],

@@ -101,3 +101,15 @@ test('an older save of the same night opened after the player acted: their part 
   while (!night.view().over && now < 10 * total) night.tick(now += 250, { engine: ORDER.length });
   assert.equal(night.view().over, true);
 });
+
+test('a shot decided in the night, after the witch, shows nowhere: her part is over and dawn still waits', () => {
+  const witch = ORDER.indexOf('witch'), between = witch + 0.5;
+  for (const own of ['witch', null]) {
+    const night = createNight({ plan, at: witch, own, now: 0 });
+    if (own) { night.tick(0, { engine: witch }); assert.equal(night.view().mine, true); }
+    for (let now = 0; now < 2 * total; now += 250) { night.tick(now, { engine: between }); assert.equal(night.view().mine, false); assert.equal(night.view().over, false); }
+    assert.equal(night.view().step, null);
+    night.tick(2 * total, { engine: ORDER.length });
+    assert.equal(night.view().over, true);
+  }
+});
