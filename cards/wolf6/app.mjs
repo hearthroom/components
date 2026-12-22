@@ -2,7 +2,7 @@
 // taps, and the loop that lets the AI seats play one page ahead. The rules are in rules.mjs.
 // AI seats run through community/game-turn-ux; this page draws its own bar for trouble from that
 // component's state (status.mjs), so the bar, the Stop button and the page never disagree.
-import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey } from './rules.mjs';
+import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
 import { WOLF_UI, wolfLocale } from './copy.mjs';
 import { factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
@@ -108,13 +108,13 @@ export async function play(sdk, manifest) {
 
   // ---- AI turns
   const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: () => mark(), onSwitchModel: () => pickSeatModel(),
-    seatModel: (state) => { const step = state?.error?.step; const x = typeof step === 'string' ? rosterSeat(step.slice(step.indexOf('_') + 1)) : null; return x?.modelId ? fullName(x) : x?.modelName ? `${x.modelName} (follows the chat model)` : ''; } });
+    seatModel: (state) => { const step = state?.error?.step; const x = rosterSeat(stepInfo(step)?.ctx); return x?.modelId ? fullName(x) : x?.modelName ? `${x.modelName} (follows the chat model)` : ''; } });
   sdk.on('dispose', () => turnUx.dispose());
   const live = () => game.capabilities.contexts && game.capabilities.saves;
   const HELD = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
   const held = () => HELD.includes(turnUx.getState().status);
   const inFlight = () => busy || turnUx.getState().status === 'running';
-  const failedCtx = () => { const st = game.turn.retryable?.()?.steps?.[0]?.step ?? turnUx.getState().error?.step; return typeof st === 'string' ? st.slice(st.indexOf('_') + 1) : null; };
+  const failedCtx = () => stepInfo(game.turn.retryable?.()?.steps?.[0]?.step ?? turnUx.getState().error?.step)?.ctx ?? null;
   const seatOfCtx = (ctx) => s0().seats.find((id) => s0().ctx[id] === ctx) ?? null;
   // Votes, the election and the pack's picks go out as one plan for the seats up to the player's
   // turn, at most four: a plan's admission holds every seat's worst case at once.
@@ -141,7 +141,7 @@ export async function play(sdk, manifest) {
     if (live()) {
       const table = T.attachTable(s0().table), at = Date.now(), seats = batch(a);
       // Night steps carry no actor label: nothing on the page may say who acts in secret.
-      const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: `${a.kind}_${s0().ctx[id]}` }), actorLabel: a.kind === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
+      const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: stepFor(s0(), id) }), actorLabel: a.kind === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
       const r = await turnUx.execute(steps).catch((e) => { console.warn('AI seat turn did not run', e?.message || e); return null; });
       if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) pace = [...pace, (Date.now() - at) / seats.length].slice(-30);
       return;

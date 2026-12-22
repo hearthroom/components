@@ -29,6 +29,8 @@ export function pageOf(s, p, { night = null, role = false } = {}) {
   if (night) return { v: 'night', night };
   if (p.at === 'live') {
     const l = livePage(s);
+    // Night has fallen but its clock has not started: the same page as a night nobody acts in.
+    if (l.kind === 'night') return { v: 'night', live: true, night: { step: null, mine: false, over: false } };
     return { v: { setup: 'setup', compose: 'compose' }[l.kind] ?? l.kind, live: true, ...l };
   }
   const e = beatsOf(s).find((x) => x.seq === p.at);
@@ -86,8 +88,7 @@ export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', la
   if (page.v === 'result') {
     m.vote = votes.find((v) => v.i === page.e.seq) ?? null;
     // Who held the badge when that vote was counted.
-    const badge = s.table.events.findLast((e) => e.seq < page.e.seq && e.channel === 'public' && ['sheriff', 'badge'].includes(e.action?.kind));
-    m.sheriffThen = badge ? num(badge.action.target) : m.sheriff;
+    m.sheriffThen = num(s.badges.findLast((b) => b.seq < page.e.seq)?.seat);
   }
   if (page.v === 'cands') m.speakers = s.step?.kind === 'speak' && s.step.why === 'campaign' ? s.step.order.map(num) : page.e.action.meta.cands;
   if (page.v === 'wait') m.next = num(page.seat);
