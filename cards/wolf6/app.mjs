@@ -231,7 +231,7 @@ export async function play(sdk, manifest) {
     if (checked && !held()) checked = false;
     if (switched && now - switched > 8000) { switched = 0; mark(); }
     void drive();
-    if (dirty) { dirty = false; paint(); } else paintClock();
+    if (dirty) paint(); else paintClock();
   }
   let skipFrom = null;
   function endSkip(upTo) {
@@ -444,6 +444,10 @@ export async function play(sdk, manifest) {
   let pageKey = '', cur = null, shown = null, bar = null;
   function paint() {
     if (!booted) return;
+    // The player's own move may have brought new pages: turn to the first of them before drawing,
+    // or the live page would show for a moment what those pages are about to tell.
+    if (inPlay() && !roleUp && !night && !fast) turnTo(settle(s0(), p));
+    dirty = false;
     const m = model();
     shown = m; cur = screenOf(m); bar = barNow(m);
     const v = m.page, key = [v.v, v.e?.seq ?? '', v.why ?? '', m.next ?? '', m.tonight?.step ?? '', Boolean(cur.ack), s0().match].join('|'), turned = key !== pageKey;
@@ -534,7 +538,7 @@ export async function play(sdk, manifest) {
   let lastFocus = null;
   const sideUsed = () => layout.side && !cur?.wide;
   function openSheet(sheet) { if (!ui.sheet) lastFocus = document.activeElement; zoom(false); ui.sheet = sheet; if (sheet.k !== 'saves') savesNote = ''; mark(); paintNow(); if (!sideUsed()) box.sheet.querySelector('[data-a="close"]')?.focus({ preventScroll: true }); }
-  const paintNow = () => { dirty = false; paint(); };
+  const paintNow = () => paint();
   function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
   const ACT = {

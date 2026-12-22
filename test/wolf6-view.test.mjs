@@ -30,10 +30,11 @@ test('every panel and the page before the deal draw in every language', () => {
       for (const sheet of sheets) sound(V.panelOf(m, sheet), `${lang} panel ${JSON.stringify(sheet)}`);
       for (const rtab of ['t', 's', 'v', 'l', 'w']) { m.ui.rtab = rtab; sound(V.panelOf(m, { k: 'rec' }), `${lang} records ${rtab}`); }
       assert.ok(!V.panelOf(m, { k: 'saves' }).includes('<b>old</b>'), 'a save name is text, never markup');
-      for (const st of ['running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const paused of [false, true]) {
-        const b = statusOf({ turn: { status: st, charge: 'unknown', canRetry: true, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, error: { key: 'x', code: 'X-1', step: 'vote_ai_3' } }, seat: night ? 0 : 3, night, paused, waited: 130, idle: 0 }, m.w);
-        if (b) sound(V.barOf(b, m, { beside: Boolean(cur.nx), open: true }), `${lang} bar ${st}`);
-      }
+      for (const status of ['ready', 'running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const out of [false, true])
+        for (const x of [{}, { paused: true }, { saveFull: true }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
+          const b = statusOf({ turn: { status, charge: 'unknown', canRetry, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, failedStops: canRetry ? 0 : 3, error: { key: 'ai_bad_action', code: 'X-1' } }, seat: night ? 0 : 3, night, out, waited: 0, idle: 0, ...x }, m.w);
+          if (b) sound(V.barOf(b, m, { beside: Boolean(cur.nx), open: true }), `${lang} bar ${status} ${JSON.stringify(x)}`);
+        }
     });
   }
 });

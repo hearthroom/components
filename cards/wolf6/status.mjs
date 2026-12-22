@@ -16,7 +16,8 @@ export function statusOf(x, w) {
   const { turn, night, out } = x;
   const no = x.seat ? w('common.seatNo', { n: x.seat }) : '';
   const RETRY = ['retry', 'error.retry'], CHECK = ['check', 'error.check'], MODEL = ['model', 'error.switchModel'], RESUME = ['resume', 'error.resume'];
-  const watching = (main) => (out && main ? w({ retry: 'error.spectator.retry', check: 'error.spectator.check', model: 'error.spectator.switch', resume: 'error.spectator.resume' }[main[0]]) : '');
+  const WATCHING = { retry: 'error.spectator.retry', check: 'error.spectator.check', model: 'error.spectator.switch', resume: 'error.spectator.resume' };
+  const watching = (main) => (out && WATCHING[main?.[0]] ? w(WATCHING[main[0]]) : '');
   const row = (o) => ({ info: false, own: false, main: null, side: null, more: '', code: '', ...o, lead: watching(o.main) });
   const code = turn.error?.code ?? '';
   const st = turn.status;
