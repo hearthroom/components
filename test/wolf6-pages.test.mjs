@@ -17,7 +17,7 @@ function aiMove(g, i, { explode = false, run = false } = {}) {
   const s = g.state, a = current(s), m = autoMove(s);
   const args = { ...m.args };
   if (a.kind === 'speak') { args.speech = `我是${Number(a.seat.slice(5))}號，第${s.day}天，發言${i}。`; args.suspect = aliveIds(s).find((x) => x !== a.seat) ?? 'none'; }
-  if (a.kind === 'run' && run) args.campaign = a.why === 'run' ? 'run' : 'stay';
+  if (a.kind === 'run' && run) args.choice = a.why === 'run' ? 'run' : 'stay';
   if (a.kind === 'vote') args.target = i % 5 === 0 ? 'none' : s.step.cands.filter((x) => x !== a.seat)[i % 2] ?? 'none';
   if (a.kind === 'choose' && a.why !== 'direction') args.target = chooseOptions(s, a.seat, a.why)[0] ?? 'none';
   ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));

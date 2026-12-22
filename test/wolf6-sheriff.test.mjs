@@ -34,7 +34,7 @@ function play(g, stop, { run = [], withdraw = [], vote = () => 'none', kill, see
       continue;
     }
     ok(g.dispatch('begin_turn', { seatId: me }, { source: 'system' }));
-    const answer = a.kind === 'run' ? { campaign: choice } : a.kind === 'speak' ? { speech: `Words of ${me}.` } : a.kind === 'vote' ? { target: vote(s, me) }
+    const answer = a.kind === 'run' ? { choice } : a.kind === 'speak' ? { speech: `Words of ${me}.` } : a.kind === 'vote' ? { target: vote(s, me) }
       : a.kind === 'night' && a.why === 'wolves' && kill ? { target: kill } : null;
     if (answer) { ok(reply(g, { privateNote: NOTE, ...answer })); continue; }
     const m = autoMove(s);
@@ -172,12 +172,12 @@ test('running and withdrawing are asked with their own tool, each with only its 
   for (const [why, tool, other, choices] of [['run', 'sheriff_run', 'sheriff_withdraw', ['run', 'stay']], ['withdraw', 'sheriff_withdraw', 'sheriff_run', ['stay', 'withdraw']]]) {
     play(g, (s) => asking(why)(s) && current(s).seat !== s.human, { run });
     assert.ok(asking(why)(g.state), `${why} is asked`);
-    assert.deepEqual(SEAT_TOOLS[tool].schema.properties.campaign.enum, choices);
+    assert.deepEqual(SEAT_TOOLS[tool].schema.properties.choice.enum, choices);
     const { seat } = current(g.state);
     ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
     assert.equal(g.dispatch(other, fill(other), { source: 'model' }).ok, false);
     assert.equal(current(g.state).seat, seat);
-    ok(reply(g, { campaign: 'stay' }));
+    ok(reply(g, { choice: 'stay' }));
   }
 });
 

@@ -45,7 +45,7 @@ function deal({ players, level, prefer = 'random', seed }) {
 function aiMove(g, i) {
   const s = g.state, a = current(s), m = autoMove(s), args = { ...m.args };
   if (a.kind === 'speak') { args.speech = `我是${Number(a.seat.slice(5))}號。${s.human.slice(5)}號昨天說「我是預言家，查了三號」，我不信。第${i}句，先聽後面。`; args.suspect = aliveIds(s).find((x) => x !== a.seat) ?? 'none'; }
-  if (a.kind === 'run') args.campaign = a.why === 'run' ? (i % 2 ? 'run' : 'stay') : 'stay';
+  if (a.kind === 'run') args.choice = a.why === 'run' ? (i % 2 ? 'run' : 'stay') : 'stay';
   if (a.kind === 'vote') args.target = i % 5 === 0 ? 'none' : s.step.cands.filter((x) => x !== a.seat)[i % 2] ?? 'none';
   if (a.kind === 'choose' && a.why !== 'direction') args.target = chooseOptions(s, a.seat, a.why)[0] ?? 'none';
   ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));

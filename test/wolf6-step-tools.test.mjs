@@ -45,7 +45,7 @@ test('every tool holds only its step\'s fields and requires them all, but for bl
   const fields = Object.fromEntries(Object.entries(SEAT_TOOLS).map(([k, t]) => [k, Object.keys(t.schema.properties).sort().join()]));
   assert.deepEqual(fields, {
     night_guard: 'privateNote,target', night_wolves: 'packChat,privateNote,target', night_seer: 'privateNote,target', night_witch: 'action,privateNote,target',
-    sheriff_run: 'campaign,privateNote', sheriff_withdraw: 'campaign,privateNote',
+    sheriff_run: 'choice,privateNote', sheriff_withdraw: 'choice,privateNote',
     table_speech: 'checkResult,checkSeat,claimRole,privateNote,speech,suspect', wolf_speech: 'checkResult,checkSeat,claimRole,explode,privateNote,speech,suspect', last_words_shot: 'checkResult,checkSeat,claimRole,privateNote,shootSeat,speech,suspect',
     cast_vote: 'privateReason,target', pick_seat: 'privateNote,target',
   });
@@ -79,7 +79,7 @@ test('each step asks for its own tool through the seat\'s own context', () => {
       assert.equal((vars.now ?? vars).tool, name, 'the turn names the tool too');
       seen.add(name);
       return false;
-    }, (s, a, name) => (name === 'cast_vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : name === 'sheriff_run' ? { campaign: a.seat < 'seat_4' ? 'run' : 'stay' } : {}));
+    }, (s, a, name) => (name === 'cast_vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : name === 'sheriff_run' ? { choice: a.seat < 'seat_4' ? 'run' : 'stay' } : {}));
   }
   assert.equal(stepInfo('advisor'), null);
   assert.deepEqual([...seen].sort(), Object.keys(SEAT_TOOLS).sort());
@@ -89,7 +89,7 @@ test('each step asks for its own tool through the seat\'s own context', () => {
 test('a speech written into the private note is refused and never read out; so is an answer sent as text', () => {
   const byName = (o) => Object.keys(o).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
   for (const [name, t] of Object.entries(SEAT_TOOLS)) {
-    const order = byName(t.schema.properties); const first = { sheriff_run: 'campaign', sheriff_withdraw: 'campaign', night_witch: 'action' }[name] ?? ('speech' in t.schema.properties ? 'speech' : 'target');
+    const order = byName(t.schema.properties); const first = { sheriff_run: 'choice', sheriff_withdraw: 'choice', night_witch: 'action' }[name] ?? ('speech' in t.schema.properties ? 'speech' : 'target');
     assert.equal(order[0], first, `${name}: the model answers first`); assert.match(order.at(-1), /^private/, `${name}: and keeps its private words for last`);
     assert.ok(Object.values(t.schema.properties).every((p) => p.type === 'string' || p.type === 'boolean'), `${name} is flat`);
   }
@@ -171,7 +171,7 @@ test('the badge handed on and the white wolf king\'s claw go through pick_seat',
         continue;
       }
       let once = false;
-      play(g, () => (once ? true : ((once = true), false)), (st, seat, name) => (name === 'sheriff_run' ? { campaign: ['seat_2', 'seat_5'].includes(seat.seat) ? 'run' : 'stay' }
+      play(g, () => (once ? true : ((once = true), false)), (st, seat, name) => (name === 'sheriff_run' ? { choice: ['seat_2', 'seat_5'].includes(seat.seat) ? 'run' : 'stay' }
         : name === 'wolf_speech' && st.day === 2 && st.secret.roles[seat.seat] === 'whitewolf' ? { explode: true }
         : name === 'cast_vote' ? { target: st.day > 1 && st.sheriff && st.step.cands.includes(st.sheriff) && st.sheriff !== seat.seat ? st.sheriff : st.step.cands.find((id) => id !== seat.seat) ?? 'none' } : {}));
     }

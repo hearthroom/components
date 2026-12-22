@@ -150,7 +150,7 @@ export function autoMove(s) {
   if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', claimRole: 'none', checkSeat: 'none', checkResult: 'none', privateNote: '' } };
   if (a.kind === 'run') {
     const runs = a.why === 'run' && (role === 'seer' || (num(a.seat) + turn) % 3 === 0);
-    return { name: 'run_auto', args: { campaign: runs ? 'run' : 'stay', privateNote: '' } };
+    return { name: 'run_auto', args: { choice: runs ? 'run' : 'stay', privateNote: '' } };
   }
   if (a.kind === 'vote') return { name: 'vote_auto', args: { target: 'none', privateReason: '' } };
   if (a.kind === 'choose') {
@@ -206,7 +206,8 @@ export function bestThought(s) {
 // The platform hands a tool's fields to the model shortest name first, then by letter, whatever order
 // they are written in here, so the names are what puts the answer itself first (the speech, the seat)
 // and what is private last. With a private field named note, the shortest, models put the whole speech
-// in it and called that their answer.
+// in it and called that their answer. A name also says what belongs in it: a run-or-stay field named
+// campaign was given a campaign speech.
 const answerTool = (description, properties, optional) => ({ description, schema: { type: 'object', additionalProperties: false, required: Object.keys(properties).filter((k) => k !== optional), properties } });
 const text = { type: 'string' };
 const anySeat = { type: 'string', enum: ALL_SEATS };
@@ -218,8 +219,8 @@ export const SEAT_TOOLS = {
   night_wolves: answerTool('Attack one of options tonight. packChat: a line only your packmates read, or empty.', { target: anySeat, packChat: text, privateNote: text }),
   night_seer: answerTool('Check one of options tonight.', { target: anySeat, privateNote: text }),
   night_witch: answerTool('Save or poison target tonight, or pass with none.', { action: oneOf('save', 'poison', 'pass'), target: seatList, privateNote: text }),
-  sheriff_run: answerTool('Run for sheriff, or stay out.', { campaign: oneOf(...RUN_CHOICES.run), privateNote: text }),
-  sheriff_withdraw: answerTool('Stay in the sheriff race, or withdraw.', { campaign: oneOf(...RUN_CHOICES.withdraw), privateNote: text }),
+  sheriff_run: answerTool('Run for sheriff, or stay out.', { choice: oneOf(...RUN_CHOICES.run), privateNote: text }),
+  sheriff_withdraw: answerTool('Stay in the sheriff race, or withdraw.', { choice: oneOf(...RUN_CHOICES.withdraw), privateNote: text }),
   table_speech: answerTool(`Speak to the table. ${SPEECH}`, { ...SPEECH_FIELDS, privateNote: text }),
   wolf_speech: answerTool('Speak to the table, with the fields of table_speech. explode: true reveals you as a wolf and ends the day at once; leave it out otherwise.', { ...SPEECH_FIELDS, explode: { type: 'boolean' }, privateNote: text }, 'explode'),
   last_words_shot: answerTool('Your last words, with the fields of table_speech, and your shot. shootSeat: one of options, who goes out as soon as you have spoken, or none to hold the shot.', { ...SPEECH_FIELDS, shootSeat: seatList, privateNote: text }),
@@ -232,7 +233,7 @@ const STEP_TASK = { night_guard: 'night', night_wolves: 'night', night_seer: 'ni
 // What the rule-book move of each task may carry.
 const AUTO_SCHEMA = Object.fromEntries(Object.entries({
   night: { action: oneOf('pass'), target: seatList, packChat: text, privateNote: text },
-  run: { campaign: oneOf(...RUN_CHOICES.run), privateNote: text },
+  run: { choice: oneOf(...RUN_CHOICES.run), privateNote: text },
   speak: { ...SPEECH_FIELDS, privateNote: text }, vote: { target: seatList, privateReason: text }, choose: { target: seatList, privateNote: text },
 }).map(([task, properties]) => [task, { type: 'object', additionalProperties: false, properties }]));
 const NIGHT_TOOL = { guard: 'night_guard', wolves: 'night_wolves', witch: 'night_witch', seer: 'night_seer' };
@@ -864,7 +865,7 @@ export function makeWolf(T) {
       if (kind === 'run') {
         if (args.privateNote) t.pushThought(actor, { round: s.day, phase: 'campaign', text: args.privateNote });
         t.endSeatTurn({ advanceCursor: model });
-        runMove(s, t, actor, args.campaign, rng);
+        runMove(s, t, actor, args.choice, rng);
         return [{ type: 'run' }];
       }
       if (kind === 'choose') {

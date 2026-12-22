@@ -28,7 +28,7 @@ async function played({ prefer, nights = 4, wish = null, reload = false }) {
         run: async (_id, vars, o) => {
           const s = g.state; const args = { ...autoMove(s).args };
           if (vars.task === 'night' && s.night.step === 'wolves') { args.packChat = `night ${s.day} from ${vars.seatId}`; if (wish) args.target = wish(s, vars.seatId); }
-          if (vars.task === 'run' && s.step.why === 'run') args.campaign = Number(vars.seatId.slice(5)) % 3 ? 'stay' : 'run';
+          if (vars.task === 'run' && s.step.why === 'run') args.choice = Number(vars.seatId.slice(5)) % 3 ? 'stay' : 'run';
           return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: fill(o.tool, args) } };
         } },
     }, { contexts });
