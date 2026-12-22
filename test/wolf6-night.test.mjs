@@ -1,0 +1,94 @@
+// The night as the player watches it. Every role on the board gets its part, at a length that says
+// nothing about who is alive, what the witch has left or how often the wolves talked.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CALL_MS, createNight, paceOf, planNight } from '../cards/wolf6/night.mjs';
+import { nightSteps } from '../cards/wolf6/rules.mjs';
+
+const ORDER = nightSteps(12, 'standard');
+const steady = () => 0.5;
+const plan = planNight({ order: ORDER, wolves: 4, pace: CALL_MS, random: steady });
+const total = plan.reduce((n, x) => n + x.ms, 0);
+
+// Runs a night on a fake clock. calls: [step, ms] for each answer the rules wait for, in order.
+// player: { step, ms } when the player acts that night. Returns what the screen showed and when.
+function watch({ calls, player = null, night = createNight({ plan, own: player?.step ?? null, now: 0 }), fast = () => false, from = 0 }) {
+  const shown = []; let last = null; let i = 0; let spent = 0; let acted = null;
+  const queue = player ? [...calls.filter(([s]) => ORDER.indexOf(s) < ORDER.indexOf(player.step)), [player.step, null], ...calls.filter(([s]) => ORDER.indexOf(s) > ORDER.indexOf(player.step))] : calls;
+  for (let now = from; now < from + 3_600_000; now += 250) {
+    const up = queue[i];
+    if (up && up[1] === null) { if (night.view().mine) { acted ??= now; if (now - acted >= player.ms) { i++; spent = 0; } } }
+    else if (up) { spent += 250; if (spent >= up[1]) { i++; spent = 0; } }
+    night.tick(now, { engine: queue[i] ? ORDER.indexOf(queue[i][0]) : ORDER.length, holding: false, fast: fast(now) });
+    const v = night.view();
+    const line = v.over ? 'dawn' : v.step ?? 'going on';
+    if (line !== last) { shown.push([line, now - from]); last = line; }
+    if (v.over) return shown;
+  }
+  throw new Error('the night never ended');
+}
+const FULL = [['guard', 9000], ...Array(4).fill(['wolves', 14000]), ['witch', 11000], ['seer', 9000]];
+
+test('nothing on the screen or the clock tells a dead guard, a witch with nothing left, a dead seer or fewer wolves from a full table', () => {
+  const full = watch({ calls: FULL });
+  assert.deepEqual(full.map(([line]) => line), [...ORDER, 'dawn']);
+  const without = (step) => FULL.filter(([s]) => s !== step);
+  for (const [name, calls] of [['guard out', without('guard')], ['witch out or both potions used', without('witch')], ['seer out', without('seer')],
+    ['two wolves left', [FULL[0], FULL[1], FULL[2], ...FULL.slice(5)]], ['only one wolf left', [FULL[1]]]]) {
+    assert.deepEqual(watch({ calls }), full, name);
+  }
+  assert.deepEqual(watch({ calls: [FULL[0], ...Array(8).fill(['wolves', 6000]), ...FULL.slice(5)] }), full, 'a second round of quick answers');
+});
+
+test('a night the rules have not finished never stands on a role: it goes on unnamed, then dawn', () => {
+  const slow = watch({ calls: FULL.map(([s, ms]) => [s, ms * 4]) });
+  assert.deepEqual(slow.map(([line]) => line), [...ORDER, 'going on', 'dawn']);
+  assert.equal(slow.at(-2)[1], watch({ calls: FULL }).at(-1)[1], 'the roles take as long as on any night');
+  // The same wait whichever role is the slow one.
+  const late = (step) => watch({ calls: FULL.map(([s, ms]) => [s, s === step ? ms + total : ms]) }).map(([line]) => line);
+  assert.deepEqual(late('guard'), late('seer'));
+});
+
+test('the player\'s own part opens when the rules reach it and lasts as long as they take; no other part gets shorter', () => {
+  const lengths = (shown) => Object.fromEntries(shown.slice(0, -1).map(([line, at], i) => [line, shown[i + 1][1] - at]));
+  const others = lengths(watch({ calls: FULL }));
+  for (const step of ['guard', 'witch', 'seer']) for (const ms of [500, 200_000]) {
+    const mine = lengths(watch({ calls: FULL.filter(([s]) => s !== step), player: { step, ms } }));
+    for (const other of ORDER) if (other !== step) assert.equal(mine[other], others[other], `${step} took ${ms}, ${other}`);
+  }
+  // Their part has come but the rules have not: unnamed until it is really their turn.
+  const early = watch({ calls: [['guard', 9000], ...Array(4).fill(['wolves', 60_000]), ['seer', 9000]], player: { step: 'witch', ms: 5000 } });
+  assert.deepEqual(early.map(([line]) => line), ['guard', 'wolves', 'going on', 'witch', 'seer', 'dawn']);
+});
+
+test('a reload picks the night up at the part it was in and never makes it shorter', () => {
+  const whole = watch({ calls: FULL }).at(-1)[1];
+  for (const cut of [1000, 30_000, 90_000, total - 1000]) {
+    const night = createNight({ plan, own: null, now: 0 });
+    let left = [...FULL]; let spent = 0;
+    for (let now = 0; now < cut; now += 250) { night.tick(now, { engine: left.length ? ORDER.indexOf(left[0][0]) : ORDER.length }); spent += 250; if (left.length && spent >= left[0][1]) { left = left.slice(1); spent = 0; } }
+    const kept = JSON.parse(JSON.stringify(night.keep()));
+    const rest = watch({ calls: left, night: createNight({ ...kept, own: null, now: 1_000_000 }), from: 1_000_000 });
+    assert.ok(cut + rest.at(-1)[1] >= whole, String(cut));
+    assert.ok(!rest.some(([line]) => ORDER.indexOf(line) !== -1 && ORDER.indexOf(line) < kept.at), 'no part is played again');
+  }
+});
+
+test('a player who is out may skip the parts, and then sees only that the night goes on', () => {
+  const skipped = watch({ calls: FULL, fast: (now) => now >= 5000 });
+  assert.deepEqual(skipped.map(([line]) => line), ['guard', 'going on', 'dawn']);
+  assert.equal(skipped.at(-1)[1], FULL.reduce((n, [, ms]) => n + ms, 0) - 250);
+});
+
+test('the parts are as long as real answers take: a default at first, then this match\'s own public answers; the board sets the wolves\' part, not who is alive', () => {
+  assert.equal(paceOf([]), CALL_MS);
+  assert.equal(paceOf([9000, 9000]), CALL_MS, 'too few to go by');
+  assert.equal(paceOf(Array(8).fill(9000)), 9000);
+  assert.ok(paceOf(Array(8).fill(400)) >= 5000 && paceOf(Array(8).fill(300_000)) <= 30_000, 'a stuck line does not make nights endless');
+  const of = (step, p) => p.find((x) => x.step === step).ms;
+  assert.equal(of('wolves', plan), 4 * of('guard', plan));
+  const all = CALL_MS * (3 + 4);
+  assert.ok(total > all && total < all * 1.5);
+  const drawn = Array.from({ length: 50 }, () => of('witch', planNight({ order: ORDER, wolves: 4, pace: CALL_MS, random: Math.random })));
+  assert.ok(new Set(drawn).size > 20 && Math.min(...drawn) >= CALL_MS * 0.9, 'no two nights alike');
+});
