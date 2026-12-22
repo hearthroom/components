@@ -662,6 +662,34 @@ test('a seat answers every step with the one move tool: text past a limit is cut
   assert.equal(LIMITS.speech, LIMITS.playerSpeech);
 });
 
+// In a match on 2026-12-22 one wolf answered six times in a row with a seat to attack and no
+// action, and each answer was refused and charged. Only the witch has more than one action.
+test('a night answer may leave the action out when the role has only one; the witch must still say which', () => {
+  const g = fresh('no-action');
+  deal(g, 12, 'advanced', 'villager');
+  const seen = {};
+  for (let i = 0; i < 40 && g.state.phase === 'night'; i++) {
+    const s = g.state;
+    const seat = current(s).seat;
+    const step = s.night.step;
+    const target = aliveIds(s).find((id) => id !== seat && !isWolf(s.secret.roles[id]));
+    ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
+    const answer = { kind: 'night', target, note: '' };
+    if (step === 'witch') {
+      const refused = g.dispatch('move', answer, { source: 'model' });
+      assert.equal(refused.ok, false);
+      assert.match(refused.error, /call move again with kind "night" and action/);
+      ok(g.dispatch('move', { ...answer, action: 'pass', target: 'none' }, { source: 'model' }));
+    } else {
+      ok(g.dispatch('move', answer, { source: 'model' }));
+      if (step === 'wolves') assert.equal(g.state.secret.picks[seat] ?? target, target);
+      if (step === 'seer') assert.equal(g.state.secret.checks.at(-1).target, target);
+    }
+    seen[step] = true;
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ['guard', 'seer', 'witch', 'wolves']);
+});
+
 test('fallback speak_auto marks pass events as auto while a silent model speech does not', () => {
   const g = fresh('pass-auto');
   deal(g, 6, 'easy', 'villager');
