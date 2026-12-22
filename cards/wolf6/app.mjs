@@ -489,7 +489,7 @@ export async function play(sdk, manifest) {
     if (savesBusy) return;
     if (inFlight()) { savesNote = w('saves.busy'); mark(); return; }
     savesBusy = true; savesNote = ''; mark();
-    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'slot_busy' ? 'saves.busy' : 'saves.failed'); }
+    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(['slot_busy', 'BUSY'].includes(e?.code) ? 'saves.busy' : 'saves.failed'); }
     savesBusy = false; mark();
   }
   async function deleteSave(key) {
