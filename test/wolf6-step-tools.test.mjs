@@ -44,10 +44,10 @@ function play(g, stop, pick = () => ({})) {
 test('every tool holds only its step\'s fields and requires them all, but for blowing up', () => {
   const fields = Object.fromEntries(Object.entries(SEAT_TOOLS).map(([k, t]) => [k, Object.keys(t.schema.properties).sort().join()]));
   assert.deepEqual(fields, {
-    night_guard: 'note,target', night_wolves: 'note,packChat,target', night_seer: 'note,target', night_witch: 'action,note,target',
-    sheriff_run: 'campaign,note', sheriff_withdraw: 'campaign,note',
-    table_speech: 'check,claim,note,result,speech,suspect', wolf_speech: 'check,claim,explode,note,result,speech,suspect', last_words_shot: 'check,claim,note,result,shoot,speech,suspect',
-    cast_vote: 'reason,target', pick_seat: 'note,target',
+    night_guard: 'privateNote,target', night_wolves: 'packChat,privateNote,target', night_seer: 'privateNote,target', night_witch: 'action,privateNote,target',
+    sheriff_run: 'campaign,privateNote', sheriff_withdraw: 'campaign,privateNote',
+    table_speech: 'checkResult,checkSeat,claimRole,privateNote,speech,suspect', wolf_speech: 'checkResult,checkSeat,claimRole,explode,privateNote,speech,suspect', last_words_shot: 'checkResult,checkSeat,claimRole,privateNote,shootSeat,speech,suspect',
+    cast_vote: 'privateReason,target', pick_seat: 'privateNote,target',
   });
   for (const [name, t] of Object.entries(SEAT_TOOLS)) {
     assert.deepEqual([...t.schema.required].sort(), Object.keys(t.schema.properties).filter((k) => k !== 'explode').sort(), name);
@@ -83,6 +83,28 @@ test('each step asks for its own tool through the seat\'s own context', () => {
   }
   assert.equal(stepInfo('advisor'), null);
   assert.deepEqual([...seen].sort(), Object.keys(SEAT_TOOLS).sort());
+});
+
+// Three ways models answered the old single tool in a real match.
+test('a speech written into the private note is refused and never read out; so is an answer sent as text', () => {
+  const byName = (o) => Object.keys(o).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  for (const [name, t] of Object.entries(SEAT_TOOLS)) {
+    const order = byName(t.schema.properties); const first = { sheriff_run: 'campaign', sheriff_withdraw: 'campaign', night_witch: 'action' }[name] ?? ('speech' in t.schema.properties ? 'speech' : 'target');
+    assert.equal(order[0], first, `${name}: the model answers first`); assert.match(order.at(-1), /^private/, `${name}: and keeps its private words for last`);
+    assert.ok(Object.values(t.schema.properties).every((p) => p.type === 'string' || p.type === 'boolean'), `${name} is flat`);
+  }
+  const g = start('misplaced'); const said = 'I am a wolf and seat 9 is with me. Table, vote seat 5 today.';
+  for (const [kind, bad] of [['speak', { privateNote: said, suspect: 'seat_5' }], ['speak', { privateNote: said }], ['speak', { speech: '', privateNote: said }], ['vote', JSON.stringify({ target: 'seat_9', privateReason: said })], ['vote', { target: 'seat_9' }]]) {
+    play(g, (s) => current(s).kind === kind && current(s).seat !== s.human);
+    const { seat } = current(g.state); const name = toolFor(g.state);
+    if (g.state.table.activeSeat !== seat) ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
+    const before = JSON.stringify(g.state);
+    const args = typeof bad === 'string' || kind === 'vote' || !('speech' in bad) ? bad : { ...answer(name), ...bad };
+    const r = g.dispatch(name, args, { source: 'model' });
+    assert.equal(r.ok, false, JSON.stringify(bad)); assert.equal(JSON.stringify(g.state), before, 'nothing is kept of it');
+    ok(g.dispatch(name, answer(name, kind === 'speak' ? { speech: 'My turn.' } : {}), { source: 'model' }));
+  }
+  assert.ok(!JSON.stringify(g.state.table.events).includes(said));
 });
 
 test('a tool that is not this step\'s is refused, and so is one from the player', () => {
@@ -186,7 +208,7 @@ test('an AI seat\'s shot never costs the table a turn of its own by day: it goes
         // Nothing the page or another seat reads says that a shot is being asked for.
         if (night) assert.deepEqual(def.project(s), def.project({ ...s, secret: { ...s.secret, shot: null } }));
         due = { seat: a.seat, target: target === 'none' ? null : target, seq: since, night };
-        return night ? { target } : { speech: 'My last words.', shoot: target };
+        return night ? { target } : { speech: 'My last words.', shootSeat: target };
       }
       if (name === 'night_wolves' && s.day > 1) { const hunter = aliveIds(s).find((id) => s.secret.roles[id] === 'hunter'); return hunter && n % 4 < 2 ? { target: hunter } : {}; }
       if (name === 'night_witch' && s.day === 1 && n % 4 === 3) { const hunter = aliveIds(s).find((id) => s.secret.roles[id] === 'hunter'); return hunter && hunter !== a.seat ? { action: 'poison', target: hunter } : {}; }

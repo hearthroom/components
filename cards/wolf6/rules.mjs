@@ -89,11 +89,11 @@ const num = (id) => ALL_SEATS.indexOf(id) + 1;
 const seatOf = (v) => (ALL_SEATS.includes(v) ? v : null);
 // What a speech openly claims, as the page tags it: a role, and a check on another seat in play.
 function claimOf(s, actor, args) {
-  const role = CLAIMS.includes(args.claim) ? args.claim : null;
-  const seat = seatOf(args.check);
-  const check = seat && seat !== actor && s.seats.includes(seat) && ['wolf', 'good'].includes(args.result) ? seat : null;
+  const role = CLAIMS.includes(args.claimRole) ? args.claimRole : null;
+  const seat = seatOf(args.checkSeat);
+  const check = seat && seat !== actor && s.seats.includes(seat) && ['wolf', 'good'].includes(args.checkResult) ? seat : null;
   if (!role && !check) return null;
-  return { ...(role ? { role } : {}), ...(check ? { seat: check, result: args.result } : {}) };
+  return { ...(role ? { role } : {}), ...(check ? { seat: check, result: args.checkResult } : {}) };
 }
 const label = (id) => `Seat ${num(id)}`;
 const seatList = { type: 'string', enum: [...ALL_SEATS, 'none'] };
@@ -147,31 +147,31 @@ export function autoMove(s) {
   const alive = aliveIds(s);
   const role = s.secret.roles[a.seat];
   const turn = s.table.nextSeq;
-  if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', claim: 'none', check: 'none', result: 'none', note: '' } };
+  if (a.kind === 'speak') return { name: 'speak_auto', args: { speech: '', suspect: 'none', claimRole: 'none', checkSeat: 'none', checkResult: 'none', privateNote: '' } };
   if (a.kind === 'run') {
     const runs = a.why === 'run' && (role === 'seer' || (num(a.seat) + turn) % 3 === 0);
-    return { name: 'run_auto', args: { campaign: runs ? 'run' : 'stay', note: '' } };
+    return { name: 'run_auto', args: { campaign: runs ? 'run' : 'stay', privateNote: '' } };
   }
-  if (a.kind === 'vote') return { name: 'vote_auto', args: { target: 'none', reason: '' } };
+  if (a.kind === 'vote') return { name: 'vote_auto', args: { target: 'none', privateReason: '' } };
   if (a.kind === 'choose') {
     if (a.why === 'claw') {
       const prey = chooseOptions(s, a.seat, a.why).filter((id) => !isWolf(s.secret.roles[id]));
-      return { name: 'choose_auto', args: { target: prey.length ? prey[turn % prey.length] : 'none', note: '' } };
+      return { name: 'choose_auto', args: { target: prey.length ? prey[turn % prey.length] : 'none', privateNote: '' } };
     }
-    return { name: 'choose_auto', args: { target: 'none', note: '' } };
+    return { name: 'choose_auto', args: { target: 'none', privateNote: '' } };
   }
   const step = s.night.step;
   if (step === 'wolves') {
     const prey = alive.filter((id) => !isWolf(s.secret.roles[id]));
-    return { name: 'night_auto', args: { target: prey[turn % prey.length], packChat: '', note: '' } };
+    return { name: 'night_auto', args: { target: prey[turn % prey.length], packChat: '', privateNote: '' } };
   }
   if (step === 'seer' && role === 'seer') {
     const seen = new Set(s.secret.checks.map((c) => c.target));
     const open = alive.filter((id) => id !== a.seat && !seen.has(id));
     const pick = open.length ? open : alive.filter((id) => id !== a.seat);
-    return { name: 'night_auto', args: { target: pick[turn % pick.length], note: '' } };
+    return { name: 'night_auto', args: { target: pick[turn % pick.length], privateNote: '' } };
   }
-  return { name: 'night_auto', args: { action: 'pass', target: 'none', note: '' } };
+  return { name: 'night_auto', args: { action: 'pass', target: 'none', privateNote: '' } };
 }
 
 /** The player's one-line title for the match. suspect: the seat the player marked as a wolf, if any. */
@@ -203,33 +203,37 @@ export function bestThought(s) {
 // tool for every step, models left out the fields that step needed or filled in another's. Seats are
 // named the way the table record names them. The schema carries no length cap: text past a limit is
 // cut with an ellipsis (fit), never refused, as a refused answer is still paid for.
+// The platform hands a tool's fields to the model shortest name first, then by letter, whatever order
+// they are written in here, so the names are what puts the answer itself first (the speech, the seat)
+// and what is private last. With a private field named note, the shortest, models put the whole speech
+// in it and called that their answer.
 const answerTool = (description, properties, optional) => ({ description, schema: { type: 'object', additionalProperties: false, required: Object.keys(properties).filter((k) => k !== optional), properties } });
 const text = { type: 'string' };
 const anySeat = { type: 'string', enum: ALL_SEATS };
 const oneOf = (...words) => ({ type: 'string', enum: words });
-const SPEECH = 'speech: what the whole table hears. suspect: the seat you point at. claim: the role your speech says you have, true or not. check, result: the seer check your speech announces. none where it has none.';
-const SPEECH_FIELDS = { speech: text, suspect: seatList, claim: oneOf(...CLAIMS, 'none'), check: seatList, result: oneOf('wolf', 'good', 'none') };
+const SPEECH = 'speech: what the whole table hears. suspect: the seat you point at. claimRole: the role your speech says you have, true or not. checkSeat, checkResult: the seer check your speech announces. none where it has none.';
+const SPEECH_FIELDS = { speech: text, suspect: seatList, claimRole: oneOf(...CLAIMS, 'none'), checkSeat: seatList, checkResult: oneOf('wolf', 'good', 'none') };
 export const SEAT_TOOLS = {
-  night_guard: answerTool('Protect one of options tonight, or none.', { target: seatList, note: text }),
-  night_wolves: answerTool('Attack one of options tonight. packChat: a line only your packmates read, or empty.', { target: anySeat, packChat: text, note: text }),
-  night_seer: answerTool('Check one of options tonight.', { target: anySeat, note: text }),
-  night_witch: answerTool('Save or poison target tonight, or pass with none.', { action: oneOf('save', 'poison', 'pass'), target: seatList, note: text }),
-  sheriff_run: answerTool('Run for sheriff, or stay out.', { campaign: oneOf(...RUN_CHOICES.run), note: text }),
-  sheriff_withdraw: answerTool('Stay in the sheriff race, or withdraw.', { campaign: oneOf(...RUN_CHOICES.withdraw), note: text }),
-  table_speech: answerTool(`Speak to the table. ${SPEECH}`, { ...SPEECH_FIELDS, note: text }),
-  wolf_speech: answerTool('Speak to the table, with the fields of table_speech. explode: true reveals you as a wolf and ends the day at once; leave it out otherwise.', { ...SPEECH_FIELDS, explode: { type: 'boolean' }, note: text }, 'explode'),
-  last_words_shot: answerTool('Your last words, with the fields of table_speech, and your shot. shoot: one of options, who goes out as soon as you have spoken, or none to hold the shot.', { ...SPEECH_FIELDS, shoot: seatList, note: text }),
-  cast_vote: answerTool('Vote for one of candidates, or none to abstain.', { target: seatList, reason: text }),
-  pick_seat: answerTool('Pick one of options for why: whom you shoot, hand the badge to, or claw. none holds the shot or tears up the badge.', { target: seatList, note: text }),
+  night_guard: answerTool('Protect one of options tonight, or none.', { target: seatList, privateNote: text }),
+  night_wolves: answerTool('Attack one of options tonight. packChat: a line only your packmates read, or empty.', { target: anySeat, packChat: text, privateNote: text }),
+  night_seer: answerTool('Check one of options tonight.', { target: anySeat, privateNote: text }),
+  night_witch: answerTool('Save or poison target tonight, or pass with none.', { action: oneOf('save', 'poison', 'pass'), target: seatList, privateNote: text }),
+  sheriff_run: answerTool('Run for sheriff, or stay out.', { campaign: oneOf(...RUN_CHOICES.run), privateNote: text }),
+  sheriff_withdraw: answerTool('Stay in the sheriff race, or withdraw.', { campaign: oneOf(...RUN_CHOICES.withdraw), privateNote: text }),
+  table_speech: answerTool(`Speak to the table. ${SPEECH}`, { ...SPEECH_FIELDS, privateNote: text }),
+  wolf_speech: answerTool('Speak to the table, with the fields of table_speech. explode: true reveals you as a wolf and ends the day at once; leave it out otherwise.', { ...SPEECH_FIELDS, explode: { type: 'boolean' }, privateNote: text }, 'explode'),
+  last_words_shot: answerTool('Your last words, with the fields of table_speech, and your shot. shootSeat: one of options, who goes out as soon as you have spoken, or none to hold the shot.', { ...SPEECH_FIELDS, shootSeat: seatList, privateNote: text }),
+  cast_vote: answerTool('Vote for one of candidates, or none to abstain.', { target: seatList, privateReason: text }),
+  pick_seat: answerTool('Pick one of options for why: whom you shoot, hand the badge to, or claw. none holds the shot or tears up the badge.', { target: seatList, privateNote: text }),
 };
 // The task each tool answers, and the step of the night or the round of the election it is for.
 const STEP_TASK = { night_guard: 'night', night_wolves: 'night', night_seer: 'night', night_witch: 'night', sheriff_run: 'run', sheriff_withdraw: 'run',
   table_speech: 'speak', wolf_speech: 'speak', last_words_shot: 'speak', cast_vote: 'vote', pick_seat: 'choose' };
 // What the rule-book move of each task may carry.
 const AUTO_SCHEMA = Object.fromEntries(Object.entries({
-  night: { action: oneOf('pass'), target: seatList, packChat: text, note: text },
-  run: { campaign: oneOf(...RUN_CHOICES.run), note: text },
-  speak: { ...SPEECH_FIELDS, note: text }, vote: { target: seatList, reason: text }, choose: { target: seatList, note: text },
+  night: { action: oneOf('pass'), target: seatList, packChat: text, privateNote: text },
+  run: { campaign: oneOf(...RUN_CHOICES.run), privateNote: text },
+  speak: { ...SPEECH_FIELDS, privateNote: text }, vote: { target: seatList, privateReason: text }, choose: { target: seatList, privateNote: text },
 }).map(([task, properties]) => [task, { type: 'object', additionalProperties: false, properties }]));
 const NIGHT_TOOL = { guard: 'night_guard', wolves: 'night_wolves', witch: 'night_witch', seer: 'night_seer' };
 // A living wolf may explode on its own speaking turn by day, last words excepted.
@@ -267,7 +271,7 @@ export function fit(text, n) {
   const chars = Array.from(String(text ?? '').trim());
   return chars.length <= n ? chars.join('') : `${chars.slice(0, n - 1).join('')}…`;
 }
-const LENGTH = { packChat: LIMITS.say, speech: LIMITS.speech, reason: LIMITS.reason, note: LIMITS.note };
+const LENGTH = { packChat: LIMITS.say, speech: LIMITS.speech, privateReason: LIMITS.reason, privateNote: LIMITS.note };
 const fitAnswer = (args, why) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k,
   k === 'speech' && (why === 'campaign' || why === 'sheriffpk') ? fit(v, LIMITS.campaign) : LENGTH[k] ? fit(v, LENGTH[k]) : v]));
 // The optional advisor: its own context, reading only what the player's seat can see.
@@ -839,18 +843,18 @@ export function makeWolf(T) {
         const use = s.night.step === 'witch' ? args.action : null;
         const line = s.night.step === 'wolves' ? args.packChat : '';
         nightMove(s, t, actor, use, target, rng, false, line);
-        if (args.note) t.pushThought(actor, { round: s.day, phase: 'night', text: args.note, target });
+        if (args.privateNote) t.pushThought(actor, { round: s.day, phase: 'night', text: args.privateNote, target });
         t.endSeatTurn({ advanceCursor: model });
         afterNightMove(s, t, rng);
         return [{ type: 'night:acted' }];
       }
       if (kind === 'speak') {
-        speakMove(s, t, actor, args.speech.trim(), seatOf(args.suspect), args.note, !model, claimOf(s, actor, args));
+        speakMove(s, t, actor, args.speech.trim(), seatOf(args.suspect), args.privateNote, !model, claimOf(s, actor, args));
         t.endSeatTurn({ advanceCursor: model });
         if (model && args.explode === true && canExplode(s, actor)) explode(s, t, actor, rng);
         else {
           if (model && shotNext(s, actor)) {
-            const target = seatOf(args.shoot);
+            const target = seatOf(args.shootSeat);
             s.queue[0] = { do: 'shot', seat: actor, target: chooseOptions(s, actor, 'shoot').includes(target) ? target : null };
           }
           afterSpeak(s, t, rng);
@@ -858,7 +862,7 @@ export function makeWolf(T) {
         return [{ type: 'speech', seat: actor }];
       }
       if (kind === 'run') {
-        if (args.note) t.pushThought(actor, { round: s.day, phase: 'campaign', text: args.note });
+        if (args.privateNote) t.pushThought(actor, { round: s.day, phase: 'campaign', text: args.privateNote });
         t.endSeatTurn({ advanceCursor: model });
         runMove(s, t, actor, args.campaign, rng);
         return [{ type: 'run' }];
@@ -867,14 +871,14 @@ export function makeWolf(T) {
         const { why } = current(s);
         const allowed = chooseOptions(s, actor, why);
         const pick = T.validateSeatTarget(seatOf(args.target), allowed, { allowAbstain: why !== 'claw', fallback: why === 'claw' ? 'first' : 'abstain', rng }).target ?? null;
-        if (args.note) t.pushThought(actor, { round: s.day, phase: why, text: args.note, target: pick });
+        if (args.privateNote) t.pushThought(actor, { round: s.day, phase: why, text: args.privateNote, target: pick });
         t.endSeatTurn({ advanceCursor: model });
         chooseMove(s, t, actor, pick, rng);
         return [{ type: 'chose', seat: actor }];
       }
       const allowed = s.step.cands.filter((id) => id !== actor);
       const target = T.validateSeatTarget(seatOf(args.target), allowed, { allowAbstain: true, fallback: 'abstain', rng }).target ?? null;
-      voteMove(s, actor, target, args.reason);
+      voteMove(s, actor, target, args.privateReason);
       t.endSeatTurn({ advanceCursor: model });
       afterVote(s, t, rng);
       return [{ type: 'voted', seat: actor }];
@@ -906,6 +910,7 @@ export function makeWolf(T) {
       const base = aiValidate(STEP_TASK[name])(s);
       if (base) return base;
       if (toolFor(s) !== name) return `This turn calls ${toolFor(s)}.`;
+      if ('speech' in args && !args.speech.trim()) return 'speech was empty: it is what the table hears.';
       const options = mustPick(s, current(s));
       return options && !options.includes(args.target) ? `target must be one of ${options.join(', ')}.` : null;
     },

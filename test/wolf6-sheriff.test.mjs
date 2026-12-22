@@ -36,7 +36,7 @@ function play(g, stop, { run = [], withdraw = [], vote = () => 'none', kill, see
     ok(g.dispatch('begin_turn', { seatId: me }, { source: 'system' }));
     const answer = a.kind === 'run' ? { campaign: choice } : a.kind === 'speak' ? { speech: `Words of ${me}.` } : a.kind === 'vote' ? { target: vote(s, me) }
       : a.kind === 'night' && a.why === 'wolves' && kill ? { target: kill } : null;
-    if (answer) { ok(reply(g, { note: NOTE, ...answer })); continue; }
+    if (answer) { ok(reply(g, { privateNote: NOTE, ...answer })); continue; }
     const m = autoMove(s);
     ok(g.dispatch(m.name, m.args, { source: 'system' }));
   }
