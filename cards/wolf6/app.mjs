@@ -631,7 +631,12 @@ export async function play(sdk, manifest, load) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = WHY.includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking, checked, reconnect, line: line && { model: line.name }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+      checking, checked, reconnect, line: line && { model: line.name }, unsaved: unsavedOf(st), switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+  }
+  function unsavedOf({ unsaved: u }) {
+    if (!u) return null;
+    const t = TURN_TEXT[turnLocale(lang)];
+    return { full: u.reason === 'full', text: t[`unsaved_${u.reason}`], again: u.saving ? t.saving : t.saveAgain, saving: Boolean(u.saving) };
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.
@@ -796,7 +801,7 @@ export async function play(sdk, manifest, load) {
     sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
-    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
+    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, saveagain() { void turnUx.saveAgain().catch(() => {}); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },

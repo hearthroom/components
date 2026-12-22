@@ -13,10 +13,12 @@ export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_f
  *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
  *   line: the seat was switched off a line out of service that other seats use too; { model } is
  *   what it was switched to, '' for the chat's own
+ *   unsaved: the last turn counts and is not saved yet: { full, text, again, saving } in the
+ *   component's words. It holds nothing, so any trouble that does is told first.
  *   out: the player watches, checking: a check is running, checked: it came back with nothing,
  *   why: the component's sentence for trouble of its own kind (WHY)
  * @returns null or { info, title, body, more, code, main, side, own, act }
- *   main / side: [action, text key]; own: the bar carries its own button even beside a page's
+ *   main / side: [action, text key], or [action, '', the component's own word, disabled]; own: the bar carries its own button even beside a page's
  */
 export function statusOf(x, w) {
   const { turn, night, out } = x;
@@ -75,6 +77,11 @@ export function statusOf(x, w) {
     const bad = turn.error?.key === 'ai_bad_action';
     return row({ title: w(x.speech ? (bad ? 'status.bad.title' : 'status.failed.title') : bad ? 'status.stepBad.title' : 'status.step.title', { seat }), body, main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code,
       more: bad ? w('status.bad.more') : free ? w('status.failed.moreFree') : w('status.failed.more', { seat }) });
+  }
+  // Before the slow and the switched notices: closing the page now would lose the turn.
+  if (x.unsaved) {
+    const again = ['saveagain', '', x.unsaved.again, x.unsaved.saving];
+    return row({ info: true, own: true, title: x.unsaved.text, body: '', main: x.unsaved.full ? ['saves', 'error.viewSaves'] : again, side: x.unsaved.full ? again : null });
   }
   if (x.idle > 60) return row({ title: w('status.stuck.title'), body: w('status.stuck.body'), code: 'WF-STALLED' });
   if (x.reconnect) return row({ info: true, title: w('status.reconnect.title'), body: w('status.reconnect.body') });

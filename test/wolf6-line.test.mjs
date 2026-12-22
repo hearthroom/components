@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sameLine, heldLabels } from '../cards/wolf6/line.mjs';
 import { statusOf, holds } from '../cards/wolf6/status.mjs';
+import { barOf } from '../cards/wolf6/view.mjs';
 import { TEXT } from '../cards/wolf6/text.mjs';
 
 const seat = (ctx, modelId, x = {}) => ({ ctx, modelId, label: modelId ?? '', dead: false, ...x });
@@ -62,4 +63,16 @@ test('a step with no seat left to answer is not put on the player or on the nigh
   assert.equal(statusOf({ turn, seat: 0, checking: true }, w).title, '正在確認這一步');
   assert.equal(statusOf({ turn, seat: 5 }, w).title, '還不確定5號答完了沒有');
   assert.equal(statusOf({ turn, seat: 0, night: true, checking: true }, w).title, '正在確認夜晚的這一步');
+});
+
+test('a turn not saved yet is told without holding the match, and after what does hold it', () => {
+  const unsaved = { full: false, text: '進度還沒存起來', again: '再存一次', saving: false };
+  const b = statusOf({ turn: { status: 'running' }, seat: 3, waited: 60, unsaved }, w);
+  assert.equal(b.title, unsaved.text); assert.equal(holds(b), false);
+  assert.match(barOf(b, { w }, { beside: true, open: false }), /data-a="saveagain" >再存一次</);
+  assert.match(barOf(statusOf({ turn: { status: 'running' }, unsaved: { ...unsaved, saving: true, again: '正在存檔' } }, w), { w }, {}), /data-a="saveagain" disabled>正在存檔</);
+  const full = statusOf({ turn: { status: 'running' }, night: true, unsaved: { ...unsaved, full: true } }, w);
+  assert.deepEqual([full.main[0], full.side[0]], ['saves', 'saveagain']);
+  const turn = { status: 'failed_uncharged', charge: 'none', canRetry: true, error: { code: 'X' } };
+  assert.equal(statusOf({ turn, seat: 3, unsaved }, w).main[0], 'retry');
 });
