@@ -285,7 +285,7 @@ export function headOf(m, cur) {
   if (m.talk) return progress(m);
   const a = v === 'setup' || v === 'role' ? w('top.title') : w(m.night ? 'top.night' : 'top.day', { day: m.page.e?.round ?? m.day });
   if (cur.head) return [a, cur.head];
-  const key = { setup: 'phaseSetup', role: 'phaseRole', end: 'phaseEnd', vote: 'phaseVote', voting: 'phaseVoting', result: 'phaseVoteResult', dawn: 'phaseDawn', ask: 'phaseSheriff', askwait: 'phaseSheriff', cands: 'phaseSheriff', withdrawn: 'phaseSheriff', event: 'phaseAfter', compose: 'yourTurn' }[v]
+  const key = { setup: 'phaseSetup', role: 'phaseRole', end: 'phaseEnd', vote: 'phaseVote', voting: 'phaseVoting', result: 'phaseVoteResult', dawn: 'phaseDawn', ask: 'phaseSheriff', askwait: 'phaseSheriff', cands: 'phaseSheriff', withdrawn: 'phaseSheriff', event: 'phaseAfter', wait: 'phaseAfter', compose: 'yourTurn' }[v]
     ?? (v === 'night' && !cur.pick ? 'phaseNight' : 'phaseAction');
   return [a, w('top.' + key)];
 }

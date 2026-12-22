@@ -19,9 +19,9 @@ export function readSaveName(label) {
   return { players: n, level, role, seat: me, day: d, when, state };
 }
 
-/** What a whole match may need. A twelve-seat match measured on 2026-12-22 stored at most 93 KB by
- * day 7 with full speeches and a death a night. */
-export const ROOM_FOR_A_MATCH = 100 * 1024;
+/** What a whole match may need. A long twelve-seat match with every speech at its limit takes up to
+ * 268 KB while a turn is being written, when the old copy and the new one are both kept. */
+export const ROOM_FOR_A_MATCH = 270 * 1024;
 /** Whether the store may not hold this match to its end. rows: game.slots.list(), key: the slot
  * being played (null before it has one), total: the store's bytes, null when the host does not say. */
 export const lowRoom = (rows, key, total) => Number.isFinite(total) && total - rows.reduce((a, r) => a + (r.key === key ? 0 : r.bytes ?? 0), 0) < ROOM_FOR_A_MATCH;

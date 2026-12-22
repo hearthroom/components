@@ -456,7 +456,7 @@ export async function play(sdk, manifest, load) {
     await turnUx.switchModel();
     if (!switchedModel || !wasHeld || my !== gen) return;
     const to = rosterSeat(ctx)?.modelId ?? null, others = down ? sameLine(before, ctx, from, to) : null;
-    if (others) { line = { ctx, to, others, secret, held: secret ? [] : heldLabels(before, ctx) }; mark(); return; }
+    if (others) { line = { ctx, to, name: to ? fullName(rosterSeat(ctx)) : '', others, secret, held: secret ? [] : heldLabels(before, ctx) }; mark(); return; }
     await goOn(ctx);
   }
   async function goOn(ctx) {
@@ -537,7 +537,8 @@ export async function play(sdk, manifest, load) {
     // resume() and newGame() end it; so does a page that takes over, and a limit, so it cannot stay.
     if (moving && (barrier.blocked || barrier.restoreOffered || game.locked || now - moving > 20000)) { moving = 0; mark(); }
   }
-  sdk.on('conversation:switch', () => { if (started) { moving = Date.now(); mark(); } });
+  // A save picked in the chat left behind is not asked about in this one.
+  sdk.on('conversation:switch', () => { if (started) { moving = Date.now(); if (ui.sheet?.k === 'saves') ui.sheet = null; mark(); } });
   const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
@@ -630,7 +631,7 @@ export async function play(sdk, manifest, load) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = WHY.includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking, checked, reconnect, line: Boolean(line), switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+      checking, checked, reconnect, line: line && { model: line.name }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.
@@ -834,7 +835,7 @@ export async function play(sdk, manifest, load) {
     ff() { if (night) fast = 'dawn'; else { fast = 'vote'; skipFrom = p.seen; } mark(); },
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
-    again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; newGame(); },
+    again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void freshGame(); },
     model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
     leave() { exit.click(); },
     fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
@@ -851,7 +852,7 @@ export async function play(sdk, manifest, load) {
           ui.sheet = { k: 'saves', del: true };
           return w('saves.fullFirst');
         }
-        if (!newGame()) { ui.sheet = { k: 'saves' }; return w('saves.copied'); }
+        if (!(await newGame())) { ui.sheet = { k: 'saves' }; return w('saves.copied'); }
         toast(w('saves.copied'));
       });
     },
@@ -862,11 +863,19 @@ export async function play(sdk, manifest, load) {
     },
   };
   const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
-  function newGame() {
-    if (inFlight() || game.save.startNew(seed()) === false) return false;
+  let starting = false;
+  // The player's own new game: it is there once it is written, so a page that closes or a chat that
+  // changes in between never meets half of one.
+  async function newGame() {
+    if (starting || inFlight()) return false;
+    starting = true;
+    try { if (game.slots) await game.slots.startNew({ seed: seed() }); else if (game.save.startNew(seed()) === false) return false; }
+    catch (e) { console.warn('A new game did not start', e?.code || e?.message || e); return false; }
+    finally { starting = false; }
     line = null; moving = 0; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
     return true;
   }
+  const freshGame = async () => { if (!starting && !(await newGame())) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); };
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
     const b = e.target.closest('[data-a]');
@@ -917,7 +926,7 @@ export async function play(sdk, manifest, load) {
   const putAway = () => { ta.blur(); booted = false; stopClock(); gen++; };
   const barrier = createBarrier({ sdk, game, root, needs: [],
     mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); },
-    unmount: putAway, onNewGame: () => { void newGame(); } });
+    unmount: putAway, onNewGame: () => { void freshGame(); } });
   exit = barrier.closeButton();
   sdk.on('stage:close', putAway);
   sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });

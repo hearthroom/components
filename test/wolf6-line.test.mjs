@@ -35,16 +35,18 @@ test('by day a label held from the night moves with the line it names', () => {
 test('the question takes the place of the error and names no seat or number', () => {
   const turn = { status: 'failed_uncharged', charge: 'none', canRetry: true, canSwitchModel: true, error: { code: 'HR-AI-FAILED' } };
   for (const night of [false, true]) {
-    const b = statusOf({ turn, seat: 3, night, line: true }, w);
+    const b = statusOf({ turn, seat: 3, night, line: { model: '曙光' } }, w);
     assert.deepEqual([b.main[0], b.side[0]], ['lineall', 'lineone']);
     assert.equal(holds(b), true);
+    assert.match(b.title, /曙光/);
     assert.doesNotMatch(b.title + b.body, /\d/);
   }
+  assert.match(statusOf({ turn, seat: 3, line: { model: '' } }, w).title, /跟隨聊天模型/);
   assert.equal(statusOf({ turn, seat: 3 }, w).main[0], 'retry');
 });
 
 test('every language has the question', () => {
-  for (const [lang, t] of Object.entries(TEXT)) for (const k of ['line.title', 'line.body', 'line.all', 'line.one', 'line.some']) assert.ok(t[k], `${lang} ${k}`);
+  for (const [lang, t] of Object.entries(TEXT)) for (const k of ['line.title', 'line.titleFollow', 'line.body', 'line.all', 'line.one', 'line.some']) assert.ok(t[k], `${lang} ${k}`);
 });
 
 test('the switched notice goes once another seat is answering', () => {
@@ -52,4 +54,12 @@ test('the switched notice goes once another seat is answering', () => {
   assert.match(at(1), /1號已換模型/);
   assert.doesNotMatch(at(2), /已換模型/);
   assert.match(at(0, { night: true }), /^已換模型/);
+});
+
+test('a step with no seat left to answer is not put on the player or on the night', () => {
+  const turn = { status: 'needs_reconcile', charge: 'unknown', canRecheck: true, error: { code: 'X' } };
+  assert.equal(statusOf({ turn, seat: 0 }, w).title, '還不確定這一步完成了沒有');
+  assert.equal(statusOf({ turn, seat: 0, checking: true }, w).title, '正在確認這一步');
+  assert.equal(statusOf({ turn, seat: 5 }, w).title, '還不確定5號答完了沒有');
+  assert.equal(statusOf({ turn, seat: 0, night: true, checking: true }, w).title, '正在確認夜晚的這一步');
 });
