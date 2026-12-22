@@ -186,7 +186,9 @@ function endOf(m, s) {
   const marked = m.all.find((k) => m.notes.marks[k] === 'w');
   const best = bestThought(s);
   const minds = Object.fromEntries(m.all.map((k) => [k, s.table.events.filter((e) => e.kind === 'thought' && e.speaker === s.seats[k - 1] && e.text).map((e) => ({ d: e.round, night: e.phase === 'night', x: e.text }))]));
-  return { wolf: s.winner === 'wolf', won, reason, title, plain: humanTitle(s, { suspect: marked ? s.seats[marked - 1] : undefined }),
+  const seat = (id) => (id ? s.seats.indexOf(id) + 1 : 0);
+  const nights = (s.log ?? []).map((x) => ({ d: x.night, guard: seat(x.guard), kill: seat(x.kill), saved: Boolean(x.saved), poison: seat(x.poison), check: x.check ? { n: seat(x.check.target), wolf: x.check.wolf } : null, died: x.died.map(seat) }));
+  return { nights, wolf: s.winner === 'wolf', won, reason, title, plain: humanTitle(s, { suspect: marked ? s.seats[marked - 1] : undefined }),
     best: best ? { n: s.seats.indexOf(best.seat) + 1, x: best.text } : null, minds };
 }
 

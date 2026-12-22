@@ -165,3 +165,19 @@ test('trouble a retry cannot mend says its cause and offers only what helps', ()
   // At night a charge would say that somebody was at work.
   assert.equal(of('conflict', { canRetry: true }, true).body, '原因'); assert.equal(of('conflict', { canRetry: true }, true).main[0], 'retry');
 });
+
+test('the last page tells every night: who was guarded, attacked, poisoned and checked, and who went out', () => {
+  let nights = 0, checks = 0;
+  match({ players: 12, level: 'standard', prefer: 'seer', seed: 'recap' }, (s, p) => {
+    if (p.at !== 'live' || s.phase !== 'end') return;
+    const page = draw(s, p); if (page.m.page.v !== 'end') return;
+    const w = page.m.w, no = (id) => w('common.seatNo', { n: s.seats.indexOf(id) + 1 });
+    for (const x of s.log) {
+      nights += 1;
+      if (x.kill) assert.ok(page.html.includes(w('recap.kill', { seat: no(x.kill) })), `night ${x.night} attack`);
+      if (x.check) { checks += 1; assert.ok(page.html.includes(w('recap.check', { seat: no(x.check.target), result: w(x.check.wolf ? 'mark.wolf' : 'mark.good') })), `night ${x.night} check`); }
+      assert.ok(page.html.includes(x.died.length ? w('recap.died', { list: x.died.map(no).join(w('common.listSep')) }) : w('dawn.nobodyOut')), `night ${x.night} result`);
+    }
+  });
+  assert.ok(nights > 0 && checks > 0);
+});

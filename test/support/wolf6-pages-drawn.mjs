@@ -24,7 +24,7 @@ export const uiOf = (s, x = {}) => ({
 export function sound(html, at) {
   const text = String(html);
   for (const bad of ['undefined', 'NaN', '[object', 'null']) assert.ok(!text.includes(bad), `${at}: ${bad} … ${text.slice(Math.max(0, text.indexOf(bad) - 160), text.indexOf(bad) + 60)}`);
-  const key = text.match(/>[^<]*\b(?:read|vote|night|event|error|saves|setup|role|watch|end|menu|dock|pick|common|advisor|records|chain|wait|compose|pad|kb|next|status)\.[a-zA-Z]{3,}[^<]*</);
+  const key = text.match(/>[^<]*\b(?:read|vote|night|event|error|saves|setup|role|watch|end|menu|dock|pick|common|advisor|records|chain|wait|compose|pad|kb|next|status|recap)\.[a-zA-Z]{3,}[^<]*</);
   assert.equal(key, null, `${at}: untranslated ${key?.[0]}`);
   const slot = text.match(/>[^<]*\{[a-zA-Z]+\}[^<]*</);
   assert.equal(slot, null, `${at}: unfilled ${slot?.[0]}`);
