@@ -66,7 +66,7 @@ export async function play(sdk, manifest) {
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
   let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, resumed = null, reconnect = false;
-  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false;
+  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
   let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
@@ -235,7 +235,7 @@ export async function play(sdk, manifest) {
   function tick() {
     if (!booted) return;
     const now = Date.now(), s = s0();
-    onFull();
+    onFull(); link();
     if (!paused && !barrier.blocked && !held()) clock += now - clockAt;
     clockAt = now;
     if (inPlay() && !roleUp) {
@@ -284,6 +284,7 @@ export async function play(sdk, manifest) {
   }
   function deal() {
     if (game.locked || inFlight()) return;
+    if (unlinked) { toast(w('setup.unlinked')); return; }
     // Every slot taken (older versions' saves count too): deleting one comes first.
     const rows = slotRows(), usage = slotUsage(), own = rows.find((x) => x.current);
     if (!own && usage.used >= usage.total) { savesNote = w('saves.fullFirst'); openSheet({ k: 'saves', del: true }); return; }
@@ -485,13 +486,22 @@ export async function play(sdk, manifest) {
     const rows = slotRows(), own = rows.find((x) => x.current)?.key ?? null;
     room.low = inPlay() && rows.some((x) => x.key !== own) && lowRoom(rows, own, sdk.save?.limits?.()?.maxTotalBytes);
   }
+  // The chat did not open (a lost connection): its records cannot be read, so a match of this
+  // chat can be neither found nor stored, though the saves are listed.
+  function offline() { try { const c = sdk.history?.capabilities?.(); return Boolean(c) && !c.available; } catch { return false; } }
+  function link() {
+    const off = started && !inPlay() && offline() && slotRows().some((x) => !x.old && !x.legacy);
+    if (off === unlinked) return;
+    unlinked = off; savesNote = ''; mark();
+    if (!off && !inPlay()) void game.save.restore().catch(() => {});
+  }
   const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
     if (savesBusy) return;
     if (inFlight()) { savesNote = w('saves.busy'); mark(); return; }
-    savesBusy = true; savesNote = ''; mark();
-    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(['slot_busy', 'BUSY'].includes(e?.code) ? 'saves.busy' : 'saves.failed'); }
+    savesBusy = true; savesNote = w('saves.working'); mark();
+    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(['slot_busy', 'BUSY'].includes(e?.code) ? 'saves.busy' : offline() ? 'setup.unlinked' : 'saves.failed'); }
     savesBusy = false; mark();
   }
   async function deleteSave(key) {
@@ -544,7 +554,7 @@ export async function play(sdk, manifest) {
     const role = playing ? s.secret.roles[me()] : null;
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
-      advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated,
+      advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
       ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
       model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
@@ -615,7 +625,7 @@ export async function play(sdk, manifest) {
     fill('lock', game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
     for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(game.locked);
     pad.inert = Boolean(game.locked);
-    paintClock(); keyboard(); paintTyping(); fit(); sliders(); anchor();
+    paintClock(); keyboard(); paintTyping(); clearChip(); fit(); sliders(); anchor();
   }
   let barSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
@@ -671,12 +681,30 @@ export async function play(sdk, manifest) {
     const kept = size.split('x')[0] !== String(W) ? topAt : null, note = document.activeElement?.dataset?.note, el = note ? document.activeElement : null, caret = el ? [el.selectionStart, el.selectionEnd] : null;
     const from = box.sheet.hidden ? box.side : box.sheet, y = from.scrollTop;
     size = `${W}x${H}`;
-    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); fit(); sliders(); }
+    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); clearChip(); fit(); sliders(); }
     const to = box.sheet.hidden ? box.side : box.sheet;
     if (to !== from) to.scrollTop = y;
     if (note) { const i = to.querySelector(`[data-note="${note}"]`); if (i && document.activeElement !== i) { i.focus({ preventScroll: true }); i.setSelectionRange(...caret); } }
     if (kept?.e.isConnected && !root.classList.contains('kb')) { const r = kept.e.getBoundingClientRect(); box.stage.scrollTop += r.top - box.stage.getBoundingClientRect().top - kept.at * (kept.part ? r.height : 1); }
     anchor();
+  }
+  // While an AI answers, the platform lays a chip over the page 97.5 to 133.5px above its bottom
+  // edge, and a card can neither move nor hide it. What would lie under it steps aside: a gap above
+  // the draft box where the box ends below the chip (on a short page the status text moves to the
+  // chip's right instead), or one that stays between the rows and the seats on larger pages.
+  const CHIP = [97.5, 133.5];
+  function clearChip() {
+    const H = root.clientHeight, info = box.status.querySelector('.info'), error = box.status.firstElementChild && !info, acts = box.actions.style.display !== 'none' ? box.actions : null;
+    const was = [pad, box.actions].map((e) => parseFloat(e.style.marginBottom) || 0), want = [0, 0], base = root.getBoundingClientRect().bottom;
+    let over = 0, beside = false;
+    if (inPlay() && !roleUp && !pad.hidden && !cur?.wide && !root.classList.contains('kb') && !(error && H < 700)) {
+      const p = pad.getBoundingClientRect(), last = acts?.getBoundingClientRect(), under = last && last.top >= p.bottom - 1 ? 1 : 0;
+      const push = was[0] + (under ? was[1] : 0), high = base - p.top - push, low = base - (under ? last : p).bottom - was[under], gap = (y) => Math.ceil(CHIP[1] + 4 - y);
+      if (high <= CHIP[0] + 6) { if (gap(high) <= 56 && inFlight()) { beside = H < 620 && Boolean(info); if (!beside) over = gap(high); } } else if (low <= CHIP[0] + 6 && gap(low) <= (H < 600 ? 56 : 72)) want[under] = gap(low);
+    }
+    [pad, box.actions].forEach((e, i) => { if (was[i] !== want[i]) e.style.marginBottom = want[i] ? `${want[i]}px` : ''; });
+    if ((parseFloat(pad.style.marginTop) || 0) !== over) pad.style.marginTop = over ? `${over}px` : '';
+    box.status.classList.toggle('beside', beside);
   }
   let size = '', topAt = null;
   // Where the reader is: the sentence at the top, and how much of it has scrolled away.

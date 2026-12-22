@@ -727,6 +727,8 @@ export const TEXT = {
     "recap.sep": "，",
     "saves.new": "開新局",
     "saves.askNew": "開新局？目前這一局會留在存檔裡，之後可以載入接著玩。",
+    "setup.unlinked": "這個對話沒有連上，上次的牌局暫時讀不到。存檔都還在，請重新整理頁面。",
+    "saves.working": "處理中，請稍候。",
   },
   "zh-Hans": {
     "common.you": "你",
@@ -1454,6 +1456,8 @@ export const TEXT = {
     "recap.sep": "，",
     "saves.new": "开新局",
     "saves.askNew": "开新局？目前这一局会留在存档里，之后可以载入接着玩。",
+    "setup.unlinked": "这个对话没有连上，上次的牌局暂时读不到。存档都还在，请刷新页面。",
+    "saves.working": "处理中，请稍候。",
   },
   "en": {
     "common.you": "You",
@@ -2181,6 +2185,8 @@ export const TEXT = {
     "recap.sep": ". ",
     "saves.new": "New match",
     "saves.askNew": "Start a new match? The current one stays in your saves, and you can load it later to play on.",
+    "setup.unlinked": "This chat didn't connect, so your last match can't be loaded right now. Your saves are safe. Please refresh the page.",
+    "saves.working": "Working on it. One moment.",
   },
   "ja": {
     "common.you": "あなた",
@@ -2908,6 +2914,8 @@ export const TEXT = {
     "recap.sep": "、",
     "saves.new": "新しい対局",
     "saves.askNew": "新しい対局を始めますか？今の対局はセーブに残り、あとで読み込んで続きから遊べます。",
+    "setup.unlinked": "このチャットに接続できず、前回の対局を読み込めません。セーブは残っています。ページを再読み込みしてください。",
+    "saves.working": "処理しています。少しお待ちください。",
   },
   "ko": {
     "common.you": "나",
@@ -3635,5 +3643,7 @@ export const TEXT = {
     "recap.sep": ", ",
     "saves.new": "새 게임",
     "saves.askNew": "새 게임을 시작할까요? 지금 게임은 저장 목록에 남아서 나중에 불러와 이어서 할 수 있어요.",
+    "setup.unlinked": "이 대화에 연결되지 않아 지난 게임을 불러올 수 없어요. 저장은 그대로 있으니 페이지를 새로고침해 주세요.",
+    "saves.working": "처리하고 있어요. 잠시만 기다려 주세요.",
   },
 };

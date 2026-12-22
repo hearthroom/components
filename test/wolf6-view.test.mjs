@@ -229,3 +229,15 @@ test('no style or script tag is written in the card: the platform takes them out
   const dir = new URL('../cards/wolf6/', import.meta.url);
   for (const file of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) assert.doesNotMatch(readFileSync(new URL(file, dir), 'utf8'), /<\/?(style|script)\b/i, file);
 });
+
+test('a chat that did not connect says so before the deal, ahead of the note on old saves', () => {
+  for (const lang of LANGS) {
+    const lobby = createGame(makeWolf(T), { capabilities: () => ({}) }, { seed: 'l' });
+    const page = (x) => draw(lobby.state, startPages(), { lang, ui: { setup: { players: 6, level: 'standard', prefer: 'random', advisor: false }, ...x } }).html;
+    const cue = (x) => page(x).match(/<p class="cue">[^<]*<\/p>/g)?.length ?? 0;
+    assert.equal(cue({}), 0, lang);
+    assert.notEqual(page({ unlinked: true }), page({ updated: true }), lang);
+    assert.equal(page({ unlinked: true, updated: true }), page({ unlinked: true }), lang);
+    assert.equal(cue({ unlinked: true, updated: true }), 1, lang);
+  }
+});
