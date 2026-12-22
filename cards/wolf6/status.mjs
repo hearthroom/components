@@ -11,6 +11,7 @@ export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_f
  *   secret: the step may not be named by day either, speech: the seat was asked to speak,
  *   paused: the player's stop holds, waited: seconds an AI seat has been awaited, sent: a call is
  *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
+ *   line: the seat was switched off a line out of service that other seats use too,
  *   out: the player watches, checking: a check is running, checked: it came back with nothing,
  *   why: the component's sentence for trouble of its own kind (WHY)
  * @returns null or { info, title, body, more, code, main, side, own, act }
@@ -34,6 +35,8 @@ export function statusOf(x, w) {
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
   if (x.saveFull) return row({ own: true, title: w('status.savefull.title'), body: w('status.savefull.body'), main: ['saves', 'error.viewSaves'], code });
   if (x.checking) return row({ info: true, title: night || !no ? w('status.nchecking.title') : w('status.checking.title', { seat: no }), body: w('status.checking.body') });
+  // The seat that stopped has its new model; the others on the line that failed are asked about.
+  if (x.line) return row({ title: w('line.title'), body: w('line.body'), main: ['lineall', 'line.all'], side: ['lineone', 'line.one'] });
   if (x.paused) {
     if (night) return row({ title: w('status.nstopped.title'), body: w('status.nstopped.body'), main: RESUME, side: MODEL, stopped: true });
     return row({ title: w('status.stopped.title'), body: w({ some: 'error.charge.someResume', unknown: 'error.charge.maybeResume' }[charge] ?? 'error.charge.noneResume'),

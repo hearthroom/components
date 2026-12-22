@@ -9,6 +9,7 @@ import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, 
 import { createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
+import { sameLine, heldLabels } from './line.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
@@ -66,7 +67,7 @@ export async function play(sdk, manifest) {
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
   let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, moving = 0, resumed = null, reconnect = false;
-  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false;
+  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false, line = null;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
   let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
@@ -449,12 +450,42 @@ export async function play(sdk, manifest) {
   // The turn component must know of the switch: a step its model cannot play is offered again only
   // after one. The turn goes on once the component is done with it, not from inside its call.
   async function switchModel() {
-    const wasHeld = held() || paused, seat = num(seatOfCtx(failedCtx() ?? s0().ctx[current(s0())?.seat]));
+    const wasHeld = held() || paused, ctx = failedCtx() ?? s0().ctx[current(s0())?.seat], my = gen;
+    const from = rosterSeat(ctx)?.modelId ?? null, before = lineSeats(), down = held() && game.turn.retryable?.()?.reason === 'service_unavailable';
+    const secret = dark() || current(s0())?.kind === 'choose';
     switchedModel = false;
     await turnUx.switchModel();
-    if (!switchedModel || !wasHeld) return;
-    ui.switchedSeat = seat; switched = Date.now();
+    if (!switchedModel || !wasHeld || my !== gen) return;
+    const to = rosterSeat(ctx)?.modelId ?? null, others = down ? sameLine(before, ctx, from, to) : null;
+    if (others) { line = { ctx, to, others, secret, held: secret ? [] : heldLabels(before, ctx) }; mark(); return; }
+    await goOn(ctx);
+  }
+  async function goOn(ctx) {
+    line = null; ui.switchedSeat = num(seatOfCtx(ctx)); switched = Date.now();
     await resumeTurn();
+  }
+  const lineSeats = () => s0().seats.filter((id) => id !== me()).map((id) => { const c = s0().ctx[id]; return { ctx: c, modelId: rosterSeat(c)?.modelId ?? null, label: shownModels[c]?.full ?? '', dead: Boolean(shown?.dead(num(id))), kept: notes.labels[c] !== undefined }; });
+  // The other seats of a line out of service, then on with the seat that stopped.
+  async function switchLine() {
+    if (!line || modelsBusy) return;
+    const { ctx, to, others, held: labels, secret } = line, my = gen;
+    modelsBusy = true; mark();
+    let failed = 0;
+    try {
+      for (const c of others) {
+        // Switched in secret, a seat keeps its old label to the end of the match, as one switched alone does.
+        const hide = secret && notes.labels[c] === undefined;
+        if (hide) notes.labels[c] = shownModels[c] ?? null;
+        const r = await roster.setSeatModel(c, to).catch(() => null);
+        if (my !== gen) return;
+        if (!r?.ok) { failed++; if (hide) delete notes.labels[c]; }
+      }
+    } finally { modelsBusy = false; mark(); }
+    showModels();
+    if (shownModels[ctx]) for (const c of labels) notes.labels[c] = shownModels[ctx];
+    showModels(); saveNotes();
+    if (failed) toast(w('line.some'));
+    await goOn(ctx);
   }
   async function allModels(run) {
     if (modelsBusy) return;
@@ -465,7 +496,7 @@ export async function play(sdk, manifest) {
   // ---- stop, go on, try again, check
   function stop() {
     if (paused || !inPlay() || roleUp) return;
-    paused = true; more = false; turnUx.stop(); mark();
+    paused = true; more = false; line = null; turnUx.stop(); mark();
   }
   async function resumeTurn() {
     paused = false; clockAt = Date.now(); mark();
@@ -600,7 +631,7 @@ export async function play(sdk, manifest) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = WHY.includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking, checked, reconnect, switched: Boolean(switched), resume: resumed }, w);
+      checking, checked, reconnect, line: Boolean(line), switched: Boolean(switched), resume: resumed }, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.
@@ -765,7 +796,7 @@ export async function play(sdk, manifest) {
     sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
-    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, more() { more = !more; mark(); },
+    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
@@ -834,7 +865,7 @@ export async function play(sdk, manifest) {
   const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
   function newGame() {
     if (inFlight() || game.save.startNew(seed()) === false) return false;
-    moving = 0; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
+    line = null; moving = 0; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
     return true;
   }
   root.addEventListener('click', (e) => {
@@ -896,7 +927,7 @@ export async function play(sdk, manifest) {
   // loaded: another save was opened, not the page.
   function resume({ loaded = false } = {}) {
     const s = s0();
-    gen++; moving = 0; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    gen++; line = null; moving = 0; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
     loadNotes(); count();
     // A vote chosen ahead was for the table left behind: this one asks again.
     if (loaded) notes.queued = undefined;
