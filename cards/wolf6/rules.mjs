@@ -248,11 +248,45 @@ export function advisorVars(T, s, { tags = {}, language = 'en' } = {}) {
   });
   return {
     seat: me, role, language, day: s.day, living: aliveIds(s), sheriff: s.sheriff,
-    board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
+    board: { players: s.seats.length, sheriff: hasSheriff(s.n) }, count: countOf(s),
     ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== me && isWolf(s.secret.roles[id])) } : {}),
     ...(role === 'witch' ? { potions: { ...s.secret.potions } } : {}),
     tags, record,
   };
+}
+// What a seat needs to count with, in words: how this board is won, what was dealt, how many
+// live, and whose role the table has shown. In test matches on 2026-12-22 seats took a nine-seat
+// board for one won by numbers and lost track of the wolves: the brief gives the win rule once,
+// as a code. Public facts only. Every past turn's input is replayed to its seat, so each word
+// here is paid for again on every later turn: keep it short.
+export function countOf(s) {
+  const board = boardOf(s.n, s.level);
+  const wolves = WOLF_TEAM.reduce((sum, r) => sum + (board[r] ?? 0), 0);
+  const king = ['wolfking', 'whitewolf'].find((r) => board[r]);
+  const gods = GODS.filter((r) => board[r]);
+  const shown = shownRoles(s, board);
+  return {
+    win: edgeWin(s.n)
+      ? 'wolves win when every god or every villager is out, not on numbers'
+      : 'wolves win once they are at least half of the living seats',
+    dealt: `${wolves} wolves${king ? ` (one ${king})` : ''}, ${gods.length} gods (${gods.join(', ')}), ${board.villager} villager${board.villager === 1 ? '' : 's'}`,
+    living: aliveIds(s).length,
+    ...(shown.length ? { shown: shown.join('; ') } : {}),
+  };
+}
+// The seats whose role a public line has shown: one that exploded, one that took a seat down
+// with it, and one asked for its shot when it went out (it fires, or the table says it does
+// not). Worked out from the match itself, so saves need no new field and the table dropping its
+// oldest events loses nothing. A poisoned hunter is never asked, and that is not said.
+function shownRoles(s, board) {
+  const asking = (seat) => (s.step?.kind === 'choose' && s.step.why === 'shoot' && s.step.seat === seat)
+    || s.queue.some((q) => q.do === 'choose' && q.why === 'shoot' && q.seat === seat);
+  const poisoned = (seat) => s.secret.log.some((x) => x.poison === seat);
+  return s.deaths.flatMap(({ seat, how, day }) => {
+    if (how === 'explode') return [`${seat} is ${s.deaths.some((x) => x.how === 'claw' && x.day === day) ? 'the whitewolf' : 'a wolf'}`];
+    if (!['hunter', 'wolfking'].includes(s.secret.roles[seat]) || poisoned(seat) || asking(seat)) return [];
+    return [`${seat} is the hunter${board.wolfking ? ' or the wolfking' : ''}`];
+  });
 }
 const TASK_PURPOSE = { night: 'An AI seat takes its night action', speak: 'An AI seat speaks in the day', vote: 'An AI seat votes', choose: 'An AI seat picks a seat' };
 
@@ -793,7 +827,7 @@ export function makeWolf(T) {
     const why = a?.seat === seatId ? a.why : null;
     return {
       day: s.day,
-      living: aliveIds(s),
+      count: countOf(s),
       sheriff: s.sheriff,
       task,
       ...(why ? { why } : {}),
