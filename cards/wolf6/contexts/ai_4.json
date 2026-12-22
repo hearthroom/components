@@ -8,6 +8,16 @@
       "audience": [
         "public",
         "ai_4"
+      ],
+      "kinds": [
+        "brief",
+        "intel",
+        "speech",
+        "pass",
+        "vote",
+        "chat",
+        "pick",
+        "signal"
       ]
     },
     "render": "{{text}}"
