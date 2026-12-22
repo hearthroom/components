@@ -14,6 +14,14 @@
 // A card's build.json may list more official or community components
 // ({ "components": ["community/virtual-input", "community/game-hud-kit"] });
 // each is locked and its dist/index.mjs becomes a boot key named after it (virtual-input).
+// A launch rule holds 512 KB. A card whose program is larger names its main module there
+// ({ "app": "app.mjs" }): it is bundled into assets/app/ under the boot key `app`, and the rule,
+// which then must not import it, loads it by URL. The library names a file by its hash, so the
+// rule of one version can never load the program of another.
+// The file has a public URL, and it is not minified: anyone can read the program without opening
+// the card. Leave `app` out of a card whose author wants to keep the program back.
+// Every published version needs its own file for as long as it can be played: do not delete an
+// older one from the library while a published card still loads it.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -99,7 +107,9 @@ if (HARBOR && opts.engine === 'dom') throw new Error('The harbor template needs 
 const barrierKind = opts.barrier
   || (communityRoot && existsSync(path.join(communityRoot, 'components/game-barrier/component.json')) ? 'community' : 'official');
 const barrierId = `${barrierKind}/game-barrier`;
-const extras = existsSync(at(CARD, 'build.json')) ? JSON.parse(await readFile(at(CARD, 'build.json'), 'utf8')).components ?? [] : [];
+const settings = existsSync(at(CARD, 'build.json')) ? JSON.parse(await readFile(at(CARD, 'build.json'), 'utf8')) : {};
+const extras = settings.components ?? [], APP = settings.app ?? null;
+if (APP !== null && (!/^[a-z0-9-]+\.mjs$/.test(APP) || !existsSync(at(CARD, APP)))) throw new Error('build.json app must name a .mjs file of the card folder');
 
 const componentIds = [...new Set([
   'official/game-core',
@@ -185,7 +195,7 @@ const ART = HARBOR ? {
   three: { water: 'water.webp', crate: 'crate.webp', 'sfx-pick': 'pick.mp3' },
 }[opts.engine] : Object.fromEntries(artFiles.map((f) => [f.replace(/\.[^.]+$/, ''), f]));
 const artMeta = existsSync(at(CARD, 'art.json')) ? JSON.parse(await readFile(at(CARD, 'art.json'), 'utf8')) : {};
-for (const key of Object.keys(ART)) if (KEYS[key]) throw new Error(`art/${ART[key]} uses the reserved asset key ${key}`);
+for (const key of Object.keys(ART)) if (KEYS[key] || (APP && key === 'app')) throw new Error(`art/${ART[key]} uses the reserved asset key ${key}`);
 
 const lock = { lock: 1, components: [], hosting: opts.hosting === 'library'
   ? { assets: 'library', github: null }
@@ -234,6 +244,16 @@ for (const item of lock.components) {
     if (kind) await add(`${item.id.split('/')[1]}/${f.path}`, `${item.dir}/${f.path}`, 'components', kind);
   }
 }
+const BUNDLE = { bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', charset: 'utf8', legalComments: 'inline', logLevel: 'error' };
+if (APP) {
+  // Not minified: it is what a reviewer reads.
+  const text = (await build({ entryPoints: [at(CARD, APP)], ...BUNDLE })).outputFiles[0].text;
+  // Push rewrites asset paths in the rules only.
+  if (/["'`(]assets\//.test(text)) throw new Error(`${APP} names a file under assets/ itself; read it from the manifest the rule hands over`);
+  await mkdir(path.join(out, 'assets/app'), { recursive: true });
+  await writeFile(path.join(out, 'assets/app/app.mjs'), text);
+  await add('app', 'assets/app/app.mjs', 'boot', 'script');
+}
 await mkdir(path.join(out, 'assets/art'), { recursive: true });
 for (const [key, file] of Object.entries(ART)) {
   await cp(at(CARD, 'art', file), path.join(out, 'assets/art', file));
@@ -268,13 +288,17 @@ const source = (await readFile(at(CARD, 'launch.mjs'), 'utf8'))
   .replace(/\/\*hr:manifest\*\/[\s\S]*?\/\*\/hr:manifest\*\//, () => JSON.stringify(PLACEHOLDER.manifest))
   .replace(/\/\*hr:engine\*\/[\s\S]*?\/\*\/hr:engine\*\//, () => JSON.stringify(PLACEHOLDER.engine));
 const bundled = await build({ stdin: { contents: source, resolveDir: at(CARD), sourcefile: 'launch.mjs', loader: 'js' },
-  bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', charset: 'utf8', legalComments: 'inline', logLevel: 'error' });
+  ...BUNDLE });
 let launch = bundled.outputFiles[0].text;
 for (const [name, value] of [['manifest', bootManifest], ['engine', opts.engine]]) {
   const token = JSON.stringify(PLACEHOLDER[name]);
   if (launch.split(token).length !== 2) throw new Error(`launch.mjs must contain the hr:${name} marker exactly once`);
   launch = launch.replace(token, () => `/*hr:${name}*/${JSON.stringify(value)}/*/hr:${name}*/`);
 }
+if (APP) launch = `// This rule only starts the game. The whole program, not minified, is the file
+// assets/app/app.mjs
+// ${assets.app.bytes} bytes, sha256 ${assets.app.sha256}
+${launch}`;
 if (launch.includes('</script')) throw new Error('launch.mjs must not contain a closing script tag');
 
 const card = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8'));

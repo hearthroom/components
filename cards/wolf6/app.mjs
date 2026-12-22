@@ -28,10 +28,10 @@ const store = {
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function play(sdk, manifest) {
+// `load` gives a component by its manifest key; launch.mjs has them all before it calls this.
+export async function play(sdk, manifest, load) {
   const lang = wolfLocale(sdk.user?.get?.()?.locale);
   const w = words(lang);
-  sdk.stage.open('full');
 
   // ---- the frame. Regions are filled by paint(); the draft box is a node of its own that no
   // repaint touches, so words, caret and keyboard stay while the match moves on around it.
@@ -51,8 +51,7 @@ export async function play(sdk, manifest) {
   box.side.setAttribute('aria-label', w('side.recordsAria'));
   box.qbar.setAttribute('aria-label', w('pad.lineAria'));
 
-  const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
-  const [core, { createBarrier }, T, { createTurnUx, TURN_TEXT, turnLocale }, { createRoster }] = await Promise.all(['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
+  const [core, { createBarrier }, T, { createTurnUx, TURN_TEXT, turnLocale }, { createRoster }] = ['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load);
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
