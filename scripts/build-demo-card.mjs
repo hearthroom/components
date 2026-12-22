@@ -18,6 +18,10 @@
 // ({ "app": "app.mjs" }): it is bundled into assets/app/ under the boot key `app`, and the rule,
 // which then must not import it, loads it by URL. The library names a file by its hash, so the
 // rule of one version can never load the program of another.
+// The file has a public URL, and it is not minified: anyone can read the program without opening
+// the card. Leave `app` out of a card whose author wants to keep the program back.
+// Every published version needs its own file for as long as it can be played: do not delete an
+// older one from the library while a published card still loads it.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
