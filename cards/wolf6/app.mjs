@@ -489,7 +489,7 @@ export async function play(sdk, manifest) {
     if (savesBusy) return;
     if (inFlight()) { savesNote = w('saves.busy'); mark(); return; }
     savesBusy = true; savesNote = ''; mark();
-    try { await run(); savesNote = done ?? ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'slot_busy' ? 'saves.busy' : 'saves.failed'); }
+    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'slot_busy' ? 'saves.busy' : 'saves.failed'); }
     savesBusy = false; mark();
   }
   async function deleteSave(key) {
@@ -746,12 +746,27 @@ export async function play(sdk, manifest) {
     ff() { if (night) fast = 'dawn'; else { fast = 'vote'; skipFrom = p.seen; } mark(); },
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
-    again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void newGame(); },
+    again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; newGame(); },
     model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
     leave() { exit.click(); },
     fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
     svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); },
-    svcopy() { void onSaves(() => game.slots.saveAs(), w('saves.copied')); },
+    svcopy() { void onSaves(async () => { await game.slots.saveAs(); }, w('saves.copied')); },
+    // Midway the match is kept as a save first, so a new one never costs the player the old one.
+    svnew(d) {
+      if (d.k === 'no') { ui.sheet = { k: 'saves' }; mark(); return; }
+      if (slotUsage().used >= slotUsage().total) { savesNote = w('saves.fullFirst'); ui.sheet = { k: 'saves', del: true }; mark(); return; }
+      if (d.k !== 'yes') { savesNote = ''; ui.sheet = { k: 'saves', new: true }; mark(); return; }
+      void onSaves(async () => {
+        try { await game.slots.saveAs(); } catch (e) {
+          if (!['slots_full', 'save_full', 'save_over_budget'].includes(e?.code)) throw e;
+          ui.sheet = { k: 'saves', del: true };
+          return w('saves.fullFirst');
+        }
+        if (!newGame()) { ui.sheet = { k: 'saves' }; return w('saves.copied'); }
+        toast(w('saves.copied'));
+      });
+    },
     svload(d) {
       if (!d.i) { ui.sheet = { k: 'saves' }; mark(); return; }
       if (d.k !== 'yes' && ['night', 'day'].includes(s0().phase)) { ui.sheet = { k: 'saves', load: d.i }; mark(); return; }
@@ -759,10 +774,10 @@ export async function play(sdk, manifest) {
     },
   };
   const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
-  async function newGame() {
-    if (inFlight()) return;
-    game.save.startNew(seed());
+  function newGame() {
+    if (inFlight() || game.save.startNew(seed()) === false) return false;
     night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
+    return true;
   }
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);

@@ -27,7 +27,7 @@ test('every panel and the page before the deal draw in every language', () => {
       if (n++ % 9) return;
       const { m, cur } = draw(s, p, { lang });
       const speech = m.rows.find((r) => r.x)?.i;
-      const sheets = [{ k: 'seat', n: 3 }, { k: 'seat', n: m.me }, { k: 'rec' }, { k: 'menu' }, { k: 'adv' }, { k: 'saves' }, { k: 'saves', del: true }, { k: 'saves', del: true, ask: 'hg-s1' }, { k: 'saves', load: 'hg-s1' }, { k: 'models' }, { k: 'skip' }, ...(speech !== undefined ? [{ k: 'src', i: speech }] : [])];
+      const sheets = [{ k: 'seat', n: 3 }, { k: 'seat', n: m.me }, { k: 'rec' }, { k: 'menu' }, { k: 'adv' }, { k: 'saves' }, { k: 'saves', del: true }, { k: 'saves', new: true }, { k: 'saves', del: true, ask: 'hg-s1' }, { k: 'saves', load: 'hg-s1' }, { k: 'models' }, { k: 'skip' }, ...(speech !== undefined ? [{ k: 'src', i: speech }] : [])];
       for (const sheet of sheets) sound(V.panelOf(m, sheet), `${lang} panel ${JSON.stringify(sheet)}`);
       for (const rtab of ['t', 's', 'v', 'l', 'w']) { m.ui.rtab = rtab; sound(V.panelOf(m, { k: 'rec' }), `${lang} records ${rtab}`); }
       assert.ok(!V.panelOf(m, { k: 'saves' }).includes('<b>old</b>'), 'a save name is text, never markup');
