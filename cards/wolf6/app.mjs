@@ -4,7 +4,7 @@
 // component's state (status.mjs), so the bar, the Stop button and the page never disagree.
 import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
 import { wolfLocale } from './copy.mjs';
-import { factsOf, beatsOf, suspicion } from './facts.mjs';
+import { asRead, factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
 import { createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
@@ -55,7 +55,7 @@ export async function play(sdk, manifest) {
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
 
   // ---- what is not game state
-  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, showMarks: true });
+  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, labels: {}, showMarks: true });
   let notes = blank(null), p = startPages();
   const ui = { sel: null, open: new Set(), pin: 'seat', sheet: null, guess: [], setup: { players: 9, level: 'standard', prefer: 'random', advisor: true, ...store.get(SETUP_KEY) } };
   if (!BOARDS[ui.setup.players]) ui.setup.players = 9;
@@ -64,7 +64,7 @@ export async function play(sdk, manifest) {
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
   let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, resumed = null, reconnect = false;
-  let picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false;
+  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
   let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
@@ -98,16 +98,21 @@ export async function play(sdk, manifest) {
   sdk.on('dispose', () => roster.unmount());
   const rosterSeat = (ctx) => roster.getState().seats.find((x) => x.seatId === ctx) ?? null;
   const fullName = (x) => (x?.modelName ? (x.modelLane ? `${x.modelName} · ${x.modelLane}` : x.modelName) : '');
-  // The table's own labels change only by day: a model switched at night would tell who had failed.
+  const labelOf = (x) => (x.modelId && x.modelName ? { full: fullName(x), short: x.modelName.split(/\s+/)[0] } : null);
+  // What each seat's label says. A seat switched at night, or while its choice is a secret, keeps
+  // its old label to the end of the match (notes.labels): a new one, even at dawn, tells who failed.
   function showModels() {
     shownModels = {};
-    for (const x of roster.getState().seats) if (x.modelId && x.modelName) shownModels[x.seatId] = { full: fullName(x), short: x.modelName.split(/\s+/)[0] };
+    for (const x of roster.getState().seats) {
+      const kept = inPlay() && s0().phase !== 'end' ? notes.labels[x.seatId] : undefined, label = kept === undefined ? labelOf(x) : kept;
+      if (label) shownModels[x.seatId] = label;
+    }
   }
   const dark = () => s0().phase === 'night' || Boolean(night);
   void roster.syncFromHost().then(() => { showModels(); mark(); }).catch(() => {});
 
   // ---- AI turns
-  const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: () => mark(), onSwitchModel: () => pickSeatModel(),
+  const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: () => mark(), onSwitchModel: async () => { switchedModel = await pickSeatModel(); },
     seatModel: (state) => { const step = state?.error?.step; const x = rosterSeat(stepInfo(step)?.ctx); return x?.modelId ? fullName(x) : x?.modelName ? `${x.modelName} (follows the chat model)` : ''; } });
   sdk.on('dispose', () => turnUx.dispose());
   const live = () => game.capabilities.contexts && game.capabilities.saves;
@@ -184,6 +189,8 @@ export async function play(sdk, manifest) {
     const engine = s.phase === 'night' && s.day === night.day ? plan.indexOf(s.night.step) : plan.length;
     const step = night.clock.view().step;
     if (night.clock.tick(clock, { engine, holding: !night.acked && ownResult(), fast: fast === 'dawn' })) { mark(); if (night.clock.view().step !== step) saveNotes(); }
+    // The player's part of the night takes the draft's place: it waits for them to stop typing too.
+    if (night.clock.view().mine && !night.open) { if (typing()) { if (!night.hold) mark(); night.hold = true; } else if (!night.hold) night.open = true; }
     if (!night.clock.view().over) return;
     if (night.done) return;
     if (typing()) { night.done = true; mark(); return; }
@@ -191,7 +198,7 @@ export async function play(sdk, manifest) {
   }
   function endNight() {
     const s = s0();
-    night = null; fast = null; showModels();
+    night = null; fast = null;
     const dawn = beatsOf(s).find((e) => e.seq > p.seen && e.action?.kind === 'dawn');
     if (dawn) juice(dawn.action.meta.out.length ? 'dawn:death' : 'dawn:safe');
     void game.save.checkpoint().catch(() => {});
@@ -243,7 +250,7 @@ export async function play(sdk, manifest) {
     const a = current(s);
     if (a?.seat === me() && a.kind === 'vote' && notes.queued && notes.queued.open === s.step.open && !inFlight() && !game.locked) {
       const target = notes.queued.n;
-      if (act('vote', { target: target ? seatId(target) : null })) saveNotes();
+      act('vote', { target: target ? seatId(target) : null });
     }
     if (explodeWaits && !inFlight()) { explodeWaits = false; if (canExplode()) act('explode', {}); }
     const key = a && a.seat !== me() ? `${s.table.nextSeq}|${a.seat}|${a.kind}` : '';
@@ -267,7 +274,7 @@ export async function play(sdk, manifest) {
   const canExplode = () => { const s = s0(); return inPlay() && s.step?.kind === 'speak' && s.step.why !== 'last' && isWolf(s.secret.roles[me()]) && aliveIds(s).includes(me()); };
   function act(cmd, args) {
     const r = game.dispatch(cmd, args, { source: 'player' });
-    if (r.ok) { ui.sel = null; if (cmd === 'vote') juice('vote:placed'); } else console.warn('Move refused', cmd, r.error?.message ?? r.error);
+    if (r.ok) { ui.sel = null; if (cmd === 'vote') { notes.queued = undefined; saveNotes(); juice('vote:placed'); } turnUx.refresh(); } else console.warn('Move refused', cmd, r.error?.message ?? r.error);
     mark();
     return r.ok;
   }
@@ -402,33 +409,51 @@ export async function play(sdk, manifest) {
   // player presses for it: every answer is charged.
   async function askAdvisor() {
     if (advice?.busy || inFlight() || !live()) return;
-    advice = { busy: true }; mark();
+    const mine = { busy: true };
+    advice = mine; mark();
     let out = null;
     try {
       const tags = Object.fromEntries(Object.entries(notes.marks).map(([n, k]) => [seatId(Number(n)), ADVISOR_TAG[k]]));
-      const r = await sdk.context.run(ADVISOR, advisorVars(T, s0(), { tags, language: lang }), { tool: 'advise', instance: 'advisor' });
+      const r = await sdk.context.run(ADVISOR, advisorVars(T, asRead(s0(), p.seen), { tags, language: lang }), { tool: 'advise', instance: 'advisor' });
       out = r?.toolCall?.valid ? r.toolCall.args : null;
       if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
     } catch (e) { console.warn('Advisor did not answer', e?.code || e?.message || e); }
+    // Another match or save was opened meanwhile: the answer is about a table no longer here.
+    if (advice !== mine) return;
     advice = { busy: false, out, failed: !out }; mark();
   }
 
   // ---- models
+  // Resolves to whether a model was picked. For the seat that stopped (no n) go through switchModel.
   async function pickSeatModel(n) {
-    const lobby = n && !inPlay(), wasHeld = held() || paused;
+    const lobby = n && !inPlay();
     const ctx = lobby ? AI_CONTEXTS[n - 1] : n ? s0().ctx[seatId(n)] : failedCtx() ?? s0().ctx[current(s0())?.seat];
-    if (!ctx) return;
+    if (!ctx) return false;
     const secret = !n && (dark() || current(s0())?.kind === 'choose');
+    const hide = secret && notes.labels[ctx] === undefined;
+    if (hide) notes.labels[ctx] = shownModels[ctx] ?? null;
     picking = true; mark();
     try {
       const r = await roster.pickModel(ctx, { title: secret ? w('models.switch') : w('models.switchSeat', { seat: lobby ? `AI ${n}` : w('common.seatNo', { n: n || num(seatOfCtx(ctx)) }) }) });
-      if (r?.ok && !n && wasHeld) { ui.switchedSeat = num(seatOfCtx(ctx)); switched = Date.now(); void resumeTurn(); }
+      if (r?.ok ? n : hide) delete notes.labels[ctx];
+      if (r?.ok) { showModels(); saveNotes(); }
+      return Boolean(r?.ok);
     } finally { picking = false; mark(); }
+  }
+  // The turn component must know of the switch: a step its model cannot play is offered again only
+  // after one. The turn goes on once the component is done with it, not from inside its call.
+  async function switchModel() {
+    const wasHeld = held() || paused, seat = num(seatOfCtx(failedCtx() ?? s0().ctx[current(s0())?.seat]));
+    switchedModel = false;
+    await turnUx.switchModel();
+    if (!switchedModel || !wasHeld) return;
+    ui.switchedSeat = seat; switched = Date.now();
+    await resumeTurn();
   }
   async function allModels(run) {
     if (modelsBusy) return;
     modelsBusy = true; mark();
-    try { if (!(await run())?.ok) toast(w('models.failed')); } catch { toast(w('models.failed')); } finally { modelsBusy = false; mark(); }
+    try { if ((await run())?.ok) { notes.labels = {}; showModels(); saveNotes(); } else toast(w('models.failed')); } catch { toast(w('models.failed')); } finally { modelsBusy = false; mark(); }
   }
 
   // ---- stop, go on, try again, check
@@ -438,7 +463,7 @@ export async function play(sdk, manifest) {
   }
   async function resumeTurn() {
     paused = false; clockAt = Date.now(); mark();
-    if (turnUx.getState().canRetry) await turnUx.retry().catch(() => {});
+    if (turnUx.getState().canRetry || saveFull()) await turnUx.retry().catch(() => {});
     mark();
   }
   async function check() {
@@ -469,7 +494,7 @@ export async function play(sdk, manifest) {
     const full = saveFull(), low = roomLow(), row = slotRows().find((x) => x.key === key);
     if (!row) return;
     // Deleting is allowed while an AI answers: it touches no slot in use.
-    savesBusy = true; mark();
+    savesBusy = true; freedRetry = false; mark();
     try {
       if (row.old) await sdk.save.remove(key); else await game.slots.remove(key);
       savesNote = ''; checkRoom();
@@ -479,11 +504,12 @@ export async function play(sdk, manifest) {
     } catch (e) { console.warn('The save was not deleted', e?.code || e?.message || e); savesNote = w('saves.failed'); }
     savesBusy = false; mark();
   }
-  // A turn stopped because every slot was taken goes on by itself once a slot is free.
+  // A turn stopped because the saves were full goes on by itself, once for each save deleted. The
+  // component offers no Retry for a full store, since only the page knows room was made.
   function freed() {
     if (!saveFull()) { freedRetry = false; return; }
     const u = slotUsage();
-    if (!freedRetry && u.used < u.total && turnUx.getState().canRetry) { freedRetry = true; void turnUx.retry().catch(() => {}); }
+    if (!freedRetry && !paused && u.used < u.total) { freedRetry = true; void turnUx.retry().catch(() => {}); }
   }
 
   // ---- full screen: the platform's own button does it. It works only inside a tap, and a player
@@ -497,14 +523,8 @@ export async function play(sdk, manifest) {
   const onFull = () => { if (!fullBtn()) return; const f = isFull(); if (wasFull && !f) store.set(FULL_KEY, true); if (f !== wasFull) { wasFull = f; mark(); } };
 
   // ---- leaving for the chat. The full stage covers the platform's header, so the card has its own
-  // way out; and once the stage is closed, by this button or by the phone's back key, nothing of the
-  // platform's opens it again, so the chat gets a button that does.
-  const comeBack = document.createElement('button');
-  comeBack.type = 'button'; comeBack.className = 'hr-wolf-return'; comeBack.hidden = true; comeBack.textContent = w('top.backToGame');
-  comeBack.addEventListener('click', () => { sdk.stage.open('full'); comeBack.hidden = true; measure(); mark(); });
-  (host.parentNode ?? document.body).append(comeBack);
-  const left = () => { ta.blur(); comeBack.hidden = false; };
-  sdk.on('stage:close', left);
+  // way out, and the match stands still until the player comes back.
+  let exit = null; // the barrier's own close button: it stops the match and leaves a way back in the chat
 
   // ---- drawing
   let toastAt = 0;
@@ -519,11 +539,13 @@ export async function play(sdk, manifest) {
     const role = playing ? s.secret.roles[me()] : null;
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
-      advisorOn: playing && ui.setup.advisor && live() && aliveIds(s).includes(me()), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated,
+      advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated,
       ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
       model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
-    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0 } : newPage });
+    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0, mine: !night.done } : newPage });
+    // Out by what the page has told, never by what the rules already know.
+    view.advisorOn &&= !m.iAmOut;
     view.canSkip = m.iAmOut && ['read', 'wait'].includes(m.page.v) && (m.page.e?.phase ?? m.page.why) === 'day' && !fast;
     return m;
   }
@@ -668,8 +690,13 @@ export async function play(sdk, manifest) {
   const paintNow = () => paint();
   function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
+  // Only a wolf is asked to speak with its own tool: the report a player pastes may not name it.
+  function dayReport() {
+    const st = turnUx.getState();
+    return turnUx.reportText(st.error?.step ? { ...st, error: { ...st.error, step: st.error.step.replace(/^wolf_/, 'table_') } } : st);
+  }
   const ACT = {
-    next() { if (night) { if (night.done) endNight(); return; } turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },
+    next() { if (night) { if (night.done) endNight(); else if (night.hold) { night.hold = false; night.open = true; mark(); } return; } turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },
     fromsave() { void turnUx.continueFromSave().catch(() => {}); }, tools() { toolsOpen = !toolsOpen; mark(); }, roomok() { room.asked = true; mark(); },
     enter() { roleUp = false; mark(); }, deal, ok: confirmPick, skip: skipPick, send, stop,
     ack() { if (night) { night.acked = true; mark(); } },
@@ -677,7 +704,7 @@ export async function play(sdk, manifest) {
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
     retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, more() { more = !more; mark(); },
-    copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : turnUx.reportText() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
+    copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
     close() { ui.sheet = null; ui.explodeAsk = false; mark(); paintNow(); if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); },
@@ -716,8 +743,8 @@ export async function play(sdk, manifest) {
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
     again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void newGame(); },
-    model(d) { void pickSeatModel(d.n ? Number(d.n) : undefined); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
-    leave() { sdk.stage.close(); left(); },
+    model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
+    leave() { exit.click(); },
     fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
     svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); },
     svcopy() { void onSaves(() => game.slots.saveAs(), w('saves.copied')); },
@@ -736,7 +763,7 @@ export async function play(sdk, manifest) {
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
     const b = e.target.closest('[data-a]');
-    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || (game.locked && b.dataset.a !== 'copy')) return;
+    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || (game.locked && !['copy', 'leave'].includes(b.dataset.a))) return;
     ACT[b.dataset.a]?.(b.dataset, e);
     if (dirty) paintNow();
   });
@@ -780,16 +807,22 @@ export async function play(sdk, manifest) {
   const startClock = () => { clockAt = Date.now(); timer ??= setInterval(tick, TICK_MS); };
   const stopClock = () => { clearInterval(timer); timer = null; };
   root.style.setProperty('--wf-soft-day', art('bg-day-soft')); root.style.setProperty('--wf-soft-night', art('bg-night-soft'));
+  const putAway = () => { ta.blur(); booted = false; stopClock(); gen++; };
   const barrier = createBarrier({ sdk, game, root, needs: [],
     mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); },
-    unmount: () => { booted = false; stopClock(); gen++; }, onNewGame: () => { void newGame(); } });
-  sdk.on('dispose', () => { comeBack.remove(); booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
+    unmount: putAway, onNewGame: () => { void newGame(); } });
+  exit = barrier.closeButton();
+  sdk.on('stage:close', putAway);
+  sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
 
   // A restored match opens on the last page this device read; without a record, on the newest.
-  function resume() {
+  // loaded: another save was opened, not the page.
+  function resume({ loaded = false } = {}) {
     const s = s0();
-    gen++; night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    gen++; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
     loadNotes(); count();
+    // A vote chosen ahead was for the table left behind: this one asks again.
+    if (loaded) notes.queued = undefined;
     if (!inPlay()) { p = startPages(); mark(); return; }
     const r = resumePages(s, notes.pages);
     p = { seen: r.seen, at: notes.pages && notes.pages.at === 'live' && unread(s, r) === 0 ? 'live' : r.at };
@@ -800,9 +833,10 @@ export async function play(sdk, manifest) {
     if (last && !night) { const top = Object.entries(suspicion(f)).sort((a, b) => b[1].length - a[1].length)[0]; resumed = { day: last.day, seat: num(last.seat), top: top ? [num(top[0]), top[1]] : null }; }
     turnUx.refresh(); showModels(); mark();
   }
-  game.on('state:change', (e) => { if (e.reason === 'restore') resume(); else mark(); });
+  game.on('state:change', (e) => { if (e.reason === 'restore') resume({ loaded: started }); else mark(); });
   game.on('slots:change', () => { slotsSeen = null; checkRoom(); freed(); mark(); });
 
+  let started = false;
   const restored = await game.save.restore();
   await barrier.whenPlayable();
   if (!restored && !barrier.restoreOffered && game.save.startNew(seed()) === false) barrier.offerRestore();
@@ -813,7 +847,7 @@ export async function play(sdk, manifest) {
   await barrier.mounted();
   if (!booted) { booted = true; ro.observe(root); measure(); startClock(); }
   await game.turn.resume().catch(() => null);
-  clearTimeout(settling); reconnect = false;
+  clearTimeout(settling); reconnect = false; started = true;
   turnUx.refresh();
   mark(); paintNow();
 

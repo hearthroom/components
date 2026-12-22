@@ -52,7 +52,12 @@ export function pageOf(s, p, { night = null, role = false } = {}) {
  */
 export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', layout = {}, night = null, role = false, held = null }) {
   const w = words(lang);
-  const page = held?.page ?? pageOf(s, p, { night, role });
+  // A vote chosen ahead of the player's turn counts for that vote only: a tie opens another.
+  const voted = s.step?.kind === 'vote' && s.voted.includes(s.human);
+  const queued = voted ? (s.secret.votes[s.human].target ? s.seats.indexOf(s.secret.votes[s.human].target) + 1 : 0)
+    : notes.queued && notes.queued.open === s.step?.open ? notes.queued.n : undefined;
+  let page = held?.page ?? pageOf(s, p, { night, role });
+  if (page.v === 'vote' && queued !== undefined) page = { ...page, v: 'voting' };
   const over = page.v === 'end';
   const f = factsOf(s, p.seen, { over });
   const num = (id) => (id ? s.seats.indexOf(id) + 1 : 0);
@@ -93,8 +98,6 @@ export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', la
   }
   if (page.v === 'cands') m.speakers = s.step?.kind === 'speak' && s.step.why === 'campaign' ? s.step.order.map(num) : page.e.action.meta.cands;
   if (page.v === 'wait') m.next = num(page.seat);
-  // A vote chosen ahead of the player's turn counts for that vote only: a tie opens another.
-  const queued = notes.queued && notes.queued.open === s.step?.open ? notes.queued.n : undefined;
   m.queued = queued;
   if (page.v === 'vote' || page.v === 'voting') m.count = { done: s.step.at + (queued !== undefined && s.step.order.includes(s.human) && !s.voted.includes(s.human) ? 1 : 0), total: s.step.order.length, cands: page.cands.map(num), voters: s.step.order.map(num) };
   if (page.v === 'askwait' || page.v === 'ask') m.count = { done: s.step?.at ?? n, total: s.step?.order?.length ?? n };

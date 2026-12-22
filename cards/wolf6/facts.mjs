@@ -19,6 +19,14 @@ export function limitOf(s, seen) {
   return next ? next.seq - 1 : Infinity;
 }
 
+/** The match as far as the reader has read it, for the advisor: it may know no death, badge or line
+ * that the page has not told yet. */
+export function asRead(s, seen) {
+  const f = factsOf(s, seen), gone = new Set(f.out.map((d) => d.seat)), limit = limitOf(s, seen);
+  return { ...s, day: f.day || s.day, sheriff: f.sheriff, out: s.out.filter((id) => gone.has(id)), deaths: s.deaths.filter((d) => gone.has(d.seat)),
+    table: { ...s.table, events: s.table.events.filter((e) => e.seq <= limit) } };
+}
+
 const said = new Map();
 function claimOf(text, lang, exploded) {
   const key = `${lang}|${exploded ? 1 : 0}|${text}`;

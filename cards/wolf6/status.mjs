@@ -27,15 +27,19 @@ export function statusOf(x, w) {
   const row = (o) => ({ info: false, own: false, main: null, side: null, more: '', code: '', ...o, lead: watching(o.main) });
   const code = turn.error?.code ?? '';
   const st = turn.status;
+  // The component gives no charge word when nothing was charged for certain (a refusal), and none
+  // while a call is still to be confirmed.
+  const charge = turn.charge ?? (st === 'needs_reconcile' ? 'unknown' : 'none');
 
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
   if (x.saveFull) return row({ own: true, title: w('status.savefull.title'), body: w('status.savefull.body'), main: ['saves', 'error.viewSaves'], code });
   if (x.checking) return row({ info: true, title: night || !no ? w('status.nchecking.title') : w('status.checking.title', { seat: no }), body: w('status.checking.body') });
   if (x.paused) {
     if (night) return row({ title: w('status.nstopped.title'), body: w('status.nstopped.body'), main: RESUME, side: MODEL, stopped: true });
-    return row({ title: w('status.stopped.title'), body: w({ some: 'error.charge.someResume', unknown: 'error.charge.maybeResume' }[turn.charge] ?? 'error.charge.noneResume'),
+    return row({ title: w('status.stopped.title'), body: w({ some: 'error.charge.someResume', unknown: 'error.charge.maybeResume' }[charge] ?? 'error.charge.noneResume'),
       more: w('status.stopped.more'), main: RESUME, side: MODEL, stopped: true });
   }
+  const pay = w({ some: 'error.charge.someResend', unknown: 'error.charge.maybeResend' }[charge] ?? 'error.charge.nonePay');
   const failed = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported', 'needs_reconcile'].includes(st);
   if (st === 'rate_limited') return row({ title: w('status.rate.title', { seat: night || !no ? w('night.label') : no, n: turn.retryAfterSec ?? 15 }), body: w('error.charge.noneAuto'), wait: true, code });
   // Trouble a plain retry does not mend (signed out, a chat switched, a record too long to read):
@@ -48,7 +52,7 @@ export function statusOf(x, w) {
   }
   if (failed && hush) {
     const title = w(night ? 'status.nerror.title' : 'status.hidden.title'), more = w(night ? 'status.night.noSeat' : 'status.hidden.more');
-    if (st === 'insufficient') return row({ title, body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code });
+    if (st === 'insufficient') return row({ title, body: pay, main: RETRY, side: MODEL, code });
     if (st === 'tool_unsupported') return row({ title, body: w('error.charge.noneSwitch'), main: MODEL, code });
     if (st === 'needs_reconcile' || (turn.canRecheck && !turn.canRetry)) return row({ title, body: w('status.nerror.body'), main: CHECK, code, more });
     return row({ title: night && x.checked ? w('status.nretry.title') : title, body: turn.charge === 'none' ? w('error.charge.noneRetry') : w('status.nretry.body'),
@@ -57,7 +61,7 @@ export function statusOf(x, w) {
   if (failed) {
     const seat = no || w('common.you');
     if (st === 'needs_reconcile' || (turn.canRecheck && !turn.canRetry)) return row({ title: w('status.unconfirmed.title', { seat }), body: w('error.charge.maybeCheck'), main: CHECK, code, more: w('status.unconfirmed.more', { seat }) });
-    if (st === 'insufficient') return row({ title: w('status.nocredits.title', { seat }), body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code, more: w('status.nocredits.more', { seat }) });
+    if (st === 'insufficient') return row({ title: w('status.nocredits.title', { seat }), body: pay, main: RETRY, side: MODEL, code, more: w('status.nocredits.more', { seat }) });
     if (st === 'tool_unsupported') return row({ title: w('status.tool.title', { seat }), body: w('error.charge.noneSwitch'), main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code });
     const free = turn.charge === 'none';
     const body = w(free ? 'error.charge.noneRetry' : turn.charge === 'some' ? 'error.charge.someResend' : 'error.charge.maybeResend');
@@ -68,7 +72,7 @@ export function statusOf(x, w) {
   }
   if (x.idle > 60) return row({ title: w('status.stuck.title'), body: w('status.stuck.body'), code: 'WF-STALLED' });
   if (x.reconnect) return row({ info: true, title: w('status.reconnect.title'), body: w('status.reconnect.body') });
-  if (x.switched) return row({ info: true, own: true, title: night || !no ? w('status.nswitched.title') : w('status.switched.title', { seat: no }), body: w(night ? 'status.nswitched.body' : 'status.switched.body'), main: ['clear', 'common.gotIt'] });
+  if (x.switched) return row({ info: true, own: true, title: night || !no ? w('status.nswitched.title') : w('status.switched.title', { seat: no }), body: w(night || !no ? 'status.nswitched.body' : 'status.switched.body'), main: ['clear', 'common.gotIt'] });
   // The night's length says who is at work, so a slow night says nothing.
   if (!night && no && x.waited >= 120) return row({ info: true, title: w('status.slow2.title', { seat: no }), body: w('status.slow2.body'), code: 'WF-WAITING' });
   if (!night && no && x.waited >= 45) return row({ info: true, title: w('status.slow.title', { seat: no }), body: w('status.slow.body') });

@@ -730,8 +730,6 @@ export default `
 .hr-card-wolf:not(:lang(zh)) #wf-dock.sm .next:has(span) svg{display:none}
 .hr-card-wolf .band .vs em{display:inline-block;max-width:100%;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .hr-card-wolf #wf-top .leave{flex:none}
-.hr-wolf-return{position:absolute;left:50%;bottom:calc(var(--shell-composer-h,64px) + 14px);transform:translateX(-50%);z-index:3500;min-height:48px;padding:0 24px;border:0;border-radius:6px;background:#26478f;color:#fff;font:700 16px/1.2 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.4);cursor:pointer}
-.hr-wolf-return[hidden]{display:none}
 .hr-card-wolf #wf-app{top:env(safe-area-inset-top);left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom)}
 .hr-card-wolf.still *{animation:none!important}
 .hr-card-wolf .cue{border-radius:6px}

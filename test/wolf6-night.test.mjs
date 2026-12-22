@@ -92,3 +92,12 @@ test('the parts are as long as real answers take: a default at first, then this 
   const drawn = Array.from({ length: 50 }, () => of('witch', planNight({ order: ORDER, wolves: 4, pace: CALL_MS, random: Math.random })));
   assert.ok(new Set(drawn).size > 20 && Math.min(...drawn) >= CALL_MS * 0.9, 'no two nights alike');
 });
+
+test('an older save of the same night opened after the player acted: their part opens again and the night ends', () => {
+  const at = ORDER.indexOf('witch'), night = createNight({ plan, at, own: 'guard', now: 0 }), guard = ORDER.indexOf('guard');
+  night.tick(0, { engine: guard });
+  assert.deepEqual([night.view().step, night.view().mine], ['guard', true]);
+  let now = 0;
+  while (!night.view().over && now < 10 * total) night.tick(now += 250, { engine: ORDER.length });
+  assert.equal(night.view().over, true);
+});

@@ -33,6 +33,10 @@ export function createNight({ plan, at = 0, own = null, now }) {
     tick(clock, { engine, holding = false, fast = false }) {
       const was = `${at}|${open}|${over}`;
       open = false;
+      // An older save of the same night was opened: the clock had gone past the player's part, and
+      // the rules are back at or before it.
+      const mine = names.indexOf(own);
+      if (mine >= 0 && at > mine && engine <= mine) { at = mine; since = clock; }
       while (at < plan.length) {
         if (names[at] === own) {
           if (engine < at) break;

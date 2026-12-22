@@ -300,7 +300,7 @@ export function nextOf(m, cur, bar, { small = false } = {}) {
   const go = (x, a = 'next') => ({ a, cls: '', h: ic('go') + sp(x) }), hold = (x) => ({ a: '', cls: 'wait', h: x });
   if (bar && !bar.info && !bar.own) return bar.main ? { a: bar.main[0], cls: 'fix', h: esc(w(bar.main[1])) } : hold(esc(w(bar.stopping ? 'next.stopping' : bar.wait ? 'next.rateWaiting' : 'next.halted')));
   // Something new came while the player was typing: it waits for the player's own tap.
-  if (m.held) return go(m.held.seat ? w('next.speaks', { seat: no(m.held.seat) }) : w('next.go'));
+  if (m.held) return go(m.held.mine ? w('next.yourTurn') : m.held.seat ? w('next.speaks', { seat: no(m.held.seat) }) : w('next.go'));
   switch (cur.nx) {
     case 'read': return !t.next ? (t.ready ? go(w('next.go')) : hold(sp(w('next.waitingAll')))) : t.next === m.me ? go(w('next.yourTurn')) : t.ready ? go(w('next.speaks', { seat: no(t.next) })) : { a: 'next', cls: 'wait', h: sp(w('next.waiting', { seat: no(t.next) })) + sm(waited(m)) };
     case 'mine': return hold(sp(w('next.yourTurn')) + sm(w('next.mineSub')));
@@ -340,7 +340,7 @@ export function typingLine(m, cur, bar, next, { over = 0, n = 0, max = 0 } = {})
   const r = m.page.v === 'read' ? m.row : null;
   const left = cur.comp ? w('next.yourTurn') : m.night ? w('night.inProgress') : r ? w('kb.reading', { name: `${no(r.s)} ${name(r.s)}` }) : m.page.v === 'wait' && m.next ? w('next.waiting', { seat: no(m.next) }) : headOf(m, cur)[1];
   const go = !cur.comp && next.a === 'next' && next.cls !== 'wait';
-  if (go) return { go, h: `<b>${esc(left)}</b>${act('next', m.held?.seat ? w('next.speaks', { seat: no(m.held.seat) }) : m.talk?.next === m.me ? w('next.yourTurn') : m.talk?.next && !m.held ? w('next.speaks', { seat: no(m.talk.next) }) : w('next.go'))}` };
+  if (go) return { go, h: `<b>${esc(left)}</b>${act('next', m.held?.mine ? w('next.yourTurn') : m.held?.seat ? w('next.speaks', { seat: no(m.held.seat) }) : m.talk?.next === m.me ? w('next.yourTurn') : m.talk?.next && !m.held ? w('next.speaks', { seat: no(m.talk.next) }) : w('next.go'))}` };
   return { go, h: `<b>${esc(left)}</b><span>${esc(over > 0 ? w('compose.over', { n: over }) : cur.comp ? w('compose.count', { n, max }) : m.talk?.next === m.me ? w('kb.youNext') : m.night ? '' : waited(m))}</span>` };
 }
 
@@ -449,7 +449,7 @@ ${n === m.me || !m.ui.modelName?.(n) ? '' : `<p class="sub" style="padding-top:1
   },
   models(m, P) {
     const { h, no } = P, w = m.w, lobby = m.page.v === 'setup', l = lobby ? Array.from({ length: m.ui.setup.players - 1 }, (_, i) => i + 1) : m.all.filter((n) => n !== m.me);
-    return head(P, w('menu.models'), w(m.night ? 'models.nightNote' : 'models.instantNote')) + `<div class="pb"><div class="row">${btn('mall', w('models.followAll'), { on: !m.ui.modelsBusy })}${btn('mrnd', w('models.shuffle'), { on: !m.ui.modelsBusy })}</div>${l.map((n) => `<div class="ent row nw">${lobby ? '' : P.face(n)}<span style="flex:1"><b>${lobby ? `AI ${n}` : esc(no(n))}</b><br><span class="sub">${esc((lobby ? m.ui.lobbyModel(n) : m.ui.modelName(n)) || w('models.followChat'))}</span></span>${btn('model', w('common.change'), { data: `data-n="${n}"` })}</div>`).join('')}</div>`;
+    return head(P, w('menu.models'), w(!m.over && Object.keys(m.notes.labels ?? {}).length ? 'models.nightNote' : 'models.instantNote')) + `<div class="pb"><div class="row">${btn('mall', w('models.followAll'), { on: !m.ui.modelsBusy })}${btn('mrnd', w('models.shuffle'), { on: !m.ui.modelsBusy })}</div>${l.map((n) => `<div class="ent row nw">${lobby ? '' : P.face(n)}<span style="flex:1"><b>${lobby ? `AI ${n}` : esc(no(n))}</b><br><span class="sub">${esc((lobby ? m.ui.lobbyModel(n) : m.ui.modelName(n)) || w('models.followChat'))}</span></span>${btn('model', w('common.change'), { data: `data-n="${n}"` })}</div>`).join('')}</div>`;
   },
   skip(m, P) {
     const { no, name } = P, l = m.rows.filter((r) => m.ui.skipped.includes(r.i));

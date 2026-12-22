@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
-import { makeWolf, levelsFor, nightSteps, SIZES } from '../cards/wolf6/rules.mjs';
+import { makeWolf, levelsFor, nightSteps, SIZES, advisorVars, aliveIds } from '../cards/wolf6/rules.mjs';
 import { startPages, unread } from '../cards/wolf6/pages.mjs';
 import { LOOKS } from '../cards/wolf6/model.mjs';
+import { asRead } from '../cards/wolf6/facts.mjs';
 import { TEXT } from '../cards/wolf6/text.mjs';
 import * as V from '../cards/wolf6/view.mjs';
 import { statusOf } from '../cards/wolf6/status.mjs';
@@ -104,6 +105,29 @@ test('a failed step names its seat only when that gives nothing away', () => {
   assert.match(statusOf({ turn, seat: 3 }, w).body, /可能已扣積分，重試/);
 });
 
+test('the bar says nothing was charged only when that is certain', () => {
+  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]), said = (turn, x = {}) => statusOf({ turn: { canRetry: true, error: { code: 'X' }, ...turn }, seat: 3, ...x }, w).body;
+  for (const night of [false, true]) {
+    assert.match(said({ status: 'insufficient' }, { night }), /沒有扣積分/);
+    assert.match(said({ status: 'insufficient', charge: 'some' }, { night }), /已扣積分/);
+    assert.match(said({ status: 'insufficient', charge: 'unknown' }, { night }), /可能已扣積分/);
+  }
+  assert.match(said({ status: 'needs_reconcile' }, { paused: true }), /可能已扣積分/);
+  assert.match(said({ status: 'ready' }, { paused: true }), /沒有扣積分/);
+});
+
+test('the advisor is told the table as far as the page has told it', () => {
+  let ahead = 0;
+  for (const prefer of ['villager', 'seer', 'wolf']) match({ players: 12, level: 'advanced', prefer, seed: `advisor-${prefer}` }, (s, p) => {
+    const { m } = draw(s, p), v = advisorVars(T, asRead(s, p.seen), {});
+    if (s.phase === 'end') return;
+    assert.deepEqual(v.living.map(m.num), m.alive); assert.equal(v.count.living, m.alive.length); assert.equal(m.num(v.sheriff), m.sheriff); assert.equal(v.day, m.day);
+    assert.ok(v.record.filter((e) => e.kind === 'speech' && e.channel === 'public').length <= m.rows.length);
+    ahead += v.living.length !== aliveIds(s).length;
+  });
+  assert.ok(ahead, 'the rules were never ahead of the page');
+});
+
 test('the draft box is there while the player reads and waits, and becomes the speech on their turn', () => {
   const at = {};
   match({ players: 9, level: 'standard', prefer: 'villager', seed: 'pad' }, (s, p) => {
@@ -135,7 +159,10 @@ test('a vote chosen ahead counts for that vote only, never for the one a tie ope
     if (s.step?.kind !== 'vote' || p.at !== 'live') return;
     const n = (open) => ({ marks: {}, memo: {}, lines: [], guesses: [], queued: { open, n: 0 }, showMarks: true });
     const now = draw(s, p, { n: n(s.step.open) }).m, before = draw(s, p, { n: n(s.step.open - 1) }).m;
-    voted += 1; assert.equal(now.queued, 0); assert.equal(before.queued, undefined);
+    voted += 1; if (!s.voted.includes(s.human)) { assert.equal(now.queued, 0); assert.equal(before.queued, undefined); }
+    // Chosen ahead, the page says so at once instead of asking again.
+    if (s.step.order.includes(s.human) && !s.voted.includes(s.human)) { assert.equal(now.page.v, 'voting'); assert.equal(before.page.v, 'vote'); }
+    if (s.voted.includes(s.human)) assert.equal(before.queued, s.secret.votes[s.human].target ? before.num(s.secret.votes[s.human].target) : 0, 'the ballot cast is the one shown');
   });
   assert.ok(voted);
 });
