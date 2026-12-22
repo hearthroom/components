@@ -705,6 +705,13 @@ export default `
 .hr-card-wolf .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .hr-card-wolf .cand{height:clamp(76px,calc((100cqh - 200px - var(--k,0px))/4),180px)}
 }
+@container wf (max-width:599px){
+.hr-card-wolf:is(:lang(en),:lang(ko)) .roles{flex-wrap:wrap}
+.hr-card-wolf:is(:lang(en),:lang(ko)) .rg{flex:var(--c) 0 auto}
+.hr-card-wolf:is(:lang(en),:lang(ko)) .rg ul{grid-template-columns:repeat(var(--c),minmax(74px,1fr))}
+.hr-card-wolf:is(:lang(en),:lang(ko)) .rg:nth-child(2){order:3}
+.hr-card-wolf:is(:lang(en),:lang(ko)) .rg li b{white-space:normal;letter-spacing:-.03em}
+}
 .hr-card-wolf .seat .cl.pv.pg,.hr-card-wolf .seat .lbl u.pv.pg{background:#14694f}
 .hr-card-wolf .wl li>b{width:auto;min-width:26px;padding:0 6px;white-space:nowrap}
 .hr-card-wolf:not(:lang(zh)) #wf-dock.sm .next{font-size:13px;letter-spacing:-.02em;overflow-wrap:anywhere}
