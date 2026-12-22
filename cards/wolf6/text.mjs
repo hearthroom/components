@@ -717,6 +717,7 @@ export const TEXT = {
     "title.goodWin": "好人之光",
     "title.fooled": "被騙了",
     "models.failed": "模型沒有設定成功，請再試一次。",
+    "top.backToGame": "回到遊戲",
   },
   "zh-Hans": {
     "common.you": "你",
@@ -1434,6 +1435,7 @@ export const TEXT = {
     "title.goodWin": "好人之光",
     "title.fooled": "被骗了",
     "models.failed": "模型没有设置成功，请再试一次。",
+    "top.backToGame": "回到游戏",
   },
   "en": {
     "common.you": "You",
@@ -2151,6 +2153,7 @@ export const TEXT = {
     "title.goodWin": "Village Hero",
     "title.fooled": "Fooled",
     "models.failed": "The models weren't set. Try again.",
+    "top.backToGame": "Back to the game",
   },
   "ja": {
     "common.you": "あなた",
@@ -2633,7 +2636,7 @@ export const TEXT = {
     "next.speaks": "{seat}の発言へ",
     "next.waiting": "{seat}待ち",
     "next.waitingAll": "全員待ち",
-    "next.chooseAbove": "上で選んでください",
+    "next.chooseAbove": "上で選択",
     "next.stopping": "停止中",
     "next.rateWaiting": "待機中",
     "next.halted": "停止中です",
@@ -2868,6 +2871,7 @@ export const TEXT = {
     "title.goodWin": "村の希望",
     "title.fooled": "騙された",
     "models.failed": "モデルを設定できませんでした。もう一度お試しください。",
+    "top.backToGame": "ゲームに戻る",
   },
   "ko": {
     "common.you": "나",
@@ -3585,5 +3589,6 @@ export const TEXT = {
     "title.goodWin": "마을의 빛",
     "title.fooled": "속았다",
     "models.failed": "모델을 설정하지 못했어요. 다시 시도해 주세요.",
+    "top.backToGame": "게임으로 돌아가기",
   },
 };

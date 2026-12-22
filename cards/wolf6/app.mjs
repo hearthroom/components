@@ -496,6 +496,16 @@ export async function play(sdk, manifest) {
   // the clock.
   const onFull = () => { if (!fullBtn()) return; const f = isFull(); if (wasFull && !f) store.set(FULL_KEY, true); if (f !== wasFull) { wasFull = f; mark(); } };
 
+  // ---- leaving for the chat. The full stage covers the platform's header, so the card has its own
+  // way out; and once the stage is closed, by this button or by the phone's back key, nothing of the
+  // platform's opens it again, so the chat gets a button that does.
+  const comeBack = document.createElement('button');
+  comeBack.type = 'button'; comeBack.className = 'hr-wolf-return'; comeBack.hidden = true; comeBack.textContent = w('top.backToGame');
+  comeBack.addEventListener('click', () => { sdk.stage.open('full'); comeBack.hidden = true; measure(); mark(); });
+  (host.parentNode ?? document.body).append(comeBack);
+  const left = () => { ta.blur(); comeBack.hidden = false; };
+  sdk.on('stage:close', left);
+
   // ---- drawing
   let toastAt = 0;
   const say = (text) => { $('say').textContent = text; };
@@ -707,6 +717,7 @@ export async function play(sdk, manifest) {
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
     again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void newGame(); },
     model(d) { void pickSeatModel(d.n ? Number(d.n) : undefined); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
+    leave() { sdk.stage.close(); left(); },
     fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
     svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); },
     svcopy() { void onSaves(() => game.slots.saveAs(), w('saves.copied')); },
@@ -772,7 +783,7 @@ export async function play(sdk, manifest) {
   const barrier = createBarrier({ sdk, game, root, needs: [],
     mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); },
     unmount: () => { booted = false; stopClock(); gen++; }, onNewGame: () => { void newGame(); } });
-  sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
+  sdk.on('dispose', () => { comeBack.remove(); booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
 
   // A restored match opens on the last page this device read; without a record, on the newest.
   function resume() {
