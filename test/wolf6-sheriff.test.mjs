@@ -181,7 +181,7 @@ test('an answer without a choice, or with one this step does not offer, is refus
   }
   ok(g.dispatch('move', { kind: 'run', campaign: 'stay', note: '' }, { source: 'model' }));
   play(g, (s) => asking('withdraw')(s) && current(s).seat !== s.human, { run });
-  if (!asking('withdraw')(g.state)) return;
+  assert.ok(asking('withdraw')(g.state), 'the candidates are asked');
   ok(g.dispatch('begin_turn', { seatId: current(g.state).seat }, { source: 'system' }));
   const r = g.dispatch('move', { kind: 'run', campaign: 'run', note: '' }, { source: 'model' });
   assert.match(r.error, /stay or withdraw/);

@@ -287,18 +287,16 @@ export function countOf(s) {
     ...(shown.length ? { shown: shown.join('; ') } : {}),
   };
 }
-// The seats whose role a public line has shown: one that exploded, one that took a seat down
-// with it, and one asked for its shot when it went out (it fires, or the table says it does
-// not). Worked out from the match itself, so saves need no new field and the table dropping its
-// oldest events loses nothing. A poisoned hunter is never asked, and that is not said.
+// The seats whose role a public line has shown: one that exploded, and one that took a seat down
+// with it. A seat that holds its shot is told so alone, so it is not listed. The shooter is kept
+// with the death, since the table drops its oldest events; a match saved before that has only the
+// table's line, and may also hold a public line for a shot not taken.
 function shownRoles(s, board) {
-  const asking = (seat) => (s.step?.kind === 'choose' && s.step.why === 'shoot' && s.step.seat === seat)
-    || s.queue.some((q) => q.do === 'choose' && q.why === 'shoot' && q.seat === seat);
-  const poisoned = (seat) => s.secret.log.some((x) => x.poison === seat);
+  const said = s.table.events.filter((e) => e.channel === 'public' && ['shot', 'noshot'].includes(e.action?.kind));
+  const shooters = new Set([...s.deaths.map((d) => d.by), ...said.map((e) => e.action.meta.by)]);
   return s.deaths.flatMap(({ seat, how, day }) => {
     if (how === 'explode') return [`${seat} is ${s.deaths.some((x) => x.how === 'claw' && x.day === day) ? 'the whitewolf' : 'a wolf'}`];
-    if (!['hunter', 'wolfking'].includes(s.secret.roles[seat]) || poisoned(seat) || asking(seat)) return [];
-    return [`${seat} is the hunter${board.wolfking ? ' or the wolfking' : ''}`];
+    return shooters.has(num(seat)) ? [`${seat} is the hunter${board.wolfking ? ' or the wolfking' : ''}`] : [];
   });
 }
 const TASK_PURPOSE = { night: 'An AI seat takes its night action', speak: 'An AI seat speaks in the day', vote: 'An AI seat votes', choose: 'An AI seat picks a seat', run: 'An AI seat decides about the sheriff election' };
@@ -460,11 +458,11 @@ export function makeWolf(T) {
     items.push({ do: 'bury', seat });
     return items;
   }
-  function kill(s, t, seat, how) {
+  function kill(s, t, seat, how, by) {
     if (s.out.includes(seat)) return;
     s.out.push(seat);
     // Public cause only: a poisoning reads as a night death, so nobody learns the witch acted.
-    s.deaths.push({ seat, day: s.day, how: how === 'poison' ? 'night' : how });
+    s.deaths.push({ seat, day: s.day, how: how === 'poison' ? 'night' : how, ...(by ? { by: num(by) } : {}) });
   }
 
   // One short public line per finished day: who led, who pointed at whom, the votes and who
@@ -777,11 +775,12 @@ export function makeWolf(T) {
     const why = s.step.why;
     s.step = null;
     if (why === 'shoot' && target) {
-      kill(s, t, target, 'shot');
+      kill(s, t, target, 'shot', actor);
       say(t, s, 'day', { channel: 'public', text: `${label(actor)} shoots ${label(target)}.`, action: { kind: 'shot', target, meta: { by: num(actor) } } });
       s.queue.unshift(...dying(s, target, 'shot', true));
     } else if (why === 'shoot') {
-      say(t, s, 'day', { channel: 'public', text: `${label(actor)} does not shoot.`, action: { kind: 'noshot', meta: { by: num(actor) } } });
+      // Said to the seat alone: in public it would name the hunter or the wolfking.
+      say(t, s, 'day', { channel: 'private:' + actor, text: 'You do not shoot.', action: { kind: 'noshot', meta: { by: num(actor) } } });
     } else if (why === 'claw' && target) {
       kill(s, t, target, 'claw');
       say(t, s, 'day', { channel: 'public', text: `${label(actor)} takes ${label(target)} down too.`, action: { kind: 'claw', target, meta: { by: num(actor) } } });

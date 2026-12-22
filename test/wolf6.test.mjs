@@ -225,6 +225,39 @@ test('a poisoning reads as a night death in public, and a hunter attacked and po
   }
 });
 
+test('a hunter or wolfking who does not shoot is told so alone: no public line, no seat in the count, nothing in another seat\'s record', () => {
+  let held = 0;
+  for (let i = 0; i < 8; i++) {
+    const g = fresh(`held-${i}`);
+    deal(g, 9, 'advanced');
+    let asked = null;
+    run(g, (s) => {
+      if (current(s)?.why === 'shoot' && current(s).seat !== s.human) asked = current(s).seat;
+      return s.phase === 'end' || (asked && s.step?.why !== 'shoot');
+    }, undefined, (s, a) => (a.why === 'shoot' ? { name: 'move', args: { kind: 'choose', target: 'none', note: '' } } : null));
+    if (!asked) continue;
+    held++;
+    const s = g.state;
+    const told = s.table.events.filter((e) => e.action?.kind === 'noshot');
+    assert.deepEqual(told.map((e) => e.channel), ['private:' + asked]);
+    assert.ok(!JSON.stringify(def.project(s)).includes('noshot') && !/not shoot/.test(JSON.stringify(def.project(s))));
+    if (s.phase !== 'end') assert.ok(!(countOf(s).shown ?? '').includes(asked), 'its role stays unknown');
+  }
+  assert.ok(held >= 3, `${held} matches had a seat hold its shot`);
+});
+
+test('a match saved when the table still said who did not shoot keeps what it said', () => {
+  const g = fresh('old-noshot');
+  deal(g, 9, 'advanced');
+  const s = structuredClone(g.state);
+  const hunter = s.seats.find((id) => s.secret.roles[id] === 'hunter');
+  s.out.push(hunter);
+  s.deaths.push({ seat: hunter, day: 1, how: 'vote' });
+  assert.equal(countOf(s).shown, undefined);
+  s.table.events.push({ ...s.table.events[0], seq: s.table.nextSeq, channel: 'public', kind: 'intel', action: { kind: 'noshot', meta: { by: ALL_SEATS.indexOf(hunter) + 1 } } });
+  assert.match(countOf(s).shown, new RegExp(`${hunter} is the hunter`));
+});
+
 test('a hunter killed into a losing position still takes the shot before the win is judged', () => {
   const g = fresh('last-shot');
   deal(g, 6, 'standard', 'hunter');
@@ -445,7 +478,7 @@ test('a speaking seat is told this round\'s order: its place, who already spoke 
 
 test('every turn carries the board in plain words: how it is won, what was dealt, how many live', () => {
   for (const n of Object.keys(BOARDS).map(Number)) for (const level of levelsFor(n)) {
-    const { win, dealt } = countOf({ n, level, seats: ALL_SEATS.slice(0, n), out: [], deaths: [], queue: [], secret: { roles: {}, log: [] } });
+    const { win, dealt } = countOf({ n, level, seats: ALL_SEATS.slice(0, n), out: [], deaths: [], queue: [], table: { events: [] }, secret: { roles: {} } });
     const board = boardOf(n, level);
     const wolves = (board.wolf ?? 0) + (board.wolfking ?? 0) + (board.whitewolf ?? 0);
     const gods = GODS.filter((r) => board[r]);
@@ -479,7 +512,7 @@ test('the count says nothing a seat could not know: hidden roles can change plac
       for (const e of s.table.events) if (e.seq > events) {
         events = e.seq;
         if (e.action?.kind === 'explode') seen.add(e.action.target);
-        if (e.action?.kind === 'shot' || e.action?.kind === 'noshot') seen.add(ALL_SEATS[e.action.meta.by - 1]);
+        if (e.action?.kind === 'shot') seen.add(ALL_SEATS[e.action.meta.by - 1]);
       }
       if (s.phase !== 'day' && s.phase !== 'night') return false;
       const count = countOf(s);
@@ -497,7 +530,7 @@ test('the count says nothing a seat could not know: hidden roles can change plac
     });
     shown += seen.size;
   }
-  assert.ok(shown >= 5, `the matches showed ${shown} seats`);
+  assert.ok(shown >= 4, `the matches showed ${shown} seats`);
 });
 
 test('a persona sets only how a seat sounds, never what it notices, trusts or votes', () => {

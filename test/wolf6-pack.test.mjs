@@ -11,8 +11,9 @@ const ok = (r) => (assert.ok(r.ok, r.error), r);
 const contexts = AI_CONTEXTS.map((id) => JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url), 'utf8')));
 
 // Plays through real seat calls until `nights` nights and the first moves after them are over.
-// Returns every AI call in order with all the text that seat was sent.
-async function played({ prefer, nights = 4 }) {
+// Returns every AI call in order with all the text that seat was sent. wish: (state, seat) => the
+// seat a wolf names, else its rule-book pick. reload: the page is loaded again before every call.
+async function played({ prefer, nights = 4, wish = null, reload = false }) {
   const realNow = Date.now; let clock = realNow(); Date.now = () => (clock += 2100);
   try {
     const stored = new Map(); let g;
@@ -25,7 +26,8 @@ async function played({ prefer, nights = 4 }) {
       context: { instances: async () => [], list: async () => ({ entries: [] }), quote: async () => ({ maxCharge: 5 }),
         run: async (_id, vars, o) => {
           const s = g.state; const args = { ...autoMove(s).args };
-          if (vars.task === 'night' && s.night.step === 'wolves') args.say = `night ${s.day} from ${vars.seatId}`;
+          if (vars.task === 'night' && s.night.step === 'wolves') { args.say = `night ${s.day} from ${vars.seatId}`; if (wish) args.target = wish(s, vars.seatId); }
+          if (vars.task === 'run' && s.step.why === 'run') args.campaign = Number(vars.seatId.slice(5)) % 3 ? 'stay' : 'run';
           return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { kind: vars.task, ...args, note: '' } } };
         } },
     }, { contexts });
@@ -35,6 +37,11 @@ async function played({ prefer, nights = 4 }) {
     ok(g.dispatch('deal', { players: 12, level: 'standard', prefer, lang: 'en' }));
     const calls = []; const packs = {};
     for (let i = 0; i < 2000 && g.state.phase !== 'end' && g.state.day <= nights; i++) {
+      if (reload) {
+        await g.save.checkpoint();
+        g = createGame(makeWolf(T), sdk, { seed: 'another page', slots: true });
+        assert.ok(await g.save.restore());
+      }
       const s = g.state; const a = current(s); const me = a.seat;
       if (a.kind === 'night' && s.night.step === 'wolves') packs[s.day] ??= [...s.secret.pending];
       if (me === s.human) {
@@ -50,9 +57,9 @@ async function played({ prefer, nights = 4 }) {
       const r = await g.turn.run([T.attachTable(g.state.table).buildTurnStep(me, { step: `${a.kind}_${s.ctx[me]}` })]);
       assert.equal(r.rows.at(-1).status, 'applied', JSON.stringify(r.rows.at(-1)));
       const run = sdk.channelHost.lastRun;
-      calls.push({ seat: me, day: s.day, kind: a.kind, why: a.why, heard: [...run.history.map((h) => h.content), run.input].join('\n') });
+      calls.push({ seat: me, day: s.day, kind: a.kind, why: a.why, round: s.secret.packRound, heard: [...run.history.map((h) => h.content), run.input].join('\n') });
     }
-    return { calls, packs, roles: g.state.secret.roles, human: g.state.human };
+    return { calls, packs, roles: g.state.secret.roles, human: g.state.human, state: g.state };
   } finally { Date.now = realNow; }
 }
 
@@ -243,4 +250,28 @@ test('a night already begun under the old rule ends under it: one round, and a w
     else ok(g.dispatch('choose', a.why === 'direction' ? { target: null, dir: 1 } : { target: null }));
   }
   assert.equal(g.state.secret.packRound, 1);
+});
+
+const good = (s) => aliveIds(s).filter((id) => !isWolf(s.secret.roles[id]));
+
+// Everything the card puts in the request. game-core adds hg, its own bookkeeping, whose step count
+// does grow with the pack's calls; the card cannot leave it out.
+test('the whole request a good seat gets is the same whether the pack talked once or twice', async () => {
+  const same = (s) => good(s)[0];
+  const split = (s, seat) => (s.secret.packRound === 1 && s.secret.pending.length === 1 ? good(s)[1] : same(s));
+  const [once, twice] = [await played({ prefer: 'villager', nights: 1, wish: same }), await played({ prefer: 'villager', nights: 1, wish: split })];
+  assert.equal(twice.calls.length, once.calls.length + twice.packs[1].length, 'the pack talked twice');
+  const heard = ({ calls, roles }) => calls.filter((c) => c.day === 1 && !isWolf(roles[c.seat])).slice(0, 8).map((c) => [c.seat, c.kind, c.heard.replace(/"hg":\{"base":\{[^}]*\}[^}]*\}/g, '"hg":{}')]);
+  assert.deepEqual(heard(twice), heard(once));
+});
+
+test('the page loaded again before every answer: nobody is asked twice, and the night and the election end the same, a drawn tie included', async () => {
+  const tied = (s, seat) => good(s)[Object.keys(s.secret.picks).length % 2];
+  const [through, reloaded] = [await played({ prefer: 'villager', nights: 1, wish: tied }), await played({ prefer: 'villager', nights: 1, wish: tied, reload: true })];
+  const asked = ({ calls }) => calls.map((c) => [c.seat, c.kind, c.why, c.round]);
+  const told = ({ state }) => state.table.events.filter((e) => ['attack', 'campaign', 'withdraw', 'sheriff', 'badge-lost', 'dawn'].includes(e.action?.kind)).map((e) => [e.text, e.action]);
+  assert.ok(told(through).some(([, a]) => a.kind === 'attack' && a.meta.tie), 'the pack tied');
+  assert.ok(told(through).some(([, a]) => a.kind === 'campaign'), 'several seats ran');
+  assert.deepEqual(asked(reloaded), asked(through));
+  assert.deepEqual(told(reloaded), told(through));
 });
