@@ -187,11 +187,11 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "campaign",
+          "choice",
           "privateNote"
         ],
         "properties": {
-          "campaign": {
+          "choice": {
             "type": "string",
             "enum": [
               "run",
@@ -211,11 +211,11 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "campaign",
+          "choice",
           "privateNote"
         ],
         "properties": {
-          "campaign": {
+          "choice": {
             "type": "string",
             "enum": [
               "stay",

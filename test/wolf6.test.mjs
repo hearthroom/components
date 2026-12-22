@@ -399,7 +399,7 @@ test('twelve full days of a twelve-seat table are kept whole and come back whole
     const target = a.kind !== 'night' ? 'none' : { wolves: s.secret.guarded, guard: open[0], seer: open[0], witch: 'none' }[s.night.step];
     const speech = words(s.step?.why === 'campaign' ? LIMITS.campaign : LIMITS.speech, i);
     const note = words(LIMITS.note, i + 1); const reason = words(LIMITS.reason, i + 2); const packChat = words(LIMITS.say, i + 3);
-    ok(reply(g, { target, campaign: 'stay', speech, privateNote: note, privateReason: reason, packChat }));
+    ok(reply(g, { target, choice: 'stay', speech, privateNote: note, privateReason: reason, packChat }));
     if (a.kind === 'speak') said.push([a.seat, 'speech', speech]);
     said.push([a.seat, 'thought', a.kind === 'vote' ? reason : note]);
     if (a.kind === 'night' && a.why === 'wolves') said.push([a.seat, 'chat', packChat]);
@@ -423,7 +423,7 @@ test('each death, vote and change of the badge names the public line that told t
   for (let n = 0; n < 12; n++) {
     const g = fresh(`told-${n}`);
     deal(g, 12, 'advanced', 'villager');
-    run(g, () => false, { run: n % 2 === 0 }, (s, a) => (a.kind === 'run' && a.why === 'run' ? { campaign: ['seat_2', 'seat_5'].includes(a.seat) ? 'run' : 'stay' }
+    run(g, () => false, { run: n % 2 === 0 }, (s, a) => (a.kind === 'run' && a.why === 'run' ? { choice: ['seat_2', 'seat_5'].includes(a.seat) ? 'run' : 'stay' }
       : a.kind === 'vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : a.kind === 'speak' && s.day === 1 && n % 3 === 0 && s.secret.roles[a.seat] === 'whitewolf' ? { speech: 'Enough.', explode: true } : null));
     const at = (seq) => { const e = g.state.table.events.find((x) => x.seq === seq); assert.equal(e?.channel, 'public'); return e.action; };
     for (const d of g.state.deaths) { const { kind, target, meta } = at(d.seq); assert.ok(kind === 'dawn' ? meta.out.includes(Number(d.seat.slice(5))) : target === d.seat, `${kind} for ${d.how}`); }
@@ -939,7 +939,7 @@ async function longestRequest({ days, runoffs = false, runners = 12, splitPack =
           args = { target: alone ? other : s.secret.guarded ?? args.target, packChat: cjk(LIMITS.say, k), privateNote: cjk(LIMITS.note, k) };
         } else if (taskOf(vars) === 'night') args = { ...args, privateNote: cjk(LIMITS.note, k) };
         else if (taskOf(vars) === 'speak') args = { ...args, speech: cjk(s.step.why === 'campaign' || s.step.why === 'sheriffpk' ? LIMITS.campaign : LIMITS.speech, k), privateNote: cjk(LIMITS.note, k) };
-        else if (taskOf(vars) === 'run') args = { campaign: s.step.why === 'withdraw' || s.step.order.indexOf(me) < runners ? (s.step.why === 'run' ? 'run' : 'stay') : 'stay', privateNote: cjk(LIMITS.note, k) };
+        else if (taskOf(vars) === 'run') args = { choice: s.step.why === 'withdraw' || s.step.order.indexOf(me) < runners ? (s.step.why === 'run' ? 'run' : 'stay') : 'stay', privateNote: cjk(LIMITS.note, k) };
         else if (taskOf(vars) === 'vote') args = { target: runoffs || s.step.why.startsWith('sheriff') ? tieVote(s, me) : 'none', privateReason: cjk(LIMITS.reason, k) };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: fill(o.tool, args) } };
       },

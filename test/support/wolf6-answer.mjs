@@ -1,7 +1,7 @@
 // What an AI seat answers in the wolf6 tests: the tool of the step that is up, every field filled in.
 import { SEAT_TOOLS, toolFor } from '../../cards/wolf6/rules.mjs';
 
-const NOTHING = { privateNote: '', packChat: '', speech: 'Nothing to add.', suspect: 'none', claimRole: 'none', checkSeat: 'none', checkResult: 'none', explode: false, privateReason: '', action: 'pass', target: 'none', campaign: 'stay', shootSeat: 'none' };
+const NOTHING = { privateNote: '', packChat: '', speech: 'Nothing to add.', suspect: 'none', claimRole: 'none', checkSeat: 'none', checkResult: 'none', explode: false, privateReason: '', action: 'pass', target: 'none', choice: 'stay', shootSeat: 'none' };
 /** A full answer to a tool: the given fields it has, and in the others the word for nothing, or a plain line; a field given as undefined is left out. */
 export const fill = (tool, args = {}) => {
   for (const k of Object.keys(args)) if (!(k in NOTHING)) throw new Error(`no seat tool has a field ${k}`);
