@@ -72,7 +72,7 @@
     },
     {
       "id": "official/game-core",
-      "version": "1.6.1",
+      "version": "1.6.2",
       "kind": "core",
       "engine": "none",
       "title": {
