@@ -428,7 +428,7 @@ export async function play(sdk, manifest) {
   async function allModels(run) {
     if (modelsBusy) return;
     modelsBusy = true; mark();
-    try { if (!(await run())?.ok) toast(w('saves.failed')); } catch { toast(w('saves.failed')); } finally { modelsBusy = false; mark(); }
+    try { if (!(await run())?.ok) toast(w('models.failed')); } catch { toast(w('models.failed')); } finally { modelsBusy = false; mark(); }
   }
 
   // ---- stop, go on, try again, check
