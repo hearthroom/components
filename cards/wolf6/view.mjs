@@ -15,7 +15,7 @@ const btn = (a, text, { cls = '', on = true, data = '' } = {}) => `<button class
 function pick(m, P, o) {
   const { h, w, no, name } = { ...P, w: m.w };
   const n = m.ui.sel ?? null, l = o.only ?? m.all;
-  const cols = l.length <= 4 ? 2 : m.n === 6 || (m.lang === 'en' && m.n === 12 && !m.layout.side) ? 3 : 4;
+  const cols = l.length <= 4 ? 2 : m.n === 6 || (m.lang === 'en' && !m.layout.side) ? 3 : 4;
   const style = `--gc:${cols};--gr:${Math.ceil(l.length / cols)};--gd:${l.length <= 4 ? l.length : m.n === 6 ? 3 : 4};--gdr:${l.length <= 4 ? 1 : l.length <= 8 ? 2 : 3}`;
   const whyNot = (k) => (m.dead(k) ? w('pick.out') : o.not?.(k) ?? '');
   const grid = `<div class="grid" style="${style}" role="group" aria-label="${h('pick.gridLabel')}">${l.map((k) => {
