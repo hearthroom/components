@@ -110,3 +110,47 @@ for (const [name, shown] of [
     assert.equal(cuts, 4);
   });
 }
+
+// The platform decides whether a record is listed when the record is made, and never again. A seat
+// that kept its record from an earlier match would stay listed, so a new match opens new ones.
+const seatKeys = (s) => Object.fromEntries(s.table.seats.filter((x) => !x.isHuman).map((x) => [x.contextId, x.instanceKey]));
+const deal = (g, players = 12) => ok(g.dispatch('deal', { players, level: 'standard', prefer: 'villager', lang: 'en' }));
+
+test('a match dealt now uses records no earlier version made, the same ones every match', () => {
+  const g = createGame(makeWolf(T), platform(() => false).sdk, { seed: 'keys' });
+  deal(g);
+  const first = seatKeys(g.state);
+  assert.equal(Object.keys(first).length, 11);
+  assert.equal(new Set(Object.values(first)).size, 11);
+  for (const [id, key] of Object.entries(first)) {
+    assert.notEqual(key, T.channelInstanceKey(id));
+    assert.match(key, /^[A-Za-z0-9_-]{1,64}$/);
+  }
+  // A key per match would run into the platform's cap on records in one conversation.
+  const next = JSON.parse(JSON.stringify(g.state));
+  next.phase = 'end';
+  makeWolf(T).commands.deal.apply(next, { players: 12, level: 'standard', prefer: 'villager', lang: 'en' }, { rng: { int: () => 0 } });
+  assert.equal(next.match, 2);
+  assert.deepEqual(seatKeys(next), first);
+});
+
+test('a match begun before keeps the records it began with, through a reload and a save loaded again', async () => {
+  const host = platform((id) => id !== 'ai_1');
+  const g = (host.game = createGame(makeWolf(T), host.sdk, { seed: 'before' }));
+  assert.equal(await g.save.startNew('before'), true);
+  deal(g, 6);
+  const old = JSON.parse(JSON.stringify(g.state));
+  for (const seat of old.table.seats) if (!seat.isHuman) seat.instanceKey = T.channelInstanceKey(seat.contextId);
+  const before = seatKeys(old);
+  const wolf = makeWolf(T);
+  const loaded = wolf.branch(JSON.parse(JSON.stringify(old)), { execution: 'loaded-again', channels: true });
+  assert.deepEqual(seatKeys(loaded), before);
+  const a = current(loaded);
+  if (a.seat !== loaded.human) {
+    wolf.commands.begin_turn.apply(loaded, { seatId: a.seat });
+    const step = T.attachTable(loaded.table).buildTurnStep(a.seat, { step: `${a.kind}_${loaded.ctx[a.seat]}` });
+    assert.equal(step.instance, before[loaded.ctx[a.seat]]);
+  }
+  assert.deepEqual(seatKeys(loaded), before);
+  host.close();
+});

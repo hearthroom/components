@@ -867,6 +867,10 @@ export function makeWolf(T) {
     seatId: id, isHuman: id === s.human, ...(id === s.human ? {} : { contextId: s.ctx[id] }),
     channels: roles ? channels(id, roles[id]) : ['public'], label: label(id),
   }));
+  // The platform fixes whether a seat's record is listed for the player when the record is first
+  // made. The records of earlier versions were listed, so a new match opens these instead; one set
+  // for every match, since a conversation holds a limited number. A match keeps its own to the end.
+  const recordKey = (contextId) => `hidden_${contextId}`;
   const LOBBY = { n: 6, human: 'seat_1' };
   const lobbySeats = ALL_SEATS.slice(0, LOBBY.n);
   const lobbyCtx = Object.fromEntries(lobbySeats.filter((id) => id !== LOBBY.human).map((id, i) => [id, AI_CONTEXTS[i]]));
@@ -930,6 +934,7 @@ export function makeWolf(T) {
           fitLimits(s);
           const t = tableOf(s);
           t.resetRun(T.deriveRunId(s.seed, s.match), seatRows(s, roles));
+          for (const seat of s.table.seats) if (!seat.isHuman) seat.instanceKey = recordKey(seat.contextId);
           for (const id of seats) if (id !== human) t.pushBrief(id, { seatId: id, ...seatBrief(s, id) });
           const wolves = seats.filter((id) => isWolf(roles[id]));
           say(t, s, 'deal', { channel: 'wolves', text: `The wolves are ${wolves.map((id) => `${label(id)} (${roles[id]})`).join(', ')}.`, action: { kind: 'pack' } });
