@@ -2,7 +2,7 @@
 // matches (split by table size, so the files run side by side), and every panel in every language.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { makeWolf, levelsFor, nightSteps, SIZES, advisorVars, aliveIds } from '../cards/wolf6/rules.mjs';
@@ -223,4 +223,9 @@ test('a wolf player sees its own pack on every vote, and may still vote for them
     }
   });
   assert.ok(seen.has('day') && seen.size > 1, [...seen].join());
+});
+
+test('no style or script tag is written in the card: the platform takes them out of its text, strings included', () => {
+  const dir = new URL('../cards/wolf6/', import.meta.url);
+  for (const file of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) assert.doesNotMatch(readFileSync(new URL(file, dir), 'utf8'), /<\/?(style|script)\b/i, file);
 });

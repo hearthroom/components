@@ -37,8 +37,10 @@ export async function play(sdk, manifest) {
   const root = document.createElement('div');
   root.className = 'hr-card-wolf';
   root.lang = lang;
-  root.innerHTML = `<style></style><div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
-  root.querySelector('style').textContent = css;
+  root.innerHTML = `<div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
+  // Made here, not written in the markup: the platform takes a style tag out of the card's text, also
+  // out of a string in its script.
+  root.prepend(Object.assign(document.createElement('style'), { textContent: css }));
   const host = sdk.stage.el();
   host.replaceChildren(root);
   const $ = (id) => root.querySelector('#wf-' + id);
