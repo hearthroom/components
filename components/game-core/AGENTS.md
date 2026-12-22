@@ -194,6 +194,8 @@ contexts declare history from the card stream remember through the platform.
   left, how far each seat's calls went at the game's last move, so a call up to there that is
   no longer listed does not lock the game. A game that 1.6.0 left locked plays on after a
   reload; one that was charged offers game.save.continueFromSave().
+  A call this page has seen listed since its own last move is never excused: when it goes,
+  another page has moved the stream, and this page locks instead of playing over it.
 - 1.6.0+newgame.1 is 1.6.0 with this one fix, for the public wolf6 card only. It has none of
   1.6.1 to 1.9.0 and is not published to the component library; the library has the fix in 1.9.1.
 - A refused call with LIMIT_REACHED while the state feeds the stream has
