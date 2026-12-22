@@ -768,7 +768,9 @@ test('every kind of event but a private note reaches the seats: the context list
   }
 });
 
-test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
+// Plays a twelve-seat match of `days` days on the card stream and returns the largest request a seat
+// was sent. runoffs: every day two seats tie, speak again, and tie again, so nobody goes out.
+async function longestRequest({ days, runoffs = false }) {
   // game-core allows 30 AI calls a minute; a clock that moves 2.1 s on every read keeps the
   // ~340 calls of this match from waiting out real minutes.
   const realNow = Date.now;
@@ -781,6 +783,14 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
   // can run does (the seer, one wolf, the six other good AI seats, and the player).
   const SEED = 'long-1319';
   const cjk = (n, k) => Array.from({ length: n }, (_, i) => '月夜狼人預言女巫守衛獵人村民投票發言懷疑查殺金水'[(i * 7 + k) % 24]).join('');
+  const tieVote = (s, me) => {
+    const { why, cands, order } = s.step;
+    if (why !== 'day' && why !== 'pk') return 'none';
+    const pair = why === 'pk' ? cands : cands.filter((x) => x !== s.human).slice(0, 2);
+    const voters = order.filter((x) => x !== s.human && !pair.includes(x));
+    const at = voters.indexOf(me);
+    return at >= 0 && at < voters.length - (voters.length % 2) ? pair[at % 2] : 'none';
+  };
   const stored = new Map();
   const g0 = {};
   const base = {
@@ -804,7 +814,7 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
           args = { action: 'kill', target: s.secret.guarded ?? args.target, say: cjk(LIMITS.say, k), note: cjk(LIMITS.note, k) };
         } else if (taskOf(vars) === 'night') args = { ...args, note: cjk(LIMITS.note, k) };
         else if (taskOf(vars) === 'speak') args = { ...args, speech: cjk(LIMITS.speech, k), note: cjk(LIMITS.note, k) };
-        else if (taskOf(vars) === 'vote') args = { target: 'none', reason: cjk(LIMITS.reason, k) };
+        else if (taskOf(vars) === 'vote') args = { target: runoffs ? tieVote(s, me) : 'none', reason: cjk(LIMITS.reason, k) };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { kind: taskOf(vars), note: '', ...args } } };
       },
     },
@@ -825,8 +835,10 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
   const peak = new Map();
   const lastNote = new Map();
   let runners = 0;
-  for (let i = 0; i < 4000 && g.state.phase !== 'end' && g.state.day <= 12; i++) {
+  const runoffDays = new Set();
+  for (let i = 0; i < 4000 && g.state.phase !== 'end' && g.state.day <= days; i++) {
     const a = current(g.state);
+    if (a.why === 'pk') runoffDays.add(g.state.day);
     runners = Math.max(runners, g.state.campaign?.cands.length ?? 0);
     if (a.seat === human(g)) { humanStep(g, { run: true, text: cjk(LIMITS.playerSpeech, i) }); continue; }
     ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
@@ -845,21 +857,33 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
     if (note) lastNote.set(a.seat, note.slice(0, 100));
     assert.ok(!/\[private:seat_\d+\]/.test(heard.replaceAll(`[private:${a.seat}]`, '')), `${a.seat} hears no other seat's private line`);
   }
-  assert.ok(g.state.day > 12, `the match reached day 13 (day ${g.state.day}, ${g.state.phase})`);
+  assert.ok(g.state.day > days, `the match went past day ${days} (day ${g.state.day}, ${g.state.phase})`);
+  assert.equal(runoffDays.size, runoffs ? days : 0);
   assert.equal(aliveIds(g.state).length, 12, 'nobody went out');
   assert.equal(runners, 9, 'as many seats ran for sheriff as a deal allows');
   assert.equal(host.stats.refused + host.stats.refusedQuotes, 0);
-  const top = Math.max(...peak.values());
-  // Seats follow the player's context tier, and the platform starts summarising a seat at 92%
-  // of it. Since a seat may speak as long as the player (500 characters), this worst case
-  // (every line full, twelve days, nobody out) outgrows the default 64K tier and is summarised
-  // there; it must still fit the 128K tier, which holds a real match without summarising, with 2%
-  // to spare.
-  const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
-  const LIMIT = Math.floor(TIER_128K_WATERMARK * 0.98);
-  assert.ok(top <= LIMIT, `largest request ${top} tokens, over ${LIMIT}`);
-  console.log(`longest seat request after twelve days: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
+  return Math.max(...peak.values());
   } finally { Date.now = realNow; }
+}
+
+// Seats follow the player's context tier, and the platform starts summarising a seat at 92% of it.
+// Since a seat may speak as long as the player (500 characters), these worst cases (every line
+// full, nobody out) outgrow the default 64K tier and are summarised there; they must still fit the
+// 128K tier, which holds a real match without summarising, with 2% to spare.
+const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
+const LONG_LIMIT = Math.floor(TIER_128K_WATERMARK * 0.98);
+
+test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
+  const top = await longestRequest({ days: 12 });
+  assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
+  console.log(`longest seat request after twelve days: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
+});
+
+test('nine days with a runoff every day fit too', async () => {
+  // Two more speeches and a second vote a day. Past day ten such a match is summarised.
+  const top = await longestRequest({ days: 9, runoffs: true });
+  assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
+  console.log(`longest seat request after nine days of runoffs: ${top} tokens`);
 });
 
 test('a long player speech reaches the table whole, also in a game saved before the limit was raised', () => {
