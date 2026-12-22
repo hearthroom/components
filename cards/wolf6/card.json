@@ -31,12 +31,11 @@
   "tools": [
     {
       "name": "move",
-      "description": "Your answer to this turn. kind is the turn's task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is a seat or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain; reason is private. choose: target is the seat for why (shoot, badge, claw), or none. run: campaign is run or stay when why is run, stay or withdraw when why is withdraw. note is always private.",
+      "description": "Your answer to this turn. kind is the turn's task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is one of options, or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain. choose: target is the seat for why (shoot, badge, claw), or none. run: campaign is run or stay when why is run, stay or withdraw when why is withdraw.",
       "schema": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "kind",
           "note"
         ],
         "properties": {
@@ -56,7 +55,12 @@
               "save",
               "poison",
               "check",
-              "pass"
+              "pass",
+              "speak",
+              "vote",
+              "choose",
+              "run",
+              "none"
             ]
           },
           "target": {
@@ -140,7 +144,8 @@
             "enum": [
               "run",
               "stay",
-              "withdraw"
+              "withdraw",
+              "none"
             ]
           },
           "reason": {

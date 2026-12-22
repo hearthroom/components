@@ -216,7 +216,7 @@ test('a campaign speech is cut at its own limit, and the seats are told that lim
   ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
   ok(g.dispatch('move', { kind: 'speak', speech: 'x'.repeat(600), note: '' }, { source: 'model' }));
   assert.equal(g.state.table.events.findLast((e) => e.kind === 'speech').text.length, LIMITS.campaign);
-  for (const id of AI_CONTEXTS) assert.ok(readFileSync(new URL(`../cards/wolf6/contexts/${id}.preset.json`, import.meta.url), 'utf8').includes(`${LIMITS.campaign} characters`), id);
+  for (const id of AI_CONTEXTS) assert.ok(readFileSync(new URL(`../cards/wolf6/contexts/${id}.preset.json`, import.meta.url), 'utf8').includes(`or ${LIMITS.campaign} when why is campaign or sheriffpk`), id);
 });
 
 test('the seats are told how the election works, and nothing still says the table picks the candidates', () => {
@@ -228,5 +228,5 @@ test('the seats are told how the election works, and nothing still says the tabl
   }
   assert.doesNotMatch(read('docs/strategy-guide.md'), /上警不由你決定|由系統排定|沒有退水|會被排上警|被排上警/);
   assert.ok(TOOLS.move.schema.properties.kind.enum.includes('run'));
-  assert.deepEqual(TOOLS.move.schema.properties.campaign.enum, ['run', 'stay', 'withdraw']);
+  assert.deepEqual(TOOLS.move.schema.properties.campaign.enum, ['run', 'stay', 'withdraw', 'none']);
 });

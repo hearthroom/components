@@ -189,17 +189,19 @@ export function bestThought(s) {
 // the head of its request never changes (the cached prefix stays) and no model can call the
 // wrong one; the turn's task says which step it answers, and move checks the fields that task
 // needs. The schema carries no length cap: text past a limit is cut with an ellipsis (fit),
-// never refused, since a refused call stops the table.
+// never refused. A refused answer is still paid for, so the schema takes whatever a model fills in
+// for a field its task does not use, and a call without kind. note stays required: the platform
+// reads a move written as plain text only for a tool with a required field.
 export const TOOLS = {
   move: {
-    description: 'Your answer to this turn. kind is the turn\'s task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is a seat or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain; reason is private. choose: target is the seat for why (shoot, badge, claw), or none. run: campaign is run or stay when why is run, stay or withdraw when why is withdraw. note is always private.',
+    description: 'Your answer to this turn. kind is the turn\'s task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is one of options, or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain. choose: target is the seat for why (shoot, badge, claw), or none. run: campaign is run or stay when why is run, stay or withdraw when why is withdraw.',
     schema: {
-      type: 'object', additionalProperties: false, required: ['kind', 'note'],
+      type: 'object', additionalProperties: false, required: ['note'],
       properties: {
         kind: { enum: ['night', 'speak', 'vote', 'choose', 'run'] },
-        action: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass'] }, target: seatList, say: { type: 'string' },
+        action: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass', 'speak', 'vote', 'choose', 'run', 'none'] }, target: seatList, say: { type: 'string' },
         speech: { type: 'string' }, suspect: seatList, claim: { enum: [...CLAIMS, 'none'] }, check: seatList,
-        result: { enum: ['wolf', 'good', 'none'] }, explode: { type: 'boolean' }, campaign: { enum: ['run', 'stay', 'withdraw'] },
+        result: { enum: ['wolf', 'good', 'none'] }, explode: { type: 'boolean' }, campaign: { enum: ['run', 'stay', 'withdraw', 'none'] },
         reason: { type: 'string' }, note: { type: 'string' },
       },
     },
@@ -210,7 +212,7 @@ export const TOOLS = {
 // reach the card as one failure, so that line names none of them. game-core sends it as hgRepair
 // in place of its generic line.
 const TASK_MOVE = {
-  night: 'This turn\'s task is night: call move once, with kind "night", action (guard, kill, save, poison, check or pass, as your role allows), target (a seat, or none) and note.',
+  night: 'This turn\'s task is night: call move once, with kind "night", action (guard, kill, save, poison, check or pass, as your role allows), target (one of options, or none to guard nobody, save or pass) and note.',
   speak: 'This turn\'s task is speak: call move once, with kind "speak", speech (what you say to the table) and note; suspect, claim, check and result may be none.',
   vote: 'This turn\'s task is vote: call move once, with kind "vote", target (a seat from candidates, or from living when there are no candidates, or none) and note.',
   run: 'This turn\'s task is run: call move once, with kind "run", campaign (run or stay when why is run, stay or withdraw when why is withdraw) and note.',
@@ -853,6 +855,14 @@ export function makeWolf(T) {
     validate: aiValidate(kind),
     apply: (s, args, ctx) => aiApply(kind, false)(s, fitMove(args), ctx),
   });
+  // The seats a night step may pick, told to the seat as options.
+  function nightOptions(s, seat) {
+    const step = s.night.step;
+    return aliveIds(s).filter((id) => (step === 'wolves' ? !isWolf(s.secret.roles[id]) : step === 'guard' ? id !== s.secret.lastGuard : id !== seat));
+  }
+  // The seats to pick from where the step cannot go without one: no seat is ever picked for a model.
+  const mustPick = (s, a) => (a.kind === 'night' && ['wolves', 'seer'].includes(s.night.step) ? nightOptions(s, a.seat)
+    : a.kind === 'choose' && a.why === 'claw' ? chooseOptions(s, a.seat, a.why) : null);
   // A model's answer, whichever step is up. A missing field is refused with what to send, and
   // that refusal is what the seat is told on its retry.
   const moveCommand = {
@@ -863,9 +873,13 @@ export function makeWolf(T) {
       const a = current(s);
       const base = a ? aiValidate(a.kind)(s) : 'Not an AI seat\'s turn';
       if (base) return base;
-      const missing = MOVE_NEEDS[a.kind].filter((k) => args[k] === undefined);
+      const other = args.kind !== undefined && args.kind !== a.kind;
+      const missing = MOVE_NEEDS[a.kind].filter((k) => other || args[k] === undefined);
       if (a.kind === 'run' && !RUN_CHOICES[a.why].includes(args.campaign)) return `This turn's task is run: call move again with kind "run" and campaign ${RUN_CHOICES[a.why].join(' or ')}.`;
-      return missing.length ? `This turn's task is ${a.kind}: call move again with kind "${a.kind}" and ${missing.join(' and ')}.` : null;
+      if (missing.length) return `This turn's task is ${a.kind}: call move again with kind "${a.kind}" and ${missing.join(' and ')}.`;
+      if (a.kind === 'night' && s.night.step === 'witch' && !['save', 'poison', 'pass'].includes(args.action)) return 'The witch\'s action is save, poison or pass.';
+      const options = mustPick(s, a);
+      return options && !options.includes(args.target) ? `target must be one of ${options.join(', ')}.` : null;
     },
     apply: (s, args, ctx) => aiApply(current(s).kind, true)(s, fitMove(args, current(s).why), ctx),
   };
@@ -925,9 +939,10 @@ export function makeWolf(T) {
       task,
       ...(why ? { why } : {}),
       ...(task === 'night' ? { nightStep: s.night?.step ?? null } : {}),
-      ...(task === 'night' && isWolf(role) && s.night?.step === 'wolves' && s.secret.packRound ? { packRound: s.secret.packRound } : {}),
+      // A night begun before the pack could talk again ends the way it began.
+      ...(task === 'night' && isWolf(role) && s.night?.step === 'wolves' ? (s.secret.packRound ? { packRound: s.secret.packRound } : { pack: 'Tonight the wolves talk only once, whatever they choose.' }) : {}),
       ...(task === 'night' && role === 'witch' ? { potions: { ...s.secret.potions }, canSaveSelf: s.day === 1 } : {}),
-      ...(task === 'night' && role === 'guard' ? { cannotGuard: s.secret.lastGuard } : {}),
+      ...(task === 'night' && s.night?.step ? { options: nightOptions(s, seatId) } : {}),
       ...(task === 'vote' && s.step?.cands ? { candidates: s.step.cands.filter((id) => id !== seatId) } : {}),
       ...(task === 'choose' && why ? { options: chooseOptions(s, seatId, why) } : {}),
       ...(task === 'speak' && a?.seat === seatId && s.step?.kind === 'speak' ? { speakingOrder: speakingOrder(s.step) } : {}),
