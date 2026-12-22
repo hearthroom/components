@@ -2302,7 +2302,7 @@ export const TEXT = {
     "pick.gridLabel": "1 人を選ぶ",
     "pick.out": "脱落",
     "pick.self": "自分",
-    "pick.packmate": "人狼の仲間",
+    "pick.packmate": "仲間",
     "pick.guardedLast": "昨夜護衛済み",
     "pick.viewRecord": "記録を見る",
     "pick.nobodyToday": "今日は誰も疑っていない",
