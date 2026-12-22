@@ -28,7 +28,16 @@
   "stream": false,
   "visible": true,
   "tools": [
-    "move"
+    "night_guard",
+    "night_wolves",
+    "night_seer",
+    "night_witch",
+    "sheriff_run",
+    "sheriff_withdraw",
+    "table_speech",
+    "wolf_speech",
+    "cast_vote",
+    "pick_seat"
   ],
   "input": {
     "schema": {

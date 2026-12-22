@@ -1,0 +1,185 @@
+// One tool for each step a seat answers: what each holds, when it is asked for, and what is refused.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as T from '../components/multi-context-table/src/index.mjs';
+import { createGame } from '../components/game-core/src/index.mjs';
+import { makeWolf, current, aliveIds, isWolf, chooseOptions, stepFor, stepInfo, toolFor, ALL_SEATS, AI_CONTEXTS, SEAT_TOOLS } from '../cards/wolf6/rules.mjs';
+import { fill as answer, reply } from './support/wolf6-answer.mjs';
+
+const def = makeWolf(T);
+const ok = (r) => (assert.ok(r.ok, r.error), r);
+const read = (f) => JSON.parse(readFileSync(new URL(`../cards/wolf6/${f}`, import.meta.url), 'utf8'));
+const preyOf = (s) => aliveIds(s).find((id) => !isWolf(s.secret.roles[id]));
+
+function humanStep(g) {
+  const s = g.state; const a = current(s);
+  const others = aliveIds(s).filter((id) => id !== s.human);
+  if (a.kind === 'night') return ok(g.dispatch('night_choice', s.night.step === 'wolves' ? { use: 'kill', target: preyOf(s) } : s.night.step === 'seer' ? { use: 'check', target: others[0] } : { use: 'pass', target: null }));
+  if (a.kind === 'run') return ok(g.dispatch('run', { join: false }));
+  if (a.kind === 'speak') return ok(g.dispatch('speak', { text: 'I will listen first.' }));
+  if (a.kind === 'vote') return ok(g.dispatch('vote', { target: null }));
+  if (a.why === 'direction') return ok(g.dispatch('choose', { target: null, dir: 1 }));
+  return ok(g.dispatch('choose', { target: a.why === 'claw' ? chooseOptions(s, s.human, a.why)[0] : null }));
+}
+const nowOf = (g, seat) => { const v = def.steps[stepFor(g.state, seat)].vars({ ...g.state, table: { ...g.state.table, activeSeat: seat } }, undefined, { channels: true }); return v.now ?? v; };
+const start = (seed, players = 12, level = 'advanced', prefer = 'villager') => {
+  const g = createGame(def, {}, { seed });
+  ok(g.dispatch('deal', { players, level, prefer, lang: 'en' }));
+  return g;
+};
+// Plays with the seats' own tools until stop, or to the end; pick may give an answer's fields.
+function play(g, stop, pick = () => ({})) {
+  for (let i = 0; i < 2000 && g.state.phase !== 'end' && !stop(g.state); i += 1) {
+    const s = g.state; const a = current(s);
+    if (a.seat === s.human) { humanStep(g); continue; }
+    ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
+    const name = toolFor(g.state);
+    const base = name === 'night_wolves' || name === 'night_seer' ? { target: name === 'night_wolves' ? preyOf(s) : aliveIds(s).find((id) => id !== a.seat) } : a.why === 'claw' ? { target: chooseOptions(s, a.seat, a.why)[0] } : {};
+    ok(g.dispatch(name, answer(name, { ...base, ...pick(g.state, a, name) }), { source: 'model' }));
+  }
+  return g;
+}
+
+test('every tool holds only its step\'s fields and requires them all', () => {
+  const fields = Object.fromEntries(Object.entries(SEAT_TOOLS).map(([k, t]) => [k, Object.keys(t.schema.properties).sort().join()]));
+  assert.deepEqual(fields, {
+    night_guard: 'note,target', night_wolves: 'note,packChat,target', night_seer: 'note,target', night_witch: 'action,note,target',
+    sheriff_run: 'campaign,note', sheriff_withdraw: 'campaign,note',
+    table_speech: 'check,claim,note,result,speech,suspect', wolf_speech: 'check,claim,explode,note,result,speech,suspect',
+    cast_vote: 'reason,target', pick_seat: 'note,target',
+  });
+  for (const [name, t] of Object.entries(SEAT_TOOLS)) {
+    assert.deepEqual([...t.schema.required].sort(), Object.keys(t.schema.properties).sort(), `${name} has no optional field`);
+    assert.equal(t.schema.additionalProperties, false);
+  }
+  // A step with no way to pass has no word for it.
+  for (const name of ['night_wolves', 'night_seer']) assert.deepEqual(SEAT_TOOLS[name].schema.properties.target.enum, ALL_SEATS);
+});
+
+test('the card and every seat declare the step tools, and the seat prompt names none of them', () => {
+  const card = read('card.json');
+  for (const [name, t] of Object.entries(SEAT_TOOLS)) assert.deepEqual(card.tools.find((x) => x.name === name), { name, description: t.description, schema: t.schema });
+  for (const id of AI_CONTEXTS) assert.deepEqual(read(`contexts/${id}.json`).tools, Object.keys(SEAT_TOOLS));
+  assert.doesNotMatch(JSON.stringify(read('contexts/ai_1.preset.json')), /\bmove tool\b|call move|use say\b|kind set to/);
+});
+
+test('each step asks for its own tool through the seat\'s own context', () => {
+  const seen = new Set();
+  for (let n = 0; n < 14; n += 1) {
+    play(start(`steps-${n}`), (s) => {
+      const a = current(s);
+      if (a.seat === s.human) return false;
+      const step = def.steps[stepFor(s, a.seat)];
+      const name = toolFor(s);
+      assert.equal(step.tool, name);
+      assert.equal(step.context, s.ctx[a.seat]);
+      assert.deepEqual(stepInfo(stepFor(s, a.seat)), { ctx: s.ctx[a.seat], kind: a.kind });
+      const vars = step.vars({ ...s, table: { ...s.table, activeSeat: a.seat } }, undefined, { channels: true });
+      assert.equal((vars.now ?? vars).tool, name, 'the turn names the tool too');
+      seen.add(name);
+      return false;
+    }, (s, a, name) => (name === 'cast_vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : name === 'sheriff_run' ? { campaign: a.seat < 'seat_4' ? 'run' : 'stay' } : {}));
+  }
+  assert.equal(stepInfo('advisor'), null);
+  assert.deepEqual([...seen].sort(), Object.keys(SEAT_TOOLS).sort());
+});
+
+test('a tool that is not this step\'s is refused, and so is one from the player', () => {
+  const g = start('refused');
+  play(g, (s) => current(s).kind === 'speak' && current(s).seat !== s.human);
+  ok(g.dispatch('begin_turn', { seatId: current(g.state).seat }, { source: 'system' }));
+  assert.equal(g.dispatch('cast_vote', answer('cast_vote'), { source: 'model' }).ok, false);
+  assert.equal(g.dispatch(toolFor(g.state), answer(toolFor(g.state)), { source: 'player' }).ok, false);
+});
+
+test('the witch saves, poisons and passes; the guard protects a seat or nobody', () => {
+  const witchAt = (seed, given) => {
+    const g = start(seed);
+    play(g, (s) => s.night?.step === 'witch' && current(s).seat !== s.human);
+    const seat = current(g.state).seat;
+    const before = structuredClone(g.state.secret);
+    const target = aliveIds(g.state).find((id) => id !== seat && id !== before.kill);
+    ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
+    ok(g.dispatch('night_witch', answer('night_witch', given(before, target)), { source: 'model' }));
+    return { potions: g.state.secret.potions, target };
+  };
+  assert.deepEqual(witchAt('witch', (sec) => ({ action: 'save', target: sec.kill })).potions, { save: false, poison: true });
+  assert.deepEqual(witchAt('witch', (_s, target) => ({ action: 'poison', target })).potions, { save: true, poison: false });
+  assert.deepEqual(witchAt('witch', () => ({ action: 'pass' })).potions, { save: true, poison: true });
+  for (const target of ['none', 'seat_3']) {
+    const g = start('guard');
+    play(g, (s) => s.night?.step === 'guard');
+    ok(g.dispatch('begin_turn', { seatId: current(g.state).seat }, { source: 'system' }));
+    ok(g.dispatch('night_guard', answer('night_guard', { target }), { source: 'model' }));
+    assert.equal(g.state.secret.guarded, target === 'none' ? null : target);
+  }
+});
+
+test('a wolf blows itself up through its own speech tool; no other seat, and no last words, has the field', () => {
+  let blown = false; let last = false;
+  for (let n = 0; n < 12; n += 1) {
+    const g = play(start(`boom-${n}`), (s) => {
+      const a = current(s);
+      if (a.kind !== 'speak' || a.seat === s.human) return false;
+      const wolf = isWolf(s.secret.roles[a.seat]) && s.phase === 'day' && a.why !== 'last';
+      assert.equal(toolFor(s), wolf ? 'wolf_speech' : 'table_speech');
+      last ||= a.why === 'last';
+      return false;
+    }, (s, a, name) => (name === 'wolf_speech' && s.day === 1 ? { speech: 'Enough.', explode: true } : name === 'cast_vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : {}));
+    blown ||= g.state.table.events.some((e) => /explode|blew|reveals/i.test(e.text ?? '') || e.kind === 'explode');
+  }
+  assert.ok(blown && last);
+});
+
+test('a hunter\'s shot, the badge handed on and the white wolf king\'s claw go through pick_seat', () => {
+  const done = new Set();
+  for (let n = 0; n < 40 && done.size < 3; n += 1) {
+    const g = start(`pick-${n}`);
+    for (let i = 0; i < 1500 && g.state.phase !== 'end'; i += 1) {
+      const s = g.state; const a = current(s);
+      if (a.seat === s.human) { humanStep(g); continue; }
+      if (a.kind === 'choose' && a.why !== 'direction') {
+        const pick = chooseOptions(s, a.seat, a.why)[0];
+        ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
+        assert.equal(toolFor(g.state), 'pick_seat');
+        ok(g.dispatch('pick_seat', answer('pick_seat', { target: pick }), { source: 'model' }));
+        if (a.why === 'badge') assert.equal(g.state.sheriff, pick); else assert.ok(!aliveIds(g.state).includes(pick), a.why);
+        done.add(a.why);
+        continue;
+      }
+      let once = false;
+      play(g, () => (once ? true : ((once = true), false)), (st, seat, name) => (name === 'sheriff_run' ? { campaign: ['seat_2', 'seat_5'].includes(seat.seat) ? 'run' : 'stay' }
+        : name === 'wolf_speech' && st.day === 2 && st.secret.roles[seat.seat] === 'whitewolf' ? { explode: true }
+        : name === 'cast_vote' ? { target: st.day > 1 && st.sheriff && st.step.cands.includes(st.sheriff) && st.sheriff !== seat.seat ? st.sheriff : st.step.cands.find((id) => id !== seat.seat) ?? 'none' } : {}));
+    }
+  }
+  assert.deepEqual([...done].sort(), ['badge', 'claw', 'shoot']);
+});
+
+test('a step that needs a seat never gets one picked for it: the answer is refused and names the seats it may pick', () => {
+  for (const step of ['wolves', 'seer', 'claw']) {
+    const up = (s) => { const a = current(s); return a.seat !== s.human && a.why === step; };
+    let g; for (let n = 0; n < 40 && !(g && up(g.state)); n += 1) g = play(start(`must-${step}-${n}`), up, (s, a, name) => (name === 'wolf_speech' && s.secret.roles[a.seat] === 'whitewolf' ? { explode: true } : {}));
+    const { seat } = current(g.state); const mate = g.state.seats.find((id) => id !== seat && isWolf(g.state.secret.roles[id]));
+    ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
+    const { options } = nowOf(g, seat);
+    assert.ok(options.length > 3 && !options.includes(seat));
+    if (step === 'wolves') assert.ok(!options.includes(mate));
+    for (const target of [seat, ...(step === 'wolves' ? [mate] : []), ...(step === 'claw' ? ['none'] : [])]) {
+      const r = reply(g, { target });
+      assert.equal(r.ok, false, `${step} ${target}`);
+      assert.match(r.error, new RegExp(options[0]));
+      assert.equal(current(g.state).seat, seat);
+    }
+    ok(reply(g, { target: options[0] }));
+  }
+});
+
+test('each night step lists the seats it may pick, dead seats and last night\'s guarded seat left out', () => {
+  const guard = (s) => s.day === 2 && s.night?.step === 'guard' && current(s).seat !== s.human;
+  let g; for (let n = 0; n < 40 && !(g && g.state.phase === 'night' && guard(g.state)); n += 1) g = play(start(`guard-${n}`), guard, (_s, _a, name) => (name === 'night_guard' ? { target: 'seat_3' } : {}));
+  const alive = aliveIds(g.state);
+  assert.ok(alive.length < 12);
+  assert.deepEqual(nowOf(g, current(g.state).seat).options, alive.filter((id) => id !== g.state.secret.lastGuard));
+});

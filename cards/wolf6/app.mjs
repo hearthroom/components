@@ -6,7 +6,7 @@
 // The rules run the day as a queue of steps; the page only paces it: typing, the vote reveal
 // and the dawn banner hold the next AI turn until the player has seen what came before.
 // AI turns go through one async seam, aiTurn(): the only place that changes when the AI turn is wired.
-import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars, LIMITS, matchKey } from './rules.mjs';
+import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
 import { WOLF_UI, wolfLocale, fill } from './copy.mjs';
 import css from './style.mjs';
 
@@ -408,8 +408,8 @@ export async function play(sdk, manifest) {
   const turnRetrying = () => !busy && turnUx.getState().status === 'running';
   const FAILED = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
   const turnFailed = () => FAILED.includes(turnUx.getState().status);
-  // The failed step names its context (vote_ai_3 -> ai_3); null when nothing is waiting.
-  const failedCtx = () => { const st = game.turn.retryable?.()?.steps?.[0]?.step; return typeof st === 'string' ? st.slice(st.indexOf('_') + 1) : null; };
+  // The context and kind of the step that failed; null when nothing is waiting.
+  const failedStep = () => stepInfo(game.turn.retryable?.()?.steps?.[0]?.step);
   const seatOfCtx = (ctx) => SEATS().find((id) => s0().ctx[id] === ctx) ?? null;
   // The error report's seat model line: the failing seat's model as the platform last told
   // us (the report gives the chat model separately). Written at night too: the report's step
@@ -421,7 +421,7 @@ export async function play(sdk, manifest) {
     if (!m.modelId) return `${m.modelName} (follows the chat model)`;
     return m.modelLane ? `${m.modelName} · ${m.modelLane}` : m.modelName;
   }
-  const failedAtNight = () => /^night_/.test(game.turn.retryable?.()?.steps?.[0]?.step ?? '') || s0().phase === 'night';
+  const failedAtNight = () => failedStep()?.kind === 'night' || s0().phase === 'night';
   // Votes and the pack's night picks go out as one plan for the AI seats up to the player's
   // turn: the rules bind each next seat, and a plan writes the save once per seat plus one.
   function batchSeats(a) {
@@ -449,7 +449,7 @@ export async function play(sdk, manifest) {
     if (live()) {
       const table = T.attachTable(s0().table);
       // Night steps carry no actor label: the bar must not say who acts in secret.
-      const steps = batchSeats(a).map((seat) => ({ ...table.buildTurnStep(seat, { step: `${a.kind}_${s0().ctx[seat]}` }),
+      const steps = batchSeats(a).map((seat) => ({ ...table.buildTurnStep(seat, { step: stepFor(s0(), seat) }),
         actorLabel: a.kind === 'night' ? undefined : name(seat) }));
       await turnUx.execute(steps).catch((e) => console.warn('AI seat turn did not run', e?.message || e));
       return;
@@ -461,7 +461,7 @@ export async function play(sdk, manifest) {
   }
   // Switch model for the seat that failed: its own context only, via community/ai-player-roster.
   async function openSeatModels() {
-    const ctx = failedCtx() || s0().ctx[current(s0())?.seat];
+    const ctx = failedStep()?.ctx || s0().ctx[current(s0())?.seat];
     if (!ctx || !sdk.context?.models) return;
     const secret = failedAtNight();
     const seat = secret ? null : seatOfCtx(ctx);

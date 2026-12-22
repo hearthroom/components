@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
-import { makeWolf, AI_CONTEXTS, LIMITS, TOOLS, aliveIds, autoMove, chooseOptions, current, isWolf } from '../cards/wolf6/rules.mjs';
+import { makeWolf, AI_CONTEXTS, LIMITS, SEAT_TOOLS, aliveIds, autoMove, chooseOptions, current, isWolf } from '../cards/wolf6/rules.mjs';
+import { fill, reply } from './support/wolf6-answer.mjs';
 
 const def = makeWolf(T);
 const ok = (r) => (assert.ok(r.ok, r.error), r);
 const NOTE = 'secret-note';
-const move = (args) => ({ name: 'move', args: { note: NOTE, ...args } });
 
 function dealt(seed, { players = 12, level = 'advanced', prefer = 'villager', rules = def } = {}) {
   const g = createGame(rules, {}, { seed });
@@ -34,12 +34,11 @@ function play(g, stop, { run = [], withdraw = [], vote = () => 'none', kill, see
       continue;
     }
     ok(g.dispatch('begin_turn', { seatId: me }, { source: 'system' }));
-    let m = autoMove(s);
-    if (a.kind === 'run') m = move({ kind: 'run', campaign: choice });
-    else if (a.kind === 'speak') m = move({ kind: 'speak', speech: `Words of ${me}.` });
-    else if (a.kind === 'vote') m = move({ kind: 'vote', target: vote(s, me) });
-    else if (a.kind === 'night' && a.why === 'wolves' && kill) m = move({ kind: 'night', action: 'kill', target: kill });
-    ok(g.dispatch(m.name, m.args, { source: m.name === 'move' ? 'model' : 'system' }));
+    const answer = a.kind === 'run' ? { campaign: choice } : a.kind === 'speak' ? { speech: `Words of ${me}.` } : a.kind === 'vote' ? { target: vote(s, me) }
+      : a.kind === 'night' && a.why === 'wolves' && kill ? { target: kill } : null;
+    if (answer) { ok(reply(g, { note: NOTE, ...answer })); continue; }
+    const m = autoMove(s);
+    ok(g.dispatch(m.name, m.args, { source: 'system' }));
   }
 }
 const asking = (why) => (s) => s.phase === 'day' && s.step?.kind === 'run' && s.step.why === why;
@@ -76,7 +75,7 @@ test('no choice shows before the last seat has answered: not in events, the stre
     const view = def.project(g.state);
     assert.ok(!JSON.stringify(view).includes('"stay"') && !JSON.stringify(view).includes(NOTE));
     assert.deepEqual(Object.keys(view.step).sort(), ['at', 'kind', 'order', 'why']);
-    const input = JSON.stringify(def.steps[`run_${g.state.ctx[last]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: last } }, undefined, { channels: true }));
+    const input = JSON.stringify(def.steps[`sheriff_run_${g.state.ctx[last]}`].vars({ ...g.state, table: { ...g.state.table, activeSeat: last } }, undefined, { channels: true }));
     assert.ok(!/"stay"|"withdraw":|decided|order/.test(input), input);
     assert.ok(input.includes(`"why":"${why}"`));
   }
@@ -167,45 +166,24 @@ test('an explosion during the speeches ends the election: nobody is asked to wit
   assert.deepEqual(asked, []);
 });
 
-test('an answer without a choice, or with one this step does not offer, is refused and the same seat is asked again', () => {
+test('running and withdrawing are asked with their own tool, each with only its two choices', () => {
   const g = dealt('refuse');
   const run = g.state.seats.slice(0, 4);
-  play(g, (s) => asking('run')(s) && current(s).seat !== s.human);
-  const seat = current(g.state).seat;
-  ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
-  for (const args of [{ kind: 'run' }, { kind: 'run', campaign: 'withdraw' }]) {
-    const r = g.dispatch('move', { note: '', ...args }, { source: 'model' });
-    assert.equal(r.ok, false);
-    assert.match(r.error, /kind "run".*campaign.*run or stay/);
+  for (const [why, tool, other, choices] of [['run', 'sheriff_run', 'sheriff_withdraw', ['run', 'stay']], ['withdraw', 'sheriff_withdraw', 'sheriff_run', ['stay', 'withdraw']]]) {
+    play(g, (s) => asking(why)(s) && current(s).seat !== s.human, { run });
+    assert.ok(asking(why)(g.state), `${why} is asked`);
+    assert.deepEqual(SEAT_TOOLS[tool].schema.properties.campaign.enum, choices);
+    const { seat } = current(g.state);
+    ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
+    assert.equal(g.dispatch(other, fill(other), { source: 'model' }).ok, false);
     assert.equal(current(g.state).seat, seat);
+    ok(reply(g, { campaign: 'stay' }));
   }
-  ok(g.dispatch('move', { kind: 'run', campaign: 'stay', note: '' }, { source: 'model' }));
-  play(g, (s) => asking('withdraw')(s) && current(s).seat !== s.human, { run });
-  assert.ok(asking('withdraw')(g.state), 'the candidates are asked');
-  ok(g.dispatch('begin_turn', { seatId: current(g.state).seat }, { source: 'system' }));
-  const r = g.dispatch('move', { kind: 'run', campaign: 'run', note: '' }, { source: 'model' });
-  assert.match(r.error, /stay or withdraw/);
 });
 
-test('small tables have no election; a match dealt before this rule keeps its own: seats drawn by the table, no withdrawing', () => {
+test('small tables have no election', () => {
   const small = dealt('small', { players: 8, level: 'standard' });
   play(small, (s) => s.step?.kind === 'speak' && s.step.why === 'day', { seen: (_s, a) => assert.notEqual(a.kind, 'run') });
-
-  const deal = def.commands.deal;
-  const before = { ...def, commands: { ...def.commands, deal: { ...deal, apply(s, args, ctx) {
-    const events = deal.apply(s, args, ctx);
-    delete s.ownCampaign;
-    delete s.secret.runs;
-    return events;
-  } } } };
-  const g = dealt('old-match', { rules: before });
-  const asked = [];
-  play(g, electionOver, { run: [g.state.human], seen: (_s, a) => { if (a.kind === 'run') asked.push([a.seat, a.why]); } });
-  assert.deepEqual(asked, [[g.state.human, 'campaign']]);
-  const told = (game) => { const id = game.state.seats.find((x) => x !== game.state.human); return def.steps[`speak_${game.state.ctx[id]}`].vars({ ...game.state, table: { ...game.state.table, activeSeat: id } }, undefined, { channels: true }).election; };
-  assert.match(told(g), /table picks who runs/);
-  assert.equal(told(dealt('new-match')), undefined);
-  assert.ok(lines(g, 'campaign').length >= 2);
 });
 
 test('a campaign speech is cut at its own limit, and the seats are told that limit', () => {
@@ -214,7 +192,7 @@ test('a campaign speech is cut at its own limit, and the seats are told that lim
   play(g, (s) => s.step?.kind === 'speak', { run });
   const seat = current(g.state).seat;
   ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
-  ok(g.dispatch('move', { kind: 'speak', speech: 'x'.repeat(600), note: '' }, { source: 'model' }));
+  ok(reply(g, { speech: 'x'.repeat(600) }));
   assert.equal(g.state.table.events.findLast((e) => e.kind === 'speech').text.length, LIMITS.campaign);
   for (const id of AI_CONTEXTS) assert.ok(readFileSync(new URL(`../cards/wolf6/contexts/${id}.preset.json`, import.meta.url), 'utf8').includes(`or ${LIMITS.campaign} when why is campaign or sheriffpk`), id);
 });
@@ -227,6 +205,4 @@ test('the seats are told how the election works, and nothing still says the tabl
     assert.match(text, /withdraw/);
   }
   assert.doesNotMatch(read('docs/strategy-guide.md'), /上警不由你決定|由系統排定|沒有退水|會被排上警|被排上警/);
-  assert.ok(TOOLS.move.schema.properties.kind.enum.includes('run'));
-  assert.deepEqual(TOOLS.move.schema.properties.campaign.enum, ['run', 'stay', 'withdraw', 'none']);
 });

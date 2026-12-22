@@ -30,40 +30,18 @@
   },
   "tools": [
     {
-      "name": "move",
-      "description": "Your answer to this turn. kind is the turn's task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is one of options, or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain. choose: target is the seat for why (shoot, badge, claw), or none. run: campaign is run or stay when why is run, stay or withdraw when why is withdraw.",
+      "name": "night_guard",
+      "description": "Protect one of options tonight, or none.",
       "schema": {
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "target",
           "note"
         ],
         "properties": {
-          "kind": {
-            "enum": [
-              "night",
-              "speak",
-              "vote",
-              "choose",
-              "run"
-            ]
-          },
-          "action": {
-            "enum": [
-              "guard",
-              "kill",
-              "save",
-              "poison",
-              "check",
-              "pass",
-              "speak",
-              "vote",
-              "choose",
-              "run",
-              "none"
-            ]
-          },
           "target": {
+            "type": "string",
             "enum": [
               "seat_1",
               "seat_2",
@@ -80,13 +58,196 @@
               "none"
             ]
           },
-          "say": {
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "night_wolves",
+      "description": "Attack one of options tonight. packChat: a line only your packmates read, or empty.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "packChat",
+          "note"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12"
+            ]
+          },
+          "packChat": {
             "type": "string"
           },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "night_seer",
+      "description": "Check one of options tonight.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "note"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "night_witch",
+      "description": "Save or poison target tonight, or pass with none.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "target",
+          "note"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "poison",
+              "pass"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "sheriff_run",
+      "description": "Run for sheriff, or stay out.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "campaign",
+          "note"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string",
+            "enum": [
+              "run",
+              "stay"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "sheriff_withdraw",
+      "description": "Stay in the sheriff race, or withdraw.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "campaign",
+          "note"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string",
+            "enum": [
+              "stay",
+              "withdraw"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "table_speech",
+      "description": "Speak to the table. speech: what the whole table hears. suspect: the seat you point at. claim: the role your speech says you have, true or not. check, result: the seer check your speech announces. none where it has none.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "speech",
+          "suspect",
+          "claim",
+          "check",
+          "result",
+          "note"
+        ],
+        "properties": {
           "speech": {
             "type": "string"
           },
           "suspect": {
+            "type": "string",
             "enum": [
               "seat_1",
               "seat_2",
@@ -104,6 +265,7 @@
             ]
           },
           "claim": {
+            "type": "string",
             "enum": [
               "seer",
               "witch",
@@ -114,6 +276,7 @@
             ]
           },
           "check": {
+            "type": "string",
             "enum": [
               "seat_1",
               "seat_2",
@@ -131,6 +294,87 @@
             ]
           },
           "result": {
+            "type": "string",
+            "enum": [
+              "wolf",
+              "good",
+              "none"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "wolf_speech",
+      "description": "Speak to the table, with the fields of table_speech. explode: true reveals you as a wolf and ends the day at once.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "speech",
+          "suspect",
+          "claim",
+          "check",
+          "result",
+          "explode",
+          "note"
+        ],
+        "properties": {
+          "speech": {
+            "type": "string"
+          },
+          "suspect": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "enum": [
+              "seer",
+              "witch",
+              "hunter",
+              "guard",
+              "villager",
+              "none"
+            ]
+          },
+          "check": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
+          },
+          "result": {
+            "type": "string",
             "enum": [
               "wolf",
               "good",
@@ -140,16 +384,75 @@
           "explode": {
             "type": "boolean"
           },
-          "campaign": {
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "cast_vote",
+      "description": "Vote for one of candidates, or none to abstain.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "reason"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
             "enum": [
-              "run",
-              "stay",
-              "withdraw",
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
               "none"
             ]
           },
           "reason": {
             "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "pick_seat",
+      "description": "Pick one of options for why: whom you shoot, hand the badge to, or claw. none holds the shot or tears up the badge.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "note"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
           },
           "note": {
             "type": "string"
