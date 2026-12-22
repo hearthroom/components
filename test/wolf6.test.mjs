@@ -6,7 +6,7 @@ import * as T from '../components/multi-context-table/src/index.mjs';
 import { withChannel, estimateTokens } from '../components/game-core/test/support/channel-sdk.mjs';
 import {
   makeWolf, ALL_SEATS, AI_CONTEXTS, BOARDS, SIZES, TOOLS, PERSONAS, levelsFor, isWolf, aliveIds, chooseOptions, playbookFor, guideSections,
-  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS, matchKey,
+  current, autoMove, humanTitle, bestThought, ADVISOR_TOOL, advisorVars, LIMITS, matchKey, countOf, boardOf, edgeWin, GODS,
 } from '../cards/wolf6/rules.mjs';
 
 const def = makeWolf(T);
@@ -297,6 +297,7 @@ test('the advisor reads only what the player\'s seat could see', () => {
   assert.equal(vars.seat, human(g));
   assert.ok(vars.record.length > 0);
   assert.ok(!vars.record.some((e) => e.channel === 'wolves' || (e.channel.startsWith('private:') && e.channel !== 'private:' + human(g))));
+  assert.deepEqual(vars.count, countOf(g.state), 'the same public count the seats get, not a code');
   const text = JSON.stringify(vars);
   assert.ok(!('packmates' in vars) && !('potions' in vars));
   for (const id of g.state.seats.filter((x) => x !== human(g))) assert.ok(!text.includes(`"${id}":"${roles(g)[id]}"`));
@@ -440,6 +441,63 @@ test('a speaking seat is told this round\'s order: its place, who already spoke 
   run(g, (s) => s.step?.kind === 'speak' && s.step.at >= 2 && current(s).seat !== s.human, { run: false });
   st = g.state.step;
   assert.deepEqual(nowOf(g.state).speakingOrder, { seats: st.order, you: st.at + 1, spoke: st.order.slice(0, st.at), next: st.order.slice(st.at + 1) });
+});
+
+test('every turn carries the board in plain words: how it is won, what was dealt, how many live', () => {
+  for (const n of Object.keys(BOARDS).map(Number)) for (const level of levelsFor(n)) {
+    const { win, dealt } = countOf({ n, level, seats: ALL_SEATS.slice(0, n), out: [], deaths: [], queue: [], secret: { roles: {}, log: [] } });
+    const board = boardOf(n, level);
+    const wolves = (board.wolf ?? 0) + (board.wolfking ?? 0) + (board.whitewolf ?? 0);
+    const gods = GODS.filter((r) => board[r]);
+    assert.match(dealt, new RegExp(`^${wolves} wolves`), `${n} ${level}`);
+    for (const r of ['wolfking', 'whitewolf']) assert.equal(dealt.includes(r), !!board[r], `${n} ${level} ${r}`);
+    assert.ok(dealt.includes(`${gods.length} gods (${gods.join(', ')})`), `${n} ${level}: ${dealt}`);
+    assert.match(dealt, new RegExp(`${board.villager} villagers?$`), `${n} ${level}`);
+    if (edgeWin(n)) assert.match(win, /every god or every villager is out, not on numbers/);
+    else assert.match(win, /at least half of the living seats/);
+  }
+  const g = fresh('count-turn');
+  deal(g, 10, 'advanced', 'villager');
+  run(g, (s) => s.step?.kind === 'vote' && s.day === 2 && current(s).seat !== s.human, { run: false });
+  const s = g.state;
+  const now = def.steps[`vote_${s.ctx[current(s).seat]}`].vars({ ...s, table: { ...s.table, activeSeat: current(s).seat } }, undefined, { channels: true });
+  assert.deepEqual(now.count, countOf(s));
+  assert.equal(now.count.living, aliveIds(s).length);
+  assert.equal(now.living, undefined, 'aliveSeats already lists who lives');
+  assert.deepEqual(now.aliveSeats, aliveIds(s));
+});
+
+test('the count says nothing a seat could not know: hidden roles can change places and it stays the same', () => {
+  let shown = 0;
+  for (let i = 0; i < 16; i++) {
+    const [n, level] = [[9, 'advanced'], [12, 'advanced'], [10, 'standard'], [6, 'standard']][i % 4];
+    const g = fresh(`count-${i}`);
+    deal(g, n, level);
+    const seen = new Set();
+    let events = 0;
+    run(g, (s) => {
+      for (const e of s.table.events) if (e.seq > events) {
+        events = e.seq;
+        if (e.action?.kind === 'explode') seen.add(e.action.target);
+        if (e.action?.kind === 'shot' || e.action?.kind === 'noshot') seen.add(ALL_SEATS[e.action.meta.by - 1]);
+      }
+      if (s.phase !== 'day' && s.phase !== 'night') return false;
+      const count = countOf(s);
+      // Exactly the seats a public line has shown, and no other.
+      assert.deepEqual(new Set(count.shown?.match(/seat_\d+/g) ?? []), seen, `match ${i} day ${s.day}`);
+      const now = { ...s.secret.roles };
+      const living = aliveIds(s);
+      living.forEach((id, k) => { now[id] = s.secret.roles[living[(k + 1) % living.length]]; });
+      assert.deepEqual(countOf({ ...s, secret: { ...s.secret, roles: now } }), count);
+      return false;
+    }, undefined, (s, a) => {
+      const wolf = a.kind === 'speak' && s.day === 1 + (i % 2) && a.why === 'day' && isWolf(s.secret.roles[a.seat]);
+      if (!wolf || i % 3) return null;
+      return { name: 'move', args: { kind: 'speak', speech: 'Enough.', suspect: 'none', claim: 'none', check: 'none', result: 'none', explode: true, note: '' } };
+    });
+    shown += seen.size;
+  }
+  assert.ok(shown >= 5, `the matches showed ${shown} seats`);
 });
 
 test('a persona sets only how a seat sounds, never what it notices, trusts or votes', () => {
