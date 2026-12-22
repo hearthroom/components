@@ -771,7 +771,8 @@ export function makeWolf(T) {
       const a = current(s);
       const base = a ? aiValidate(a.kind)(s) : 'Not an AI seat\'s turn';
       if (base) return base;
-      const missing = MOVE_NEEDS[a.kind].filter((k) => args[k] === undefined);
+      // At night only the witch has more than one thing to do, so only she must name it.
+      const missing = MOVE_NEEDS[a.kind].filter((k) => args[k] === undefined && (k !== 'action' || s.night.step === 'witch'));
       return missing.length ? `This turn's task is ${a.kind}: call move again with kind "${a.kind}" and ${missing.join(' and ')}.` : null;
     },
     apply: (s, args, ctx) => aiApply(current(s).kind, true)(s, fitMove(args), ctx),
