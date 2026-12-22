@@ -263,3 +263,19 @@ test('the 1.x save says how many slots it takes; one slot goes without saying', 
 test('the page over a switched chat draws in every language and names no error code', () => {
   for (const lang of LANGS) firstPage(lang, (m) => { const html = V.movingOf(m); sound(html, `${lang} moving`); assert.doesNotMatch(html, /HR-/); });
 });
+
+test('the lit tab is the panel shown, and Seats opens a seat even while the table came up by itself', () => {
+  let seen = 0;
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'tabs' }, (s, p) => {
+    const { m, cur } = draw(s, p, { lang: 'zh-TW' });
+    if (m.night || m.layout.big || !m.rows.length) return;
+    for (const hold of [false, true]) {
+      m.ui.pin = 'seat'; m.ui.hold = hold;
+      const html = V.sideOf(m, cur), table = html === `<div class="pb">${V.tableOf(m)}</div>`;
+      assert.equal(V.tabOf(m), table ? 'table' : 'seat', m.page.v);
+      if (table && ++seen) assert.ok(!hold, 'a pressed Seats tab shows a seat');
+    }
+    m.ui.hold = false;
+  });
+  assert.ok(seen, 'the match reached a page where the table comes up by itself');
+});

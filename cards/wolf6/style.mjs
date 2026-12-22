@@ -225,7 +225,10 @@ export default `
 .hr-card-wolf .list button .sub{display:block;font-weight:400}
 .hr-card-wolf .hero{height:112px;background-size:cover;background-position:50% 40%;color:#fff;display:flex;align-items:flex-end;padding:10px 16px;position:relative}
 .hr-card-wolf .hero::before{content:"";position:absolute;inset:0;background:linear-gradient(#0a0c1622,#0a0c16d9)}
-.hr-card-wolf .hero>*{position:relative}
+.hr-card-wolf .hero>*{position:relative;z-index:1}
+/* A role card is upright: filling a wide strip with it leaves only a sliver. It is sized by the strip's height, so the face (195 to 345 of its 600) fits whole. */
+.hr-card-wolf .hero.card{background:#10131f!important;overflow:hidden}
+.hr-card-wolf .hero.card::before{content:"";display:block;z-index:0;inset:0 auto 0 42%;aspect-ratio:464/150;background:var(--b) 0 43.3%/auto 400% no-repeat;-webkit-mask:linear-gradient(90deg,#0000 17%,#000 26%,#000 72%,#0000 83%);mask:linear-gradient(90deg,#0000 17%,#000 26%,#000 72%,#0000 83%)}
 .hr-card-wolf .wrap{padding:14px 16px 20px;max-width:46em;margin:0 auto;display:grid;gap:14px}
 .hr-card-wolf .wrap>*{min-width:0}
 .hr-card-wolf .pips{display:flex;gap:4px;flex-wrap:wrap}
@@ -435,6 +438,9 @@ export default `
 .hr-card-wolf .hero::before{display:none}
 .hr-card-wolf .wide .hero{background:var(--b) 50% 40%/cover!important;color:#fff}
 .hr-card-wolf .wide .hero::before{display:block}
+.hr-card-wolf #wf-app:not(.wide) .hero.card{background:none!important}
+.hr-card-wolf #wf-app:not(.wide) .hero.card::before{display:none}
+.hr-card-wolf .wide .hero.card{background:#10131f!important}
 .hr-card-wolf .depart.one{display:none}
 .hr-card-wolf .cand .b{font-size:15px;padding:26px 9px 7px}
 .hr-card-wolf .cand .b b{font-size:19px}

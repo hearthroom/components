@@ -11,7 +11,7 @@ import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
+import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
 import css from './style.mjs';
@@ -642,11 +642,11 @@ export async function play(sdk, manifest) {
   let barSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
     const use = layout.side && !cur.wide, sheet = ui.sheet && (ui.sheet.k !== 'watch') ? ui.sheet : null;
+    ui.hold = Boolean(ui.seatAt) && ui.seatAt === pageKey;
     const html = sheet ? panelOf(m, sheet) : use ? sideOf(m, cur) : '';
     const target = use ? 'side' : 'sheet', y = box[target].scrollTop, x = box[target].querySelector('.tw')?.scrollLeft;
     box.sheet.hidden = !(sheet && !use);
-    const showing = sheet ? 'seat' : ui.pin === 'watch' && !m.iAmOut ? 'seat' : ui.pin;
-    const changed = fill('side', use ? sideTabs(m, showing) + html : '');
+    const changed = fill('side', use ? sideTabs(m, tabOf(m, sheet)) + html : '');
     const opened = fill('sheet', use ? '' : html);
     const k = JSON.stringify(sheet), fresh = k !== ui.sheetSeen; ui.sheetSeen = k;
     if (changed || opened) { box[target].scrollTop = fresh || (turned && !sheet) ? 0 : y; if (x) { const tw = box[target].querySelector('.tw'); if (tw) tw.scrollLeft = x; } }
@@ -754,7 +754,7 @@ export async function play(sdk, manifest) {
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
     close() { ui.sheet = null; ui.explodeAsk = false; mark(); paintNow(); if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); },
-    pin(d) { ui.pin = d.k; ui.sheet = null; mark(); }, tab(d) { ui.tab = d.k; if (ui.sheet?.t) ui.sheet = { ...ui.sheet, t: undefined }; mark(); }, rtab(d) { ui.rtab = d.k; mark(); paintNow(); box[sideUsed() ? 'side' : 'sheet'].scrollTop = 0; },
+    pin(d) { ui.pin = d.k; ui.seatAt = d.k === 'seat' ? pageKey : ''; ui.sheet = null; mark(); }, tab(d) { ui.tab = d.k; if (ui.sheet?.t) ui.sheet = { ...ui.sheet, t: undefined }; mark(); }, rtab(d) { ui.rtab = d.k; mark(); paintNow(); box[sideUsed() ? 'side' : 'sheet'].scrollTop = 0; },
     open(d) { const i = Number(d.i); if (!ui.open.delete(i)) ui.open.add(i); mark(); },
     mark(d) { if (notes.marks[d.n] === d.k) delete notes.marks[d.n]; else notes.marks[d.n] = d.k; saveNotes(); mark(); }, show() { notes.showMarks = !notes.showMarks; saveNotes(); mark(); },
     hl(d) {

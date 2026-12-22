@@ -465,6 +465,7 @@ export const panelOf = (m, sheet) => W[sheet.k](m, parts(m), sheet);
 /** The column beside the page when no panel was opened: what the page on screen calls for. */
 export function sideOf(m, cur) {
   const P = parts(m), { h, no } = P, w = m.w, v = m.page.v, pin = m.ui.pin ?? 'seat', big = m.layout.big, set = (hot) => { m.ui.autoHot = hot; };
+  m.ui.autoTable = false;
   if (pin === 'table' && !big) return `<div class="pb">${tableOf(m, P)}</div>`;
   if (pin === 'watch' && m.iAmOut) return `<div class="pb wb">${watchBody(m, P)}</div>`;
   if (cur.pick) {
@@ -475,7 +476,10 @@ export function sideOf(m, cur) {
   set(false);
   if (v === 'wait' && m.next) return W.seat(m, P, { n: m.next, auto: w('seat.autoNext') });
   if (v === 'compose' && P.about(m.me, m.day).length) { set(true); return W.seat(m, P, { n: m.me, t: 'b', auto: w('seat.autoReply') }); }
-  if (m.rows.length && !m.night && !big) return `<div class="pb">${tableOf(m, P)}</div>`;
+  // The table comes up by itself here, and its tab lights with it. Pressing Seats on this page (hold) keeps a seat up.
+  if (m.rows.length && !m.night && !big && !m.ui.hold) { m.ui.autoTable = true; return `<div class="pb">${tableOf(m, P)}</div>`; }
   return W.seat(m, P, { n: m.me, auto: w('seat.yours') });
 }
+// The tab that says what sideOf just drew; a panel opened over it is a seat's.
+export const tabOf = (m, sheet) => sheet ? 'seat' : m.ui.pin === 'watch' && !m.iAmOut ? 'seat' : m.ui.autoTable ? 'table' : m.ui.pin ?? 'seat';
 export const sideTabs = (m, showing) => { const { h } = parts(m); return `<div class="sg" role="tablist">${[['seat', 'side.tabSeat'], ...(m.layout.big ? [] : [['table', 'records.tabTable']]), ...(m.iAmOut ? [['watch', 'watch.tab']] : [])].map(([k, t]) => `<button role="tab" data-a="pin" data-k="${k}" aria-selected="${showing === k}">${h(t)}</button>`).join('')}</div>`; };
