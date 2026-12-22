@@ -511,7 +511,8 @@ export async function play(sdk, manifest) {
   function freed() {
     if (!saveFull()) { freedRetry = false; return; }
     const u = slotUsage();
-    if (!freedRetry && !paused && u.used < u.total) { freedRetry = true; void turnUx.retry().catch(() => {}); }
+    // Out of space rather than slots: this match has its slot, however many older saves are kept.
+    if (!freedRetry && !paused && (u.used < u.total || turnUx.getState().error?.key === 'save_full')) { freedRetry = true; void turnUx.retry().catch(() => {}); }
   }
 
   // ---- full screen: the platform's own button does it. It works only inside a tap, and a player
