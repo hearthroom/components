@@ -33,6 +33,8 @@ test('every panel and the page before the deal draw in every language', () => {
       for (const status of ['ready', 'running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const out of [false, true])
         for (const x of [{}, { paused: true }, { saveFull: true }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
           const b = statusOf({ turn: { status, charge: 'unknown', canRetry, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, failedStops: canRetry ? 0 : 3, error: { key: 'ai_bad_action', code: 'X-1' } }, seat: night ? 0 : 3, night, out, waited: 0, idle: 0, ...x }, m.w);
+// Where the reader left off is public; anything else on the bar at night may not name a seat.
+          if (b && night && !x.resume) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
           if (b) sound(V.barOf(b, m, { beside: Boolean(cur.nx), open: true }), `${lang} bar ${status} ${JSON.stringify(x)}`);
         }
     });
@@ -90,4 +92,14 @@ test('saves of the version before are listed apart and leave this version\'s alo
   assert.deepEqual(oldSaves(save, 'new').map((r) => [r.key, r.label, r.savedAt]), [['hg-s0', '9 seats', 5], ['hg-s9', '', null]]);
   assert.deepEqual(oldSaves({ keys() { throw new Error('off'); } }, 'new'), []);
   assert.deepEqual(oldSaves(undefined, 'new'), []);
+});
+
+test('a failed step names its seat only when that gives nothing away', () => {
+  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]), turn = { status: 'failed_charged', charge: 'unknown', canRetry: true, error: { code: 'X' } };
+  assert.match(statusOf({ turn, seat: 3, speech: true }, w).title, /3號.*發言/);
+  assert.match(statusOf({ turn, seat: 3 }, w).title, /3號.*這一步/);
+  const shot = statusOf({ turn, seat: 0, secret: true }, w);
+  assert.ok(!/號|你/.test(shot.title + shot.more), shot.title);
+  // Said beside a Retry button, so it may not speak of the other button.
+  assert.match(statusOf({ turn, seat: 3 }, w).body, /可能已扣積分，重試/);
 });

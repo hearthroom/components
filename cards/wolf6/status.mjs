@@ -5,6 +5,7 @@
 /**
  * @param {object} x
  *   turn: turnUx.getState(), seat: the failed or awaited seat's number (0 unknown), night,
+ *   secret: the step may not be named by day either, speech: the seat was asked to speak,
  *   paused: the player's stop holds, waited: seconds an AI seat has been awaited, sent: a call is
  *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
  *   out: the player watches, checking: a check is running, checked: it came back with nothing,
@@ -14,6 +15,8 @@
  */
 export function statusOf(x, w) {
   const { turn, night, out } = x;
+  // A seat asked for its shot is as secret by day as the night is: naming it would name the hunter.
+  const hush = night || x.secret;
   const no = x.seat ? w('common.seatNo', { n: x.seat }) : '';
   const RETRY = ['retry', 'error.retry'], CHECK = ['check', 'error.check'], MODEL = ['model', 'error.switchModel'], RESUME = ['resume', 'error.resume'];
   const WATCHING = { retry: 'error.spectator.retry', check: 'error.spectator.check', model: 'error.spectator.switch', resume: 'error.spectator.resume' };
@@ -27,17 +30,18 @@ export function statusOf(x, w) {
   if (x.checking) return row({ info: true, title: night || !no ? w('status.nchecking.title') : w('status.checking.title', { seat: no }), body: w('status.checking.body') });
   if (x.paused) {
     if (night) return row({ title: w('status.nstopped.title'), body: w('status.nstopped.body'), main: RESUME, side: MODEL, stopped: true });
-    return row({ title: w('status.stopped.title'), body: w(turn.charge === 'some' || turn.charge === 'unknown' ? 'error.charge.someResume' : 'error.charge.noneResume'),
+    return row({ title: w('status.stopped.title'), body: w({ some: 'error.charge.someResume', unknown: 'error.charge.maybeResume' }[turn.charge] ?? 'error.charge.noneResume'),
       more: w('status.stopped.more'), main: RESUME, side: MODEL, stopped: true });
   }
   const failed = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported', 'needs_reconcile'].includes(st);
   if (st === 'rate_limited') return row({ title: w('status.rate.title', { seat: night || !no ? w('night.label') : no, n: turn.retryAfterSec ?? 15 }), body: w('error.charge.noneAuto'), wait: true, code });
-  if (failed && night) {
-    if (st === 'insufficient') return row({ title: w('status.nerror.title'), body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code });
-    if (st === 'tool_unsupported') return row({ title: w('status.nerror.title'), body: w('error.charge.noneSwitch'), main: MODEL, code });
-    if (st === 'needs_reconcile' || (turn.canRecheck && !turn.canRetry)) return row({ title: w('status.nerror.title'), body: w('status.nerror.body'), main: CHECK, code, more: w('status.night.noSeat') });
-    return row({ title: w(x.checked ? 'status.nretry.title' : 'status.nerror.title'), body: turn.charge === 'none' ? w('error.charge.noneRetry') : w('status.nretry.body'),
-      main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code, more: w(x.checked ? 'status.nretry.more' : 'status.night.noSeat') });
+  if (failed && hush) {
+    const title = w(night ? 'status.nerror.title' : 'status.hidden.title'), more = w(night ? 'status.night.noSeat' : 'status.hidden.more');
+    if (st === 'insufficient') return row({ title, body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code });
+    if (st === 'tool_unsupported') return row({ title, body: w('error.charge.noneSwitch'), main: MODEL, code });
+    if (st === 'needs_reconcile' || (turn.canRecheck && !turn.canRetry)) return row({ title, body: w('status.nerror.body'), main: CHECK, code, more });
+    return row({ title: night && x.checked ? w('status.nretry.title') : title, body: turn.charge === 'none' ? w('error.charge.noneRetry') : w('status.nretry.body'),
+      main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code, more: night && x.checked ? w('status.nretry.more') : more });
   }
   if (failed) {
     const seat = no || w('common.you');
@@ -45,10 +49,10 @@ export function statusOf(x, w) {
     if (st === 'insufficient') return row({ title: w('status.nocredits.title', { seat }), body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code, more: w('status.nocredits.more', { seat }) });
     if (st === 'tool_unsupported') return row({ title: w('status.tool.title', { seat }), body: w('error.charge.noneSwitch'), main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code });
     const free = turn.charge === 'none';
-    const body = w(free ? 'error.charge.noneRetry' : turn.charge === 'some' ? 'error.charge.someResend' : 'error.charge.maybeCheck');
-    if (turn.failedStops >= 2) return row({ title: w('status.failed2.title', { seat }), body, main: MODEL, side: turn.canRetry ? RETRY : null, code, more: w('status.failed2.more', { seat }) });
+    const body = w(free ? 'error.charge.noneRetry' : turn.charge === 'some' ? 'error.charge.someResend' : 'error.charge.maybeResend');
+    if (turn.failedStops >= 2) return row({ title: w(x.speech ? 'status.failed2.title' : 'status.step2.title', { seat }), body, main: MODEL, side: turn.canRetry ? RETRY : null, code, more: w('status.failed2.more', { seat }) });
     const bad = turn.error?.key === 'ai_bad_action';
-    return row({ title: w(bad ? 'status.bad.title' : 'status.failed.title', { seat }), body, main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code,
+    return row({ title: w(x.speech ? (bad ? 'status.bad.title' : 'status.failed.title') : bad ? 'status.stepBad.title' : 'status.step.title', { seat }), body, main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code,
       more: bad ? w('status.bad.more') : free ? w('status.failed.moreFree') : w('status.failed.more', { seat }) });
   }
   if (x.idle > 60) return row({ title: w('status.stuck.title'), body: w('status.stuck.body'), code: 'WF-STALLED' });

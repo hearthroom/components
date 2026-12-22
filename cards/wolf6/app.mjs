@@ -194,6 +194,7 @@ export async function play(sdk, manifest) {
   function turnTo(next) {
     if (next === p) return;
     const to = next.at;
+    if (next.seen > p.seen) resumed = null;
     p = next; ui.sel = null; ui.explodeAsk = false;
     const e = to === 'live' ? null : beatsOf(s0()).find((x) => x.seq === to), k = e?.action?.kind;
     if (e && ['explode', 'shot', 'claw'].includes(k)) juice(k); else if (e?.action?.meta?.why && ['exile', 'tie', 'sheriff', 'badge-lost'].includes(k)) juice('vote:reveal');
@@ -326,7 +327,7 @@ export async function play(sdk, manifest) {
     const lobby = n && !inPlay(), wasHeld = held() || paused;
     const ctx = lobby ? AI_CONTEXTS[n - 1] : n ? s0().ctx[seatId(n)] : failedCtx() ?? s0().ctx[current(s0())?.seat];
     if (!ctx) return;
-    const secret = !n && dark();
+    const secret = !n && (dark() || current(s0())?.kind === 'choose');
     picking = true; mark();
     try {
       const r = await roster.pickModel(ctx, { title: secret ? w('models.switch') : w('models.switchSeat', { seat: lobby ? `AI ${n}` : w('common.seatNo', { n: n || num(seatOfCtx(ctx)) }) }) });
@@ -423,8 +424,8 @@ export async function play(sdk, manifest) {
     if (!inPlay() || roleUp) return null;
     const ctx = held() ? failedCtx() : null, seat = ctx ? seatOfCtx(ctx) : a && a.seat !== me() ? a.seat : null;
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
-    const hidden = m.night || dark() || (a?.kind === 'choose' && !held());
-    return statusOf({ turn: st, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), out: m.iAmOut,
+    const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
+    return statusOf({ turn: st, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), out: m.iAmOut,
       checking, checked, reconnect, switched: Boolean(switched), resume: resumed }, w);
   }
   const REGIONS = {};
@@ -549,7 +550,7 @@ export async function play(sdk, manifest) {
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
     retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, more() { more = !more; mark(); },
-    copy() { const text = [w('error.reportTitle'), dark() && inPlay() ? bar?.code : turnUx.reportText() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
+    copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : turnUx.reportText() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
     close() { ui.sheet = null; ui.explodeAsk = false; mark(); paintNow(); if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); },
