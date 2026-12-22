@@ -1,4 +1,5 @@
 {
+  "app": "app.mjs",
   "components": [
     "official/multi-context-table",
     "community/game-turn-ux",

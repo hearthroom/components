@@ -102,6 +102,21 @@ test('a DOM card with extra community components gets them in the lock and as bo
   assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'), readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8'), 'card page intro copied');
 });
 
+test('a card that names its app gets it as a file of its own, and a rule that says where it is', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'card-build-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/app-file', '--engine', 'dom',
+    '--hosting', 'library', '--out', dir], { cwd: root });
+  const app = readFileSync(join(dir, 'assets/app/app.mjs')), listed = read(join(dir, 'assets/manifest.json')).assets.app;
+  assert.ok(app.includes('only-in-the-app-file 狼人殺') && !/from\s*["']\.\/lib/.test(app), 'bundled, text kept as UTF-8');
+  assert.deepEqual([listed.path, listed.bytes, listed.sha256, listed.group, listed.kind], ['app/app.mjs', app.length, sha256(app), 'boot', 'script']);
+  const rule = read(join(dir, 'rules.json')).rules[0].replace;
+  assert.ok(!rule.includes('only-in-the-app-file'), 'the rule holds the start only');
+  // A reviewer reads the rule: its first lines name the program's file, its size and its hash.
+  const top = rule.split('\n').slice(0, 4).join('\n');
+  assert.ok(top.includes('assets/app/app.mjs') && top.includes(sha256(app)) && top.includes(String(app.length)));
+});
+
 test('build.json may only name official or community components that exist', (t) => {
   const dir = mkdtempSync(join(root, 'test/fixtures/cards/tmp-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
