@@ -98,5 +98,13 @@
   "portraits-meta": {
     "group": "boot",
     "aiGenerated": false
+  },
+  "bg-day-soft": {
+    "group": "backgrounds",
+    "aiGenerated": true
+  },
+  "bg-night-soft": {
+    "group": "backgrounds",
+    "aiGenerated": true
   }
 }

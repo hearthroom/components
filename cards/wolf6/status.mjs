@@ -1,0 +1,64 @@
+// The one bar that says what is wrong or slow: what happened, whether credits were charged, what
+// to press. Built from the turn component's status; the page draws it. At night it never says
+// which seat, what it was doing or how often it failed.
+
+/**
+ * @param {object} x
+ *   turn: turnUx.getState(), seat: the failed or awaited seat's number (0 unknown), night,
+ *   paused: the player's stop holds, waited: seconds an AI seat has been awaited, sent: a call is
+ *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
+ *   out: the player watches, checking: a check is running, checked: it came back with nothing,
+ *   savedNow
+ * @returns null or { info, title, body, more, code, main, side, own, act }
+ *   main / side: [action, text key]; own: the bar carries its own button even beside a page's
+ */
+export function statusOf(x, w) {
+  const { turn, night, out } = x;
+  const no = x.seat ? w('common.seatNo', { n: x.seat }) : '';
+  const RETRY = ['retry', 'error.retry'], CHECK = ['check', 'error.check'], MODEL = ['model', 'error.switchModel'], RESUME = ['resume', 'error.resume'];
+  const watching = (main) => (out && main ? w({ retry: 'error.spectator.retry', check: 'error.spectator.check', model: 'error.spectator.switch', resume: 'error.spectator.resume' }[main[0]]) : '');
+  const row = (o) => ({ info: false, own: false, main: null, side: null, more: '', code: '', ...o, lead: watching(o.main) });
+  const code = turn.error?.code ?? '';
+  const st = turn.status;
+
+  if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
+  if (x.saveFull) return row({ own: true, title: w('status.savefull.title'), body: w('status.savefull.body'), main: ['saves', 'error.viewSaves'], code });
+  if (x.checking) return row({ info: true, title: night || !no ? w('status.nchecking.title') : w('status.checking.title', { seat: no }), body: w('status.checking.body') });
+  if (x.paused) {
+    if (night) return row({ title: w('status.nstopped.title'), body: w('status.nstopped.body'), main: RESUME, side: MODEL, stopped: true });
+    return row({ title: w('status.stopped.title'), body: w(turn.charge === 'some' || turn.charge === 'unknown' ? 'error.charge.someResume' : 'error.charge.noneResume'),
+      more: w('status.stopped.more'), main: RESUME, side: MODEL, stopped: true });
+  }
+  const failed = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported', 'needs_reconcile'].includes(st);
+  if (st === 'rate_limited') return row({ title: w('status.rate.title', { seat: night || !no ? w('night.label') : no, n: turn.retryAfterSec ?? 15 }), body: w('error.charge.noneAuto'), wait: true, code });
+  if (failed && night) {
+    if (st === 'insufficient') return row({ title: w('status.nerror.title'), body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code });
+    if (st === 'tool_unsupported') return row({ title: w('status.nerror.title'), body: w('error.charge.noneSwitch'), main: MODEL, code });
+    if (st === 'needs_reconcile' || (turn.canRecheck && !turn.canRetry)) return row({ title: w('status.nerror.title'), body: w('status.nerror.body'), main: CHECK, code, more: w('status.night.noSeat') });
+    return row({ title: w(x.checked ? 'status.nretry.title' : 'status.nerror.title'), body: turn.charge === 'none' ? w('error.charge.noneRetry') : w('status.nretry.body'),
+      main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code, more: w(x.checked ? 'status.nretry.more' : 'status.night.noSeat') });
+  }
+  if (failed) {
+    const seat = no || w('common.you');
+    if (st === 'needs_reconcile' || (turn.canRecheck && !turn.canRetry)) return row({ title: w('status.unconfirmed.title', { seat }), body: w('error.charge.maybeCheck'), main: CHECK, code, more: w('status.unconfirmed.more', { seat }) });
+    if (st === 'insufficient') return row({ title: w('status.nocredits.title', { seat }), body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code, more: w('status.nocredits.more', { seat }) });
+    if (st === 'tool_unsupported') return row({ title: w('status.tool.title', { seat }), body: w('error.charge.noneSwitch'), main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code });
+    const free = turn.charge === 'none';
+    const body = w(free ? 'error.charge.noneRetry' : turn.charge === 'some' ? 'error.charge.someResend' : 'error.charge.maybeCheck');
+    if (turn.failedStops >= 2) return row({ title: w('status.failed2.title', { seat }), body, main: MODEL, side: turn.canRetry ? RETRY : null, code, more: w('status.failed2.more', { seat }) });
+    const bad = turn.error?.key === 'ai_bad_action';
+    return row({ title: w(bad ? 'status.bad.title' : 'status.failed.title', { seat }), body, main: turn.canRetry ? RETRY : MODEL, side: turn.canRetry ? MODEL : null, code,
+      more: bad ? w('status.bad.more') : free ? w('status.failed.moreFree') : w('status.failed.more', { seat }) });
+  }
+  if (x.idle > 60) return row({ title: w('status.stuck.title'), body: w('status.stuck.body'), code: 'WF-STALLED' });
+  if (x.reconnect) return row({ info: true, title: w('status.reconnect.title'), body: w('status.reconnect.body') });
+  if (x.switched) return row({ info: true, own: true, title: night || !no ? w('status.nswitched.title') : w('status.switched.title', { seat: no }), body: w(night ? 'status.nswitched.body' : 'status.switched.body'), main: ['clear', 'common.gotIt'] });
+  // The night's length says who is at work, so a slow night says nothing.
+  if (!night && no && x.waited >= 120) return row({ info: true, title: w('status.slow2.title', { seat: no }), body: w('status.slow2.body'), code: 'WF-WAITING' });
+  if (!night && no && x.waited >= 45) return row({ info: true, title: w('status.slow.title', { seat: no }), body: w('status.slow.body') });
+  if (x.resume) return row({ info: true, own: true, title: w('status.resume.title', { day: x.resume.day, seat: w('common.seatNo', { n: x.resume.seat }) }),
+    body: x.resume.top ? w('status.resume.body', { seat: w('common.seatNo', { n: x.resume.top[0] }), n: x.resume.top[1].length }) : '', main: ['clear', 'common.gotIt'] });
+  return null;
+}
+/** Whether the bar holds the match: its button takes the place of the page's Next. */
+export const holds = (b) => Boolean(b) && !b.info && !b.own;

@@ -137,9 +137,9 @@ export function factsOf(s, seen, { over = false } = {}) {
 }
 
 /** How many seats point at each seat in one day's speeches, a seat counted once by its last word. */
-export function suspicion(facts, day = facts.day) {
+export function suspicion(facts, day = facts.day, phases = ['day', 'pk']) {
   const by = {};
-  for (const r of facts.rows) if (r.day === day && (r.phase === 'day' || r.phase === 'pk') && r.suspect) by[r.seat] = r.suspect;
+  for (const r of facts.rows) if (r.day === day && phases.includes(r.phase) && r.suspect) by[r.seat] = r.suspect;
   const count = {};
   for (const [from, to] of Object.entries(by)) (count[to] ??= []).push(from);
   return count;

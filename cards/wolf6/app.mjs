@@ -1,435 +1,127 @@
-// Werewolf for 6 to 12 seats: the page around the rules. A round table that never goes away, a
-// log of what the player may see, and one action area. The page holds the whole state, so it
-// draws only what the player's own seat may see: other seats' roles, picks and private lines
-// stay off screen until the end. At night no seat ever looks busy; the table centre runs one
-// fixed line per night step at a fixed pace, whoever is alive and however long the AI takes.
-// The rules run the day as a queue of steps; the page only paces it: typing, the vote reveal
-// and the dawn banner hold the next AI turn until the player has seen what came before.
-// AI turns go through one async seam, aiTurn(): the only place that changes when the AI turn is wired.
-import { makeWolf, PERSONAS, BOARDS, SIZES, AI_CONTEXTS, ADVISOR, levelsFor, boardOf, nightSteps, hasSheriff, edgeWin, isWolf, current, autoMove, humanTitle, bestThought, chooseOptions, aliveIds, advisorVars, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
-import { WOLF_UI, wolfLocale, fill } from './copy.mjs';
+// The match page: a pure view (view.mjs) of what the player has read (model.mjs), the player's
+// taps, and the loop that lets the AI seats play one page ahead. The rules are in rules.mjs.
+// AI seats run through community/game-turn-ux; this page draws its own bar for trouble from that
+// component's state (status.mjs), so the bar, the Stop button and the page never disagree.
+import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey } from './rules.mjs';
+import { WOLF_UI, wolfLocale } from './copy.mjs';
+import { factsOf, beatsOf, suspicion } from './facts.mjs';
+import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
+import { createNight, planNight, paceOf } from './night.mjs';
+import { modelOf, words, LOOKS } from './model.mjs';
+import { statusOf, holds } from './status.mjs';
+import { saveName, LOBBY, lowRoom } from './save-name.mjs';
+import { oldSaves } from './old-saves.mjs';
+import { screenOf, topBar, nextOf, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
+import { sentencesOf } from './talk.mjs';
+import { blips } from './sound.mjs';
 import css from './style.mjs';
 
-const COMPONENTS = [
-  { id: 'official/game-core', key: 'game-core' },
-  { id: 'community/game-turn-ux', key: 'game-turn-ux' },
-  { id: 'community/ai-player-roster', key: 'ai-player-roster' },
-  { id: 'community/game-barrier', key: 'game-barrier' },
-  { id: 'official/multi-context-table', key: 'multi-context-table' },
-  { id: 'community/game-hud-kit', key: 'game-hud-kit' },
-  { id: 'community/virtual-input', key: 'virtual-input' },
-];
-const NAMES = {
-  'zh-Hant': { 'game-turn-ux': '回合狀態列', 'ai-player-roster': 'AI 席位模型選單', 'game-core': '遊戲核心', 'game-barrier': '遊戲防護層', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '遊戲頂欄工具組', 'virtual-input': '虛擬輸入' },
-  'zh-Hans': { 'game-turn-ux': '回合状态栏', 'ai-player-roster': 'AI 席位模型菜单', 'game-core': '游戏核心', 'game-barrier': '游戏防护层', 'multi-context-table': '多 AI 牌桌', 'game-hud-kit': '游戏顶栏工具组', 'virtual-input': '虚拟输入' },
-  en: { 'game-turn-ux': 'Turn status bar', 'ai-player-roster': 'AI seat model picker', 'game-core': 'Game core', 'game-barrier': 'Game barrier', 'multi-context-table': 'Multi-AI table', 'game-hud-kit': 'Game HUD kit', 'virtual-input': 'Virtual input' },
-  ja: { 'game-turn-ux': 'ターン状態バー', 'ai-player-roster': 'AI 席モデル選択', 'game-core': 'ゲームコア', 'game-barrier': 'ゲームバリア', 'multi-context-table': 'マルチ AI テーブル', 'game-hud-kit': 'ゲーム HUD キット', 'virtual-input': 'バーチャル入力' },
-  ko: { 'game-turn-ux': '턴 상태 바', 'ai-player-roster': 'AI 좌석 모델 선택', 'game-core': '게임 코어', 'game-barrier': '게임 배리어', 'multi-context-table': '멀티 AI 테이블', 'game-hud-kit': '게임 HUD 키트', 'virtual-input': '가상 입력' },
+const NOTES_KEY = 'wolf6:match', SETUP_KEY = 'wolf6:table', MUTE_KEY = 'wolf6:muted', FULL_KEY = 'wolf6:nofull';
+const MAX_SLOTS = 8, TICK_MS = 200;
+const MAX_SPEECH = LIMITS.playerSpeech;
+const TITLES = { wolfKing: 'titleWolfKing', caught: 'titleCaught', firstNightCheck: 'titleFirstNightCheck', sixthSense: 'titleSixthSense', goodWin: 'titleGoodWin', fooled: 'titleFooled' };
+// What the advisor is told a mark means.
+const ADVISOR_TAG = { g: 'good', s: 'doubt', w: 'wolf', k: 'god' };
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const ROLE_ORDER = ['wolf', 'wolfking', 'whitewolf', 'seer', 'witch', 'hunter', 'guard', 'villager'];
-const cap = (r) => r[0].toUpperCase() + r.slice(1);
-const roleKey = (r) => 'role' + cap(r);
-const abilityKey = (r) => 'ability' + cap(r);
-const TITLE_KEY = { wolfKing: 'titleWolfKing', caught: 'titleCaught', firstNightCheck: 'titleFirstNightCheck', sixthSense: 'titleSixthSense', goodWin: 'titleGoodWin', fooled: 'titleFooled' };
-const CAST = { guard: 'castGuard', wolves: 'castWolves', witch: 'castWitch', seer: 'castSeer' };
-const RESULT_KINDS = ['exile', 'tie', 'sheriff', 'badge-lost'];
-const MARK_KEY = { doubt: 'markDoubt', wolf: 'markWolf', good: 'markGood' };
-const STALL_MS = 60000;
-const CAST_MS = 2000, SLOW_MS = 20000, DAWN_MS = 1200, ARROW_MS = 2000, PAUSE_MS = 600, CPS = 35;
-// A long speech types faster, so none takes much more than TYPE_S seconds to appear.
-const TYPE_S = 6;
-const NOTES_KEY = 'wolf6:notes';
-const SETUP_KEY = 'wolf6:setup';
-const MUTE_KEY = 'wolf6:muted';
-const SVGNS = 'http://www.w3.org/2000/svg';
-
-const el = (tag, cls, text) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text != null) n.textContent = text;
-  return n;
-};
-const button = (cls, text, fn) => {
-  const b = el('button', cls, text);
-  b.type = 'button';
-  b.addEventListener('click', fn);
-  return b;
-};
-const svg = (inner, box = 20) => {
-  const s = document.createElementNS(SVGNS, 'svg');
-  s.setAttribute('viewBox', `0 0 ${box} ${box}`);
-  s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = inner;
-  return s;
-};
-const PAW = '<circle cx="5" cy="8" r="2"/><circle cx="8.5" cy="4.5" r="2"/><circle cx="11.5" cy="4.5" r="2"/><circle cx="15" cy="8" r="2"/><path d="M10 9c3 0 5 3.5 5 5.5S13 17 10 17s-5-.5-5-2.5S7 9 10 9z"/>';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Tiny synthesized sounds, so the card needs no audio files. */
-function blips() {
-  let ctx = null;
-  const tone = (freq, ms, type = 'sine', gain = 0.06, delay = 0) => {
-    try {
-      ctx ||= new AudioContext();
-      if (ctx.state === 'suspended') void ctx.resume();
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      const at = ctx.currentTime + delay / 1000;
-      o.type = type;
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(gain, at);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + ms / 1000);
-      o.connect(g).connect(ctx.destination);
-      o.start(at);
-      o.stop(at + ms / 1000);
-    } catch { /* no audio on this device */ }
-  };
-  const SOUND = {
-    'card:flip': () => { tone(520, 70, 'triangle'); tone(780, 90, 'triangle', 0.05, 70); },
-    'night:start': () => { tone(330, 260, 'sine', 0.05); tone(220, 420, 'sine', 0.05, 200); },
-    'dawn:safe': () => { tone(523, 140, 'triangle'); tone(659, 140, 'triangle', 0.06, 130); tone(784, 220, 'triangle', 0.06, 260); },
-    'dawn:death': () => { tone(392, 220, 'sine', 0.06); tone(311, 380, 'sine', 0.06, 200); },
-    'vote:placed': () => tone(740, 40, 'sine', 0.03),
-    'vote:reveal': () => { for (let i = 0; i < 3; i++) tone(200 + i * 60, 60, 'square', 0.03, i * 90); },
-    explode: () => { tone(90, 320, 'sawtooth', 0.09); tone(60, 520, 'square', 0.05, 60); },
-    shot: () => { tone(120, 90, 'square', 0.1); tone(70, 260, 'sawtooth', 0.05, 40); },
-    claw: () => { tone(160, 160, 'sawtooth', 0.07); tone(110, 260, 'sawtooth', 0.05, 120); },
-    'match:end': () => { tone(523, 160, 'triangle'); tone(659, 160, 'triangle', 0.06, 150); tone(1046, 360, 'triangle', 0.06, 300); },
-  };
-  return {
-    play(name) { SOUND[name]?.(); },
-    close() { try { ctx?.close(); } catch { /* already closed */ } },
-  };
-}
 
 export async function play(sdk, manifest) {
   const lang = wolfLocale(sdk.user?.get?.()?.locale);
-  const t = WOLF_UI[lang];
-  const names = NAMES[lang] || NAMES[lang.startsWith('zh') ? 'zh-Hant' : 'en'];
+  const w = words(lang), old = WOLF_UI[lang];
   sdk.stage.open('full');
 
-  // ---- the frame: a header, then the board (table, side log, actions), layered panels on top
-  const root = el('div', 'hr-card-wolf');
+  // ---- the frame. Regions are filled by paint(); the speech box is a node of its own that no
+  // repaint touches, so words, caret and keyboard stay while the match moves on around it.
+  const root = document.createElement('div');
+  root.className = 'hr-card-wolf';
   root.lang = lang;
-  const main = el('div', 'hr-wf-main');
-  const loading = el('div', 'hr-wf-loading', '…');
-  const head = el('header', 'hr-wf-head');
-  const phaseEl = el('h2', 'hr-wf-phase');
-  const subEl = el('p', 'hr-wf-sub');
-  const headText = el('div', 'hr-wf-headtext');
-  headText.append(phaseEl, subEl);
-  const steps = el('ol', 'hr-wf-steps');
-  const advBtn = button('hr-wf-advbtn', '', () => { sideTab = shownTab() === 'advisor' ? 'all' : 'advisor'; mark(); });
-  const savesBtn = button('hr-wf-advbtn hr-wf-savesbtn', '', () => openSaves());
-  head.append(headText, steps, advBtn, savesBtn);
-  const board = el('div', 'hr-wf-board');
-  const table = el('section', 'hr-wf-table');
-  const seatsBox = el('div', 'hr-wf-seats');
-  const centre = el('div', 'hr-wf-centre');
-  centre.setAttribute('aria-live', 'polite');
-  const strip = el('p', 'hr-wf-strip');
-  const arrows = document.createElementNS(SVGNS, 'svg');
-  arrows.setAttribute('class', 'hr-wf-arrows');
-  arrows.setAttribute('aria-hidden', 'true');
-  const seatEls = {};
-  let seatKey = '';
-  seatsBox.append(centre);
-  table.append(seatsBox, arrows);
-  const side = el('section', 'hr-wf-side');
-  const sideTabs = el('div', 'hr-wf-sidetabs');
-  sideTabs.setAttribute('role', 'tablist');
-  const logBox = el('div', 'hr-wf-logbox');
-  const logList = el('ol', 'hr-wf-log');
-  logList.setAttribute('aria-live', 'polite');
-  logBox.append(logList);
-  // The log follows the newest line unless the player has scrolled up to read.
-  let stick = true;
-  logBox.addEventListener('scroll', () => { stick = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 48; });
-  const follow = () => { if (stick) logBox.scrollTop = logBox.scrollHeight; };
-  const advBox = el('div', 'hr-wf-advbox');
-  side.append(sideTabs, logBox, advBox);
-  const ops = el('div', 'hr-wf-ops');
-  // The person panel does not stop the table: AI seats keep playing while the player reads.
-  const pwrap = el('div', 'hr-wf-pwrap');
-  const person = el('section', 'hr-wf-person');
-  person.setAttribute('role', 'dialog');
-  pwrap.append(person);
-  pwrap.addEventListener('click', (e) => { if (e.target === pwrap) closePerson(); });
-  pwrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePerson(); } });
-  // Fixed parts, so a repaint never pulls the note field out from under the player's typing.
-  const pTop = el('div', 'hr-wf-ptop');
-  const pBody = el('div', 'hr-wf-pbody');
-  const pMarks = el('div', 'hr-wf-marks');
-  pMarks.setAttribute('role', 'group');
-  const pNoteLabel = el('label', 'hr-wf-plabel');
-  const pTabs = el('div', 'hr-wf-ptabs');
-  pTabs.setAttribute('role', 'tablist');
-  const pRows = el('ol', 'hr-wf-prows');
-  person.append(pTop, pBody);
-  board.append(table, strip, side, ops, pwrap);
-  const intro = el('div', 'hr-wf-intro');
-  const shade = el('div', 'hr-wf-shade');
-  shade.addEventListener('click', (e) => { if (e.target === shade) closePeek(); });
-  main.append(loading, head, board, intro, shade);
-  for (const n of [head, board, intro, pwrap]) n.hidden = true;
-  shade.hidden = true;
-  // An open sheet is modal: keyboard focus stays in it. Tab past its last control wraps to the
-  // first, and focus that lands behind it (a sheet that opened without taking focus, or Tab
-  // from outside) moves into it.
-  // A control repainted on every frame keeps keyboard focus by its data-fk key (see paint).
-  const focusKey = (node, key) => { node.dataset.fk = key; return node; };
-  const sheetControls = () => [...shade.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-    .filter((n) => !n.disabled && n.getClientRects().length > 0);
-  shade.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || shade.hidden) return;
-    const list = sheetControls();
-    if (!list.length) return;
-    const edge = e.shiftKey ? list[0] : list.at(-1);
-    if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? list.at(-1) : list[0]).focus(); }
-  });
-  root.addEventListener('focusin', (e) => {
-    if (!shade.hidden && !shade.contains(e.target)) sheetControls()[0]?.focus();
-  });
-  new MutationObserver(() => {
-    if (!shade.hidden && !shade.contains(document.activeElement)) sheetControls()[0]?.focus();
-  }).observe(shade, { attributes: true, attributeFilter: ['hidden'], childList: true });
-  root.append(el('style', '', css), main);
-  sdk.stage.el().replaceChildren(root);
-  // Three layouts from the card's own size, matching the container queries in style.mjs.
-  let layout = 'tall';
-  const measure = () => {
-    const w = main.clientWidth, h = main.clientHeight;
-    if (!w || !h) return;
-    const next = w >= 600 && w >= 0.9 * h ? 'wide' : h < 520 ? 'short' : 'tall';
-    if (next !== layout) { layout = next; mark(); }
-  };
+  root.innerHTML = `<style></style><div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><div id="wf-mid"><main id="wf-stage"></main><div id="wf-pen" hidden><textarea id="wf-ta" maxlength="${MAX_SPEECH + 200}"></textarea><span id="wf-cnt"></span></div></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><div id="wf-status"></div><div id="wf-actions"></div><nav id="wf-dock"></nav><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
+  root.querySelector('style').textContent = css;
+  const host = sdk.stage.el();
+  host.replaceChildren(root);
+  const $ = (id) => root.querySelector('#wf-' + id);
+  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), lock: $('lock') };
+  const app = $('app'), pen = $('pen'), ta = $('ta'), cnt = $('cnt'), toastBox = $('toast');
+  box.dock.setAttribute('aria-label', w('dock.aria'));
+  box.side.setAttribute('aria-label', w('side.recordsAria'));
+  ta.setAttribute('aria-label', w('compose.speechAria'));
+  ta.placeholder = w('compose.placeholder');
 
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
-  const [core, { createBarrier }, { createVirtualInput }, { createGameHud }, T, { createTurnUx }, { createRoster }] =
-    await Promise.all(['core', 'barrier', 'virtual-input', 'game-hud-kit', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
+  const [core, { createBarrier }, T, { createTurnUx }, { createRoster }] = await Promise.all(['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
-  // Save slots (game-core 1.1.0): one autosave per conversation, copies the player keeps,
-  // each named by saveLabel below.
-  const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: saveLabel } });
+  const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
 
-  // ---- view state that is not game state
-  const reduced = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let stage = 'back';           // back | role | night | dawn | day | vote | reveal | end
-  let setup = { players: 9, level: 'standard' };
-  try { setup = { ...setup, ...JSON.parse(localStorage.getItem(SETUP_KEY) || '{}') }; } catch { /* private mode */ }
-  delete setup.mixed; // models are set per seat in the lobby now
-  if (!BOARDS[setup.players]) setup.players = 9;
-  if (!BOARDS[setup.players][setup.level]) setup.level = levelsFor(setup.players)[0];
-  let prefer = 'random', pickerOpen = false;
-  let target = null, poisoning = false, seerAck = false;
-  let cast = 0, castAt = 0, nightAt = 0, nightDay = 0, nightOrder = ['wolves'];
-  let aliveView = null;         // seat ids alive as the player last saw them, while a result is held back
-  let voteSeq = 0, resultSeq = 0, revealAt = 0, revealDone = false;
-  let shownSeq = 0, typing = null, pauseUntil = 0, dawnAt = 0;
-  let notes = { runId: null, tags: {}, suspect: null, draft: '', memo: {}, acts: [] };
-  let sideTab = null, personId = null, personTab = null, adviceSeen = '';
-  let busy = false, booted = false, gen = 0, dirty = true, dirtyLog = false, peekSeat = null, settingsOpen = false;
-  let hud = null;
-  let wasCaught = false;
-  let lockSeen = null;
-  let refusal = null;          // why the core last refused to start an AI seat
-  let watch = { key: '', since: 0 }; // when the table last moved while an AI seat is up
-  let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
+  // ---- what is not game state
+  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, showMarks: true });
+  let notes = blank(null), p = startPages();
+  const ui = { sel: null, open: new Set(), pin: 'seat', sheet: null, guess: [], setup: { players: 9, level: 'standard', prefer: 'random', advisor: true, ...store.get(SETUP_KEY) } };
+  if (!BOARDS[ui.setup.players]) ui.setup.players = 9;
+  if (!BOARDS[ui.setup.players][ui.setup.level]) ui.setup.level = levelsFor(ui.setup.players).at(-1);
+  if (!boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random';
+  let layout = { side: false, desk: false, big: false, strip: true };
+  let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
+  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, resumed = null, reconnect = false;
+  let picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', roomAsked = false, updated = false;
+  let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
+  let clock = 0, clockAt = Date.now(); // stops while the player's stop holds
   const sound = blips();
-  let modelsBusy = false, modelsFailed = false;
-  let modelPickerOpen = false;
-  let advice = null;          // { key, busy, out, failed }
-
-  const s0 = () => game.state;
-  const SEATS = () => s0().seats;
-  const ME = () => s0().human;
-  const roleOf = (id) => s0().secret.roles[id];
-  const myRole = () => roleOf(ME());
-  const no = (id) => SEATS().indexOf(id) + 1;
-  const name = (id) => (id === ME() ? t.you : fill(t.seatNo, { n: no(id) }));
-  const persona = (id) => t.personas[s0().cast?.[id]] || null;
-  // How the page calls a seat in running text: the persona's name, or the seat number before a deal.
-  const who = (id) => (id === ME() ? t.you : persona(id)?.[0] || name(id));
-  const roleName = (r) => t[roleKey(r)] || r;
-  const aliveNow = (id) => !s0().out.includes(id);
-  const aliveShown = (id) => (aliveView ? aliveView.includes(id) : aliveNow(id));
-  const iAmAlive = () => aliveNow(ME());
-  const myChannels = () => s0().table.seats.find((x) => x.seatId === ME())?.channels || ['public'];
-  const mark = () => { dirty = true; };
-  // The hook point for sound and effects: card:flip, night:start, dawn:safe, dawn:death,
-  // vote:placed, vote:reveal, explode, shot, claw, match:end.
   const juice = (key) => { if (!muted) sound.play(key); };
-  // Notes and seat model labels belong to the match, not to the table's current run: a load moves
-  // the run, the match stays the same.
-  const MATCH = () => matchKey(T, s0());
-  // A seat's model as the table shows it: the full name with its lane, and the first word of
-  // the name for the small seat card. Labels change only outside the night, so a model switched
-  // for a seat acting at night does not tell the table who acted.
-  let shownModels = {};
-  const modelOf = (id) => shownModels[s0().ctx?.[id]]?.full || '';
-  const modelShortOf = (id) => shownModels[s0().ctx?.[id]]?.short || '';
-  const lineup = (n, level) => {
-    const b = boardOf(n, level);
-    return ROLE_ORDER.filter((r) => b[r]).map((r) => (b[r] > 1 ? `${b[r]} ${roleName(r)}` : roleName(r))).join(t.listSep);
-  };
-  const winRule = (n) => (edgeWin(n) ? t.winEdge : t.winCity);
-
-  // ---- the player's own notes: tags, top suspect and draft. Kept on this device only, per match;
-  // they never go into the game state or any AI input.
+  const mark = () => { dirty = true; };
+  const s0 = () => game.state;
+  const num = (id) => s0().seats.indexOf(id) + 1;
+  const seatId = (n) => s0().seats[n - 1];
+  const me = () => s0().human;
+  const saveNotes = () => { notes.pages = p; notes.night = night ? { day: night.day, own: night.own, ...night.clock.keep() } : null; store.set(NOTES_KEY, notes); };
   function loadNotes() {
-    const runId = MATCH();
-    if (notes.runId === runId) return;
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(NOTES_KEY)); } catch { /* private mode */ }
-    const blank = { runId, tags: {}, suspect: null, draft: '', memo: {}, acts: [] };
-    notes = saved?.runId === runId ? { ...blank, ...saved } : blank;
+    const runId = matchKey(T, s0()), saved = store.get(NOTES_KEY);
+    notes = saved?.runId === runId ? { ...blank(runId), ...saved } : { ...blank(runId), showMarks: saved?.showMarks !== false };
+    ta.value = notes.draft;
   }
-  const saveNotes = () => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch { /* private mode */ } };
 
-  // ---- what the player may see in the record
-  const visible = (e) => e.channel === 'public' || myChannels().includes(e.channel);
-  const SPEECH_TAG = { campaign: 'tagCampaign', sheriffpk: 'tagPk', pk: 'tagPk', last: 'tagLast' };
-  function voteList(from, to) {
-    const votes = s0().table.events.filter((x) => x.kind === 'vote' && x.seq > from && x.seq < to);
-    return votes.map((v) => `${no(v.speaker)}→${v.target ? no(v.target) : t.abstainShort}`).join(t.listSep);
+  // A save is named from what the player has read, so it never tells more than the page does.
+  function nameSave(s) {
+    if (s.phase === 'lobby') return LOBBY;
+    const over = s.phase === 'end' && p.at === 'live' && !night && unread(s, p) === 0, f = factsOf(s, p.seen, { over });
+    const won = isWolf(s.secret.roles[s.human]) === (s.winner === 'wolf');
+    const dark = Boolean(night) || (s.phase === 'night' && unread(s, p) === 0);
+    return saveName({ players: s.n, level: s.level, role: f.role, seat: s.seats.indexOf(s.human) + 1, day: f.day || s.day, when: over ? 'e' : dark ? 'n' : 'd', state: over ? (won ? 'w' : 'l') : f.iAmOut ? 'o' : '' });
   }
-  function logLine(e) {
-    const k = e.action?.kind;
-    if (e.kind === 'pass' && k === 'auto') return { text: fill(t.fallbackPass, { seat: name(e.speaker) }), fallback: true };
-    if (e.kind === 'speech' || e.kind === 'pass') return { who: e.speaker, tag: SPEECH_TAG[e.phase] ? t[SPEECH_TAG[e.phase]] : '', text: e.kind === 'pass' ? t.passLine : e.text, speech: true };
-    if (e.kind === 'vote' && e.speaker === ME()) return { text: e.target ? fill(t.actVote, { seat: name(e.target) }) : t.actAbstained, act: true };
-    if (e.kind === 'vote' || e.kind === 'thought') return null;
-    if (e.kind === 'signal') return { who: e.speaker, text: e.speaker === ME() ? t.signalSent : e.text, pack: true };
-    if (e.kind === 'chat') return { who: e.speaker, text: e.text, pack: true };
-    if (e.kind === 'pick') return e.speaker === ME() ? { text: fill(t.packWantsMe, { seat: name(e.action.target) }), act: true } : { who: e.speaker, text: fill(t.packWants, { who: name(e.speaker), seat: name(e.action.target) }), pack: true };
-    if (k === 'dawn') {
-      const out = e.action.meta.out.map((n) => name(SEATS()[n - 1]));
-      return { text: out.length ? fill(t.dawnOut, { list: out.join(t.listSep) }) : t.dawnNone, sys: true };
-    }
-    if (k === 'exile' || k === 'tie' || k === 'sheriff' || (k === 'badge-lost' && e.action.meta?.why)) {
-      const list = voteList(lastOpenBefore(e.seq), e.seq);
-      return { text: resultText(e) + (list ? ' · ' + fill(t.voteLine, { list }) : ''), sys: true };
-    }
-    if (k === 'badge-lost') return { text: t.badgeLost, sys: true };
-    if (k === 'campaign') return { text: fill(t.campaignList, { list: e.action.meta.cands.map((n) => name(SEATS()[n - 1])).join(t.listSep) }), sys: true };
-    if (k === 'explode') return { text: fill(t.exploded, { seat: name(e.action.target) }), sys: true, loud: true };
-    if (k === 'shot') return { text: fill(t.shot, { by: name(SEATS()[e.action.meta.by - 1]), seat: name(e.action.target) }), sys: true, loud: true };
-    if (k === 'noshot') return { text: fill(t.noShot, { by: name(SEATS()[e.action.meta.by - 1]) }), sys: true };
-    if (k === 'claw') return { text: fill(t.claw, { by: name(SEATS()[e.action.meta.by - 1]), seat: name(e.action.target) }), sys: true, loud: true };
-    if (k === 'badge') return { text: e.action.target ? fill(t.badgePass, { by: name(SEATS()[e.action.meta.by - 1]), seat: name(e.action.target) }) : fill(t.badgeTear, { by: name(SEATS()[e.action.meta.by - 1]) }), sys: true };
-    if (k === 'check') return { text: fill(t.checkResult, { seat: name(e.target), result: e.action.meta.result === 'wolf' ? t.wolf : t.good }), secret: true };
-    if (k === 'victim') return { text: fill(t.victimTonight, { seat: name(e.action.target) }), secret: true };
-    if (k === 'attack') return { text: fill(t.packAttack, { seat: name(e.action.target) }), pack: true };
-    return null;
-  }
-  const lastOpenBefore = (seq) => s0().table.events.filter((x) => x.action?.kind === 'vote-open' && x.seq < seq).at(-1)?.seq ?? 0;
-  function resultText(e) {
-    const k = e.action.kind;
-    if (k === 'sheriff') return fill(t.sheriffElected, { seat: name(e.action.target) });
-    if (k === 'badge-lost') return t.badgeLost;
-    if (k === 'tie') return fill(t.tieAgain, { list: e.action.meta.tied.map((n) => name(SEATS()[n - 1])).join(t.listSep) });
-    if (!e.action.target) return t.tie;
-    const n = s0().table.events.filter((x) => x.kind === 'vote' && x.seq > lastOpenBefore(e.seq) && x.seq < e.seq && x.target === e.action.target).length;
-    return fill(t.exiled, { seat: name(e.action.target), n });
-  }
-  const isResult = (e) => RESULT_KINDS.includes(e.action?.kind) && !!e.action.meta?.why;
-  // The next record entry the log may show now: results wait for their moment on the table.
-  function nextEntry() {
-    const s = s0();
-    for (const e of s.table.events) {
-      if (e.seq <= shownSeq || !visible(e) || !logLine(e)) continue;
-      const k = e.action?.kind;
-      if (stage === 'night' || stage === 'back' || stage === 'role') {
-        if (k === 'dawn' || e.phase !== 'night') return null;
-        // Tonight's victim reaches the witch only when the night gets to the witch.
-        if (k === 'victim' && e.round === nightDay && nightOrder[cast] !== 'witch') return null;
-      }
-      if (stage === 'dawn' && k !== 'dawn') return null;
-      if (stage === 'vote' && e.seq > voteSeq && !(e.kind === 'vote' && e.speaker === ME())) return null;
-      if (stage === 'reveal' && (!revealDone || e.seq > resultSeq)) return null;
-      return e;
-    }
-    return null;
-  }
-  const pendingSpeech = () => s0().table.events.some((e) => e.seq > shownSeq && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
-  const caughtUp = () => !typing && !nextEntry() && Date.now() >= pauseUntil;
 
-  // Each AI context's model, from community/ai-player-roster: the platform keeps it per seat,
-  // so it holds across matches and loads. The lobby lists it; a failed seat can switch it.
-  const seatRoster = createRoster({
-    sdk,
-    locale: lang,
-    container: root,
-    requiresTools: true,
-    allowSpectate: false,
-    minPlayers: 1,
-    maxPlayers: AI_CONTEXTS.length,
-    defaultActiveBots: AI_CONTEXTS.length,
-    slots: AI_CONTEXTS.map((id) => ({ seatId: id, contextId: id, allowHuman: false })),
-    personas: [],
-    onChange: () => { if (stage !== 'night') showModels(); mark(); },
-  });
-  sdk.on('dispose', () => seatRoster.unmount());
-  const seatModel = (ctx) => seatRoster.getState().seats.find((x) => x.seatId === ctx) || null;
+  // ---- the seats' models (community/ai-player-roster keeps them per seat on the platform)
+  const roster = createRoster({ sdk, locale: lang, container: root, requiresTools: true, allowSpectate: false, minPlayers: 1, maxPlayers: AI_CONTEXTS.length, defaultActiveBots: AI_CONTEXTS.length,
+    slots: AI_CONTEXTS.map((id) => ({ seatId: id, contextId: id, allowHuman: false })), personas: [], onChange: () => { if (!dark()) showModels(); mark(); } });
+  sdk.on('dispose', () => roster.unmount());
+  const rosterSeat = (ctx) => roster.getState().seats.find((x) => x.seatId === ctx) ?? null;
+  const fullName = (x) => (x?.modelName ? (x.modelLane ? `${x.modelName} · ${x.modelLane}` : x.modelName) : '');
+  // The table's own labels change only by day: a model switched at night would tell who had failed.
   function showModels() {
-    const seats = seatRoster.getState().seats.filter((x) => x.kind === 'bot');
-    // When every seat follows the chat model, the cards would all say the same thing.
-    const anyOwn = seats.some((x) => x.modelId);
     shownModels = {};
-    for (const x of seats) {
-      if (!x.modelName) continue;
-      const full = x.modelLane ? `${x.modelName} · ${x.modelLane}` : x.modelName;
-      shownModels[x.seatId] = { full, short: anyOwn ? x.modelName.split(/\s+/)[0] : '' };
-    }
+    for (const x of roster.getState().seats) if (x.modelId && x.modelName) shownModels[x.seatId] = { full: fullName(x), short: x.modelName.split(/\s+/)[0] };
   }
-  void seatRoster.syncFromHost().catch(() => {});
+  const dark = () => s0().phase === 'night' || Boolean(night);
+  void roster.syncFromHost().then(() => { showModels(); mark(); }).catch(() => {});
 
-  // One status bar for every AI turn: thinking, cooldown, progress check, and failures with
-  // Retry and Switch model. No Skip: a skipped seat's rule-book move loses what it would have
-  // said and done. dismissible: false so closing it cannot start the next turn.
-  const turnUx = createTurnUx({
-    game, sdk, locale: lang, barrier: true, dismissible: false,
-    onStatusChange: () => mark(),
-    onSwitchModel: () => openSeatModels(),
-    onOpenSlots: () => openSaves(),
-    seatModel: (state) => reportModel(state?.error?.step),
-  });
-  const removeBanner = turnUx.renderBanner(main);
-  sdk.on('dispose', () => { removeBanner(); turnUx.dispose(); });
-
-  // ---- AI seats. Each seat answers through its own context, run through the turn status bar
-  // (community/game-turn-ux). A seat that fails stops the table: the bar offers Retry and
-  // Switch model (that seat's context only via community/ai-player-roster). An answer whose
-  // arrival is unknown is checked from the bar.
+  // ---- AI turns
+  const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: () => mark(), onSwitchModel: () => pickSeatModel(),
+    seatModel: (state) => { const step = state?.error?.step; const x = typeof step === 'string' ? rosterSeat(step.slice(step.indexOf('_') + 1)) : null; return x?.modelId ? fullName(x) : x?.modelName ? `${x.modelName} (follows the chat model)` : ''; } });
+  sdk.on('dispose', () => turnUx.dispose());
   const live = () => game.capabilities.contexts && game.capabilities.saves;
-  const STOPPED = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
-  const turnStopped = () => STOPPED.includes(turnUx.getState().status);
-  // After a rate-limit countdown the bar retries on its own while no aiTurn is running: wait for it.
-  const turnRetrying = () => !busy && turnUx.getState().status === 'running';
-  const FAILED = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
-  const turnFailed = () => FAILED.includes(turnUx.getState().status);
-  // The context and kind of the step that failed; null when nothing is waiting.
-  const failedStep = () => stepInfo(game.turn.retryable?.()?.steps?.[0]?.step);
-  const seatOfCtx = (ctx) => SEATS().find((id) => s0().ctx[id] === ctx) ?? null;
-  // The error report's seat model line: the failing seat's model as the platform last told
-  // us (the report gives the chat model separately). Written at night too: the report's step
-  // field already names the seat (night_ai_N), so leaving the model out hid nothing.
-  function reportModel(step) {
-    if (typeof step !== 'string') return '';
-    const m = seatModel(step.slice(step.indexOf('_') + 1));
-    if (!m || m.modelKnown === false || !m.modelName) return '';
-    if (!m.modelId) return `${m.modelName} (follows the chat model)`;
-    return m.modelLane ? `${m.modelName} · ${m.modelLane}` : m.modelName;
-  }
-  const failedAtNight = () => failedStep()?.kind === 'night' || s0().phase === 'night';
-  // Votes and the pack's night picks go out as one plan for the AI seats up to the player's
-  // turn: the rules bind each next seat, and a plan writes the save once per seat plus one.
-  function batchSeats(a) {
-    const s = s0();
-    const list = a.kind === 'vote' ? s.step.order.slice(s.step.at) : a.kind === 'night' && s.night.step === 'wolves' ? s.secret.pending : [a.seat];
+  const HELD = ['needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
+  const held = () => HELD.includes(turnUx.getState().status);
+  const inFlight = () => busy || turnUx.getState().status === 'running';
+  const failedCtx = () => { const st = game.turn.retryable?.()?.steps?.[0]?.step ?? turnUx.getState().error?.step; return typeof st === 'string' ? st.slice(st.indexOf('_') + 1) : null; };
+  const seatOfCtx = (ctx) => s0().seats.find((id) => s0().ctx[id] === ctx) ?? null;
+  // Votes, the election and the pack's picks go out as one plan for the seats up to the player's
+  // turn, at most four: a plan's admission holds every seat's worst case at once.
+  function batch(a) {
+    const s = s0(), list = a.kind === 'vote' || a.kind === 'run' ? s.step.order.slice(s.step.at) : a.kind === 'night' && s.night.step === 'wolves' ? s.secret.pending : [a.seat];
     const out = [];
-    // At most four seats a plan: the plan's admission holds every seat's worst case at once.
-    for (const id of list) { if (id === ME() || out.length >= 4) break; out.push(id); }
+    for (const id of list) { if (id === me() || out.length >= 4) break; out.push(id); }
     return out.length ? out : [a.seat];
   }
   async function aiTurn(a) {
@@ -437,1289 +129,555 @@ export async function play(sdk, manifest) {
     if (s0().table.activeSeat !== a.seat) {
       const bound = game.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' });
       if (!bound.ok) {
-        // The core refuses while a restore runs or once the conversation needs restoring:
-        // let the barrier offer restore or a new game instead of retrying in silence.
-        if (refusal !== bound.error) console.warn('AI seat could not start', bound.error);
-        refusal = bound.error;
-        if (/new game/i.test(bound.error || '') && !barrier.restoreOffered) barrier.offerRestore();
+        // The core refuses while a restore runs or once the conversation needs restoring.
+        const why = String(bound.error?.message ?? bound.error ?? '');
+        if (refusal !== why) console.warn('AI seat could not start', why);
+        refusal = why;
+        if (/new game/i.test(why) && !barrier.restoreOffered) barrier.offerRestore();
         return;
       }
     }
     refusal = null;
     if (live()) {
-      const table = T.attachTable(s0().table);
-      // Night steps carry no actor label: the bar must not say who acts in secret.
-      const steps = batchSeats(a).map((seat) => ({ ...table.buildTurnStep(seat, { step: stepFor(s0(), seat) }),
-        actorLabel: a.kind === 'night' ? undefined : name(seat) }));
-      await turnUx.execute(steps).catch((e) => console.warn('AI seat turn did not run', e?.message || e));
+      const table = T.attachTable(s0().table), at = Date.now(), seats = batch(a);
+      // Night steps carry no actor label: nothing on the page may say who acts in secret.
+      const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: `${a.kind}_${s0().ctx[id]}` }), actorLabel: a.kind === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
+      const r = await turnUx.execute(steps).catch((e) => { console.warn('AI seat turn did not run', e?.message || e); return null; });
+      if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) pace = [...pace, (Date.now() - at) / seats.length].slice(-30);
       return;
     }
-    // Without contexts (local preview) every seat plays its rule-book move.
-    await wait(a.kind === 'vote' ? 400 : 300);
-    if (my !== gen) return;
-    if (s0().table.activeSeat === a.seat) { const m = autoMove(s0()); if (m) game.dispatch(m.name, m.args, { source: 'system' }); }
+    // Without AI contexts (a local preview) every seat plays its rule-book move.
+    await wait(300);
+    if (my === gen && s0().table.activeSeat === a.seat) { const m = autoMove(s0()); if (m) game.dispatch(m.name, m.args, { source: 'system' }); }
   }
-  // Switch model for the seat that failed: its own context only, via community/ai-player-roster.
-  async function openSeatModels() {
-    const ctx = failedStep()?.ctx || s0().ctx[current(s0())?.seat];
-    if (!ctx || !sdk.context?.models) return;
-    const secret = failedAtNight();
-    const seat = secret ? null : seatOfCtx(ctx);
-    const title = seat ? fill(t.switchTitleSeat, { seat: name(seat) }) : t.switchTitle;
-    modelPickerOpen = true;
-    mark();
-    try {
-      // At night the seat stays unnamed; its new label waits for the day (showModels).
-      await seatRoster.pickModel(ctx, { title });
-    } finally {
-      modelPickerOpen = false;
-      mark();
-    }
-  }
-  // Lobby: one AI context per seat after the player's. The picker is called first thing in the
-  // click, as the stage's own picker needs.
-  function pickSeatModel(i, opener) {
-    void seatRoster.pickModel(AI_CONTEXTS[i], { title: fill(t.seatModelTitle, { n: i + 1 }), opener });
-  }
-  async function allSeatModels(run) {
-    if (modelsBusy) return;
-    modelsBusy = true; modelsFailed = false; mark();
-    try { modelsFailed = !(await run())?.ok; } catch { modelsFailed = true; }
-    finally { modelsBusy = false; mark(); }
-  }
-  // The advisor: its own context, given only what the player's seat can see. It runs when the
-  // player is asked to speak or vote, and on request; never while it is already running.
-  const adviceKey = () => { const st = s0().step; return `${s0().table.runId}:${s0().day}:${st?.kind}:${st?.why}`; };
-  async function askAdvisor(key = adviceKey()) {
-    if (advice?.busy || busy || !live()) return;
-    advice = { key, busy: true };
-    mark();
-    // One quiet second try: a model that skipped the tool once usually calls it the next time.
-    let out = null;
-    for (let attempt = 0; attempt < 2 && !out; attempt++) {
-      try {
-        const vars = advisorVars(T, s0(), { tags: { ...notes.tags }, language: lang });
-        const r = await sdk.context.run(ADVISOR, vars, { tool: 'advise', instance: 'advisor' });
-        out = r?.toolCall?.valid ? r.toolCall.args : null;
-        if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
-      } catch (e) {
-        console.warn('Advisor did not answer', e?.code || e?.message || e);
-      }
-    }
-    advice = { key, busy: false, out, failed: !out };
-    mark();
-  }
+  const blocked = () => !booted || barrier.blocked || picking || Boolean(game.locked) || held() || turnUx.getState().status === 'running' || Boolean(advice?.busy) || savesBusy;
+  const ready = () => !roleUp && mayRun(s0(), p, { paused, fast: Boolean(fast) });
   async function drive() {
-    if (busy || blocked()) return;
-    const s = s0();
-    const a = current(s);
-    if (!a || a.seat === ME()) return;
-    const ok = (a.kind === 'night' && stage === 'night')
-      || (a.kind === 'speak' && stage === 'day' && !queuedSpeech() && !(nextEntry() && !pendingSpeech()))
-      || (a.kind === 'choose' && stage === 'day' && caughtUp())
-      || (a.kind === 'vote' && stage === 'vote');
-    if (!ok) return;
+    if (busy || blocked() || explodeWaits || !ready()) return;
+    const a = current(s0());
+    if (a.kind === 'night' && !night) return;
     busy = true;
     try { await aiTurn(a); } finally { busy = false; mark(); }
   }
-  // While one answer is being typed, the next seat's request goes out: never two ahead.
-  const queuedSpeech = () => s0().table.events.some((e) => e.seq > Math.max(shownSeq, typing?.seq ?? 0) && (e.kind === 'speech' || e.kind === 'pass') && e.speaker !== ME());
-  // The advisor's answer is a paid call of its own: AI seats wait for it rather than overlap.
-  // Why an AI seat has not moved for a minute, as a short code the page and QA can read.
-  function stalledCode() {
-    if (!watch.key || Date.now() - watch.since <= STALL_MS || turnStopped()) return ''; // the status bar already says why
-    // An answer still on its way is slow, not stuck: say so only after two minutes.
-    if (busy || turnRetrying()) return Date.now() - watch.since > 2 * STALL_MS ? 'waiting-answer' : '';
-    if (refusal) return 'refused: ' + refusal;
-    const why = [['boot', !booted], ['menu', !!hud?.drawerOpen], ['settings', settingsOpen], ['barrier', barrier.blocked],
-      ['sheet', !shade.hidden || modelPickerOpen], ['locked', !!game.locked], ['turn', turnStopped()], ['advisor', !!advice?.busy]].find(([, on]) => on);
-    return why ? 'blocked: ' + why[0] : 'idle: ' + stage;
-  }
-  const blocked = () => !booted || !!hud?.drawerOpen || settingsOpen || barrier.blocked || !shade.hidden || modelPickerOpen || !!game.locked || turnStopped() || turnRetrying() || !!advice?.busy;
 
-  // ---- the clock: casting lines, typing, pauses and the hand-offs between stages
-  const voteOpenSeq = () => [...s0().table.events].reverse().find((e) => e.action?.kind === 'vote-open')?.seq ?? 0;
-  function tick() {
-    const now = Date.now();
+  // ---- the loop
+  const inPlay = () => ['night', 'day', 'end'].includes(s0().phase);
+  function beginNight(kept) {
+    const s = s0(), order = nightSteps(s.n, s.level), role = s.secret.roles[me()];
+    const step = !aliveIds(s).includes(me()) ? null : isWolf(role) ? 'wolves' : order.includes(role) ? role : null;
+    const wolves = WOLF_TEAM.reduce((a, r) => a + (boardOf(s.n, s.level)[r] ?? 0), 0);
+    night = { day: kept?.day ?? s.day, own: kept ? kept.own : step, acked: false,
+      clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace: paceOf(pace), random: Math.random }), at: kept?.at ?? 0, own: kept ? kept.own : step, now: clock }) };
+    Object.assign(ui, { sel: null, potion: undefined, packSay: '', signal: null });
+    if (!kept) juice('night:start');
+    saveNotes(); mark();
+  }
+  // The night waits while the player still reads what their own part brought.
+  function ownResult() {
     const s = s0();
-    if (stage === 'night') {
-      const last = nightOrder.length - 1;
-      const at = s.phase === 'night' && s.day === nightDay ? nightOrder.indexOf(s.night.step) : nightOrder.length;
-      const humanHere = at === cast && current(s)?.seat === ME();
-      const seerHold = nightOrder[cast] === 'seer' && myRole() === 'seer' && iAmAlive() && checkedTonight() && !seerAck;
-      if (now - castAt >= CAST_MS && at > cast && !humanHere && !seerHold && cast < last) { cast++; castAt = now; mark(); }
-      else if (cast === last && at > last && !seerHold && now - castAt >= CAST_MS) startDawn();
-      else if (now - nightAt > SLOW_MS && cast === last && !centre.dataset.slow) { centre.dataset.slow = '1'; mark(); }
-    }
-    if (stage === 'dawn' && now - dawnAt >= DAWN_MS && !typing && !nextEntry()) { stage = 'day'; mark(); }
-    if (typing) {
-      typing.at = reduced() ? typing.text.length : typing.at + ((now - typing.last) / 1000) * Math.max(CPS, typing.text.length / TYPE_S);
-      typing.last = now;
-      if (typing.at >= typing.text.length) { shownSeq = typing.seq; typing = null; pauseUntil = now + (reduced() ? 0 : PAUSE_MS); mark(); }
-      else dirtyLog = true;
-    } else if (now >= pauseUntil) {
-      const e = nextEntry();
-      if (e) {
-        const line = logLine(e);
-        if (line.speech && e.speaker !== ME() && !reduced()) typing = { seq: e.seq, text: line.text, at: 0, last: now };
-        else { shownSeq = e.seq; if (line.loud) juice(e.action.kind); }
-        mark();
+    if (night.own === 'seer') return s.secret.checks.some((c) => c.night === night.day && c.seer === me());
+    if (night.own === 'wolves') return s.table.events.some((e) => e.round === night.day && e.channel === 'wolves' && e.action?.kind === 'attack');
+    return false;
+  }
+  function runNight() {
+    const s = s0(), plan = night.clock.keep().plan.map((x) => x.step);
+    const engine = s.phase === 'night' && s.day === night.day ? plan.indexOf(s.night.step) : plan.length;
+    const step = night.clock.view().step;
+    if (night.clock.tick(clock, { engine, holding: !night.acked && ownResult(), fast: fast === 'dawn' })) { mark(); if (night.clock.view().step !== step) saveNotes(); }
+    if (!night.clock.view().over) return;
+    night = null; fast = null; showModels();
+    const dawn = beatsOf(s).find((e) => e.seq > p.seen && e.action?.kind === 'dawn');
+    if (dawn) juice(dawn.action.meta.out.length ? 'dawn:death' : 'dawn:safe');
+    void game.save.checkpoint().catch(() => {});
+    mark();
+  }
+  function turnTo(next) {
+    if (next === p) return;
+    const to = next.at;
+    p = next; ui.sel = null; ui.explodeAsk = false;
+    const e = to === 'live' ? null : beatsOf(s0()).find((x) => x.seq === to), k = e?.action?.kind;
+    if (e && ['explode', 'shot', 'claw'].includes(k)) juice(k); else if (e?.action?.meta?.why && ['exile', 'tie', 'sheriff', 'badge-lost'].includes(k)) juice('vote:reveal');
+    if (to === 'live' && s0().phase === 'end' && !night) { juice('match:end'); void game.save.checkpoint().catch(() => {}); }
+    saveNotes(); mark();
+  }
+  function tick() {
+    if (!booted) return;
+    const now = Date.now(), s = s0();
+    if (!paused && !barrier.blocked && !held()) clock += now - clockAt;
+    clockAt = now;
+    if (inPlay() && !roleUp) {
+      if (!night && s.phase === 'night' && p.at === 'live' && unread(s, p) === 0) beginNight();
+      if (night) runNight();
+      if (!night) {
+        if (fast === 'vote') {
+          const stop = beatsOf(s).find((e) => e.seq > p.seen && e.kind !== 'speech' && e.kind !== 'pass');
+          if (stop) { fast = null; endSkip(stop.seq); turnTo({ seen: stop.seq, at: stop.seq }); }
+          else if (s.step?.kind === 'vote' || s.phase !== 'day') { fast = null; endSkip(Infinity); turnTo(toLatest(s, p)); }
+          else turnTo(settle(s, p, { fast: true }));
+        } else turnTo(settle(s, p));
       }
     }
-    if (stage === 'day' && caughtUp() && !busy) {
-      if (s.phase === 'night') startNight();
-      else if (s.phase === 'end') startEnd();
-      else if (s.step?.kind === 'vote') startVote();
+    // A vote chosen before the player's turn came is cast the moment it does.
+    const a = current(s);
+    if (a?.seat === me() && a.kind === 'vote' && notes.queued !== undefined && !inFlight() && !game.locked) {
+      const target = notes.queued;
+      if (act('vote', { target: target ? seatId(target) : null })) saveNotes();
     }
-    if (stage === 'vote' && !busy && !(s.step?.kind === 'vote' && voteOpenSeq() === voteSeq)) {
-      const r = s.table.events.find((e) => e.seq > voteSeq && isResult(e));
-      if (r) { stage = 'reveal'; resultSeq = r.seq; revealAt = now; revealDone = false; juice('vote:reveal'); mark(); }
-    }
-    if (stage === 'reveal' && !revealDone && now - revealAt >= ARROW_MS) { revealDone = true; mark(); }
-    // The player's turn opens when the log has caught up: repaint the moment that changes.
-    const caught = caughtUp();
-    if (caught !== wasCaught) { wasCaught = caught; mark(); }
-    if ((game.locked ?? null) !== lockSeen) { lockSeen = game.locked ?? null; mark(); }
-    const up = current(s);
-    const key = up && up.seat !== ME() ? `${s.table.nextSeq}|${up.seat}|${up.kind}` : '';
-    if (key !== watch.key) { const was = stalledCode(); watch = { key, since: now }; if (was) mark(); }
-    else if (key && now - watch.since > STALL_MS && !watch.shown) { watch.shown = true; mark(); }
-    else if (key && now - watch.since > 2 * STALL_MS && !watch.long) { watch.long = true; mark(); }
-    if (setup.advisor && caught && (stage === 'day' || stage === 'vote') && iAmAlive() && (myTurn('speak') || myTurn('vote')) && advice?.key !== adviceKey()) void askAdvisor();
+    if (explodeWaits && !inFlight()) { explodeWaits = false; if (canExplode()) act('explode', {}); }
+    const key = a && a.seat !== me() ? `${s.table.nextSeq}|${a.seat}|${a.kind}` : '';
+    if (key !== watch.key) watch = { key, since: clock };
+    if (!inPlay() || roleUp || !ready() || inFlight() || blocked()) idleSince = clock; else if (clock - idleSince > 60000) mark();
+    if ((game.locked ?? null) !== (ui.locked ?? null)) { ui.locked = game.locked ?? null; mark(); }
+    if (checked && !held()) checked = false;
+    if (switched && now - switched > 8000) { switched = 0; mark(); }
     void drive();
-    if (dirty) { dirty = dirtyLog = false; paint(); }
-    else if (dirtyLog) { dirtyLog = false; if (!logBox.hidden) paintTyping(); }
+    if (dirty) { dirty = false; paint(); } else paintClock();
   }
-
-  function startNight() {
+  let skipFrom = null;
+  function endSkip(upTo) {
     const s = s0();
-    stage = 'night'; cast = 0; castAt = nightAt = Date.now(); nightDay = s.day;
-    nightOrder = nightSteps(s.n, s.level);
-    target = null; poisoning = false; seerAck = false;
-    aliveView = aliveIds(s);
-    delete centre.dataset.slow;
-    juice('night:start');
-    mark();
-  }
-  function startDawn() {
-    stage = 'dawn'; dawnAt = Date.now(); aliveView = null;
-    showModels(); target = null;
-    hud.showBanner(fill(t.dayOf, { n: nightDay }));
-    juice((s0().secret.log.at(-1)?.died?.length ?? 0) ? 'dawn:death' : 'dawn:safe');
-    void game.save.checkpoint().catch(() => {});
-    mark();
-  }
-  function startVote() {
-    stage = 'vote'; voteSeq = voteOpenSeq(); target = null;
-    aliveView = aliveIds(s0());
-    mark();
-  }
-  function afterReveal() {
-    shownSeq = Math.max(shownSeq, resultSeq);
-    aliveView = null; revealDone = false;
-    stage = 'day';
-    void game.save.checkpoint().catch(() => {});
-    mark();
-  }
-  function startEnd() {
-    stage = 'end'; aliveView = null; target = null;
-    juice('match:end');
-    void game.save.checkpoint().catch(() => {});
-    mark();
+    ui.skipped = skipFrom === null ? [] : beatsOf(s).filter((e) => e.seq > skipFrom && e.seq <= upTo && e.kind === 'speech').map((e) => e.seq);
+    skipFrom = null;
   }
 
-  // ---- player moves
-  const checkedTonight = () => s0().secret.checks.some((c) => c.night === s0().day && c.seer === ME());
-  // A progress lock (newer progress elsewhere, or a save that cannot be confirmed) stops
-  // every turn: say so and ask for a reload instead of waiting in silence.
-  const lockText = () => (game.locked ? (game.locked === 'newer_progress' ? t.newerProgress : t.progressUnverified) : '');
-  function deal() {
-    if (game.locked) { mark(); return; }
-    try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch { /* private mode */ }
-    const r = game.dispatch('deal', { players: setup.players, level: setup.level, prefer, lang }, { source: 'player' });
-    if (!r.ok) return;
-    juice('card:flip');
-    shownSeq = 0; typing = null; aliveView = null;
-    notes = { runId: MATCH(), tags: {}, suspect: null, draft: '', memo: {}, acts: [] }; saveNotes();
-    personId = null; sideTab = null;
-    input.value = '';
-    seatKey = '';
-    stage = 'role';
-    advice = null;
-    void game.save.checkpoint().catch(() => {});
-    mark();
-  }
+  // ---- the player's moves
+  const myTurn = (kind) => { const a = current(s0()); return a?.seat === me() && a.kind === kind; };
+  const canExplode = () => { const s = s0(); return inPlay() && s.step?.kind === 'speak' && s.step.why !== 'last' && isWolf(s.secret.roles[me()]) && aliveIds(s).includes(me()); };
   function act(cmd, args) {
-    const step = cmd === 'night_choice' ? s0().night?.step : null;
-    // The decision belongs before anything it sets off (the witch's move can run straight into dawn).
-    const before = s0().table.events.at(-1)?.seq ?? 0;
     const r = game.dispatch(cmd, args, { source: 'player' });
-    if (r.ok) { target = null; poisoning = false; if (cmd === 'vote') juice('vote:placed'); if (step === 'witch' || step === 'guard') noteAct(step, args, before); }
+    if (r.ok) { ui.sel = null; if (cmd === 'vote') juice('vote:placed'); } else console.warn('Move refused', cmd, r.error?.message ?? r.error);
     mark();
     return r.ok;
   }
-  const nightHere = () => {
-    const s = s0();
-    const step = s.phase === 'night' && s.day === nightDay ? s.night.step : null;
-    return step && nightOrder.indexOf(step) === cast && myTurn('night') ? step : null;
-  };
-  function noteAct(step, a, after) {
-    const seat = a.target ? name(a.target) : '';
-    const text = step === 'guard' ? (a.target ? fill(t.actGuard, { seat }) : t.actGuardNone)
-      : a.use === 'save' ? fill(t.actSave, { seat }) : a.use === 'poison' ? fill(t.actPoison, { seat }) : t.actNoPotion;
-    notes.acts.push({ after, round: s0().day, text });
+  function deal() {
+    if (game.locked || inFlight()) return;
+    // Every slot taken (older versions' saves count too): deleting one comes first.
+    const rows = slotRows(), usage = slotUsage(), own = rows.find((x) => x.current);
+    if (!own && usage.used >= usage.total) { savesNote = w('saves.fullFirst'); openSheet({ k: 'saves', del: true }); return; }
+    if (!roomAsked && lowRoom(rows, own?.key ?? null, sdk.save?.limits?.()?.maxTotalBytes)) { roomAsked = true; savesNote = w('saves.lowRoom'); openSheet({ k: 'saves', del: true }); return; }
+    enterFull();
+    store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' });
+    const { players, level, prefer } = ui.setup;
+    if (!act('deal', { players, level, prefer, lang })) return;
+    juice('card:flip');
+    p = startPages(); night = null; paused = false; fast = null; roleUp = true; updated = false; advice = null; pace = []; resumed = null;
+    notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = '';
+    Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
+    void game.save.checkpoint().catch(() => {});
   }
-  // A tap picks a target only while the player is choosing one and the seat is allowed.
-  function trySelect(id) {
-    const s = s0();
-    if (!aliveShown(id)) return false;
-    const a = current(s);
-    const mine = a?.seat === ME();
-    if (stage === 'night') {
-      const step = nightHere();
-      if (step === 'wolves' && !isWolf(roleOf(id))) { target = id; mark(); return true; }
-      if (step === 'guard' && id !== s.secret.lastGuard) { target = id; mark(); return true; }
-      if (step === 'seer' && !checkedTonight() && id !== ME()) { act('night_choice', { use: 'check', target: id }); return true; }
-      if (step === 'witch' && poisoning && id !== ME()) { target = id; mark(); return true; }
-      return false;
-    }
-    if (stage === 'vote' && mine && a.kind === 'vote' && id !== ME() && s.step.cands.includes(id)) { target = id; mark(); return true; }
-    if (stage === 'day' && mine && a.kind === 'choose' && a.why !== 'direction' && chooseOptions(s, ME(), a.why).includes(id)) { target = id; mark(); return true; }
-    return false;
+  function confirmPick() {
+    const m = model(), v = m.page.v, n = ui.sel, target = n ? seatId(n) : null;
+    if (v === 'vote') { if (!n) return; notes.queued = n; saveNotes(); if (myTurn('vote') && !inFlight()) act('vote', { target }); ui.sel = null; mark(); return; }
+    if (v === 'pick') { if (n) act('choose', { target }); return; }
+    if (v !== 'night') return;
+    const step = m.tonight.step;
+    if (step === 'witch') { const use = ui.potion ?? (m.tonight.witch.save ? 'save' : 'none'); if (use === 'poison' && !n) return; act('night_choice', { use: use === 'none' ? 'pass' : use, target: use === 'poison' ? target : use === 'save' ? seatId(m.tonight.witch.victim) : null }); return; }
+    if (!n) return;
+    if (step === 'wolves') {
+      const say = (root.querySelector('#wf-packsay')?.value ?? '').trim().slice(0, LIMITS.say);
+      if (ui.signal && !m.tonight.signalled) game.dispatch('signal', { key: ui.signal }, { source: 'player' });
+      act('night_choice', { use: 'kill', target, ...(say ? { say } : {}) });
+    } else act('night_choice', { use: step === 'guard' ? 'guard' : 'check', target });
   }
-  function tapSeat(id) {
-    if (stage === 'back' || stage === 'role' || trySelect(id)) return;
-    if (id === ME()) openMine(); else openPerson(id);
+  function skipPick() {
+    const v = model().page.v;
+    if (v === 'vote') { notes.queued = 0; saveNotes(); if (myTurn('vote') && !inFlight()) act('vote', { target: null }); mark(); }
+    else if (v === 'pick') act('choose', { target: null });
+    else if (v === 'night') act('night_choice', { use: 'pass', target: null });
   }
-  // The player's read on a seat: shown on the table card, read by the advisor and the quick lines.
-  function setMark(id, tag) {
-    if (tag) notes.tags[id] = tag; else delete notes.tags[id];
-    if (tag === 'wolf') notes.suspect = id;
-    else if (notes.suspect === id) notes.suspect = SEATS().find((x) => notes.tags[x] === 'wolf') ?? null;
-    saveNotes(); mark();
+  function send() {
+    const text = ta.value.trim();
+    if (!text) { say(w('compose.writeFirst')); cnt.textContent = w('compose.writeFirst'); ta.focus(); return; }
+    if ([...text].length > MAX_SPEECH || text.length > MAX_SPEECH || !myTurn('speak') || inFlight()) return;
+    if (!act('speak', { text })) return;
+    ta.value = ''; notes.draft = ''; saveNotes(); count();
   }
-  function sendSpeech() {
-    const text = input.value.trim();
-    if (!text || overLimit() || !myTurn('speak') || !caughtUp()) return;
-    if (act('speak', { text })) { input.value = ''; notes.draft = ''; saveNotes(); shownSeq = Math.max(...s0().table.events.map((e) => e.seq)); }
+  const quoteOf = (x) => w('compose.quoteInsert', { seat: w('common.seatNo', { n: x.s }), text: x.q.trim().replace(/[。！？.!?]+$/, '').replace(/「/g, '『').replace(/」/g, '』') });
+  function put(text) {
+    const at = ta.selectionStart ?? ta.value.length, to = ta.selectionEnd ?? at;
+    ta.value = ta.value.slice(0, at) + text + ta.value.slice(to);
+    ta.setSelectionRange(at + text.length, at + text.length);
+    notes.draft = ta.value; saveNotes(); count();
   }
-  const myTurn = (kind) => { const a = current(s0()); return a?.seat === ME() && a.kind === kind; };
-  const canExplode = () => stage === 'day' && s0().step?.kind === 'speak' && s0().step.why !== 'last' && isWolf(myRole()) && iAmAlive();
+  function count() {
+    const n = ta.value.length;
+    cnt.textContent = n > MAX_SPEECH ? w('compose.over', { n: n - MAX_SPEECH }) : w('compose.count', { n });
+    cnt.classList.toggle('hot', n > MAX_SPEECH);
+  }
 
-  // The one main action for the stage, shared by the main button and the confirm key.
-  function primary() {
-    const s = s0();
-    if (stage === 'back') return { label: t.cardBack, on: true, fn: deal };
-    if (stage === 'role') return { label: fill(t.startNight, { n: 1 }), on: true, fn: startNight };
-    if (stage === 'night') {
-      const here = nightHere();
-      if (here === 'wolves') return { label: target ? fill(t.confirmKill, { seat: name(target) }) : t.tapSeat, on: !!target && !overLimit(),
-        fn: () => { if (act('night_choice', { use: 'kill', target, say: input.value.trim() })) { input.value = ''; notes.draft = ''; saveNotes(); } } };
-      if (here === 'guard') return { label: target ? fill(t.confirmGuard, { seat: name(target) }) : t.tapSeat, on: !!target, fn: () => act('night_choice', { use: 'guard', target }) };
-      if (nightOrder[cast] === 'seer' && myRole() === 'seer' && iAmAlive() && checkedTonight() && !seerAck) return { label: t.endNight, on: true, fn: () => { seerAck = true; mark(); } };
-      if (here === 'seer') return { label: t.tapSeat, on: false, fn: null };
-      if (here === 'witch' && poisoning) return { label: target ? fill(t.confirmPoison, { seat: name(target) }) : t.tapSeat, on: !!target, fn: () => act('night_choice', { use: 'poison', target }) };
-      return null;
-    }
-    if (stage === 'day' && myTurn('speak') && caughtUp()) return { label: t.send, on: !!input.value.trim() && !overLimit(), fn: sendSpeech };
-    if (stage === 'day' && myTurn('choose') && caughtUp()) {
-      const why = s.step.why;
-      if (why === 'direction') return null;
-      const key = { shoot: 'confirmShoot', claw: 'confirmClaw', badge: 'confirmBadge' }[why];
-      return { label: target ? fill(t[key], { seat: name(target) }) : t.tapSeat, on: !!target, fn: () => act('choose', { target }) };
-    }
-    if (stage === 'vote' && myTurn('vote')) return { label: target ? fill(t.confirmVote, { seat: name(target) }) : t.tapSeat, on: !!target, fn: () => act('vote', { target }) };
-    if (stage === 'reveal' && revealDone) return { label: t.continue, on: true, fn: afterReveal };
-    if (stage === 'end') return { label: t.again, on: true, fn: () => { prefer = 'random'; stage = 'back'; mark(); } };
-    return null;
+  // The advisor's own context reads only what the player's seat can see. It is asked when the
+  // player presses for it: every answer is charged.
+  async function askAdvisor() {
+    if (advice?.busy || inFlight() || !live()) return;
+    advice = { busy: true }; mark();
+    let out = null;
+    try {
+      const tags = Object.fromEntries(Object.entries(notes.marks).map(([n, k]) => [seatId(Number(n)), ADVISOR_TAG[k]]));
+      const r = await sdk.context.run(ADVISOR, advisorVars(T, s0(), { tags, language: lang }), { tool: 'advise', instance: 'advisor' });
+      out = r?.toolCall?.valid ? r.toolCall.args : null;
+      if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
+    } catch (e) { console.warn('Advisor did not answer', e?.code || e?.message || e); }
+    advice = { busy: false, out, failed: !out }; mark();
   }
+
+  // ---- models
+  async function pickSeatModel(n) {
+    const lobby = n && !inPlay(), wasHeld = held() || paused;
+    const ctx = lobby ? AI_CONTEXTS[n - 1] : n ? s0().ctx[seatId(n)] : failedCtx() ?? s0().ctx[current(s0())?.seat];
+    if (!ctx) return;
+    const secret = !n && dark();
+    picking = true; mark();
+    try {
+      const r = await roster.pickModel(ctx, { title: secret ? w('models.switch') : w('models.switchSeat', { seat: lobby ? `AI ${n}` : w('common.seatNo', { n: n || num(seatOfCtx(ctx)) }) }) });
+      if (r?.ok && !n && wasHeld) { ui.switchedSeat = num(seatOfCtx(ctx)); switched = Date.now(); void resumeTurn(); }
+    } finally { picking = false; mark(); }
+  }
+  async function allModels(run) {
+    if (modelsBusy) return;
+    modelsBusy = true; mark();
+    try { if (!(await run())?.ok) toast(w('saves.failed')); } catch { toast(w('saves.failed')); } finally { modelsBusy = false; mark(); }
+  }
+
+  // ---- stop, go on, try again, check
+  function stop() {
+    if (paused || !inPlay() || roleUp) return;
+    paused = true; more = false; turnUx.stop(); mark();
+  }
+  async function resumeTurn() {
+    paused = false; clockAt = Date.now(); mark();
+    if (turnUx.getState().canRetry) await turnUx.retry().catch(() => {});
+    mark();
+  }
+  async function check() {
+    if (checking) return;
+    checking = true; more = false; mark();
+    try { await (turnUx.getState().status === 'needs_reconcile' ? turnUx.reconcile() : turnUx.recheck()); } catch (e) { console.warn('The check did not finish', e?.message || e); }
+    checking = false; checked = held(); mark();
+  }
+
+  // ---- saves
+  const slotRows = () => [...(game.slots?.list() ?? []), ...oldSaves(sdk.save, def.id)];
+  const slotUsage = () => { const u = game.slots?.usage(); return { used: u?.usedKeys ?? 0, total: u?.totalKeys ?? MAX_SLOTS }; };
+  const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
+  async function onSaves(run, done) {
+    if (savesBusy) return;
+    if (inFlight()) { savesNote = w('saves.busy'); mark(); return; }
+    savesBusy = true; savesNote = ''; mark();
+    try { await run(); savesNote = done ?? ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'slot_busy' ? 'saves.busy' : 'saves.failed'); }
+    savesBusy = false; mark();
+  }
+  async function deleteSave(key) {
+    const full = saveFull(), row = slotRows().find((x) => x.key === key);
+    if (!row) return;
+    // Deleting is allowed while an AI answers: it touches no slot in use.
+    savesBusy = true; mark();
+    try {
+      if (row.old) await sdk.save.remove(key); else await game.slots.remove(key);
+      savesNote = ''; toast(w('saves.deleted'));
+      if (row.old) freed();
+      if (full) { ui.sheet = null; } else ui.sheet = { k: 'saves', del: true };
+    } catch (e) { console.warn('The save was not deleted', e?.code || e?.message || e); savesNote = w('saves.failed'); }
+    savesBusy = false; mark();
+  }
+  // A turn stopped because every slot was taken goes on by itself once a slot is free.
+  function freed() {
+    if (!saveFull()) { freedRetry = false; return; }
+    const u = slotUsage();
+    if (!freedRetry && u.used < u.total && turnUx.getState().canRetry) { freedRetry = true; void turnUx.retry().catch(() => {}); }
+  }
+
+  // ---- full screen: the platform's own button does it. It works only inside a tap, and a player
+  // who left full screen is not put back.
+  const fullBtn = () => { try { return document.querySelector('[data-lt="fullscreen"]'); } catch { return null; } };
+  const isFull = () => fullBtn()?.getAttribute('aria-pressed') === 'true';
+  let wasFull = false;
+  function enterFull() { if (globalThis.matchMedia?.('(pointer: coarse)').matches && fullBtn() && !isFull() && !store.get(FULL_KEY)) fullBtn().click(); }
+  const onFull = () => { const f = isFull(); if (wasFull && !f) store.set(FULL_KEY, true); if (f !== wasFull) { wasFull = f; mark(); } };
+  document.addEventListener('fullscreenchange', onFull);
+  sdk.on('dispose', () => document.removeEventListener('fullscreenchange', onFull));
 
   // ---- drawing
-  // A soft limit: dictation and paste may run past it, the count says by how much and sending
-  // waits, so nothing the player said is cut off without them seeing it.
-  const input = el('textarea', 'hr-wf-input');
-  input.rows = 1;
-  let fieldMax = LIMITS.playerSpeech;
-  const overLimit = () => input.value.trim().length > fieldMax;
-  input.placeholder = t.speakPlaceholder;
-  input.setAttribute('aria-label', t.speakPlaceholder);
-  const count = el('span', 'hr-wf-count');
-  count.setAttribute('aria-live', 'polite');
-  // The field grows with the text up to its CSS max-height, then scrolls inside.
-  function fitField() {
-    input.style.height = 'auto';
-    input.style.height = `${input.scrollHeight}px`;
-    const over = input.value.trim().length - fieldMax;
-    count.textContent = over > 0 ? fill(t.overLimit, { n: over }) : `${input.value.length}/${fieldMax}`;
-    count.classList.toggle('over', over > 0);
-    fieldRow.classList.toggle('over', over > 0);
+  let toastAt = 0;
+  const say = (text) => { $('say').textContent = text; };
+  function toast(text) { toastBox.textContent = text; toastBox.hidden = false; say(text); clearTimeout(toastAt); toastAt = setTimeout(() => { toastBox.hidden = true; }, 4000); }
+  const artUrl = (key) => { try { return game.assets.url(key); } catch { return ''; } };
+  const art = (key) => { const u = artUrl(key); return u ? `url('${u}')` : 'none'; };
+  const waitedFor = () => (watch.key ? Math.floor((clock - watch.since) / 1000) : 0);
+  let slotsSeen = null;
+  function model() {
+    const s = s0(), st = turnUx.getState(), playing = inPlay();
+    const role = playing ? s.secret.roles[me()] : null;
+    if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
+    const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
+      advisorOn: playing && ui.setup.advisor && live() && aliveIds(s).includes(me()), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
+      model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
+      lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; }, titles: Object.fromEntries(Object.entries(TITLES).map(([k, t]) => [k, old[t]])) };
+    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp });
+    view.canSkip = m.iAmOut && ['read', 'wait'].includes(m.page.v) && (m.page.e?.phase ?? m.page.why) === 'day' && !fast;
+    return m;
   }
-  input.addEventListener('input', () => { notes.draft = input.value; saveNotes(); fitField(); mark(); });
-  // On a touch keyboard Enter starts a new line and the button sends; with a keyboard Enter sends
-  // and Shift+Enter starts a new line.
-  const touchKeys = () => matchMedia('(pointer: coarse)').matches;
-  input.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.isComposing || e.shiftKey || touchKeys()) return;
-    e.preventDefault();
-    const p = primary(); if (p?.on) p.fn();
-  });
-  // The field stays in the page between paints, so typing keeps its focus and the phone keyboard.
-  const opsTop = el('div', 'hr-wf-opstop');
-  const fieldRow = el('div', 'hr-wf-field');
-  const opsBottom = el('div', 'hr-wf-opsbottom');
-  fieldRow.append(input, count);
-  ops.append(opsTop, fieldRow, opsBottom);
-
-  function paintSteps() {
-    const order = ['night', 'dawn', 'day', 'vote'];
-    const atStage = { night: 0, dawn: 1, day: 2, vote: 3, reveal: 3, end: 4 }[stage] ?? -1;
-    steps.replaceChildren(...order.map((k, i) => {
-      const li = el('li', i < atStage ? 'done' : i === atStage ? 'now' : '', t[{ night: 'stepNight', dawn: 'stepDawn', day: 'stepSpeak', vote: 'stepVote' }[k]]);
-      if (i === atStage) li.setAttribute('aria-current', 'step');
-      return li;
-    }));
+  function barNow(m) {
+    const s = s0(), a = current(s), st = turnUx.getState();
+    if (!inPlay() || roleUp) return null;
+    const ctx = held() ? failedCtx() : null, seat = ctx ? seatOfCtx(ctx) : a && a.seat !== me() ? a.seat : null;
+    // An AI's choice (a shot, the badge) is waited for without saying whose it is.
+    const hidden = m.night || dark() || (a?.kind === 'choose' && !held());
+    return statusOf({ turn: st, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), out: m.iAmOut,
+      checking, checked, reconnect, switched: Boolean(switched), resume: resumed }, w);
   }
-  function paintHead() {
-    const s = s0();
-    const stepWord = { dawn: t.stepDawn, day: t.stepSpeak, vote: t.stepVote, reveal: t.stepVote }[stage];
-    phaseEl.textContent = stage === 'night' ? fill(t.nightOf, { n: nightDay })
-      : stage === 'end' ? (s.winner === 'good' ? t.goodWins : t.wolfWins)
-        : stepWord ? `${fill(t.dayOf, { n: s.day })} · ${stepWord}` : t.brand;
-    const alive = SEATS().filter(aliveShown).length;
-    subEl.textContent = s.n ? fill(t.subLine, { n: s.n, level: t['level' + cap(s.level || 'standard')], alive })
-      + (s.sheriff && stage !== 'back' ? ' · ' + fill(t.subSheriff, { seat: name(s.sheriff) }) : '') : '';
-    savesBtn.textContent = t.savesBtn;
-    const adv = advisorOn();
-    advBtn.hidden = !adv;
-    if (adv) {
-      const open = shownTab() === 'advisor';
-      if (open && advice?.key) adviceSeen = advice.key;
-      advBtn.textContent = open ? t.backToLog : t.advisorTitle + (advice?.busy ? ' …' : advice?.out && adviceSeen !== advice.key ? ' •' : '');
-      advBtn.setAttribute('aria-pressed', String(open));
-    }
+  const REGIONS = {};
+  // Fill a region only when it reads differently, and keep the focus on the same control.
+  function fill(key, html) {
+    if (REGIONS[key] === html) return false;
+    REGIONS[key] = html;
+    const node = box[key], f = node.contains(document.activeElement) ? document.activeElement : null, d = f?.dataset;
+    const typed = f?.tagName === 'INPUT' ? { v: f.value, a: f.selectionStart, b: f.selectionEnd } : null;
+    node.innerHTML = html;
+    if (!f) return true;
+    const next = f.id ? node.querySelector('#' + f.id) : d.note ? node.querySelector(`[data-note="${d.note}"]`) : d.a ? node.querySelector(`[data-a="${d.a}"]${d.n ? `[data-n="${d.n}"]` : ''}${d.k ? `[data-k="${d.k}"]` : ''}${d.i ? `[data-i="${d.i}"]` : ''}`) : null;
+    next?.focus({ preventScroll: true });
+    if (typed && next) { next.value = typed.v; next.setSelectionRange(typed.a, typed.b); }
+    return true;
   }
-
-  // ---- seat cards: a half-body portrait, the seat number, and the
-  // player's own read below the name. Three placements share one set of cards: an ellipse
-  // (wide), two rows with the speaker line between them (tall), one scrolling row (short).
-  // Portraits come from art/portraits-meta.json: per persona the picture, its colour, where the
-  // face sits for the tall card, and a square face crop for the round avatar in the log. Until
-  // (or unless) it loads, cards show the persona colour behind the seat number.
-  let portraits = {}, artLoaded = false;
-  const artUrl = (key) => { try { return `url("${game.assets.url(key)}")`; } catch { return 'none'; } };
-  async function loadArt() {
-    if (artLoaded) return;
-    artLoaded = true;
-    for (const [k, key] of [['--wf-bg-day', 'bg-day'], ['--wf-bg-night', 'bg-night'], ['--wf-role-back', 'role-back']]) root.style.setProperty(k, artUrl(key));
-    try {
-      const meta = await (await fetch(game.assets.url('portraits-meta'), { credentials: 'omit' })).json();
-      const next = {};
-      for (const [key, p] of Object.entries(meta.portraits ?? {})) {
-        if (!PERSONAS[p.v3Key]) continue;
-        const W = p.width || 600, H = p.height || 800;
-        const c = p.avatarCrop ?? { x: 0.15, y: 0.09, size: 0.7 };
-        const side = c.size * W;
-        // The face square as a background: scale it to fill the circle, then slide it into view.
-        next[p.v3Key] = { img: artUrl(key), color: p.color, pos: p.cardObjectPosition || '50% 18%',
-          size: `${((W / side) * 100).toFixed(1)}% auto`,
-          at: `${((c.x * W) / (W - side) * 100).toFixed(1)}% ${((c.y * H) / (H - side) * 100).toFixed(1)}%` };
-      }
-      portraits = next;
-      mark();
-    } catch (e) { console.warn('Portraits did not load', e?.message || e); }
-  }
-  const look = (id) => portraits[s0().cast?.[id]] ?? null;
-  // Puts a seat's portrait on an element as CSS variables; the stylesheet draws it.
-  function dress(node, id) {
-    const lk = look(id);
-    node.style.setProperty('--face', lk?.img ?? 'none');
-    node.style.setProperty('--char', lk?.color ?? '#454a5c');
-    if (lk) { node.style.setProperty('--pos', lk.pos); node.style.setProperty('--msize', lk.size); node.style.setProperty('--mat', lk.at); }
-    return node;
-  }
-  function placeSeats() {
-    const seats = SEATS();
-    const key = seats.join() + '|' + ME();
-    if (key === seatKey) return;
-    seatKey = key;
-    for (const id of Object.keys(seatEls)) { seatEls[id].remove(); delete seatEls[id]; }
-    const n = seats.length;
-    const mine = seats.indexOf(ME());
-    const top = Math.ceil(n / 2);
-    table.dataset.n = String(n);
-    seatsBox.style.setProperty('--cols', String(top * 2));
-    seats.forEach((id, i) => {
-      const box = el('div', 'hr-wf-seat');
-      // wide: you at the bottom of an ellipse, the rest clockwise
-      const a = (((i - mine + n) % n) / n) * Math.PI * 2;
-      box.style.setProperty('--x', (50 - 40 * Math.sin(a)).toFixed(1) + '%');
-      box.style.setProperty('--y', (50 + 37 * Math.cos(a)).toFixed(1) + '%');
-      // tall: 1..top left to right on the top row, the rest right to left below
-      const j = n - 1 - i;
-      box.style.setProperty('--r', i < top ? '1' : '3');
-      box.style.setProperty('--c', String(i < top ? 2 * i + 1 : 2 * j + 1 + (n % 2)));
-      // short: one row starting from you
-      box.style.setProperty('--o', String((i - mine + n) % n));
-      seatEls[id] = box;
-      seatsBox.append(box);
-    });
-  }
-  function seatStatus(id) {
-    const s = s0();
-    if (stage === 'end') return { text: roleName(roleOf(id)), cls: 'role' + (isWolf(roleOf(id)) ? ' wolf' : '') };
-    if (!aliveShown(id)) return { text: '', cls: '' };
-    if (stage === 'reveal') {
-      const n = s.table.events.filter((e) => e.kind === 'vote' && e.seq > voteSeq && e.seq < resultSeq && e.target === id).length;
-      return n ? { text: fill(n === 1 ? t.voteCountOne : t.voteCount, { n }), cls: 'tally' } : { text: '', cls: '' };
-    }
-    if (speakerNow() === id) return { text: t.speakingNow, cls: 'speaking' };
-    const a = current(s);
-    if (stage === 'day' && a?.kind === 'speak' && a.seat === id && id !== ME()) return { text: t.preparing, cls: 'next' };
-    if (stage === 'vote' && s.voted.includes(id)) return { text: t.voted, cls: 'voted' };
-    return { text: '', cls: '' };
-  }
-  // Who the speaker line names: the seat being typed out, or the player once it is their turn.
-  function speakerNow() {
-    if (typing) return s0().table.events.find((e) => e.seq === typing.seq)?.speaker ?? null;
-    const a = current(s0());
-    return stage === 'day' && a?.kind === 'speak' && a.seat === ME() && caughtUp() ? ME() : null;
-  }
-  const deadShort = (id) => {
-    const d = s0().deaths.find((x) => x.seat === id);
-    return !d ? t.deadOther : d.how === 'vote' ? t.deadDay : d.how === 'night' || d.how === 'poison' ? t.deadNight : t.deadOther;
-  };
-  function paintSeats() {
-    placeSeats();
-    const s = s0();
-    const stamps = {};
-    if (myRole() === 'seer') for (const c of s.secret.checks) if (c.seer === ME()) stamps[c.target] = c.wolf;
-    const witchSees = stage === 'night' && nightHere() === 'witch' && s.secret.potions.save ? s.secret.kill : null;
-    for (const id of SEATS()) {
-      const box = seatEls[id];
-      const alive = aliveShown(id);
-      const st = seatStatus(id);
-      const tag = id !== ME() ? notes.tags[id] : null;
-      box.className = 'hr-wf-seat' + (id === ME() ? ' me' : '') + (alive ? '' : ' out') + (target === id ? ' target' : '') + (witchSees === id ? ' victim' : '') + (st.cls ? ' ' + st.cls : '');
-      const p = persona(id);
-      dress(box, id);
-      const av = button('hr-wf-avatar', '', () => tapSeat(id));
-      av.dataset.fk = 'av-' + id;
-      av.setAttribute('aria-label', [name(id), p?.[0], alive ? st.text : deadShort(id), tag ? t[MARK_KEY[tag]] : '', id !== ME() ? modelOf(id) : ''].filter(Boolean).join('，'));
-      // Badges sit on the card itself, so every layout keeps them in the same corners.
-      av.append(el('span', 'hr-wf-no', String(no(id))));
-      if (s.sheriff === id && stage !== 'back') av.append(el('span', 'hr-wf-badge', t.badgeShort));
-      if (id !== ME() && isWolf(myRole()) && isWolf(roleOf(id)) && stage !== 'back') {
-        const m = el('span', 'hr-wf-mate'); m.title = t.teammate; m.append(svg(PAW)); av.append(m);
-      }
-      if (id in stamps) av.append(el('span', 'hr-wf-stamp' + (stamps[id] ? ' wolf' : ''), stamps[id] ? t.wolf : t.good));
-      if (!alive) av.append(el('span', 'hr-wf-dead', deadShort(id)));
-      const parts = [av];
-      parts.push(el('span', 'hr-wf-name', id === ME() ? t.you : p?.[0] || name(id)));
-      const short = id !== ME() && stage !== 'back' ? modelShortOf(id) : '';
-      if (short) { const ml = el('span', 'hr-wf-model', short); ml.setAttribute('aria-hidden', 'true'); parts.push(ml); }
-      parts.push(st.text ? el('span', 'hr-wf-status', st.text) : el('span', 'hr-wf-status mark' + (tag ? ' ' + tag : ''), tag ? t[MARK_KEY[tag]] : ''));
-      box.replaceChildren(...parts);
-    }
-  }
-
-  function paintCentre() {
-    const s = s0();
-    let text = '';
-    const now = speakerNow();
-    if (stage === 'night') text = centre.dataset.slow ? t.castSlow : t[CAST[nightOrder[cast]]];
-    else if (stage === 'dawn') text = fill(t.dayOf, { n: nightDay });
-    else if (stage === 'day' && now) text = `${t.speakingNow}：${now === ME() ? t.you : `${name(now)} ${who(now)}`}`;
-    else if (stage === 'day') text = s.step?.why === 'campaign' || s.step?.why === 'sheriffpk' ? t.campaignNow : s.step?.why === 'last' ? t.lastWordsNow : fill(t.dayOf, { n: s.day });
-    else if (stage === 'vote') text = myTurn('vote') ? voteOpenText() : votedText();
-    else if (stage === 'reveal') { const r = s.table.events.find((e) => e.seq === resultSeq); text = revealDone && r ? resultText(r) : '…'; }
-    else if (stage === 'end') text = s.winner === 'good' ? t.goodWins : t.wolfWins;
-    const head = stage === 'night' ? fill(t.nightOf, { n: nightDay }) : '';
-    centre.replaceChildren(...(head ? [el('b', '', head)] : []), el('span', '', text));
-    strip.textContent = text;
-  }
-  // Between the last ballot and the reveal the rules may already be on the next step.
-  const votedText = () => {
-    const st = s0().step;
-    return st?.kind === 'vote' ? fill(t.votedCount, { n: s0().voted.length, total: st.order.length, left: st.order.length - s0().voted.length }) : '…';
-  };
-  const voteOpenText = () => ({ sheriff: t.voteSheriff, sheriffpk: t.voteSheriff, pk: t.votePk }[s0().step?.why] ?? t.voteOpen);
-
-  function paintArrows() {
-    arrows.replaceChildren();
-    if (stage !== 'reveal' || layout === 'short') return;
-    const box = table.getBoundingClientRect();
-    if (!box.width) return;
-    arrows.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-    const centreOf = (id) => {
-      const r = seatEls[id]?.querySelector('.hr-wf-avatar')?.getBoundingClientRect();
-      return r ? [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2, Math.min(r.width, r.height) / 2] : null;
-    };
-    const defs = document.createElementNS(SVGNS, 'defs');
-    defs.innerHTML = '<marker id="hr-wf-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>';
-    arrows.append(defs);
-    for (const v of s0().table.events.filter((e) => e.kind === 'vote' && e.seq > voteSeq && e.seq < resultSeq && e.target)) {
-      const a = centreOf(v.speaker), b = centreOf(v.target);
-      if (!a || !b) continue;
-      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
-      const line = document.createElementNS(SVGNS, 'line');
-      line.setAttribute('x1', a[0] + (dx / len) * a[2]); line.setAttribute('y1', a[1] + (dy / len) * a[2]);
-      line.setAttribute('x2', b[0] - (dx / len) * (b[2] + 4)); line.setAttribute('y2', b[1] - (dy / len) * (b[2] + 4));
-      line.setAttribute('class', v.speaker === ME() ? 'mine' : '');
-      line.setAttribute('marker-end', 'url(#hr-wf-head)');
-      arrows.append(line);
-    }
-  }
-
-  // ---- the side: this round's talk, the full log, or the advisor
-  const advisorOn = () => !!setup.advisor && live() && iAmAlive() && !['back', 'role', 'end'].includes(stage);
-  function shownTab() {
-    if (stage === 'end') return 'all';
-    if (sideTab === 'advisor' && advisorOn()) return 'advisor';
-    if (sideTab === 'round' || sideTab === 'all') return layout === 'wide' ? sideTab : 'all';
-    return layout === 'wide' ? 'round' : 'all';
-  }
-  function paintSide() {
-    const tab = shownTab();
-    const list = [['round', t.tabRound], ['all', t.tabAll], ...(advisorOn() ? [['advisor', t.advisorTitle]] : [])];
-    sideTabs.replaceChildren(...list.map(([k, label]) => {
-      const b = button('hr-wf-sidetab', label + (k === 'advisor' && advice?.busy ? ' …' : ''), () => { sideTab = k; mark(); });
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(k === tab));
-      b.dataset.fk = 'tab-' + k;
-      return b;
-    }));
-    logBox.hidden = tab === 'advisor';
-    advBox.hidden = tab !== 'advisor';
-    if (tab === 'advisor') { if (advice?.key) adviceSeen = advice.key; advBox.replaceChildren(advisorPanel()); }
-    else paintLog();
-  }
-  // Tags under an AI speech: the role it claims, the check it announces, the seat it points at.
-  function claimTags(e) {
-    const out = [];
-    const c = e.action?.kind === 'claim' ? e.action.meta : null;
-    if (c?.role) out.push(['claim', fill(t.claimRole, { role: roleName(c.role) })]);
-    if (c?.seat && SEATS().includes(c.seat)) out.push([c.result === 'wolf' ? 'wolf' : 'good', fill(c.result === 'wolf' ? t.claimWolf : t.claimGood, { seat: name(c.seat) })]);
-    if (e.target && e.target !== c?.seat) out.push(['point', fill(t.pointAt, { seat: name(e.target) })]);
-    return out;
-  }
-  function tagRow(tags) {
-    const row = el('span', 'hr-wf-tags');
-    for (const [k, text] of tags) row.append(el('span', 'hr-wf-ctag ' + k, text));
-    return row;
-  }
-  function msgItem(e, line) {
-    const typingNow = typing?.seq === e.seq;
-    const text = typingNow ? line.text.slice(0, Math.floor(typing.at)) : line.text;
-    const bubble = el('span', 'hr-wf-bubble' + (typingNow ? ' typing' : ''), text);
-    if (line.speech && e.speaker === ME()) {
-      const li = el('li', 'hr-wf-msg me');
-      li.append(el('span', 'hr-wf-who', `${t.you} · ${name(ME())}`), bubble);
-      return li;
-    }
-    if (line.speech) {
-      const li = el('li', 'hr-wf-msg ai');
-      const av = dress(button('hr-wf-mini', '', () => openPerson(e.speaker)), e.speaker);
-      av.append(el('span', 'hr-wf-mininum', String(no(e.speaker))));
-      av.setAttribute('aria-label', `${name(e.speaker)} ${who(e.speaker)}`);
-      li.style.setProperty('--char', look(e.speaker)?.color ?? '#454a5c');
-      const body = el('div', 'hr-wf-msgbody');
-      body.append(el('span', 'hr-wf-who', `${name(e.speaker)} ${who(e.speaker)}${line.tag ? ' · ' + line.tag : ''}${s0().sheriff === e.speaker ? ' · ' + t.badgeShort : ''}`), bubble);
-      const tags = typingNow ? [] : claimTags(e);
-      if (tags.length) body.append(tagRow(tags));
-      li.append(av, body);
-      if (typingNow) li.addEventListener('click', () => { typing.at = typing.text.length; mark(); });
-      return li;
-    }
-    if (line.act) return actItem(line.text);
-    const li = el('li', 'hr-wf-msg ' + (line.fallback ? 'fallback' : line.loud ? 'sys loud' : line.sys ? 'sys' : line.secret ? 'secret' : 'pack'));
-    if (line.fallback) li.append(el('span', 'hr-wf-fb', t.fallbackBadge));
-    if (line.secret) li.append(el('span', 'hr-wf-who', t.secretLabel));
-    if (line.pack && line.who && e.kind === 'chat') li.append(el('span', 'hr-wf-who', `${name(line.who)} ${who(line.who)}`));
-    li.append(bubble);
-    return li;
-  }
-  const actItem = (text) => {
-    const li = el('li', 'hr-wf-msg act');
-    li.append(el('span', 'hr-wf-who', t.actLabel), el('span', 'hr-wf-bubble', text));
-    return li;
-  };
-  const headOf = (e) => fill(e.phase === 'night' || e.phase === 'deal' ? t.nightOf : t.dayOf, { n: e.round });
-  function paintLog() {
-    const s = s0();
-    const items = [];
-    if (stage === 'end') { paintEnd(items); logList.replaceChildren(...items); return; }
-    const rows = [];
-    const acts = [...(notes.acts ?? [])];
-    let top = 0;
-    for (const e of s.table.events) {
-      const show = e.seq <= shownSeq || typing?.seq === e.seq;
-      if (!show || !visible(e)) continue;
-      const line = logLine(e);
-      if (!line) continue;
-      while (acts.length && acts[0].after < e.seq) { const a = acts.shift(); rows.push({ head: fill(t.nightOf, { n: a.round }), node: actItem(a.text) }); }
-      rows.push({ head: headOf(e), node: msgItem(e, line) });
-      top = e.seq;
-    }
-    for (const a of acts) if (a.after <= Math.max(top, shownSeq)) rows.push({ head: fill(t.nightOf, { n: a.round }), node: actItem(a.text) });
-    const last = rows.at(-1)?.head;
-    let lastHead = '';
-    for (const r of rows) {
-      if (shownTab() === 'round' && r.head !== last) continue;
-      if (r.head !== lastHead) { items.push(el('li', 'head', r.head)); lastHead = r.head; }
-      items.push(r.node);
-    }
-    logList.replaceChildren(...items);
-    follow();
-  }
-  // While a line types out only its own text changes.
-  function paintTyping() {
-    const node = logList.querySelector('.typing');
-    if (!node || !typing) { paintLog(); return; }
-    node.textContent = typing.text.slice(0, Math.floor(typing.at));
-    follow();
-  }
-
-  // ---- the person panel: who they are, what was said about them, the player's read and notes,
-  // and what they said and voted day by day. Only what the player has already seen.
-  const noteInput = el('input', 'hr-wf-input hr-wf-noteinput');
-  noteInput.type = 'text';
-  noteInput.maxLength = 80;
-  noteInput.id = 'hr-wf-note';
-  noteInput.placeholder = t.notePlaceholder;
-  noteInput.addEventListener('input', () => { if (personId) { notes.memo[personId] = noteInput.value; saveNotes(); } });
-  let personFrom = null; // focus key of what opened the panel; the element itself is rebuilt by then
-  function openPerson(id) {
-    if (!SEATS().includes(id) || id === ME()) return;
-    personFrom = document.activeElement?.dataset?.fk || 'av-' + id;
-    personId = id; personTab = null;
-    noteInput.value = notes.memo?.[id] ?? '';
-    paintPerson();
-    pTop.querySelector('.hr-wf-close')?.focus();
-    mark();
-  }
-  function closePerson() {
-    personId = null;
-    paintPerson();
-    if (personFrom) root.querySelector(`[data-fk="${personFrom}"]`)?.focus();
-    mark();
-  }
-  const seenSpeech = (id) => s0().table.events.filter((e) => e.seq <= shownSeq && visible(e) && (e.kind === 'speech' || e.kind === 'pass') && e.speaker === id);
-  function seenVotes() {
-    const ev = s0().table.events;
-    return ev.filter((e) => isResult(e) && e.seq <= shownSeq).map((r) => {
-      const from = lastOpenBefore(r.seq);
-      return { day: r.round, why: r.action.meta.why, ballots: ev.filter((v) => v.kind === 'vote' && v.seq > from && v.seq < r.seq) };
-    });
-  }
-  const voteKind = (why) => t['voteKind' + cap(why === 'sheriffpk' ? 'sheriffpk' : why)] || t.voteKindDay;
-  function voteRow(v, id) {
-    const mine = v.ballots.find((b) => b.speaker === id);
-    const by = v.ballots.filter((b) => b.target === id).map((b) => name(b.speaker));
-    if (!mine && !by.length) return null;
-    const parts = [];
-    if (mine) parts.push(mine.target ? fill(t.voteFor, { seat: name(mine.target) }) : t.voteNone);
-    if (by.length) parts.push(fill(t.votedBy, { list: by.join(t.listSep) }));
-    return { day: v.day, when: `${fill(t.dayOf, { n: v.day })} · ${voteKind(v.why)}`, text: parts.join(' · '), vote: true };
-  }
-  function aboutTags(id) {
-    const out = [];
-    const s = s0();
-    if (!aliveShown(id)) {
-      const d = s.deaths.find((x) => x.seat === id);
-      if (d) out.push(['dead', fill(d.how === 'vote' ? t.outDay : d.how === 'night' || d.how === 'poison' ? t.outNight : t.outOther, { n: d.day })]);
-    }
-    if (stage === 'end') out.push([isWolf(roleOf(id)) ? 'wolf' : 'good', roleName(roleOf(id))]);
-    if (isWolf(myRole()) && isWolf(roleOf(id))) out.push(['wolf', t.mateMark]);
-    const mine = s.secret.checks.filter((c) => c.seer === ME() && c.target === id).at(-1);
-    if (myRole() === 'seer' && mine) out.push([mine.wolf ? 'wolf' : 'good', fill(t.seerSaw, { result: mine.wolf ? t.wolf : t.good })]);
-    const said = s.table.events.filter((e) => e.seq <= shownSeq && visible(e) && e.kind === 'speech');
-    const own = said.filter((e) => e.speaker === id && e.action?.meta?.role).at(-1);
-    if (own) out.push(['claim', fill(t.claimRole, { role: roleName(own.action.meta.role) })]);
-    for (const e of said) {
-      const c = e.action?.kind === 'claim' ? e.action.meta : null;
-      if (c?.seat === id && e.speaker !== id) out.push([c.result === 'wolf' ? 'wolf' : 'good', fill(c.result === 'wolf' ? t.aboutWolf : t.aboutGood, { by: name(e.speaker) })]);
-    }
-    const pointed = [...new Set(said.filter((e) => e.target === id && e.speaker !== id).map((e) => e.speaker))];
-    if (pointed.length) out.push(['point', fill(t.aboutPointed, { list: pointed.map(name).join(t.listSep) })]);
-    if (modelOf(id)) out.push(['model', fill(t.modelLabel, { name: modelOf(id) })]);
-    return out;
-  }
-  function paintPerson() {
-    pwrap.hidden = !personId || stage === 'back' || stage === 'role';
-    if (pwrap.hidden) return;
-    const id = personId;
-    const s = s0();
-    const p = persona(id);
-    person.setAttribute('aria-label', `${name(id)} ${p?.[0] ?? ''}`);
-    const art = dress(el('div', 'hr-wf-part'), id);
-    const info = el('div', 'hr-wf-pinfo');
-    info.append(el('h3', '', `${name(id)} ${p?.[0] ?? ''}`), el('p', 'hr-wf-pline', p?.[1] ?? ''));
-    const tags = aboutTags(id);
-    if (tags.length) info.append(tagRow(tags));
-    const close = button('hr-wf-close', '×', closePerson);
-    close.setAttribute('aria-label', t.close);
-    close.dataset.fk = 'pclose';
-    pTop.replaceChildren(art, info, close);
-    pMarks.setAttribute('aria-label', t.markTitle);
-    const marks = [];
-    for (const [k, label] of [['wolf', t.markWolf], ['good', t.markGood], ['doubt', t.markDoubt], [null, t.markClear]]) {
-      const on = (notes.tags[id] ?? null) === k && k !== null;
-      const b = button('hr-wf-markbtn' + (k ? ' ' + k : '') + (on ? ' on' : ''), label, () => setMark(id, k));
-      b.dataset.fk = 'mark-' + k;
-      if (k) b.setAttribute('aria-pressed', String(on));
-      marks.push(b);
-    }
-    pMarks.replaceChildren(...marks);
-    pNoteLabel.textContent = t.noteLabel;
-    pNoteLabel.htmlFor = noteInput.id;
-    // Day tabs for each day this seat has spoken, plus the vote record.
-    const lines = seenSpeech(id);
-    const votes = seenVotes().map((v) => voteRow(v, id)).filter(Boolean);
-    const days = [...new Set([...lines.map((e) => e.round), ...votes.map((v) => v.day)])].sort((a, b) => a - b);
-    if (!days.length) days.push(Math.max(1, s.day));
-    if (personTab == null || (personTab !== 'votes' && !days.includes(personTab))) personTab = days.at(-1);
-    const tabs = [];
-    for (const k of [...days, 'votes']) {
-      const b = button('hr-wf-sidetab', k === 'votes' ? t.voteTab : fill(t.dayOf, { n: k }), () => { personTab = k; mark(); });
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(k === personTab));
-      b.dataset.fk = 'ptab-' + k;
-      tabs.push(b);
-    }
-    pTabs.replaceChildren(...tabs);
-    const rows = [];
-    const items = personTab === 'votes' ? votes
-      : [...lines.filter((e) => e.round === personTab).map((e) => ({ when: SPEECH_TAG[e.phase] ? t[SPEECH_TAG[e.phase]] : t.stepSpeak, text: e.kind === 'pass' ? t.passLine : e.text, tags: claimTags(e) })),
-        ...votes.filter((v) => v.day === personTab)];
-    for (const r of items) {
-      const li = el('li', r.vote ? 'vote' : '');
-      li.append(el('small', '', r.when), el('span', '', r.text));
-      if (r.tags?.length) li.append(tagRow(r.tags));
-      rows.push(li);
-    }
-    if (!items.length) rows.push(el('li', 'empty', personTab === 'votes' ? t.noVotes : t.noLines));
-    pRows.replaceChildren(...rows);
-    if (!pBody.childElementCount) pBody.append(pMarks, pNoteLabel, noteInput, pTabs, pRows);
-  }
-
-  function paintEnd(items) {
-    const s = s0();
-    const best = bestThought(s);
-    const firstAi = SEATS().find((id) => id !== ME());
-    const card = el('li', 'hr-wf-quote');
-    if (best) {
-      card.append(el('small', '', t.bestLine), el('q', '', best.text.slice(0, 60)), el('cite', '', `${who(best.seat)} · ${roleName(roleOf(best.seat))}`));
-      card.append(focusKey(button('hr-wf-btn hr-wf-peekbtn', `${fill(t.peekAll, { n: SEATS().length - 1 })} ›`, () => openPeek(best.seat)), 'peek'));
-    } else card.append(focusKey(button('hr-wf-btn hr-wf-peekbtn', `${fill(t.peekAll, { n: SEATS().length - 1 })} ›`, () => openPeek(firstAi)), 'peek'));
-    items.push(card);
-    const title = el('li', 'hr-wf-title');
-    title.append(el('small', '', t.yourTitle), el('span', 'hr-wf-chip', t[TITLE_KEY[humanTitle(s, { suspect: notes.suspect })]]));
-    items.push(title);
-    const review = el('li', 'hr-wf-title');
-    review.append(focusKey(button('hr-wf-btn', `${t.reviewBtn} ›`, openReview), 'review'));
-    items.push(review);
-  }
-
-  function choiceRow(buttons) {
-    const row = el('div', 'hr-wf-row');
-    row.append(...buttons);
-    return row;
-  }
-  function paintOps() {
-    const s = s0();
-    const parts = [];
-    let hint = '';
-    const chips = [];
-    let field = false;
-    const extra = [];
-    fieldMax = LIMITS.playerSpeech;
-    input.placeholder = t.speakPlaceholder;
-    if (stage === 'night') {
-      const here = nightHere();
-      if (!iAmAlive()) hint = t.dead;
-      else if (here === 'wolves') {
-        const wants = s.table.events.filter((e) => e.kind === 'pick' && e.round === s.day && e.speaker !== ME());
-        hint = wants.length ? wants.map((e) => fill(t.packWants, { who: name(e.speaker), seat: name(e.action.target) })).join('；') : t.pickKill;
-        if (roleAliveCount((r) => isWolf(r)) > 1) { field = true; fieldMax = LIMITS.say; input.placeholder = t.packSayPlaceholder; }
-        if (!s.table.events.some((e) => e.kind === 'signal' && e.round === s.day)) {
-          for (const key of ['lead', 'lowkey']) chips.push(button('hr-wf-chipbtn', t[key === 'lead' ? 'signalLead' : 'signalLowkey'], () => act('signal', { key })));
-        }
-      } else if (here === 'guard') {
-        hint = s.secret.lastGuard ? fill(t.pickGuardNot, { seat: name(s.secret.lastGuard) }) : t.pickGuard;
-        extra.push(button('hr-wf-btn', t.guardNone, () => act('night_choice', { use: 'pass', target: null })));
-      } else if (myRole() === 'seer' && nightOrder[cast] === 'seer' && checkedTonight()) {
-        const c = s.secret.checks.find((x) => x.night === s.day && x.seer === ME());
-        hint = fill(t.checkResult, { seat: name(c.target), result: c.wolf ? t.wolf : t.good });
-      } else if (here === 'seer') hint = t.pickCheck;
-      else if (here === 'witch') {
-        const kill = s.secret.kill;
-        const pot = s.secret.potions;
-        const canSave = kill && pot.save && (kill !== ME() || s.day === 1);
-        hint = `${kill && pot.save ? fill(t.victimTonight, { seat: name(kill) }) : t.noVictim} · ${fill(t.potionsLeft, { save: pot.save ? t.potionHave : t.potionGone, poison: pot.poison ? t.potionHave : t.potionGone })}`;
-        if (poisoning) hint = t.usePoison;
-        else {
-          const save = button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.useSave, () => { if (canSave) act('night_choice', { use: 'save', target: kill }); });
-          if (!canSave) save.setAttribute('aria-disabled', 'true');
-          const poison = button('hr-wf-btn', t.usePoison, () => { if (pot.poison) { poisoning = true; mark(); } });
-          if (!pot.poison) poison.setAttribute('aria-disabled', 'true');
-          extra.push(save, choiceRow([poison, button('hr-wf-btn', t.noPotion, () => act('night_choice', { use: 'pass', target: null }))]));
-        }
-      } else if (myRole() === 'villager') hint = `${t.villagerNight}。${t.villagerHint}`;
-      else hint = t.nightWaitTag;
-    } else if (stage === 'day' || stage === 'dawn') {
-      const a = current(s);
-      const mineNow = a?.seat === ME() && stage === 'day' && caughtUp();
-      if (mineNow && a.kind === 'run') {
-        hint = t.runAsk;
-        extra.push(choiceRow([button('hr-wf-btn hr-wf-btn--primary', t.runYes, () => act('run', { join: true })), button('hr-wf-btn', t.runNo, () => act('run', { join: false }))]));
-      } else if (mineNow && a.kind === 'choose') {
-        const why = a.why;
-        if (why === 'direction') {
-          hint = t.pickDirection;
-          const seats = SEATS();
-          const at = seats.indexOf(ME());
-          const next = (d) => { for (let k = 1; k < seats.length; k++) { const id = seats[(at + d * k + seats.length) % seats.length]; if (aliveNow(id)) return id; } return ME(); };
-          extra.push(choiceRow([button('hr-wf-btn', fill(t.dirFrom, { seat: name(next(1)) }), () => act('choose', { target: null, dir: 1 })),
-            button('hr-wf-btn', fill(t.dirFrom, { seat: name(next(-1)) }), () => act('choose', { target: null, dir: -1 }))]));
-        } else {
-          hint = t[{ shoot: 'pickShoot', claw: 'pickClaw', badge: 'pickBadge' }[why]];
-          if (why === 'shoot') extra.push(button('hr-wf-btn', t.noShootBtn, () => act('choose', { target: null })));
-          if (why === 'badge') extra.push(button('hr-wf-btn', t.tearBadgeBtn, () => act('choose', { target: null })));
-        }
-      } else if (!iAmAlive() && !(a?.seat === ME())) hint = t.dead;
-      else {
-        field = true;
-        if (mineNow && a.kind === 'speak') hint = a.why === 'last' ? t.yourLastWords : a.why === 'campaign' || a.why === 'sheriffpk' ? t.yourCampaign : t.yourTurn;
-        else {
-          const order = s.step?.kind === 'speak' ? s.step.order : [];
-          const left = a?.kind === 'speak' ? order.indexOf(ME()) - order.indexOf(a.seat) + (typing ? 1 : 0) : 0;
-          hint = left > 0 ? fill(t.waitTurn, { n: left }) : '';
-        }
-        for (const text of quickLines()) chips.push(button('hr-wf-chipbtn', text, () => { input.value = text; notes.draft = input.value; saveNotes(); fitField(); mark(); input.focus(); }));
-      }
-      if (canExplode()) extra.push(button('hr-wf-btn hr-wf-danger', s0().secret.roles[ME()] === 'whitewolf' ? t.explodeWhite : t.explodeBtn, () => act('explode', {})));
-      if (typing) extra.push(button('hr-wf-btn hr-wf-btn--link', t.nextSpeaker, () => { typing.at = typing.text.length; mark(); }));
-    } else if (stage === 'vote') {
-      hint = myTurn('vote') ? voteOpenText() : votedText();
-      if (myTurn('vote')) extra.push(button('hr-wf-btn', t.abstain, () => act('vote', { target: null })));
-    } else if (stage === 'end') {
-      const next = ['seer', 'witch', 'wolf'].find((r) => r !== myRole()) || 'seer';
-      extra.push(button('hr-wf-btn', fill(t.playAs, { role: roleName(next) }), () => { prefer = next; stage = 'back'; mark(); }));
-    }
-    const stalled = stalledCode();
-    if (stalled && !game.locked) {
-      hint = fill(stalled === 'waiting-answer' ? t.aiWaiting : t.aiStalled, { code: stalled });
-    }
-    if (game.locked) {
-      hint = lockText();
-      extra.length = 0;
-      chips.length = 0;
-    } else if (turnStopped() && stage !== 'end') {
-      // The status bar states why the turn stopped and offers Retry and Switch model;
-      // a second line here would repeat it, and "no response" is wrong for most of those causes.
-      hint = '';
-    }
-    // One line always: whose turn is coming (or what to do), and the player's role and powers.
-    const me = roleSummary();
-    if (hint || me) {
-      const row = el('div', 'hr-wf-statusrow');
-      row.append(el('p', 'hr-wf-hint', hint), el('span', 'hr-wf-myrole', me));
-      parts.push(row);
-    }
-    if (chips.length) { const row = el('div', 'hr-wf-chips'); row.append(...chips); parts.push(row); }
-    opsTop.replaceChildren(...parts);
-    fieldRow.hidden = !field;
-    if (field) {
-      if (document.activeElement !== input && input.value !== (notes.draft || '')) input.value = notes.draft || '';
-      fitField();
-    }
-    const p = primary();
-    const actions = el('div', 'hr-wf-actions');
-    actions.append(...extra);
-    if (p && stage !== 'back' && stage !== 'role') {
-      const b = button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', p.label, () => { if (p.on) p.fn(); });
-      b.dataset.fk = 'main';
-      if (!p.on) b.setAttribute('aria-disabled', 'true');
-      actions.append(b);
-    }
-    opsBottom.replaceChildren(...(actions.children.length ? [actions] : []));
-    ops.classList.toggle('has-field-row', field && !turnFailed() && actions.children.length === 1);
-  }
-  function roleSummary() {
-    if (['back', 'role', 'end'].includes(stage)) return '';
-    const r = myRole();
-    const pot = s0().secret.potions;
-    return fill(t.roleLine, { role: roleName(r) }) + (r === 'witch' ? ' · ' + fill(t.potionsLeft, { save: pot.save ? t.potionHave : t.potionGone, poison: pot.poison ? t.potionHave : t.potionGone }) : '');
-  }
-  function advisorPanel() {
-    const box = el('div', 'hr-wf-advisor');
-    box.append(el('h3', '', advice?.busy ? `${t.advisorTitle} · ${t.advisorBusy}` : t.advisorTitle));
-    if (advice?.out) {
-      const o = advice.out;
-      if (o.read) box.append(el('p', '', o.read));
-      for (const x of o.suspects ?? []) {
-        if (!SEATS().includes(x.seat)) continue;
-        const li = el('p', 'hr-wf-advsus');
-        li.append(el('b', '', name(x.seat)), el('span', '', x.why || ''));
-        box.append(li);
-      }
-      if (o.tip) box.append(el('p', 'hr-wf-advtip', o.tip));
-    } else if (advice?.failed) box.append(el('p', 'hr-wf-advfail', t.advisorFail));
-    const ask = button('hr-wf-btn hr-wf-btn--link', advice?.out ? t.advisorAgain : t.advisorAsk, () => { if (!busy) askAdvisor(); });
-    if (advice?.busy || busy) ask.setAttribute('aria-disabled', 'true');
-    box.append(ask);
-    return box;
-  }
-  const roleAliveCount = (pred) => SEATS().filter((id) => aliveNow(id) && pred(roleOf(id))).length;
-
-  function quickLines() {
-    const s = s0();
-    const out = [];
-    const wolfTag = SEATS().find((id) => notes.tags[id] === 'wolf' && aliveNow(id));
-    const goodTag = SEATS().find((id) => notes.tags[id] === 'good' && aliveNow(id));
-    out.push(wolfTag ? fill(t.chipWolf, { seat: name(wolfTag) }) : t.chipPlain1);
-    out.push(goodTag ? fill(t.chipGood, { seat: name(goodTag) }) : t.chipPlain2);
-    const last = myRole() === 'seer' ? s.secret.checks.filter((c) => c.seer === ME()).at(-1) : null;
-    out.push(last ? fill(t.chipSeer, { seat: name(last.target), result: last.wolf ? t.wolf : t.good }) : t.chipPlain3);
-    return out;
-  }
-
-  function chipRow(items, on, pick) {
-    const row = el('div', 'hr-wf-chips');
-    for (const [value, text] of items) {
-      const b = button('hr-wf-chipbtn' + (on === value ? ' on' : ''), text, () => pick(value));
-      b.setAttribute('aria-pressed', String(on === value));
-      row.append(b);
-    }
-    return row;
-  }
-  function seatTable() {
-    const box = el('div', 'hr-wf-seatmodels');
-    box.setAttribute('aria-busy', String(modelsBusy));
-    const head = el('div', 'hr-wf-seatmodels__head');
-    head.append(el('p', 'hr-wf-castlabel', t.aiSeats), el('span', 'hr-wf-seatmodels__count', String(setup.players - 1)));
-    const all = el('div', 'hr-wf-seatmodels__all');
-    for (const [label, run] of [[t.followAll, () => seatRoster.clearSeatModels()], [t.shuffleModels, () => seatRoster.randomizeSeatModels()]]) {
-      const b = button('hr-wf-btn hr-wf-seatmodels__btn', modelsBusy ? t.modelsSetting : label, () => allSeatModels(run));
-      if (modelsBusy) b.setAttribute('aria-disabled', 'true');
-      all.append(b);
-    }
-    box.append(head, all);
-    if (modelsFailed) box.append(el('p', 'hr-wf-rule hr-wf-seatmodels__fail', t.modelsFailed));
-    const list = el('ul', 'hr-wf-seatmodels__list');
-    for (let i = 0; i < setup.players - 1; i++) {
-      const m = seatModel(AI_CONTEXTS[i]);
-      const li = el('li', '');
-      const b = button('hr-wf-seatmodel', '', () => pickSeatModel(i, b));
-      // Until the stage has answered for the seat, say so rather than "follows the chat model".
-      const sub = m?.modelKnown === false ? t.seatLoading : !m?.modelId ? t.seatFollow : m.thinkingDepth ? fill(t.seatDepth, { depth: m.thinkingDepthLabel || m.thinkingDepth }) : '';
-      const nameRow = el('span', 'hr-wf-seatmodel__name');
-      nameRow.append(el('span', 'hr-wf-seatmodel__model', m?.modelName || ''));
-      if (m?.modelLane) nameRow.append(el('span', 'hr-wf-seatmodel__lane', m.modelLane));
-      const text = el('span', 'hr-wf-seatmodel__text');
-      text.append(nameRow);
-      if (sub) text.append(el('span', 'hr-wf-seatmodel__sub', sub));
-      b.append(el('span', 'hr-wf-seatmodel__no', fill(t.aiSeatNo, { n: i + 1 })), text);
-      b.setAttribute('aria-label', [fill(t.seatModelTitle, { n: i + 1 }), m?.modelName, m?.modelLane, sub].filter(Boolean).join('，'));
-      if (modelsBusy) b.setAttribute('aria-disabled', 'true');
-      li.append(b);
-      list.append(li);
-    }
-    box.append(list, el('p', 'hr-wf-rule', t.seatsNote));
-    return box;
-  }
-  function paintIntro() {
-    intro.hidden = !(stage === 'back' || stage === 'role');
-    if (intro.hidden) { intro.replaceChildren(); return; }
-    const card = el('div', 'hr-wf-card' + (stage === 'role' ? ' face' : ''));
-    const body = el('div', 'hr-wf-intro__body');
-    const stageWrap = el('div', 'hr-wf-intro__stage' + (stage === 'role' ? ' is-role' : ''));
-    const info = el('div', 'hr-wf-intro__info');
-    const foot = el('div', 'hr-wf-intro__foot');
-    if (stage === 'back') {
-      const flip = button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', t.cardBack, deal);
-      const b = boardOf(setup.players, setup.level);
-      if (prefer !== 'random' && !b[prefer]) prefer = 'random';
-      info.append(el('p', 'hr-wf-castlabel', t.setupPlayers),
-        chipRow(SIZES.map((n) => [n, String(n)]), setup.players, (n) => { setup.players = n; if (!BOARDS[n][setup.level]) setup.level = levelsFor(n).includes('standard') ? 'standard' : levelsFor(n)[0]; mark(); }),
-        el('p', 'hr-wf-castlabel', t.setupLevel),
-        chipRow(levelsFor(setup.players).map((l) => [l, t['level' + cap(l)]]), setup.level, (l) => { setup.level = l; mark(); }),
-        el('p', 'hr-wf-lineup', fill(t.lineup, { n: setup.players, list: lineup(setup.players, setup.level) })),
-        el('p', 'hr-wf-rule', winRule(setup.players) + (hasSheriff(setup.players) ? ' ' + t.sheriffRule : '')));
-      const toggles = el('div', 'hr-wf-chips');
-      for (const [k, label] of [['advisor', t.setupAdvisor]]) {
-        const b = button('hr-wf-chipbtn' + (setup[k] ? ' on' : ''), `${setup[k] ? '✓ ' : ''}${label}`, () => { setup[k] = !setup[k]; mark(); });
-        b.setAttribute('aria-pressed', String(!!setup[k]));
-        toggles.append(b);
-      }
-      info.append(toggles, seatTable());
-      const pick = button('hr-wf-btn hr-wf-btn--link', fill(t.rolePick, { role: prefer === 'random' ? t.roleRandom : roleName(prefer) }), () => { pickerOpen = !pickerOpen; mark(); });
-      pick.setAttribute('aria-expanded', String(pickerOpen));
-      info.append(pick, button('hr-wf-btn hr-wf-btn--link', `${t.savesBtn} ›`, () => openSaves()));
-      if (pickerOpen) {
-        info.append(chipRow([['random', t.roleRandom], ...ROLE_ORDER.filter((r) => b[r]).map((r) => [r, roleName(r)])], prefer, (r) => { prefer = r; pickerOpen = false; mark(); }));
-      }
-      if (game.locked) {
-        flip.setAttribute('aria-disabled', 'true');
-        foot.append(el('p', 'hr-wf-rule', lockText()));
-      }
-      foot.append(flip);
-      card.addEventListener('click', deal);
-    } else {
-      const r = myRole();
-      const pic = el('div', 'hr-wf-card__art');
-      pic.style.setProperty('--art', artUrl('role-' + r));
-      card.append(pic, el('small', '', t.youAre), el('strong', isWolf(r) ? 'wolf' : '', `【${roleName(r)}】`), el('p', '', t[abilityKey(r)]),
-        el('p', 'goal', isWolf(r) ? t.goalWolf : t.goalGood), el('p', 'youplay', fill(t.yourSeat, { n: no(ME()) })));
-      // The player's seat has a persona too, so the AI seats cannot tell who is human.
-      const mine = persona(ME());
-      if (mine) card.append(el('p', 'youplay', fill(t.youPlay, { name: mine[0] })), el('p', 'goal', mine[1]));
-      const list = el('ul', 'hr-wf-cast');
-      for (const id of SEATS().filter((x) => x !== ME())) {
-        const pp = persona(id);
-        const li = el('li', '');
-        li.append(el('b', '', `${no(id)} ${pp[0]}`), el('span', '', pp[1]));
-        list.append(li);
-      }
-      info.append(el('p', 'hr-wf-castlabel', t.tonightCast), list);
-      foot.append(button('hr-wf-btn hr-wf-btn--primary hr-wf-main-btn', fill(t.startNight, { n: 1 }), startNight));
-    }
-    stageWrap.append(card, info);
-    body.append(stageWrap);
-    intro.replaceChildren(body, foot);
-  }
-
+  let pageKey = '', cur = null, shown = null, bar = null;
   function paint() {
-    loading.hidden = true;
-    head.hidden = board.hidden = false;
-    root.classList.toggle('is-night', stage === 'night');
-    root.dataset.stage = stage;
-    root.dataset.layout = layout;
-    if (stage !== 'back') loadNotes();
-    const fk = document.activeElement?.dataset?.fk;
-    paintHead();
-    paintSteps();
-    paintSeats();
-    paintCentre();
-    paintOps();
-    paintSide();
-    paintPerson();
-    paintIntro();
-    if (fk) root.querySelector(`[data-fk="${fk}"]`)?.focus();
-    requestAnimationFrame(() => { paintArrows(); if (stage !== 'end') follow(); });
+    if (!booted) return;
+    const m = model();
+    shown = m; cur = screenOf(m); bar = barNow(m);
+    const v = m.page, key = [v.v, v.e?.seq ?? '', v.why ?? '', m.next ?? '', m.tonight?.step ?? '', Boolean(cur.ack), s0().match].join('|'), turned = key !== pageKey;
+    pageKey = key;
+    root.classList.toggle('night', m.night); root.classList.toggle('v-pick', Boolean(cur.pick)); root.classList.toggle('v-compose', Boolean(cur.comp)); root.classList.toggle('still', !turned);
+    app.className = cur.wide ? 'wide' : '';
+    app.style.setProperty('--u', (cur.u ?? 246) + 'px'); app.style.setProperty('--k', cur.k ?? '0px');
+    fill('top', topBar(m, cur));
+    fill('scene', cur.sc?.h ?? ''); box.scene.className = cur.sc?.cls ?? '';
+    const y = box.stage.scrollTop;
+    const wideBar = cur.wide ? `<div class="bar">${cur.act ?? ''}</div>` : '';
+    if (fill('stage', cur.h + wideBar)) { mentionAt = -1; box.stage.scrollTop = turned ? 0 : y; }
+    let acts = cur.wide ? '' : cur.act ?? '';
+    if (!cur.wide && cur.nx && !cur.act) acts = `${v.v === 'read' ? `<button class="btn rd" data-a="prev">${w('common.previous')}</button>` : ''}${m.ui.canSkip ? `<button class="btn rd" data-a="ff">${w('watch.ffToVote')}</button>` : ''}<button class="btn rd" id="wf-nx2"></button>`;
+    fill('actions', acts);
+    box.actions.style.display = acts && ((cur.act && !cur.comp) || layout.desk) ? '' : 'none';
+    // The speech box: at hand on every page where the player still has something to say.
+    const showPen = !m.iAmOut && ['read', 'wait', 'compose'].includes(v.v);
+    if (pen.hidden === showPen) pen.hidden = !showPen;
+    const d = dockOf(m, cur);
+    box.dock.className = d.cls;
+    for (const [k, x] of Object.entries(d.vars ?? {})) box.dock.style.setProperty(k, x);
+    if (fill('dock', d.h)) nxSeen = '';
+    const canNext = Boolean(cur.nx && cur.nx !== 'none' && !cur.wide && !cur.pick && !cur.comp);
+    fill('status', barOf(bar, m, { beside: canNext, open: more }));
+    if (bar && bar.title !== barSaid) say([bar.title, bar.lead, bar.body].filter(Boolean).join(' '));
+    barSaid = bar?.title ?? '';
+    paintSide(m, turned);
+    fill('zoom', box.zoom.hidden ? '' : zoomOf(m)); box.zoom.style.setProperty('--zc', Math.ceil(m.n / 2));
+    fill('lock', game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
+    for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(game.locked);
+    pen.inert = Boolean(game.locked);
+    paintClock(); fit(); sliders();
+  }
+  let barSaid = '', nxSeen = '', mentionAt = -1;
+  function paintSide(m, turned) {
+    const use = layout.side && !cur.wide, sheet = ui.sheet && (ui.sheet.k !== 'watch') ? ui.sheet : null;
+    const html = sheet ? panelOf(m, sheet) : use ? sideOf(m, cur) : '';
+    const target = use ? 'side' : 'sheet', y = box[target].scrollTop, x = box[target].querySelector('.tw')?.scrollLeft;
+    box.sheet.hidden = !(sheet && !use);
+    const showing = sheet ? 'seat' : ui.pin === 'watch' && !m.iAmOut ? 'seat' : ui.pin;
+    const changed = fill('side', use ? sideTabs(m, showing) + html : '');
+    const opened = fill('sheet', use ? '' : html);
+    const k = JSON.stringify(sheet), fresh = k !== ui.sheetSeen; ui.sheetSeen = k;
+    if (changed || opened) { box[target].scrollTop = fresh || (turned && !sheet) ? 0 : y; if (x) { const tw = box[target].querySelector('.tw'); if (tw) tw.scrollLeft = x; } }
+    fill('tbl', layout.big && !cur.wide ? `<div class="pb"><h2>${w('records.tabTable')}</h2>${tableOf(m)}</div>` : '');
+  }
+  // The parts that count seconds, without touching the rest.
+  function paintClock() {
+    if (!cur || !shown) return;
+    const s = waitedFor(), slow = Math.floor(s / 5);
+    shown.ui.waited = s;
+    const wt = $('wt'); if (wt) { const text = waited(shown); if (wt.textContent !== text) wt.textContent = text; }
+    if (slow !== ui.slow) { ui.slow = slow; const b = barNow(shown); if (JSON.stringify(b) !== JSON.stringify(bar)) mark(); }
+    if (turnUx.getState().status === 'rate_limited') mark();
+    if (cur.wide || cur.pick) return;
+    const n1 = nextOf(shown, cur, bar), n2 = nextOf(shown, cur, bar, { small: true }), key = n1.cls + n1.a + n1.h;
+    if (key === nxSeen) return;
+    nxSeen = key;
+    const a = $('nx'), b = $('nx2');
+    if (a) { a.className = 'next ' + (n1.cls === 'fix' ? 'fix' : n1.cls); a.innerHTML = n1.h; a.dataset.a = n1.a; a.disabled = !n1.a; }
+    if (b) { b.className = 'btn rd ' + (n2.cls === 'fix' ? 'fix' : n2.cls === 'wait' ? '' : 'go'); b.innerHTML = n2.h; b.dataset.a = n2.a; b.disabled = !n2.a; }
+  }
+  // A row that would show only its top half under the speech starts below the fold instead.
+  function fit() {
+    const after = box.stage.querySelector('.after');
+    if (!after || box.stage.scrollTop > 4) return;
+    const kids = [...after.children], top = box.stage.getBoundingClientRect().top, H = box.stage.clientHeight;
+    for (const k of kids) if (k.dataset.fit) { k.style.marginTop = ''; delete k.dataset.fit; }
+    for (let i = 0; i < kids.length; i++) {
+      const e = kids[i], nx = kids[i + 1], end = e.tagName === 'H2' && nx ? (nx.tagName === 'UL' ? nx.firstElementChild : nx) : e.tagName === 'UL' ? e.firstElementChild : e;
+      const t = e.getBoundingClientRect().top - top, b = end.getBoundingClientRect().bottom - top;
+      if (t >= H) break;
+      if (b > H) { e.style.marginTop = Math.ceil(H - (kids[i - 1] ? kids[i - 1].getBoundingClientRect().bottom - top : t) + 2) + 'px'; e.dataset.fit = '1'; break; }
+    }
+  }
+  function sliders() {
+    for (const h of root.querySelectorAll('.hs')) { const c = h.firstElementChild, [r, l] = h.querySelectorAll('.hr'); r.hidden = c.scrollLeft + c.clientWidth >= c.scrollWidth - 4; l.hidden = c.scrollLeft < 4; }
+  }
+  function measure() {
+    const W = root.clientWidth, H = root.clientHeight;
+    if (!W || !H) return;
+    const side = W >= 700 && H >= 500, next = { side, desk: W >= 1100 && H >= 500, big: W >= 1700 && H >= 500, strip: !side && !(W >= 600 && H <= 499) };
+    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; mark(); } else { fit(); sliders(); }
   }
 
-  // ---- "my role": the player's card, the rules and what only they know, any time in a match
-  function openMine() {
-    peekFrom = document.activeElement;
-    const s = s0();
-    const r = myRole();
-    const box = el('section', 'hr-wf-sheet hr-wf-mine');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', t.rulesTitle);
-    const body = el('div', 'hr-wf-minebody');
-    body.append(el('h2', '', t.rulesTitle), el('strong', isWolf(r) ? 'wolf' : '', `${t.youAre}【${roleName(r)}】`),
-      el('p', '', t[abilityKey(r)]), el('p', 'goal', isWolf(r) ? t.goalWolf : t.goalGood),
-      el('p', '', fill(t.lineup, { n: s.n, list: lineup(s.n, s.level) })), el('p', 'goal', winRule(s.n)), el('p', 'goal', t.rulesDetail));
-    if (persona(ME())) body.append(el('p', '', fill(t.youPlay, { name: persona(ME())[0] })), el('p', 'goal', persona(ME())[1]));
-    if (r === 'witch') {
-      const pot = s.secret.potions;
-      body.append(el('p', '', fill(t.potionsLeft, { save: pot.save ? t.potionHave : t.potionGone, poison: pot.poison ? t.potionHave : t.potionGone })));
+  // ---- taps
+  let lastFocus = null;
+  const sideUsed = () => layout.side && !cur?.wide;
+  function openSheet(sheet) { if (!ui.sheet) lastFocus = document.activeElement; zoom(false); ui.sheet = sheet; if (sheet.k !== 'saves') savesNote = ''; mark(); paintNow(); if (!sideUsed()) box.sheet.querySelector('[data-a="close"]')?.focus({ preventScroll: true }); }
+  const paintNow = () => { dirty = false; paint(); };
+  function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
+  const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
+  const ACT = {
+    next() { turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },
+    enter() { roleUp = false; mark(); }, deal, ok: confirmPick, skip: skipPick, send, stop,
+    ack() { if (night) { night.acked = true; mark(); } },
+    sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
+    run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
+    ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
+    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, more() { more = !more; mark(); },
+    copy() { const text = [w('error.reportTitle'), dark() && inPlay() ? bar?.code : turnUx.reportText() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
+    seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
+    rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
+    close() { ui.sheet = null; ui.explodeAsk = false; mark(); paintNow(); if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); },
+    pin(d) { ui.pin = d.k; ui.sheet = null; mark(); }, tab(d) { ui.tab = d.k; if (ui.sheet?.t) ui.sheet = { ...ui.sheet, t: undefined }; mark(); }, rtab(d) { ui.rtab = d.k; mark(); paintNow(); box[sideUsed() ? 'side' : 'sheet'].scrollTop = 0; },
+    open(d) { const i = Number(d.i); if (!ui.open.delete(i)) ui.open.add(i); mark(); },
+    mark(d) { if (notes.marks[d.n] === d.k) delete notes.marks[d.n]; else notes.marks[d.n] = d.k; saveNotes(); mark(); }, show() { notes.showMarks = !notes.showMarks; saveNotes(); mark(); },
+    hl(d) {
+      if (!getSelection().isCollapsed) return;
+      const i = Number(d.i), k = Number(d.k), at = notes.lines.findIndex((x) => x.i === i && x.k === k);
+      if (at >= 0) notes.lines.splice(at, 1);
+      else { const r = shown.rows.find((x) => x.i === i), q = sentencesOf(r?.x ?? '')[k]?.trim(); if (!q) return; notes.lines.push({ i, k, s: r.s, d: r.d, ph: r.ph, q }); notes.lines.sort((a, b) => a.i - b.i || a.k - b.k); }
+      say(w(at >= 0 ? 'hl.removed' : 'hl.added')); saveNotes(); mark();
+    },
+    ins(d) { const x = notes.lines.find((l) => l.i === Number(d.i) && l.k === Number(d.k)); if (x) { put(quoteOf(x)); say(w('quote.added')); } }, qk(d) { put(d.q); },
+    mej() {
+      const l = [...box.stage.querySelectorAll('.atme')], b = box.stage.querySelector('.meflag');
+      if (!l.length) return;
+      mentionAt = (mentionAt + 1) % l.length;
+      l.forEach((x, i) => x.classList.toggle('at', i === mentionAt));
+      b.classList.add('on'); b.firstElementChild.textContent = w(l.length > 1 ? 'read.mentionAtNext' : 'read.mentionAt', { i: mentionAt + 1, n: l.length });
+      l[mentionAt].scrollIntoView({ block: 'center' }); say(l[mentionAt].textContent);
+    },
+    hs(d, e) { const c = e.target.closest('.hs').firstElementChild; c.scrollLeft += Number(d.k) * c.clientWidth * 0.8; sliders(); },
+    strip(d, e) {
+      if (!box.zoom.hidden) { zoom(false); return; }
+      // Straight to the seat when the tap is on a number; between two, or by keyboard, enlarge first.
+      const r = box.dock.querySelector('.strip').getBoundingClientRect(), W = r.width / shown.n, x = (e.clientX - r.left) / W, n = Math.min(shown.n, Math.max(1, Math.ceil(x)));
+      if (e.detail && (W >= 44 || Math.abs(x - n + 0.5) <= 0.25)) { ACT.seat({ n }); return; }
+      zoom(true); paintNow(); say(w('dock.zoomed')); if (!e.detail) box.zoom.querySelector('button')?.focus();
+    },
+    guess(d) { const n = Number(d.n), at = ui.guess.indexOf(n); if (at >= 0) ui.guess.splice(at, 1); else if (ui.guess.length < shown.guess.full) ui.guess.push(n); else say(w('watch.maxPick', { n: shown.guess.full })); mark(); },
+    lockg() { const g = { d: shown.day, n: shown.night, l: [...ui.guess].sort((a, b) => a - b) }; notes.guesses = [...notes.guesses.filter((x) => x.d !== g.d || x.n !== g.n), g]; say(w('watch.saved')); saveNotes(); mark(); },
+    peek(d) { ui.peekAsk = d.k === '1'; if (d.k === '2') { notes.peek = true; saveNotes(); } mark(); },
+    ff() { if (night) fast = 'dawn'; else { fast = 'vote'; skipFrom = p.seen; } mark(); },
+    mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
+    players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
+    again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void newGame(); },
+    model(d) { void pickSeatModel(d.n ? Number(d.n) : undefined); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
+    fs() { fullBtn()?.click(); setTimeout(onFull, 300); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
+    svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); },
+    svcopy() { void onSaves(() => game.slots.saveAs(), w('saves.copied')); },
+    svload(d) {
+      if (!d.i) { ui.sheet = { k: 'saves' }; mark(); return; }
+      if (d.k !== 'yes' && ['night', 'day'].includes(s0().phase)) { ui.sheet = { k: 'saves', load: d.i }; mark(); return; }
+      void onSaves(async () => { await game.slots.load(d.i); ui.sheet = null; });
+    },
+  };
+  const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
+  async function newGame() {
+    if (inFlight()) return;
+    game.save.startNew(seed());
+    night = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
+  }
+  root.addEventListener('click', (e) => {
+    if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
+    const b = e.target.closest('[data-a]');
+    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || (game.locked && b.dataset.a !== 'copy')) return;
+    ACT[b.dataset.a]?.(b.dataset, e);
+    if (dirty) paintNow();
+  });
+  // A quote or a quick line goes in at the caret: the tap must not take the focus from the box.
+  root.addEventListener('mousedown', (e) => { if (document.activeElement === ta && e.target.closest('.qc,.chips [data-a=qk],[data-a=ins]')) e.preventDefault(); });
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t === ta) { notes.draft = ta.value; saveNotes(); count(); }
+    else if (t.dataset?.note) { notes.memo[t.dataset.note] = t.value; saveNotes(); }
+    else if (t.id === 'wf-packsay') ui.packSay = t.value;
+  });
+  root.addEventListener('scroll', (e) => { if (e.target.classList?.contains('chips')) sliders(); }, true);
+  const onKey = (e) => {
+    if (!booted || barrier.blocked || game.locked || picking || !cur) return;
+    if (e.key === 'Escape') { if (!box.zoom.hidden) zoom(false); else if (ui.sheet) ACT.close(); return; }
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return;
+    if (e.target?.id === 'wf-speech' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) {
+      const l = [...e.target.querySelectorAll('.s')]; let i = l.findIndex((x) => x.classList.contains('kb'));
+      e.preventDefault();
+      if (e.key === 'Enter') { l[i]?.click(); return; }
+      l[i]?.classList.remove('kb'); i = Math.max(0, Math.min(l.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+      l[i]?.classList.add('kb'); l[i]?.scrollIntoView({ block: 'nearest' }); say(l[i]?.textContent ?? ''); return;
     }
-    if (r === 'seer') for (const c of s.secret.checks.filter((x) => x.seer === ME())) body.append(el('p', '', fill(t.checkResult, { seat: who(c.target), result: c.wolf ? t.wolf : t.good })));
-    if (isWolf(r)) body.append(el('p', '', `${t.teammate}：${SEATS().filter((id) => id !== ME() && isWolf(roleOf(id))).map((id) => `${who(id)}（${roleName(roleOf(id))}）`).join(t.listSep)}`));
-    const close = button('hr-wf-close', '×', closePeek);
-    close.setAttribute('aria-label', t.close);
-    box.append(close, body);
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
-    shade.replaceChildren(box);
-    shade.hidden = false;
-    close.focus();
-  }
-
-  // ---- the review: every role, each night's actions and each vote, opened at the end
-  function openReview() {
-    peekFrom = document.activeElement;
-    const s = s0();
-    const box = el('section', 'hr-wf-sheet');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', t.reviewBtn);
-    const list = el('ol', 'hr-wf-peek');
-    list.append(el('li', 'head', t.reviewRoles));
-    for (const id of SEATS()) {
-      const li = el('li', '');
-      const extra = [roleName(roleOf(id)), modelOf(id)].filter(Boolean).join(' · ');
-      li.append(el('small', '', `${no(id)} ${who(id)}`), el('span', '', extra));
-      list.append(li);
-    }
-    for (let d = 1; d <= s.day; d++) {
-      const n = (s.log ?? []).find((x) => x.night === d);
-      if (n) {
-        list.append(el('li', 'head', fill(t.nightOf, { n: d })));
-        const parts = [];
-        if (n.guard) parts.push(fill(t.rvGuard, { seat: name(n.guard) }));
-        if (n.kill) parts.push(fill(t.rvKill, { seat: name(n.kill) }) + (n.saved ? t.rvSaved : ''));
-        if (n.poison) parts.push(fill(t.rvPoison, { seat: name(n.poison) }));
-        if (n.check) parts.push(fill(t.rvCheck, { seat: name(n.check.target), result: n.check.wolf ? t.wolf : t.good }));
-        parts.push(n.died.length ? fill(t.rvDied, { list: n.died.map(name).join(t.listSep) }) : t.dawnNone);
-        for (const p of parts) list.append(el('li', '', p));
-      }
-      const rs = (s.votes ?? []).filter((v) => v.day === d);
-      if (rs.length) list.append(el('li', 'head', fill(t.dayOf, { n: d })));
-      for (const v of rs) {
-        const seat = (k) => SEATS()[k - 1];
-        const head = v.why === 'sheriff' || v.why === 'sheriffpk' ? (v.out ? fill(t.sheriffElected, { seat: name(seat(v.out)) }) : t.badgeLost)
-          : v.out ? fill(t.exiled, { seat: name(seat(v.out)), n: v.ballots.filter((b) => b[1] === v.out).length }) : t.tie;
-        const ballots = v.ballots.map(([a, b]) => `${a}→${b || t.abstainShort}`).join(t.listSep);
-        list.append(el('li', '', `${head} · ${ballots}`));
-      }
-    }
-    const close = button('hr-wf-close', '×', closePeek);
-    close.setAttribute('aria-label', t.close);
-    box.append(close, el('h2', 'hr-wf-sheettitle', t.reviewBtn), list);
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
-    shade.replaceChildren(box);
-    shade.hidden = false;
-    close.focus();
-  }
-
-  // ---- the minds drawer: each AI seat's private record, opened at the end
-  let peekFrom = null;
-  function openPeek(seat) {
-    peekFrom = document.activeElement;
-    peekSeat = seat;
-    paintPeek();
-    shade.hidden = false;
-    shade.querySelector('[role="tab"][aria-selected="true"]')?.focus();
-  }
-  function closePeek() { removeSaves?.(); removeSaves = null; shade.hidden = true; peekFrom?.focus?.(); mark(); }
-
-  // ---- saves: the save panel of community/game-turn-ux in the shared sheet. A save is named
-  // by its day and whether it is day or night, the end, or not started yet. The name follows the
-  // game state, which can be a step ahead of the screen while a night plays out.
-  let removeSaves = null;
-  function saveLabel(s) {
-    if (s.phase === 'night') return fill(t.saveNightLabel, { n: s.day });
-    if (s.phase === 'day') return fill(t.saveDayLabel, { n: s.day });
-    if (s.phase === 'end') return fill(t.saveEndLabel, { n: s.day });
-    return t.saveLobbyLabel;
-  }
-  function openSaves() {
-    if (!game.slots) return;
-    peekFrom = document.activeElement;
-    removeSaves?.();
-    const box = el('section', 'hr-wf-sheet hr-wf-saves');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', t.savesBtn);
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
-    shade.replaceChildren(box);
-    shade.hidden = false;
-    removeSaves = turnUx.renderSlots(box, { onClose: closePeek });
-    box.querySelector('button')?.focus();
-    mark();
-  }
-  function paintPeek() {
-    const s = s0();
-    const box = el('section', 'hr-wf-sheet');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', fill(t.peekAll, { n: SEATS().length - 1 }));
-    const tabs = el('div', 'hr-wf-tabs'); tabs.setAttribute('role', 'tablist');
-    for (const id of SEATS().filter((x) => x !== ME())) {
-      const b = button('hr-wf-tab', `${no(id)} ${who(id)} · ${roleName(roleOf(id))}`, () => { peekSeat = id; paintPeek(); shade.querySelector('[aria-selected="true"]')?.focus(); });
-      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === peekSeat));
-      tabs.append(b);
-    }
-    const seat = s.table.seats.find((x) => x.seatId === peekSeat);
-    const list = el('ol', 'hr-wf-peek');
-    let lastHead = '';
-    for (const e of s.table.events) {
-      const mine = e.channel === 'private:' + peekSeat || (e.channel === 'wolves' && seat.channels.includes('wolves') && (e.speaker === peekSeat || e.kind !== 'chat'));
-      // The pack line and the signals are written for the models; the tab already names the role.
-      if (!mine || !e.text || e.action?.kind === 'pack') continue;
-      const head = fill(e.phase === 'night' || e.phase === 'deal' ? t.peekNight : t.peekDay, { n: e.round });
-      if (head !== lastHead) { list.append(el('li', 'head', head)); lastHead = head; }
-      const kind = e.channel === 'wolves' ? t.peekPack : e.kind === 'thought' ? t.peekThought : t.peekIntel;
-      const line = e.kind === 'thought' ? e.text : (logLine(e)?.text ?? e.text);
-      const li = el('li', '');
-      li.append(el('small', '', kind), el('span', '', line));
-      list.append(li);
-    }
-    if (!list.childElementCount) list.append(el('li', 'empty', t.peekEmpty));
-    const close = button('hr-wf-close', '×', closePeek);
-    close.setAttribute('aria-label', t.close);
-    box.append(close, el('h2', 'hr-wf-sheettitle', fill(t.peekAll, { n: SEATS().length - 1 })), tabs, list);
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePeek(); } });
-    shade.replaceChildren(box);
-  }
+    const k = '1234567890-='.indexOf(e.key);
+    if (k >= 0 && !cur.wide && k < shown.n) { if (cur.pick) root.querySelector(`.cand[data-n="${k + 1}"]:not(:disabled)`)?.click(); else ACT.seat({ n: k + 1 }); }
+    else if (e.key === 'ArrowRight') $('nx')?.click(); else if (e.key === 'ArrowLeft' && shown.page.v === 'read') ACT.prev(); else return;
+    if (dirty) paintNow();
+  };
+  document.addEventListener('keydown', onKey);
 
   // ---- lifecycle
-  let clock = null, resized = null;
-  const startClock = () => { if (!clock) clock = setInterval(tick, 50); };
-  const stopClock = () => { if (clock) { clearInterval(clock); clock = null; } };
-  const mount = async () => { booted = true; void loadArt(); measure(); if (!resized) { resized = new ResizeObserver(measure); resized.observe(main); } startClock(); dirty = dirtyLog = false; paint(); };
-  const barrier = createBarrier({
-    sdk, game, root, needs: [], mount,
-    unmount: () => { booted = false; stopClock(); gen++; },
-    onNewGame: () => { game.save.startNew(seed()); stage = 'back'; prefer = 'random'; seatKey = ''; mark(); },
-  });
-  sdk.on('dispose', () => { booted = false; stopClock(); barrier.dispose(); sound.close(); });
-  const fine = !!globalThis.matchMedia?.('(pointer: fine)').matches;
-  hud = createGameHud({
-    container: root, barrier, sdk, locale: lang, field: main, title: t.brand,
-    buttons: { settings: fine },
-    components: COMPONENTS.map(({ id, key }) => ({ id, name: names[key], role: t.compRole[id] })),
-    audio: { muted, onToggle: (on) => { muted = on; try { localStorage.setItem(MUTE_KEY, on ? '1' : '0'); } catch { /* private mode */ } } },
-    settingsAction: { onClick: () => vi?.openSettings() },
-  });
-  sdk.on('dispose', () => hud.destroy());
+  let timer = null;
+  const ro = new ResizeObserver(measure);
+  const startClock = () => { clockAt = Date.now(); timer ??= setInterval(tick, TICK_MS); };
+  const stopClock = () => { clearInterval(timer); timer = null; };
+  root.style.setProperty('--wf-soft-day', art('bg-day-soft')); root.style.setProperty('--wf-soft-night', art('bg-night-soft'));
+  const barrier = createBarrier({ sdk, game, root, needs: [],
+    mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); },
+    unmount: () => { booted = false; stopClock(); gen++; }, onNewGame: () => { void newGame(); } });
+  sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
 
-  const ACTIONS = {
-    confirm: { type: 'button', label: t.actConfirm, keys: ['Enter', 'Space'] },
-    abstain: { type: 'button', label: t.actAbstain, keys: ['Digit0'] },
-    next: { type: 'button', label: t.actNext, keys: ['KeyN'] },
-    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['seat' + (i + 1), { type: 'button', label: fill(t.actSeat, { n: i + 1 }), keys: ['Digit' + (i + 1)] }])),
-  };
-  const storage = {
-    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
-  };
-  const vi = createVirtualInput({ container: main, storageKey: 'wolf6', sdk, storage, showKeyHints: false, actions: ACTIONS });
-  sdk.on('dispose', () => vi.destroy());
-  vi.on('settings', (e) => { settingsOpen = !!e.open; mark(); });
-  vi.on('action', (e) => {
-    if (!e.pressed || blocked()) return;
-    const typingField = document.activeElement === input;
-    if (typingField) return; // the field handles its own Enter
-    if (document.activeElement?.tagName === 'BUTTON' && e.action === 'confirm') return; // a focused button takes Enter/Space itself
-    if (e.action === 'confirm') { const p = primary(); if (p?.on) p.fn(); return; }
-    if (e.action === 'abstain') { if (stage === 'vote' && myTurn('vote')) act('vote', { target: null }); return; }
-    if (e.action === 'next') { if (typing) { typing.at = typing.text.length; mark(); } return; }
-    if (e.action.startsWith('seat')) { const id = SEATS()[Number(e.action.slice(4)) - 1]; if (id) tapSeat(id); }
-  });
-  game.on('state:change', (e) => {
-    if (e.reason === 'restore') { resume(); return; }
-    mark();
-  });
-  new MutationObserver(() => mark()).observe(main, { attributes: true, attributeFilter: ['inert'] });
-
-  // A restored match picks up at its phase; what was already said is shown in full.
+  // A restored match opens on the last page this device read; without a record, on the newest.
   function resume() {
     const s = s0();
-    typing = null; aliveView = null; target = null; seatKey = '';
-    shownSeq = s.table.events.at(-1)?.seq ?? 0;
-    if (s.phase === 'lobby') stage = 'back';
-    else if (s.phase === 'night') startNight();
-    else if (s.phase === 'day') { if (s.step?.kind === 'vote') startVote(); else stage = 'day'; }
-    else stage = 'end';
-    turnUx.refresh();
-    loadNotes();
-    input.value = notes.draft || '';
-    mark();
+    gen++; night = null; paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    loadNotes(); count();
+    if (!inPlay()) { p = startPages(); mark(); return; }
+    const r = resumePages(s, notes.pages);
+    p = { seen: r.seen, at: notes.pages && notes.pages.at === 'live' && unread(s, r) === 0 ? 'live' : r.at };
+    const kept = notes.night;
+    if (kept && kept.day === s.day) { p = { ...p, at: 'live' }; beginNight(kept); }
+    else if (s.phase === 'night' && unread(s, p) === 0 && r.fresh) p = { ...p, at: 'live' };
+    const f = factsOf(s, p.seen), last = f.rows.at(-1);
+    if (last && !night) { const top = Object.entries(suspicion(f)).sort((a, b) => b[1].length - a[1].length)[0]; resumed = { day: last.day, seat: num(last.seat), top: top ? [num(top[0]), top[1]] : null }; }
+    turnUx.refresh(); showModels(); mark();
   }
+  game.on('state:change', (e) => { if (e.reason === 'restore') resume(); else mark(); });
+  game.on('slots:change', () => { slotsSeen = null; freed(); mark(); });
 
   const restored = await game.save.restore();
   await barrier.whenPlayable();
   if (!restored && !barrier.restoreOffered && game.save.startNew(seed()) === false) barrier.offerRestore();
-  if (restored) resume();
+  // This chat was playing a match of the version before: say why it is not here.
+  if (!restored) { const here = await currentChat(); updated = oldSaves(sdk.save, def.id).some((x) => x.conversation && x.conversation === here); }
+  if (restored) resume(); else { loadNotes(); count(); }
+  const settling = game.turn.pending?.() ? setTimeout(() => { reconnect = true; mark(); }, 1500) : null;
+  await barrier.mounted();
+  if (!booted) { booted = true; ro.observe(root); measure(); startClock(); }
   await game.turn.resume().catch(() => null);
+  clearTimeout(settling); reconnect = false;
   turnUx.refresh();
-  await mount();
-  barrier.mounted();
+  mark(); paintNow();
+
+  async function currentChat() {
+    try { return (await sdk.archive.list()).items.find((x) => x.isCurrent)?.id ?? null; } catch { return null; }
+  }
 }
+export { LOOKS, PERSONAS, chooseOptions, livePage, holds };
