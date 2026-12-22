@@ -7,11 +7,11 @@ import { WOLF_UI, wolfLocale } from './copy.mjs';
 import { factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
 import { createNight, planNight, paceOf } from './night.mjs';
-import { modelOf, words, LOOKS } from './model.mjs';
+import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds } from './status.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { screenOf, topBar, nextOf, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
+import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
 import css from './style.mjs';
@@ -33,22 +33,21 @@ export async function play(sdk, manifest) {
   const w = words(lang), old = WOLF_UI[lang];
   sdk.stage.open('full');
 
-  // ---- the frame. Regions are filled by paint(); the speech box is a node of its own that no
+  // ---- the frame. Regions are filled by paint(); the draft box is a node of its own that no
   // repaint touches, so words, caret and keyboard stay while the match moves on around it.
   const root = document.createElement('div');
   root.className = 'hr-card-wolf';
   root.lang = lang;
-  root.innerHTML = `<style></style><div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><div id="wf-mid"><main id="wf-stage"></main><div id="wf-pen" hidden><textarea id="wf-ta" maxlength="${MAX_SPEECH + 200}"></textarea><span id="wf-cnt"></span></div></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><div id="wf-status"></div><div id="wf-actions"></div><nav id="wf-dock"></nav><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
+  root.innerHTML = `<style></style><div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
   root.querySelector('style').textContent = css;
   const host = sdk.stage.el();
   host.replaceChildren(root);
   const $ = (id) => root.querySelector('#wf-' + id);
-  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), lock: $('lock') };
-  const app = $('app'), pen = $('pen'), ta = $('ta'), cnt = $('cnt'), toastBox = $('toast');
+  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), lock: $('lock'), pt: $('pt'), qbar: $('qbar'), kbl: $('kbl') };
+  const app = $('app'), pad = $('pad'), ta = $('ta'), cnt = $('cnt'), padBtn = $('pb'), mirror = $('tam'), toastBox = $('toast');
   box.dock.setAttribute('aria-label', w('dock.aria'));
   box.side.setAttribute('aria-label', w('side.recordsAria'));
-  ta.setAttribute('aria-label', w('compose.speechAria'));
-  ta.placeholder = w('compose.placeholder');
+  box.qbar.setAttribute('aria-label', w('pad.lineAria'));
 
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
   const [core, { createBarrier }, T, { createTurnUx }, { createRoster }] = await Promise.all(['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
@@ -66,7 +65,9 @@ export async function play(sdk, manifest) {
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
   let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, resumed = null, reconnect = false;
-  let picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', roomAsked = false, updated = false;
+  let picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false;
+  let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
+  let room = { low: false, asked: false }; // the store may not hold this match to its end
   let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
   let clock = 0, clockAt = Date.now(); // stops while the player's stop holds
   const sound = blips();
@@ -80,7 +81,7 @@ export async function play(sdk, manifest) {
   function loadNotes() {
     const runId = matchKey(T, s0()), saved = store.get(NOTES_KEY);
     notes = saved?.runId === runId ? { ...blank(runId), ...saved } : { ...blank(runId), showMarks: saved?.showMarks !== false };
-    ta.value = notes.draft;
+    if (ta.value !== notes.draft) ta.value = notes.draft;
   }
 
   // A save is named from what the player has read, so it never tells more than the page does.
@@ -185,14 +186,34 @@ export async function play(sdk, manifest) {
     const step = night.clock.view().step;
     if (night.clock.tick(clock, { engine, holding: !night.acked && ownResult(), fast: fast === 'dawn' })) { mark(); if (night.clock.view().step !== step) saveNotes(); }
     if (!night.clock.view().over) return;
+    if (night.done) return;
+    if (typing()) { night.done = true; mark(); return; }
+    endNight();
+  }
+  function endNight() {
+    const s = s0();
     night = null; fast = null; showModels();
     const dawn = beatsOf(s).find((e) => e.seq > p.seen && e.action?.kind === 'dawn');
     if (dawn) juice(dawn.action.meta.out.length ? 'dawn:death' : 'dawn:safe');
     void game.save.checkpoint().catch(() => {});
     mark();
   }
+  // The page turns by itself only when nobody is typing: words half written must not have the
+  // speech they answer pulled away. What came meanwhile waits behind the Next button.
+  function follow() {
+    const s = s0(), to = settle(s, p);
+    if (to === p) { if (p.at === 'live' && !night) lastLive = pageOf(s, p); return; }
+    if (newPage) return;
+    if (typing() && p.at === 'live' && to.at !== 'live' && lastLive) {
+      const e = beatsOf(s).find((x) => x.seq === to.at);
+      newPage = { page: lastLive, seat: e.kind === 'speech' || e.kind === 'pass' ? num(e.speaker) : 0 };
+      mark(); return;
+    }
+    turnTo(to);
+  }
   function turnTo(next) {
     if (next === p) return;
+    newPage = null;
     const to = next.at;
     if (next.seen > p.seen) resumed = null;
     p = next; ui.sel = null; ui.explodeAsk = false;
@@ -215,13 +236,13 @@ export async function play(sdk, manifest) {
           if (stop) { fast = null; endSkip(stop.seq); turnTo({ seen: stop.seq, at: stop.seq }); }
           else if (s.step?.kind === 'vote' || s.phase !== 'day') { fast = null; endSkip(Infinity); turnTo(toLatest(s, p)); }
           else turnTo(settle(s, p, { fast: true }));
-        } else turnTo(settle(s, p));
+        } else follow();
       }
     }
     // A vote chosen before the player's turn came is cast the moment it does.
     const a = current(s);
-    if (a?.seat === me() && a.kind === 'vote' && notes.queued !== undefined && !inFlight() && !game.locked) {
-      const target = notes.queued;
+    if (a?.seat === me() && a.kind === 'vote' && notes.queued && notes.queued.open === s.step.open && !inFlight() && !game.locked) {
+      const target = notes.queued.n;
       if (act('vote', { target: target ? seatId(target) : null })) saveNotes();
     }
     if (explodeWaits && !inFlight()) { explodeWaits = false; if (canExplode()) act('explode', {}); }
@@ -255,21 +276,20 @@ export async function play(sdk, manifest) {
     // Every slot taken (older versions' saves count too): deleting one comes first.
     const rows = slotRows(), usage = slotUsage(), own = rows.find((x) => x.current);
     if (!own && usage.used >= usage.total) { savesNote = w('saves.fullFirst'); openSheet({ k: 'saves', del: true }); return; }
-    if (!roomAsked && lowRoom(rows, own?.key ?? null, sdk.save?.limits?.()?.maxTotalBytes)) { roomAsked = true; savesNote = w('saves.lowRoom'); openSheet({ k: 'saves', del: true }); return; }
     enterFull();
     store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' });
     const { players, level, prefer } = ui.setup;
     if (!act('deal', { players, level, prefer, lang })) return;
     juice('card:flip');
-    p = startPages(); night = null; paused = false; fast = null; roleUp = true; updated = false; advice = null; pace = []; resumed = null;
-    notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = '';
+    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; pace = []; resumed = null;
+    notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = ''; ta.blur();
     Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
     void game.save.checkpoint().catch(() => {});
   }
   function confirmPick() {
     const m = model(), v = m.page.v, n = ui.sel, target = n ? seatId(n) : null;
-    if (v === 'vote') { if (!n) return; notes.queued = n; saveNotes(); if (myTurn('vote') && !inFlight()) act('vote', { target }); ui.sel = null; mark(); return; }
+    if (v === 'vote') { if (!n) return; notes.queued = { open: s0().step.open, n }; saveNotes(); if (myTurn('vote') && !inFlight()) act('vote', { target }); ui.sel = null; mark(); return; }
     if (v === 'pick') { if (n) act('choose', { target }); return; }
     if (v !== 'night') return;
     const step = m.tonight.step;
@@ -283,28 +303,99 @@ export async function play(sdk, manifest) {
   }
   function skipPick() {
     const v = model().page.v;
-    if (v === 'vote') { notes.queued = 0; saveNotes(); if (myTurn('vote') && !inFlight()) act('vote', { target: null }); mark(); }
+    if (v === 'vote') { notes.queued = { open: s0().step.open, n: 0 }; saveNotes(); if (myTurn('vote') && !inFlight()) act('vote', { target: null }); mark(); }
     else if (v === 'pick') act('choose', { target: null });
     else if (v === 'night') act('night_choice', { use: 'pass', target: null });
   }
+  // ---- the draft box. Its text is the player's: the page only adds a quote or a quick line where
+  // the caret is, and empties it once it is sent. Enter is a new line, never a send.
+  let ime = false, imeQueue = '', padNow = { on: false }, toolsOpen = false, lineTimer = 0, addedUntil = 0;
+  const typing = () => document.activeElement === ta && !pad.hidden;
   function send() {
+    if (ime) return;
     const text = ta.value.trim();
-    if (!text) { say(w('compose.writeFirst')); cnt.textContent = w('compose.writeFirst'); ta.focus(); return; }
-    if ([...text].length > MAX_SPEECH || text.length > MAX_SPEECH || !myTurn('speak') || inFlight()) return;
-    if (!act('speak', { text })) return;
-    ta.value = ''; notes.draft = ''; saveNotes(); count();
+    if (!text) { ta.focus(); toast(w('compose.writeFirst')); return; }
+    if (text.length > MAX_SPEECH) { count(); return; }
+    if (!myTurn('speak') || inFlight() || !act('speak', { text })) return;
+    ta.value = ''; notes.draft = ''; ta.blur(); saveNotes(); count();
   }
   const quoteOf = (x) => w('compose.quoteInsert', { seat: w('common.seatNo', { n: x.s }), text: x.q.trim().replace(/[。！？.!?]+$/, '').replace(/「/g, '『').replace(/」/g, '』') });
+  // A word being composed (Chinese, Japanese, Korean) would be lost to an insertion: it waits.
   function put(text) {
-    const at = ta.selectionStart ?? ta.value.length, to = ta.selectionEnd ?? at;
-    ta.value = ta.value.slice(0, at) + text + ta.value.slice(to);
-    ta.setSelectionRange(at + text.length, at + text.length);
-    notes.draft = ta.value; saveNotes(); count();
+    if (ime) { imeQueue += text; return; }
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+    notes.draft = ta.value; saveNotes(); count(); grow();
+    if (ta.selectionEnd >= ta.value.length) ta.scrollTop = ta.scrollHeight;
   }
   function count() {
     const n = ta.value.length;
-    cnt.textContent = n > MAX_SPEECH ? w('compose.over', { n: n - MAX_SPEECH }) : w('compose.count', { n });
+    cnt.textContent = !padNow.my ? '' : n > MAX_SPEECH ? w('pad.over', { n: n - MAX_SPEECH }) : `${n}／${MAX_SPEECH}`;
     cnt.classList.toggle('hot', n > MAX_SPEECH);
+  }
+  // As tall as its words, up to what the screen can spare. A hidden copy is measured, so the box
+  // itself is never reset while a word is being composed.
+  function grow() {
+    if (!ta.offsetWidth) return;
+    mirror.style.width = ta.clientWidth + 'px'; mirror.textContent = ta.value + '\u200b';
+    const LINE = 24, H = root.clientHeight, lines = Math.max(1, Math.round(mirror.scrollHeight / LINE)), my = padNow.my, on = typing();
+    const { side, desk, strip } = layout, kb = root.classList.contains('kb');
+    const lo = kb || (!strip && !side) ? 1 : desk || my || (side && H >= 620) ? 2 : 1;
+    const hi = kb ? (H >= 360 ? 3 : 2) : desk ? (my ? 7 : 5) : side ? (on ? 5 : H < 620 ? 2 : 3) : !strip ? 2 : my || on ? (H > 600 ? 4 : 3) : 2;
+    ta.style.height = Math.min(hi, Math.max(lo, lines)) * LINE + 20 + 'px';
+  }
+  function paintPad(m) {
+    padNow = padOf(m, cur, { tools: toolsOpen });
+    if (pad.hidden === padNow.on) pad.hidden = !padNow.on;
+    root.classList.toggle('turn', padNow.my);
+    if (!padNow.on) { showLine(null); fill('pt', ''); return; }
+    if (ta.placeholder !== padNow.hint) ta.placeholder = padNow.hint;
+    if (ta.getAttribute('aria-label') !== padNow.label) ta.setAttribute('aria-label', padNow.label);
+    const a = padNow.my ? 'send' : 'tools';
+    if (padBtn.dataset.a !== a || padBtn.textContent !== padNow.button) { padBtn.dataset.a = a; padBtn.className = 'btn' + (padNow.my ? ' go' : ''); padBtn.textContent = padNow.button; }
+    if (padNow.my) padBtn.removeAttribute('aria-expanded'); else padBtn.setAttribute('aria-expanded', String(toolsOpen));
+    const x = box.pt.querySelector('.chips')?.scrollLeft ?? 0;
+    if (fill('pt', padNow.tools) && x) { const c = box.pt.querySelector('.chips'); if (c) c.scrollLeft = x; }
+    count(); grow();
+  }
+  // The bar beside the sentence just underlined. line: { i, k } or null.
+  function showLine(line, added = false) {
+    clearTimeout(lineTimer);
+    ui.line = line ? `${line.i}:${line.k}` : null;
+    if (!line && !added) { box.qbar.hidden = true; return; }
+    box.qbar.innerHTML = lineBar(shown, line, added);
+    const at = line && box.stage.querySelector(`.s[data-i="${line.i}"][data-k="${line.k}"]`)?.getBoundingClientRect(), view = box.stage.getBoundingClientRect();
+    const up = Boolean(at) && at.bottom > view.bottom - 58 && at.top > view.top + 58;
+    box.qbar.classList.toggle('up', up); box.qbar.style.marginTop = up ? (box.stage.querySelector('.band')?.offsetHeight ?? 0) + 6 + 'px' : '';
+    box.qbar.hidden = false;
+    lineTimer = setTimeout(() => { showLine(null); mark(); }, added ? 1600 : 8000);
+  }
+  // ---- the phone keyboard. The platform shrinks the page to what is still visible
+  // (moonstage docs/mobile-display.md), so a sudden loss of height while typing means a keyboard.
+  let openH = 0, kbBack = null, userMoved = false;
+  const topLine = () => { const t = box.stage.getBoundingClientRect().top; return [...box.stage.querySelectorAll('.speech .s,.wrap>*,.after>*')].find((e) => e.getBoundingClientRect().bottom > t + 4) ?? null; };
+  function keyboard() {
+    const W = root.clientWidth, H = root.clientHeight;
+    if (!H || !shown) return;
+    if (!typing()) openH = H;
+    const on = typing() && ((H < openH - 120 && H < 560) || (!layout.desk && H < 430) || (W >= 600 && W < 760 && H < 560));
+    if (on === root.classList.contains('kb')) return;
+    const m = box.stage, top = () => m.getBoundingClientRect().top, e = topLine(), off = e ? e.getBoundingClientRect().top - top() : 0, y = m.scrollTop;
+    if (on) toolsOpen = false;
+    root.classList.toggle('kb', on);
+    paintPad(shown); paintTyping();
+    if (on) { if (e) m.scrollTop += e.getBoundingClientRect().top - top() - Math.min(Math.max(0, off), 8); kbBack = { y, e, W }; userMoved = false; }
+    else {
+      if (kbBack && !userMoved && kbBack.W === W && kbBack.e?.isConnected) m.scrollTop = kbBack.y; else if (e) m.scrollTop += e.getBoundingClientRect().top - top() - off;
+      kbBack = null;
+    }
+  }
+  function paintTyping() {
+    if (!root.classList.contains('kb')) return;
+    const x = typingLine(shown, cur, bar, nextOf(shown, cur, bar), { n: ta.value.length, over: ta.value.length - MAX_SPEECH, max: MAX_SPEECH });
+    const t = box.stage.getBoundingClientRect().top;
+    if (!fill('kbl', x.h)) return;
+    box.kbl.className = x.bad ? 'bad' : ''; root.classList.toggle('kgo', x.go);
+    if (box.stage.scrollTop > 2) box.stage.scrollTop += box.stage.getBoundingClientRect().top - t;
   }
 
   // The advisor's own context reads only what the player's seat can see. It is asked when the
@@ -360,6 +451,12 @@ export async function play(sdk, manifest) {
   // ---- saves
   const slotRows = () => [...(game.slots?.list() ?? []), ...oldSaves(sdk.save, def.id)];
   const slotUsage = () => { const u = game.slots?.usage(); return { used: u?.usedKeys ?? 0, total: u?.totalKeys ?? MAX_SLOTS }; };
+  // Asked once a match, and only while an older save could make the room.
+  function checkRoom() {
+    const rows = slotRows(), own = rows.find((x) => x.current)?.key ?? null;
+    room.low = inPlay() && rows.some((x) => x.key !== own) && lowRoom(rows, own, sdk.save?.limits?.()?.maxTotalBytes);
+  }
+  const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
     if (savesBusy) return;
@@ -369,15 +466,16 @@ export async function play(sdk, manifest) {
     savesBusy = false; mark();
   }
   async function deleteSave(key) {
-    const full = saveFull(), row = slotRows().find((x) => x.key === key);
+    const full = saveFull(), low = roomLow(), row = slotRows().find((x) => x.key === key);
     if (!row) return;
     // Deleting is allowed while an AI answers: it touches no slot in use.
     savesBusy = true; mark();
     try {
       if (row.old) await sdk.save.remove(key); else await game.slots.remove(key);
-      savesNote = ''; toast(w('saves.deleted'));
+      savesNote = ''; checkRoom();
+      toast(w(low && !room.low ? 'saves.roomOk' : 'saves.deleted'));
       if (row.old) freed();
-      if (full) { ui.sheet = null; } else ui.sheet = { k: 'saves', del: true };
+      if (full || (low && !room.low)) { ui.sheet = null; } else ui.sheet = { k: 'saves', del: true };
     } catch (e) { console.warn('The save was not deleted', e?.code || e?.message || e); savesNote = w('saves.failed'); }
     savesBusy = false; mark();
   }
@@ -412,10 +510,10 @@ export async function play(sdk, manifest) {
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live() && aliveIds(s).includes(me()), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
       model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; }, titles: Object.fromEntries(Object.entries(TITLES).map(([k, t]) => [k, old[t]])) };
-    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp });
+    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0 } : newPage });
     view.canSkip = m.iAmOut && ['read', 'wait'].includes(m.page.v) && (m.page.e?.phase ?? m.page.why) === 'day' && !fast;
     return m;
   }
@@ -425,7 +523,7 @@ export async function play(sdk, manifest) {
     const ctx = held() ? failedCtx() : null, seat = ctx ? seatOfCtx(ctx) : a && a.seat !== me() ? a.seat : null;
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
-    return statusOf({ turn: st, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), out: m.iAmOut,
+    return statusOf({ turn: st, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
       checking, checked, reconnect, switched: Boolean(switched), resume: resumed }, w);
   }
   const REGIONS = {};
@@ -447,7 +545,7 @@ export async function play(sdk, manifest) {
     if (!booted) return;
     // The player's own move may have brought new pages: turn to the first of them before drawing,
     // or the live page would show for a moment what those pages are about to tell.
-    if (inPlay() && !roleUp && !night && !fast) turnTo(settle(s0(), p));
+    if (inPlay() && !roleUp && !night && !fast) follow();
     dirty = false;
     const m = model();
     shown = m; cur = screenOf(m); bar = barNow(m);
@@ -465,14 +563,12 @@ export async function play(sdk, manifest) {
     if (!cur.wide && cur.nx && !cur.act) acts = `${v.v === 'read' ? `<button class="btn rd" data-a="prev">${w('common.previous')}</button>` : ''}${m.ui.canSkip ? `<button class="btn rd" data-a="ff">${w('watch.ffToVote')}</button>` : ''}<button class="btn rd" id="wf-nx2"></button>`;
     fill('actions', acts);
     box.actions.style.display = acts && ((cur.act && !cur.comp) || layout.desk) ? '' : 'none';
-    // The speech box: at hand on every page where the player still has something to say.
-    const showPen = !m.iAmOut && ['read', 'wait', 'compose'].includes(v.v);
-    if (pen.hidden === showPen) pen.hidden = !showPen;
+    paintPad(m);
     const d = dockOf(m, cur);
     box.dock.className = d.cls;
     for (const [k, x] of Object.entries(d.vars ?? {})) box.dock.style.setProperty(k, x);
     if (fill('dock', d.h)) nxSeen = '';
-    const canNext = Boolean(cur.nx && cur.nx !== 'none' && !cur.wide && !cur.pick && !cur.comp);
+    const canNext = Boolean(cur.nx && cur.nx !== 'none' && !cur.wide && !cur.pick);
     fill('status', barOf(bar, m, { beside: canNext, open: more }));
     if (bar && bar.title !== barSaid) say([bar.title, bar.lead, bar.body].filter(Boolean).join(' '));
     barSaid = bar?.title ?? '';
@@ -480,8 +576,8 @@ export async function play(sdk, manifest) {
     fill('zoom', box.zoom.hidden ? '' : zoomOf(m)); box.zoom.style.setProperty('--zc', Math.ceil(m.n / 2));
     fill('lock', game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
     for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(game.locked);
-    pen.inert = Boolean(game.locked);
-    paintClock(); fit(); sliders();
+    pad.inert = Boolean(game.locked);
+    paintClock(); keyboard(); paintTyping(); fit(); sliders(); anchor();
   }
   let barSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
@@ -507,7 +603,7 @@ export async function play(sdk, manifest) {
     if (cur.wide || cur.pick) return;
     const n1 = nextOf(shown, cur, bar), n2 = nextOf(shown, cur, bar, { small: true }), key = n1.cls + n1.a + n1.h;
     if (key === nxSeen) return;
-    nxSeen = key;
+    nxSeen = key; paintTyping();
     const a = $('nx'), b = $('nx2');
     if (a) { a.className = 'next ' + (n1.cls === 'fix' ? 'fix' : n1.cls); a.innerHTML = n1.h; a.dataset.a = n1.a; a.disabled = !n1.a; }
     if (b) { b.className = 'btn rd ' + (n2.cls === 'fix' ? 'fix' : n2.cls === 'wait' ? '' : 'go'); b.innerHTML = n2.h; b.dataset.a = n2.a; b.disabled = !n2.a; }
@@ -531,19 +627,39 @@ export async function play(sdk, manifest) {
   function measure() {
     const W = root.clientWidth, H = root.clientHeight;
     if (!W || !H) return;
-    const side = W >= 700 && H >= 500, next = { side, desk: W >= 1100 && H >= 500, big: W >= 1700 && H >= 500, strip: !side && !(W >= 600 && H <= 499) };
-    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; mark(); } else { fit(); sliders(); }
+    const side = W >= 600 && H >= 450, next = { side, desk: W >= 1100 && H >= 450, big: W >= 1700 && H >= 450, strip: !side && W < 600 };
+    // Folding, unfolding and turning: the sentence at the top stays there, and a note being
+    // written keeps its words and its caret though its panel moves to another place.
+    const kept = size.split('x')[0] !== String(W) ? topAt : null, note = document.activeElement?.dataset?.note, el = note ? document.activeElement : null, caret = el ? [el.selectionStart, el.selectionEnd] : null;
+    const from = box.sheet.hidden ? box.side : box.sheet, y = from.scrollTop;
+    size = `${W}x${H}`;
+    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); fit(); sliders(); }
+    const to = box.sheet.hidden ? box.side : box.sheet;
+    if (to !== from) to.scrollTop = y;
+    if (note) { const i = to.querySelector(`[data-note="${note}"]`); if (i && document.activeElement !== i) { i.focus({ preventScroll: true }); i.setSelectionRange(...caret); } }
+    if (kept?.e.isConnected && !root.classList.contains('kb')) { const r = kept.e.getBoundingClientRect(); box.stage.scrollTop += r.top - box.stage.getBoundingClientRect().top - kept.at * (kept.part ? r.height : 1); }
+    anchor();
+  }
+  let size = '', topAt = null;
+  // Where the reader is: the sentence at the top, and how much of it has scrolled away.
+  function anchor() {
+    if (size !== `${root.clientWidth}x${root.clientHeight}`) return;
+    const e = box.stage.scrollTop > 2 ? topLine() : null;
+    if (!e) { topAt = null; return; }
+    const r = e.getBoundingClientRect(), d = r.top - box.stage.getBoundingClientRect().top;
+    topAt = { e, part: d < 0, at: d < 0 ? d / r.height : d };
   }
 
   // ---- taps
   let lastFocus = null;
   const sideUsed = () => layout.side && !cur?.wide;
-  function openSheet(sheet) { if (!ui.sheet) lastFocus = document.activeElement; zoom(false); ui.sheet = sheet; if (sheet.k !== 'saves') savesNote = ''; mark(); paintNow(); if (!sideUsed()) box.sheet.querySelector('[data-a="close"]')?.focus({ preventScroll: true }); }
+  function openSheet(sheet) { if (!ui.sheet) lastFocus = document.activeElement; zoom(false); ui.sheet = sheet; if (sheet.k !== 'saves') savesNote = ''; mark(); paintNow(); if (!sideUsed() && !typing()) box.sheet.querySelector('[data-a="close"]')?.focus({ preventScroll: true }); }
   const paintNow = () => paint();
   function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
   const ACT = {
-    next() { turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },
+    next() { if (night) { if (night.done) endNight(); return; } turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },
+    tools() { toolsOpen = !toolsOpen; mark(); }, roomok() { room.asked = true; mark(); },
     enter() { roleUp = false; mark(); }, deal, ok: confirmPick, skip: skipPick, send, stop,
     ack() { if (night) { night.acked = true; mark(); } },
     sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
@@ -558,13 +674,14 @@ export async function play(sdk, manifest) {
     open(d) { const i = Number(d.i); if (!ui.open.delete(i)) ui.open.add(i); mark(); },
     mark(d) { if (notes.marks[d.n] === d.k) delete notes.marks[d.n]; else notes.marks[d.n] = d.k; saveNotes(); mark(); }, show() { notes.showMarks = !notes.showMarks; saveNotes(); mark(); },
     hl(d) {
-      if (!getSelection().isCollapsed) return;
-      const i = Number(d.i), k = Number(d.k), at = notes.lines.findIndex((x) => x.i === i && x.k === k);
-      if (at >= 0) notes.lines.splice(at, 1);
-      else { const r = shown.rows.find((x) => x.i === i), q = sentencesOf(r?.x ?? '')[k]?.trim(); if (!q) return; notes.lines.push({ i, k, s: r.s, d: r.d, ph: r.ph, q }); notes.lines.sort((a, b) => a.i - b.i || a.k - b.k); }
-      say(w(at >= 0 ? 'hl.removed' : 'hl.added')); saveNotes(); mark();
+      if (!getSelection().isCollapsed && !typing()) return;
+      // A tap underlines and offers the sentence to the draft; a second tap takes the line off.
+      const i = Number(d.i), k = Number(d.k), at = notes.lines.findIndex((x) => x.i === i && x.k === k), off = Boolean(d.off) || (at >= 0 && (!padNow.on || ui.line === `${i}:${k}`));
+      if (off) { if (at >= 0) notes.lines.splice(at, 1); }
+      else if (at < 0) { const r = shown.rows.find((x) => x.i === i), q = sentencesOf(r?.x ?? '')[k]?.trim(); if (!q) return; notes.lines.push({ i, k, s: r.s, d: r.d, ph: r.ph, q }); notes.lines.sort((a, b) => a.i - b.i || a.k - b.k); }
+      say(w(off ? 'hl.removed' : padNow.on ? 'pad.linedSay' : 'hl.added')); showLine(!off && padNow.on ? { i, k } : null); saveNotes(); mark();
     },
-    ins(d) { const x = notes.lines.find((l) => l.i === Number(d.i) && l.k === Number(d.k)); if (x) { put(quoteOf(x)); say(w('quote.added')); } }, qk(d) { put(d.q); },
+    ins(d) { const x = notes.lines.find((l) => l.i === Number(d.i) && l.k === Number(d.k)); if (!x) return; put(quoteOf(x)); say(w('pad.added')); showLine(null, true); if (layout.desk && !typing()) ta.focus({ preventScroll: true }); mark(); }, qk(d) { put(d.q); },
     mej() {
       const l = [...box.stage.querySelectorAll('.atme')], b = box.stage.querySelector('.meflag');
       if (!l.length) return;
@@ -602,7 +719,7 @@ export async function play(sdk, manifest) {
   async function newGame() {
     if (inFlight()) return;
     game.save.startNew(seed());
-    night = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
+    night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
   }
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
@@ -611,11 +728,17 @@ export async function play(sdk, manifest) {
     ACT[b.dataset.a]?.(b.dataset, e);
     if (dirty) paintNow();
   });
-  // A quote or a quick line goes in at the caret: the tap must not take the focus from the box.
-  root.addEventListener('mousedown', (e) => { if (document.activeElement === ta && e.target.closest('.qc,.chips [data-a=qk],[data-a=ins]')) e.preventDefault(); });
+  // While the player types, a tap elsewhere on the page must not take the focus from the box.
+  root.addEventListener('mousedown', (e) => { if (typing() && !e.target.closest('input,textarea,select') && e.target.closest('button,[data-a],.speech')) e.preventDefault(); });
+  ta.addEventListener('compositionstart', () => { ime = true; });
+  ta.addEventListener('compositionend', () => { ime = false; notes.draft = ta.value; saveNotes(); count(); if (imeQueue) { const x = imeQueue; imeQueue = ''; setTimeout(() => put(x)); } });
+  ta.addEventListener('focus', () => { grow(); keyboard(); });
+  ta.addEventListener('blur', () => setTimeout(() => { if (!shown) return; grow(); keyboard(); }, 60));
+  for (const k of ['wheel', 'touchmove']) root.addEventListener(k, () => { userMoved = true; }, { passive: true });
+  box.stage.addEventListener('scroll', anchor, { passive: true });
   root.addEventListener('input', (e) => {
     const t = e.target;
-    if (t === ta) { notes.draft = ta.value; saveNotes(); count(); }
+    if (t === ta) { notes.draft = ta.value; saveNotes(); count(); grow(); paintTyping(); }
     else if (t.dataset?.note) { notes.memo[t.dataset.note] = t.value; saveNotes(); }
     else if (t.id === 'wf-packsay') ui.packSay = t.value;
   });
@@ -631,6 +754,7 @@ export async function play(sdk, manifest) {
       l[i]?.classList.remove('kb'); i = Math.max(0, Math.min(l.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
       l[i]?.classList.add('kb'); l[i]?.scrollIntoView({ block: 'nearest' }); say(l[i]?.textContent ?? ''); return;
     }
+    if (e.key.toLowerCase() === 'q' && ui.line && padNow.on) { const [i, k] = ui.line.split(':'); e.preventDefault(); ACT.ins({ i, k }); if (dirty) paintNow(); return; }
     const k = '1234567890-='.indexOf(e.key);
     if (k >= 0 && !cur.wide && k < shown.n) { if (cur.pick) root.querySelector(`.cand[data-n="${k + 1}"]:not(:disabled)`)?.click(); else ACT.seat({ n: k + 1 }); }
     else if (e.key === 'ArrowRight') $('nx')?.click(); else if (e.key === 'ArrowLeft' && shown.page.v === 'read') ACT.prev(); else return;
@@ -652,7 +776,7 @@ export async function play(sdk, manifest) {
   // A restored match opens on the last page this device read; without a record, on the newest.
   function resume() {
     const s = s0();
-    gen++; night = null; paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    gen++; night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
     loadNotes(); count();
     if (!inPlay()) { p = startPages(); mark(); return; }
     const r = resumePages(s, notes.pages);
@@ -665,7 +789,7 @@ export async function play(sdk, manifest) {
     turnUx.refresh(); showModels(); mark();
   }
   game.on('state:change', (e) => { if (e.reason === 'restore') resume(); else mark(); });
-  game.on('slots:change', () => { slotsSeen = null; freed(); mark(); });
+  game.on('slots:change', () => { slotsSeen = null; checkRoom(); freed(); mark(); });
 
   const restored = await game.save.restore();
   await barrier.whenPlayable();

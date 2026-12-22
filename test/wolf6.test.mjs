@@ -746,11 +746,9 @@ test('fallback speak_auto marks pass events as auto while a silent model speech 
 
 test('wolf6 layout styles use container-type:size without viewport units or layout media width queries', async () => {
   const { default: css } = await import('../cards/wolf6/style.mjs');
-  assert.match(css, /container:wf-root\/size/);
-  assert.match(css, /container:wf-board\/size/);
-  assert.match(css, /container:wf-table\/size/);
+  assert.match(css, /container:wf\/size/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
-  assert.match(css, /\.hr-wf-ops\{[^}]*max-height:[^}]*overflow-y:auto/, 'a long action area scrolls inside itself instead of pushing the table away');
+  assert.match(css, /#wf-stage\{[^}]*overflow:auto/, 'a long page scrolls inside itself instead of pushing the controls away');
   assert.doesNotMatch(css, /\d+(?:d|s|l)?v[wh]\b/);
   assert.doesNotMatch(css, /@media[^{]*(?:min|max)-(?:width|height)/);
 });
@@ -777,7 +775,7 @@ test('a failed seat offers Retry and Switch model, never Skip: skipping would lo
   assert.ok(buildCfg.components.includes('community/ai-player-roster'));
   const appSrc = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(appSrc, /onSkip|skipSeat/, 'the status bar must not offer Skip');
-  assert.match(appSrc, /seatRoster\.pickModel\(/);
+  assert.match(appSrc, /roster\.pickModel\(/);
   assert.doesNotMatch(appSrc, /hr-wf-modelrow/, 'hand-rolled model picker list must be removed');
   assert.doesNotMatch(appSrc, /t\.skipSeat/, 'ops-area skip button must be removed');
 });

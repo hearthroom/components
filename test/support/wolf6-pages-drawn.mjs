@@ -24,15 +24,15 @@ export const uiOf = (s, x = {}) => ({
 export function sound(html, at) {
   const text = String(html);
   for (const bad of ['undefined', 'NaN', '[object', 'null']) assert.ok(!text.includes(bad), `${at}: ${bad} … ${text.slice(Math.max(0, text.indexOf(bad) - 160), text.indexOf(bad) + 60)}`);
-  const key = text.match(/>[^<]*\b(?:read|vote|night|event|error|saves|setup|role|watch|end|menu|dock|pick|common|advisor|records|chain|wait|compose)\.[a-zA-Z]{3,}[^<]*</);
+  const key = text.match(/>[^<]*\b(?:read|vote|night|event|error|saves|setup|role|watch|end|menu|dock|pick|common|advisor|records|chain|wait|compose|pad|kb|next|status)\.[a-zA-Z]{3,}[^<]*</);
   assert.equal(key, null, `${at}: untranslated ${key?.[0]}`);
   const slot = text.match(/>[^<]*\{[a-zA-Z]+\}[^<]*</);
   assert.equal(slot, null, `${at}: unfilled ${slot?.[0]}`);
 }
-export function draw(s, p, { lang = 'zh-Hant', layout = LAYOUTS[0], night = null, role = false, ui = {}, n = notes() } = {}) {
-  const m = modelOf({ s, p, notes: n, ui: uiOf(s, ui), lang, layout, night, role, art: (k) => `url('${k}')`, artUrl: (k) => `${k}.webp` });
+export function draw(s, p, { lang = 'zh-Hant', layout = LAYOUTS[0], night = null, role = false, ui = {}, n = notes(), held = null } = {}) {
+  const m = modelOf({ s, p, notes: n, ui: uiOf(s, ui), lang, layout, night, role, held, art: (k) => `url('${k}')`, artUrl: (k) => `${k}.webp` });
   const cur = V.screenOf(m), at = `${lang} ${m.page.v} ${m.page.e?.action?.kind ?? m.page.why ?? ''} n${s.n} ${s.level}`;
-  const all = { top: V.topBar(m, cur), h: cur.h, sc: cur.sc?.h ?? '', act: cur.act ?? '', dock: V.dockOf(m, cur).h, next: V.nextOf(m, cur, null).h, zoom: V.zoomOf(m), side: layout.side && !cur.wide ? V.sideOf(m, cur) + V.sideTabs(m, 'seat') : '', table: m.role ? V.tableOf(m) : '' };
+  const all = { top: V.topBar(m, cur), h: cur.h, sc: cur.sc?.h ?? '', act: cur.act ?? '', dock: V.dockOf(m, cur).h, next: V.nextOf(m, cur, null).h, zoom: V.zoomOf(m), pad: Object.values(V.padOf(m, cur, { tools: true })).join(' '), typing: V.typingLine(m, cur, null, V.nextOf(m, cur, null)).h, side: layout.side && !cur.wide ? V.sideOf(m, cur) + V.sideTabs(m, 'seat') : '', table: m.role ? V.tableOf(m) : '' };
   for (const [k, h] of Object.entries(all)) sound(h, `${at} [${k}]`);
   return { m, cur, html: Object.values(all).join('\n'), at };
 }

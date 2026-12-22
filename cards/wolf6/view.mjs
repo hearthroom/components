@@ -165,17 +165,7 @@ const V = {
     if (k === 'sheriff') return { nx: 'ok', sc: P.scene(t, `<span class="tag">${h('sheriff.tag')}</span>`), h: P.depart([t], w('event.newSheriff'), true) + `<div class="wrap"><h1>${h('result.sheriff', { seat: no(t) })}</h1></div>` };
     return { nx: 'ok', sc: P.place('bg-day', h('top.phaseElection'), ''), h: P.hero('bg-day', h('top.phaseElection')) + `<div class="wrap"><p>${h('result.badgeVoid')}</p></div>` };
   },
-  read(m, P) {
-    const { h, no } = P, w = m.w, r = m.row, dead = m.dead(r.s), me = r.s === m.me ? 0 : P.mentionsOf(r).length, n = m.talk.next;
-    const back = btn('prev', w('common.previous')), rec = btn('seat', w('read.seatRecord', { seat: no(r.s) }), { data: `data-n="${r.s}"` });
-    const quiet = `<p class="sub">${h(r.auto ? 'read.noAnswer' : 'read.passed', { seat: no(r.s) })}</p>`;
-    const chain = chainOf(m, P, r);
-    return { nx: 'read', sc: P.scene(r.s, P.tags(r), dead ? 'dead' : '', w('read.reading')),
-      h: P.band(r.s, r.sus, P.tags(r, r.sus), { cls: dead ? 'out' : '', cap: w('read.reading') }) + chain
-        + `<article class="speech" id="wf-speech" tabindex="0" aria-label="${h('read.speechAria', { seat: no(r.s) })}">${me ? `<button class="meflag" data-a="mej" aria-label="${h('read.mentionsAria', { n: me })}"><span>${h('read.mentionsYou', { n: me })}</span>${ic('down')}</button>` : ''}${r.x ? P.speech(r) : quiet}</article>`
-        + `<div class="after">${r.x ? `<p class="sub">${h('read.tapToMark')}</p>` : ''}${m.iAmOut ? `<div class="row">${btn('watch', w(m.guess.wolves ? 'watch.guessWolves' : 'watch.guessSpecials'))}${m.ui.canSkip ? btn('ff', w('watch.ffToVote')) : ''}${back}${rec}</div>`
-          : `<h2>${r.s === m.me ? h('read.yourOwn') : h('read.yourTake', { seat: no(r.s) })}</h2>${r.s === m.me ? '' : P.marksUI(r.s)}<div class="row">${back}${rec}</div>`}${n && n !== m.me && P.about(n, r.d).length ? `<h2 style="margin-top:16px">${h('read.nextAbout', { seat: no(n) })}</h2>${P.says(P.about(n, r.d), 4)}` : ''}</div>` };
-  },
+  read(m, P) { return { nx: 'read', ...speechPage(m, P, m.row, { next: m.talk.next, chain: chainOf(m, P, m.row) }) }; },
   wait(m, P) {
     const { h, no } = P, w = m.w, n = m.next, clock = '<span class="tag" id="wf-wt"></span>';
     if (!n) return { nx: 'wait', live: 1, sc: P.place('bg-day', h('sheriff.waitTitle'), ''), h: P.hero('bg-day', h('sheriff.waitTitle')) + `<div class="wrap"><div><h2>${h('wait.soFar')}</h2>${P.tally()}</div></div>` };
@@ -184,13 +174,13 @@ const V = {
     return { nx: 'wait', sc: P.scene(n, `<span class="tag">${h('wait.notYet')}</span>`), h: P.band(n, 0, clock)
       + `<div class="wrap"><div><h2>${h('wait.beforeTheySpeak', { seat: no(n) })}</h2>${P.says(about, 5)}</div>${last ? `<div><h2>${h('wait.theirLast', { seat: no(n) })}</h2>${P.says([{ r: last, q: last.x }])}</div>` : `<p class="sub">${h('wait.firstToday', { seat: no(n) })}${vote ? h('wait.sheriffVoteFor', { seat: no(vote) }) : ''}</p>`}${m.iAmOut ? '' : `<div><h2>${h('read.yourTake', { seat: no(n) })}</h2>${P.marksUI(n)}</div>`}<div><h2>${h('wait.soFar')}</h2>${P.tally()}</div></div>` };
   },
-  // The box itself is the page's own node (#wf-pen): it outlives every repaint.
+  // The player's turn: the speech before it stays on screen, and the box under it can now be sent.
   compose(m, P) {
-    const { h, no } = P, w = m.w, about = P.about(m.me, m.day), top = m.press.find(([k]) => k !== m.me), lines = P.lines();
-    const quick = [w('compose.quickVillager'), w('compose.quickSuspect', { seat: no(top?.[0] ?? m.alive.find((k) => k !== m.me)) }), w(m.sheriff ? 'compose.quickSheriff' : 'compose.quickListen')];
-    return { comp: 1, nx: 'send', sc: P.scene(m.me, `<span class="tag">${h('turn.tag')}</span><span class="tag rk rc-${m.role}">${h('role.youAre', { role: P.roleName(m.role) })}</span>`),
-      h: `<div class="compose"><div class="hd"><h1>${h(m.page.why === 'last' ? 'compose.lastTitle' : 'compose.title')}</h1></div><div class="opt sub">${about.length ? `<button class="lk hot" data-a="seat" data-n="${m.me}" data-t="b">${h('compose.mentionsYou', { n: about.length })}</button>` : top ? h('compose.noMentionTop', { seat: no(top[0]), n: top[1].length }) : h('compose.noMention')}</div>${lines.length ? P.slider(`<div class="chips quo" aria-label="${h('compose.quoteAria')}">${lines.map((x) => `<button class="qc" data-a="ins" data-i="${x.i}" data-k="${x.k}" aria-label="${h('compose.quoteAriaOne', { seat: no(x.s), text: x.q })}"><b>${ic('plus')}${h('compose.quote', { seat: no(x.s) })}</b><span>${esc(x.q)}</span></button>`).join('')}</div>`) : ''}${P.slider(`<div class="chips">${m.ui.advisorOn ? `<button class="btn" data-a="adv">${ic('adv')}${h('compose.advice')}</button>` : ''}${quick.map((x) => `<button class="btn" data-a="qk" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, 'opt q')}</div>`,
-      act: `<button class="btn rd" data-a="seat" data-n="${m.me}">${h(m.ui.canExplode ? 'compose.roleAndExplode' : 'top.myRole')}</button><button class="btn go rd" data-a="send">${h(m.page.why === 'last' ? 'compose.sendLast' : 'compose.sendSpeech')}</button>` };
+    const { h } = P, w = m.w, about = P.about(m.me, m.day), last = m.rows.at(-1), r = last?.x && last.d === m.day ? last : null;
+    const mine = about.length ? `<h2>${h('compose.aboutYou')}</h2>${P.says(about)}` : '';
+    return { comp: 1, nx: 'mine', ...(r ? speechPage(m, P, r, { before: mine }) : { sc: P.scene(m.me, `<span class="tag">${h('turn.tag')}</span>`),
+      h: `<div class="wrap"><h1>${h(m.page.why === 'last' ? 'compose.lastTitle' : 'compose.title')}</h1><div>${mine || `<p class="sub">${h('compose.noMention')}</p>`}</div><div><h2>${h('wait.soFar')}</h2>${P.tally()}</div></div>` }),
+      act: `<button class="btn rd" data-a="seat" data-n="${m.me}">${h(m.ui.canExplode ? 'compose.roleAndExplode' : 'top.myRole')}</button><button class="btn rd" id="wf-nx2"></button>` };
   },
   vote(m, P) {
     const w = m.w, { no } = P, c = m.count, why = m.page.why;
@@ -200,7 +190,7 @@ const V = {
     return pick(m, P, { title: w('vote.title'), sub, skip: 'vote.abstain', ok: 'vote.confirm', hot: 1, lines: 1, not: (k) => self(m, k) });
   },
   voting(m, P) {
-    const { h, no } = P, w = m.w, c = m.count, mine = m.notes.queued;
+    const { h, no } = P, w = m.w, c = m.count, mine = m.queued;
     const line = m.iAmOut ? w('vote.youOutNoVote') : !m.page.mayVote ? w(c.cands.includes(m.me) ? 'vote.youTiedNoVote' : 'vote.revealAll') : mine ? w('vote.youVoted', { seat: no(mine) }) : w('vote.youAbstained');
     return { nx: 'wait', live: 1, sc: P.place('bg-day', h('vote.progress', { done: c.done, total: c.total }), w('vote.revealAll')), h: P.hero('bg-day', h('vote.progress', { done: c.done, total: c.total }), `<p>${esc(line)}</p>`)
       + `<div class="wrap"><div><p class="sub">${h('vote.doneList')}</p>${P.faces(c.voters.slice(0, c.done))}</div>${skipped(m, P)}<div><h2>${h('vote.beforeVote')}</h2>${P.tally()}</div></div>` };
@@ -262,6 +252,19 @@ export function watchBody(m, P = parts(m)) {
 ${m.peek ? '' : `<div class="fld" id="wf-peek"><h2>${h('watch.peekTitle')}</h2>${m.ui.peekAsk ? `<p><b>${h('watch.peekWarnTitle')}</b>${h('watch.peekWarn')}</p><div class="row">${btn('peek', w('watch.peekNotNow'), { data: 'data-k="0"' })}${btn('peek', w('watch.peekConfirm'), { cls: 'danger', data: 'data-k="2"' })}</div>` : `<p class="sub">${h('watch.peekHint')}</p><div class="row">${btn('peek', w('watch.peekButton'), { data: 'data-k="1"' })}</div>`}</div>`}`;
 }
 
+// One speech with what the reader can do about it. next: who speaks after it, before: extra lines
+// on top of the notes.
+function speechPage(m, P, r, { next = 0, chain = '', before = '' } = {}) {
+  const { h, no } = P, w = m.w, dead = m.dead(r.s), me = r.s === m.me ? 0 : P.mentionsOf(r).length;
+  const back = btn('prev', w('common.previous')), rec = btn('seat', w('read.seatRecord', { seat: no(r.s) }), { data: `data-n="${r.s}"` });
+  const quiet = `<p class="sub">${h(r.auto ? 'read.noAnswer' : 'read.passed', { seat: no(r.s) })}</p>`;
+  return { sc: P.scene(r.s, P.tags(r), dead ? 'dead' : '', w('read.reading')),
+    h: P.band(r.s, r.sus, P.tags(r, r.sus), { cls: dead ? 'out' : '', cap: w('read.reading') }) + chain
+      + `<article class="speech" id="wf-speech" tabindex="0" aria-label="${h(m.iAmOut ? 'read.speechAria' : 'read.speechAriaDraft', { seat: no(r.s) })}">${me ? `<button class="meflag" data-a="mej" aria-label="${h('read.mentionsAria', { n: me })}"><span>${h('read.mentionsYou', { n: me })}</span>${ic('down')}</button>` : ''}${r.x ? P.speech(r) : quiet}</article>`
+      + `<div class="after">${before}${r.x ? `<p class="sub">${h(m.iAmOut ? 'read.tapToMark' : 'read.tapOrDraft')}</p>` : ''}${m.iAmOut ? `<div class="row">${btn('watch', w(m.guess.wolves ? 'watch.guessWolves' : 'watch.guessSpecials'))}${m.ui.canSkip ? btn('ff', w('watch.ffToVote')) : ''}${back}${rec}</div>`
+        : `<h2>${r.s === m.me ? h('read.yourOwn') : h('read.yourTake', { seat: no(r.s) })}</h2>${r.s === m.me ? '' : P.marksUI(r.s)}<div class="row">${back}${rec}</div>`}${next && next !== m.me && P.about(next, r.d).length ? `<h2 style="margin-top:16px">${h('read.nextAbout', { seat: no(next) })}</h2>${P.says(P.about(next, r.d), 4)}` : ''}</div>` };
+}
+
 /** The page: { h, sc, act, nx, wide, pick, comp, … }. */
 export function screenOf(m) {
   const P = parts(m);
@@ -296,21 +299,56 @@ export function nextOf(m, cur, bar, { small = false } = {}) {
   const w = m.w, t = m.talk, no = (n) => w('common.seatNo', { n }), sp = (x) => `<span>${esc(x)}</span>`, sm = (x) => (small ? ` ${esc(x)}` : `<small>${esc(x)}</small>`);
   const go = (x, a = 'next') => ({ a, cls: '', h: ic('go') + sp(x) }), hold = (x) => ({ a: '', cls: 'wait', h: x });
   if (bar && !bar.info && !bar.own) return bar.main ? { a: bar.main[0], cls: 'fix', h: esc(w(bar.main[1])) } : hold(esc(w(bar.stopping ? 'next.stopping' : bar.wait ? 'next.rateWaiting' : 'next.halted')));
+  // Something new came while the player was typing: it waits for the player's own tap.
+  if (m.held) return go(m.held.seat ? w('next.speaks', { seat: no(m.held.seat) }) : w('next.go'));
   switch (cur.nx) {
     case 'read': return !t.next ? (t.ready ? go(w('next.go')) : hold(sp(w('next.waitingAll')))) : t.next === m.me ? go(w('next.yourTurn')) : t.ready ? go(w('next.speaks', { seat: no(t.next) })) : { a: 'next', cls: 'wait', h: sp(w('next.waiting', { seat: no(t.next) })) + sm(waited(m)) };
+    case 'mine': return hold(sp(w('next.yourTurn')) + sm(w('next.mineSub')));
     case 'wait': return hold(sp(m.next ? w('next.waiting', { seat: no(m.next) }) : w('next.waitingAll')) + sm(waited(m)));
     case 'night': return m.iAmOut && !m.ui.fast ? { a: 'ff', cls: '', h: sp(w('night.skipToDawn')) } : hold(sp(w('night.label')) + sm(w('night.inProgressShort')));
     case 'ok': return go(w('next.go'), cur.ack ? 'ack' : 'next');
-    case 'send': return { a: 'send', cls: 'act', h: ic('go') + sp(w('common.send')) };
     default: return hold(sm(w('next.chooseAbove')));
   }
+}
+
+// ---- the draft box under the speech. The box is the page's own node and is never drawn here; this
+// is what stands around it. on: the box is there, my: it can be sent, tools: the row above it.
+export function padOf(m, cur, { tools = false } = {}) {
+  const on = Boolean(cur.comp) || (!m.iAmOut && !cur.wide && !cur.pick && !cur.act && !['setup', 'role', 'end', 'voting', 'result'].includes(m.page.v));
+  if (!on) return { on, my: false, tools: '' };
+  const P = parts(m), { h, no } = P, w = m.w, my = Boolean(cur.comp), last = my && m.page.why === 'last';
+  const lines = P.lines().map((x) => `<button class="qc" data-a="ins" data-i="${x.i}" data-k="${x.k}" aria-label="${h('compose.quoteAriaOne', { seat: no(x.s), text: x.q })}"><b>${ic('plus')}${h('compose.quote', { seat: no(x.s) })}</b><span>${esc(x.q)}</span></button>`).join('');
+  let row = '';
+  if (my) {
+    const about = P.about(m.me, m.day).length, top = m.press.find(([k]) => k !== m.me)?.[0] ?? m.alive.find((k) => k !== m.me);
+    const quick = last ? [] : [w('compose.quickVillager'), w('compose.quickSuspect', { seat: no(top) }), w(m.sheriff ? 'compose.quickSheriff' : 'compose.quickListen')];
+    row = `${about ? `<button class="btn hot" data-a="seat" data-n="${m.me}" data-t="b">${h('pad.mentions', { n: about })}</button>` : ''}${m.ui.advisorOn ? `<button class="btn" data-a="adv">${ic('adv')}${h('compose.advice')}</button>` : ''}${lines}${quick.map((x) => `<button class="btn" data-a="qk" data-q="${esc(x)}">${esc(x)}</button>`).join('')}`;
+  } else if (tools) row = lines || `<p class="sub">${h('pad.empty')}</p>`;
+  return { on, my, tools: row ? P.slider(`<div class="chips">${row}</div>`) : '', button: w(my ? 'common.send' : 'pad.quote'),
+    hint: w(last ? 'pad.last' : my ? 'pad.turn' : m.night ? 'pad.night' : 'pad.wait'), label: w(last ? 'compose.lastTitle' : my ? 'compose.speechAria' : 'pad.aria') };
+}
+/** Beside the sentence just tapped: into the draft, or the mark off again. */
+export function lineBar(m, line, added) {
+  const w = m.w, d = line ? `data-i="${line.i}" data-k="${line.k}"` : '';
+  return added ? `<b>${esc(w('pad.added'))}</b>` : `<b>${esc(w('pad.lined'))}</b>${btn('ins', w('pad.add'), { cls: 'go', data: d })}${btn('hl', w('pad.unline'), { data: `data-off="1" ${d}` })}`;
+}
+/** The one line left on top while the phone keyboard is open. Trouble and its button come first:
+ * there is no room for the bar, and the player must not have to close the keyboard to retry. */
+export function typingLine(m, cur, bar, next, { over = 0, n = 0, max = 0 } = {}) {
+  const { h, no, name } = parts(m), w = m.w, act = (a, text) => `<button class="btn go" data-a="${a}">${esc(text)}</button>`;
+  if (bar && !bar.info) return { bad: true, go: Boolean(bar.main), h: `<b>${esc(bar.title)}</b>${bar.main ? act(bar.main[0], w(bar.main[1])) : ''}` };
+  const r = m.page.v === 'read' ? m.row : null;
+  const left = cur.comp ? w('next.yourTurn') : m.night ? w('night.inProgress') : r ? w('kb.reading', { name: `${no(r.s)} ${name(r.s)}` }) : m.page.v === 'wait' && m.next ? w('next.waiting', { seat: no(m.next) }) : headOf(m, cur)[1];
+  const go = !cur.comp && next.a === 'next' && next.cls !== 'wait';
+  if (go) return { go, h: `<b>${esc(left)}</b>${act('next', m.held?.seat ? w('next.speaks', { seat: no(m.held.seat) }) : m.talk?.next === m.me ? w('next.yourTurn') : m.talk?.next && !m.held ? w('next.speaks', { seat: no(m.talk.next) }) : w('next.go'))}` };
+  return { go, h: `<b>${esc(left)}</b><span>${esc(over > 0 ? w('compose.over', { n: over }) : cur.comp ? w('compose.count', { n, max }) : m.talk?.next === m.me ? w('kb.youNext') : m.night ? '' : waited(m))}</span>` };
 }
 
 // ---- the seat bar
 export function dockOf(m, cur) {
   if (cur.wide || cur.pick) return { cls: '', h: '' };
   const P = parts(m), { h, no, name } = P, w = m.w, skip = m.ui.canSkip;
-  const now = m.row?.s ?? m.next ?? (m.page.v === 'compose' ? m.me : 0);
+  const now = m.page.v === 'compose' ? m.me : m.row?.s ?? m.next ?? 0;
   if (m.layout.strip) return { cls: 'sm', h: `<button class="strip" data-a="strip" style="--n:${m.n}" aria-label="${now ? h('dock.stripAriaNow', { n: m.alive.length, seat: no(now) }) : h('dock.stripAria', { n: m.alive.length })}">${m.all.map((k) => `<span class="sn${m.dead(k) ? ' dead' : ''}${now === k ? ' now' : ''}"><b>${k}</b>${k === m.me ? `<span class="m me">${h('dock.youBadge')}</span>` : P.mark(k) || P.badge(k) || (m.sheriff === k ? ic('star') : '')}</span>`).join('')}</button>${skip ? `<button class="key ff" data-a="ff"><span>${h('watch.ffToVote')}</span></button>` : `<button class="key" data-a="${m.iAmOut ? 'watch' : 'table'}">${ic(m.iAmOut ? 'eye' : 'table')}<span>${h(m.iAmOut ? 'dock.watch' : 'dock.compare')}</span></button>`}<button class="next" id="wf-nx"></button>` };
   const seat = (k) => {
     const d = m.dead(k), c = P.claim(k), chief = m.sheriff === k, kn = P.known(k), by = m.pressOn(k), model = k === m.me ? '' : m.model(k), mk = m.notes.marks[k];
@@ -398,7 +436,7 @@ ${n === m.me || !m.ui.modelName?.(n) ? '' : `<p class="sub" style="padding-top:1
     return head(P, w('advisor.title'), w('advisor.sub')) + `<div class="pb">${said}${own}${m.ui.canAdvise ? btn('advise', w(a?.out ? 'advisor.again' : 'advisor.ask'), { on: !a?.busy }) : ''}</div>`;
   },
   saves(m, P, sheet) {
-    const { h } = P, w = m.w, { del, ask } = sheet, u = m.ui.slots, full = u.unsaved, dl = del || full;
+    const { h } = P, w = m.w, { del, ask } = sheet, u = m.ui.slots, full = u.unsaved, low = !full && u.low, dl = del || full || low;
     const row = (x) => {
       const s = readSaveName(x.label), when = s ? w({ d: 'saves.whenDay', n: 'saves.whenNight', e: 'saves.whenDayEnd' }[s.when], { day: s.day }) : '';
       const kind = x.old || x.legacy ? w('saves.oldNote') : s ? w('saves.kindLevel', { n: s.players, level: w('setup.level' + cap(s.level)) }) : '', state = s?.state ? `<em class="${s.state === 'w' ? 'won' : ''}">${h({ w: 'saves.won', l: 'saves.lost', o: 'saves.outTag' }[s.state])}</em>` : '', on = ask === x.key, asking = on || sheet.load === x.key;
@@ -406,8 +444,8 @@ ${n === m.me || !m.ui.modelName?.(n) ? '' : `<p class="sub" style="padding-top:1
       const end = on ? `<div class="q"><p>${h('saves.askDelete')}</p>${btn('svask', w('saves.keep'), { data: 'data-i=""' })}${btn('svdel1', w('common.delete'), { cls: 'danger', data: `data-i="${x.key}"` })}</div>` : sheet.load === x.key ? `<div class="q"><p>${h('saves.askLoad')}</p>${btn('svload', w('common.cancel'), { data: 'data-i=""' })}${btn('svload', w('common.load'), { cls: 'go', data: `data-i="${x.key}" data-k="yes"` })}</div>` : x.current ? `<span class="sub">${h('saves.playing')}</span>` : dl ? btn('svask', w('common.delete'), { data: `data-i="${x.key}"`, on: !x.unsettled }) : x.old || x.legacy || x.newer ? '' : btn('svload', w('common.load'), { data: `data-i="${x.key}"`, on: !x.unsettled && !m.ui.savesBusy });
       return `<div class="sv${asking ? ' ask' : ''}"><img src="${m.artUrl('role-' + (s?.role ?? 'back'))}" alt=""><div class="i"><b>${main}${state}</b><p>${esc([kind, when].filter(Boolean).join(w('common.listSep')))}</p><p class="sub">${esc([x.old && x.label ? x.label : s ? w('role.youSit', { seat: w('common.seatNo', { n: s.seat }) }) : '', x.savedAt ? saveTime(x.savedAt, m.lang) : ''].filter(Boolean).join(w('common.listSep')))}</p></div>${end}</div>`;
     };
-    return head(P, w('saves.title'), w(u.used >= u.total ? 'saves.full' : 'saves.used', { used: u.used, total: u.total })) + (full ? `<div class="cue">${h('saves.notSaved')}</div>` : '') + (m.ui.savesNote ? `<div class="cue">${esc(m.ui.savesNote)}</div>` : '')
-      + `<div class="pb">${full ? '' : `<div class="svh"><span class="sub">${h(dl ? 'saves.pickToDelete' : 'saves.loadHint')}</span><button class="btn" data-a="svdel" aria-pressed="${Boolean(dl)}">${h(dl ? 'common.finish' : 'saves.manage')}</button></div>`}${m.ui.canSaveCopy ? btn('svcopy', w('saves.copy'), { on: u.used < u.total && !m.ui.savesBusy }) : ''}${u.rows.map(row).join('')}</div>`;
+    return head(P, w('saves.title'), w(u.used >= u.total ? 'saves.full' : low ? 'saves.low' : 'saves.used', { used: u.used, total: u.total })) + (full ? `<div class="cue">${h('saves.notSaved')}</div>` : low ? `<div class="cue">${h('saves.lowCue')}</div>` : '') + (m.ui.savesNote ? `<div class="cue">${esc(m.ui.savesNote)}</div>` : '')
+      + `<div class="pb">${full || low ? '' : `<div class="svh"><span class="sub">${h(dl ? 'saves.pickToDelete' : 'saves.loadHint')}</span><button class="btn" data-a="svdel" aria-pressed="${Boolean(dl)}">${h(dl ? 'common.finish' : 'saves.manage')}</button></div>`}${m.ui.canSaveCopy ? btn('svcopy', w('saves.copy'), { on: u.used < u.total && !m.ui.savesBusy }) : ''}${u.rows.map(row).join('')}</div>`;
   },
   models(m, P) {
     const { h, no } = P, w = m.w, lobby = m.page.v === 'setup', l = lobby ? Array.from({ length: m.ui.setup.players - 1 }, (_, i) => i + 1) : m.all.filter((n) => n !== m.me);

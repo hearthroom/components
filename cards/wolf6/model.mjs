@@ -47,11 +47,12 @@ export function pageOf(s, p, { night = null, role = false } = {}) {
 /**
  * @param {object} x
  *   s: the match state, p: pages, notes: the reader's notes, ui: view choices, lang,
- *   art(key): a css url(), layout: { side, desk, big, strip }, night/role: see pageOf
+ *   art(key): a css url(), layout: { side, desk, big, strip }, night/role: see pageOf,
+ *   held: { page, seat } the live page kept while the player types, though a new one has come
  */
-export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', layout = {}, night = null, role = false }) {
+export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', layout = {}, night = null, role = false, held = null }) {
   const w = words(lang);
-  const page = pageOf(s, p, { night, role });
+  const page = held?.page ?? pageOf(s, p, { night, role });
   const over = page.v === 'end';
   const f = factsOf(s, p.seen, { over });
   const num = (id) => (id ? s.seats.indexOf(id) + 1 : 0);
@@ -76,7 +77,7 @@ export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', la
     return { name: key ? w('cast.name.' + key) : '', style: key ? w('cast.style.' + key) : '', img: key ? art('char-' + key) : 'none', color };
   };
   const m = {
-    w, lang, art, artUrl, num, layout, page, notes, ui, person, n, level: s.level, me, all, role: f.role, day: f.day || s.day, over, peek,
+    held, w, lang, art, artUrl, num, layout, page, notes, ui, person, n, level: s.level, me, all, role: f.role, day: f.day || s.day, over, peek,
     rows, votes, out, known, press, running: f.running?.map(num) ?? [], sheriff: num(f.sheriff), badgeLost: f.badgeLost, winner: f.winner,
     dead: (k) => gone.get(k), alive: all.filter((k) => !gone.has(k)), iAmOut: gone.has(me), showMarks: notes.showMarks !== false,
     pressOn: (k) => press.find(([x]) => x === k)?.[1] ?? null,
@@ -92,8 +93,11 @@ export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', la
   }
   if (page.v === 'cands') m.speakers = s.step?.kind === 'speak' && s.step.why === 'campaign' ? s.step.order.map(num) : page.e.action.meta.cands;
   if (page.v === 'wait') m.next = num(page.seat);
-  if (page.v === 'vote' || page.v === 'voting') m.count = { done: s.step.at + (notes.queued !== undefined && s.step.order.includes(s.human) && !s.voted.includes(s.human) ? 1 : 0), total: s.step.order.length, cands: page.cands.map(num), voters: s.step.order.map(num) };
-  if (page.v === 'askwait' || page.v === 'ask') m.count = { done: s.step.at, total: s.step.order?.length ?? n };
+  // A vote chosen ahead of the player's turn counts for that vote only: a tie opens another.
+  const queued = notes.queued && notes.queued.open === s.step?.open ? notes.queued.n : undefined;
+  m.queued = queued;
+  if (page.v === 'vote' || page.v === 'voting') m.count = { done: s.step.at + (queued !== undefined && s.step.order.includes(s.human) && !s.voted.includes(s.human) ? 1 : 0), total: s.step.order.length, cands: page.cands.map(num), voters: s.step.order.map(num) };
+  if (page.v === 'askwait' || page.v === 'ask') m.count = { done: s.step?.at ?? n, total: s.step?.order?.length ?? n };
   if (page.v === 'night') m.tonight = tonightOf(m, s, page.night);
   if (page.v === 'order') m.order = directions(m);
   if (over) m.end = endOf(m, s);

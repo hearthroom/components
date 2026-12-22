@@ -61,6 +61,7 @@ export function statusOf(x, w) {
   // The night's length says who is at work, so a slow night says nothing.
   if (!night && no && x.waited >= 120) return row({ info: true, title: w('status.slow2.title', { seat: no }), body: w('status.slow2.body'), code: 'WF-WAITING' });
   if (!night && no && x.waited >= 45) return row({ info: true, title: w('status.slow.title', { seat: no }), body: w('status.slow.body') });
+  if (x.saveLow) return row({ info: true, own: true, title: w('status.savelow.title'), body: w('status.savelow.body'), main: ['saves', 'error.viewSaves'], side: ['roomok', 'status.savelow.later'] });
   if (x.resume) return row({ info: true, own: true, title: w('status.resume.title', { day: x.resume.day, seat: w('common.seatNo', { n: x.resume.seat }) }),
     body: x.resume.top ? w('status.resume.body', { seat: w('common.seatNo', { n: x.resume.top[0] }), n: x.resume.top[1].length }) : '', main: ['clear', 'common.gotIt'] });
   return null;

@@ -31,9 +31,9 @@ test('every panel and the page before the deal draw in every language', () => {
       for (const rtab of ['t', 's', 'v', 'l', 'w']) { m.ui.rtab = rtab; sound(V.panelOf(m, { k: 'rec' }), `${lang} records ${rtab}`); }
       assert.ok(!V.panelOf(m, { k: 'saves' }).includes('<b>old</b>'), 'a save name is text, never markup');
       for (const status of ['ready', 'running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const out of [false, true])
-        for (const x of [{}, { paused: true }, { saveFull: true }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
+        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
           const b = statusOf({ turn: { status, charge: 'unknown', canRetry, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, failedStops: canRetry ? 0 : 3, error: { key: 'ai_bad_action', code: 'X-1' } }, seat: night ? 0 : 3, night, out, waited: 0, idle: 0, ...x }, m.w);
-// Where the reader left off is public; anything else on the bar at night may not name a seat.
+          // Where the reader left off is public; anything else on the bar at night may not name a seat.
           if (b && night && !x.resume) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
           if (b) sound(V.barOf(b, m, { beside: Boolean(cur.nx), open: true }), `${lang} bar ${status} ${JSON.stringify(x)}`);
         }
@@ -102,4 +102,56 @@ test('a failed step names its seat only when that gives nothing away', () => {
   assert.ok(!/號|你/.test(shot.title + shot.more), shot.title);
   // Said beside a Retry button, so it may not speak of the other button.
   assert.match(statusOf({ turn, seat: 3 }, w).body, /可能已扣積分，重試/);
+});
+
+test('the draft box is there while the player reads and waits, and becomes the speech on their turn', () => {
+  const at = {};
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'pad' }, (s, p) => {
+    const { m, cur } = draw(s, p), pad = V.padOf(m, cur), key = m.iAmOut ? `out-${m.page.v}` : m.page.v;
+    (at[key] ??= new Set()).add(`${pad.on}|${pad.my}`);
+    // Nothing on the page sends before the player's turn, and the turn itself offers one way to send.
+    assert.equal(V.nextOf(m, cur, null).a === 'send', false);
+    if (pad.my) assert.equal(m.page.v, 'compose');
+  });
+  assert.deepEqual([...at.read], ['true|false']); assert.deepEqual([...at.compose], ['true|true']);
+  assert.deepEqual([...at.vote], ['false|false']);
+  if (at['out-read']) assert.deepEqual([...at['out-read']], ['false|false']);
+});
+
+test('last words are written in the same box, though the player is already out', () => {
+  let found = 0;
+  for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) match({ players: 9, level: 'standard', prefer: 'villager', seed: `last-${seed}` }, (s, p) => {
+    const { m, cur } = draw(s, p);
+    if (m.page.v !== 'compose' || m.page.why !== 'last') return;
+    found += 1; assert.equal(m.iAmOut !== undefined && Boolean(m.iAmOut), true);
+    assert.deepEqual([V.padOf(m, cur).on, V.padOf(m, cur).my], [true, true]);
+  });
+  assert.ok(found, 'no match reached last words');
+});
+
+test('a vote chosen ahead counts for that vote only, never for the one a tie opens', () => {
+  let voted = 0;
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'queue' }, (s, p) => {
+    if (s.step?.kind !== 'vote' || p.at !== 'live') return;
+    const n = (open) => ({ marks: {}, memo: {}, lines: [], guesses: [], queued: { open, n: 0 }, showMarks: true });
+    const now = draw(s, p, { n: n(s.step.open) }).m, before = draw(s, p, { n: n(s.step.open - 1) }).m;
+    voted += 1; assert.equal(now.queued, 0); assert.equal(before.queued, undefined);
+  });
+  assert.ok(voted);
+});
+
+test('what comes while the player types waits behind Next, and trouble keeps its button above the keyboard', () => {
+  let waits = 0;
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'typing' }, (s, p) => {
+    if (s.phase === 'end' || p.at !== 'live') return;
+    const free = draw(s, p);
+    if (free.m.page.v !== 'wait' || !free.m.next) return;
+    waits += 1;
+    const { m, cur } = draw(s, p, { held: { page: free.m.page, seat: free.m.next } }), next = V.nextOf(m, cur, null);
+    assert.equal(cur.h, free.cur.h); assert.equal(next.a, 'next'); assert.equal(V.nextOf(free.m, free.cur, null).a, '');
+    const line = V.typingLine(m, cur, null, next); assert.match(line.h, /data-a="next"/); assert.ok(line.go);
+    const bar = statusOf({ turn: { status: 'failed_uncharged', charge: 'none', canRetry: true, error: { code: 'X' } }, seat: 3, speech: true }, m.w);
+    assert.match(V.typingLine(m, cur, bar, V.nextOf(m, cur, bar)).h, /data-a="retry"/);
+  });
+  assert.ok(waits);
 });

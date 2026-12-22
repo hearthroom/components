@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
-import { makeWolf, current, autoMove, aliveIds, chooseOptions, isWolf, levelsFor, SIZES } from '../cards/wolf6/rules.mjs';
+import { makeWolf, current, autoMove, aliveIds, chooseOptions, isWolf, levelsFor, toolFor, SIZES } from '../cards/wolf6/rules.mjs';
 import { factsOf, beatsOf, limitOf } from '../cards/wolf6/facts.mjs';
 import { startPages, settle, forward, back, open, unread, livePage, mayRun, resumePages } from '../cards/wolf6/pages.mjs';
 
@@ -22,7 +22,7 @@ function aiMove(g, i, { explode = false, run = false } = {}) {
   if (a.kind === 'choose' && a.why !== 'direction') args.target = chooseOptions(s, a.seat, a.why)[0] ?? 'none';
   ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
   if (a.kind === 'speak' && explode && isWolf(s.secret.roles[a.seat]) && s.step.why !== 'last') {
-    return ok(g.dispatch('move', { ...args, kind: 'speak', explode: true, note: '' }, { source: 'model' }));
+    return ok(g.dispatch(toolFor(s), { ...args, explode: true }, { source: 'model' }));
   }
   return ok(g.dispatch(m.name, args, { source: 'system' }));
 }

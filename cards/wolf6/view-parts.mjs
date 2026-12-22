@@ -103,7 +103,7 @@ export function parts(m) {
   }
   const lined = (i, k) => m.notes.lines.some((l) => l.i === i && l.k === k);
   const namesMe = (text) => seatRefs(text, m.n).some((r) => r.n === m.me);
-  const span = (r, k, inner, extra = '') => `<span class="s${lined(r.i, k) ? ' hl' : ''}${extra}" data-a="hl" data-i="${r.i}" data-k="${k}">${inner}</span>`;
+  const span = (r, k, inner, extra = '') => `<span class="s${lined(r.i, k) ? ' hl' : ''}${m.ui.line === `${r.i}:${k}` ? ' sel1' : ''}${extra}" data-a="hl" data-i="${r.i}" data-k="${k}">${inner}</span>`;
   const speech = (r) => paragraphsOf(r.x).map((p) => `<p>${p.map(({ i, text }) => span(r, i, rich(text, r), r.s !== m.me && namesMe(text) ? ' atme' : '')).join('')}</p>`).join('');
   /** The whole speech in a panel, with one quoted part marked. */
   const flat = (r, quote = '') => sentencesOf(r.x).map((s, i) => {
@@ -117,7 +117,7 @@ export function parts(m) {
   const lastSaid = (n) => { const r = m.rows.filter((x) => x.s === n && x.x).at(-1); return r ? `<div><h2>${h('dawn.lastSaid', { seat: no(n) })}</h2>${says([{ r, q: r.x }])}</div>` : ''; };
   // The reader's underlined sentences. A line whose speech is no longer kept still shows its words.
   const lines = (n) => m.notes.lines.filter((l) => !n || l.s === n);
-  const lineList = (l, insert) => `<ul class="says">${l.map((x) => `<li class="${insert ? '' : 'wx'}"><button data-a="${insert ? 'ins' : 'src'}" data-i="${x.i}" data-k="${x.k}" data-q="${esc(x.q)}">${face(x.s)}<span><span class="sub">${esc(when(x))}</span><br><span class="hl">${esc(x.q)}</span></span></button>${insert ? '' : `<button class="x" data-a="hl" data-i="${x.i}" data-k="${x.k}" aria-label="${h('hl.removeAria')}">${ic('x')}</button>`}</li>`).join('')}</ul>`;
+  const lineList = (l, insert) => `<ul class="says">${l.map((x) => `<li class="${insert ? '' : 'wx'}"><button data-a="${insert ? 'ins' : 'src'}" data-i="${x.i}" data-k="${x.k}" data-q="${esc(x.q)}">${face(x.s)}<span><span class="sub">${esc(when(x))}</span><br><span class="hl">${esc(x.q)}</span></span></button>${insert ? '' : `<button class="x" data-a="hl" data-off="1" data-i="${x.i}" data-k="${x.k}" aria-label="${h('hl.removeAria')}">${ic('x')}</button>`}</li>`).join('')}</ul>`;
 
   const tally = () => m.press.map(([n, by]) => `<div class="tally sm">${face(n)}<div><b>${h('tally.row', { seat: no(n), n: by.length })}</b>${faces(by)}</div></div>`).join('') || `<p class="sub">${h('tally.empty')}</p>`;
   const marksUI = (n) => `<div class="marks" role="group" aria-label="${h('seat.judgeAria', { seat: no(n) })}">${Object.entries(MARKS).map(([k, key]) => `<button class="mk" data-a="mark" data-n="${n}" data-k="${k}" aria-pressed="${m.notes.marks[n] === k}"><span class="m ${k}">${h(`mark.${key}.short`)}</span>${h('mark.' + key)}</button>`).join('')}</div>`;
