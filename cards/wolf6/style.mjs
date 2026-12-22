@@ -711,6 +711,11 @@ export default `
 .hr-card-wolf:not(:lang(zh)) #wf-top button.title{padding:0}
 .hr-card-wolf:not(:lang(zh)) #wf-top .title b,.hr-card-wolf:not(:lang(zh)) #wf-top .title>span{font-size:13px;letter-spacing:-.03em}
 }
+@container wf (max-width:359px){
+.hr-card-wolf #wf-top button.title{padding:0}
+.hr-card-wolf #wf-top .title b,.hr-card-wolf #wf-top .title>span{font-size:14px;letter-spacing:-.03em}
+.hr-card-wolf:not(:lang(zh)) #wf-top .title b,.hr-card-wolf:not(:lang(zh)) #wf-top .title>span{font-size:12px}
+}
 @container wf (max-width:599px){
 .hr-card-wolf:is(:lang(en),:lang(ko)) .roles{flex-wrap:wrap}
 .hr-card-wolf:is(:lang(en),:lang(ko)) .rg{flex:var(--c) 0 auto}
