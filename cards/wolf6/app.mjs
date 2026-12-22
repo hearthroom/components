@@ -3,7 +3,7 @@
 // AI seats run through community/game-turn-ux; this page draws its own bar for trouble from that
 // component's state (status.mjs), so the bar, the Stop button and the page never disagree.
 import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
-import { WOLF_UI, wolfLocale } from './copy.mjs';
+import { wolfLocale } from './copy.mjs';
 import { factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
 import { createNight, planNight, paceOf } from './night.mjs';
@@ -19,7 +19,6 @@ import css from './style.mjs';
 const NOTES_KEY = 'wolf6:match', SETUP_KEY = 'wolf6:table', MUTE_KEY = 'wolf6:muted', FULL_KEY = 'wolf6:nofull';
 const MAX_SLOTS = 8, TICK_MS = 200;
 const MAX_SPEECH = LIMITS.playerSpeech;
-const TITLES = { wolfKing: 'titleWolfKing', caught: 'titleCaught', firstNightCheck: 'titleFirstNightCheck', sixthSense: 'titleSixthSense', goodWin: 'titleGoodWin', fooled: 'titleFooled' };
 // What the advisor is told a mark means.
 const ADVISOR_TAG = { g: 'good', s: 'doubt', w: 'wolf', k: 'god' };
 const store = {
@@ -30,7 +29,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function play(sdk, manifest) {
   const lang = wolfLocale(sdk.user?.get?.()?.locale);
-  const w = words(lang), old = WOLF_UI[lang];
+  const w = words(lang);
   sdk.stage.open('full');
 
   // ---- the frame. Regions are filled by paint(); the draft box is a node of its own that no
@@ -513,7 +512,7 @@ export async function play(sdk, manifest) {
       advisorOn: playing && ui.setup.advisor && live() && aliveIds(s).includes(me()), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated,
       ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
       model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
-      lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; }, titles: Object.fromEntries(Object.entries(TITLES).map(([k, t]) => [k, old[t]])) };
+      lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0 } : newPage });
     view.canSkip = m.iAmOut && ['read', 'wait'].includes(m.page.v) && (m.page.e?.phase ?? m.page.why) === 'day' && !fast;
     return m;

@@ -18,7 +18,7 @@ export const uiOf = (s, x = {}) => ({
   slots: { used: 2, total: 8, unsaved: false, rows: [
     { key: 'hg-s0', current: true, label: saveName({ players: 9, level: 'standard', role: 'seer', seat: 2, day: 1, when: 'd', state: '' }), savedAt: 1766400000000 },
     { key: 'hg-s1', label: LOBBY, savedAt: 1766400000000 }, { key: 'hg-s2', old: true, label: '<b>old</b>', savedAt: null }, { key: 'legacy', legacy: true }] },
-  model: () => '', modelName: () => 'Model', lobbyModel: () => '', titles: { wolfKing: 'a', caught: 'b', firstNightCheck: 'c', sixthSense: 'd', goodWin: 'e', fooled: 'f' }, advisorOn: true, canAdvise: true, skipped: [], ...x });
+  model: () => '', modelName: () => 'Model', lobbyModel: () => '', advisorOn: true, canAdvise: true, skipped: [], ...x });
 
 // Fails on what a missing word, value or picture leaves behind in the page.
 export function sound(html, at) {
