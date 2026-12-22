@@ -183,3 +183,65 @@ test('each night step lists the seats it may pick, dead seats and last night\'s 
   assert.ok(alive.length < 12);
   assert.deepEqual(nowOf(g, current(g.state).seat).options, alive.filter((id) => id !== g.state.secret.lastGuard));
 });
+
+const varsOf = (s, seat) => { const v = def.steps[stepFor(s, seat)].vars({ ...s, table: { ...s.table, activeSeat: seat } }, undefined, { channels: true }); return v.now ?? v; };
+
+test('a seat is told its own role, pack and night moves every turn, and nothing another seat alone knows', () => {
+  const seen = new Set();
+  for (let n = 0; n < 10; n++) {
+    const g = start(`self-${n}`, 12, n % 2 ? 'advanced' : 'standard');
+    play(g, () => false, (s, a, name) => {
+      const { you, ...rest } = varsOf(s, a.seat);
+      const role = s.secret.roles[a.seat];
+      assert.equal(you.role, role);
+      assert.deepEqual(Object.entries(you.packmates ?? {}), isWolf(role) ? s.seats.filter((id) => id !== a.seat && isWolf(s.secret.roles[id])).map((id) => [id, s.out.includes(id) ? 'out' : 'alive']) : []);
+      const night = (k) => s.secret.log.filter((x) => x[k]).length;
+      assert.equal((you.did ?? []).length, { seer: s.secret.checks.length, guard: night('guard'), witch: night('saved') + night('poison') }[role] ?? 0);
+      // Deal every hidden thing about the others differently: this seat's turn must read the same.
+      const other = structuredClone(s); const { secret } = other;
+      const hidden = s.seats.filter((id) => id !== a.seat && !(isWolf(role) && isWolf(secret.roles[id])));
+      const dealt = hidden.map((id) => secret.roles[id]);
+      hidden.forEach((id, k) => { secret.roles[id] = dealt[(k + 1) % dealt.length]; });
+      const swap = (id) => (id ? hidden[(hidden.indexOf(id) + 1) % hidden.length] : id);
+      for (const x of secret.log) { if (role !== 'guard') x.guard = swap(x.guard); if (role !== 'witch') Object.assign(x, { poison: swap(x.poison), saved: !x.saved }); }
+      if (role !== 'seer') for (const c of secret.checks) Object.assign(c, { target: swap(c.target), wolf: !c.wolf });
+      if (role !== 'witch') secret.potions = { save: !secret.potions.save, poison: !secret.potions.poison };
+      assert.deepEqual(varsOf(other, a.seat), { you, ...rest }, `${role} ${name}`);
+      if (you.did) seen.add(role);
+      if (name === 'night_guard') return { target: rest.options[0] };
+      return name === 'night_witch' && s.secret.potions.save && s.secret.kill && s.secret.kill !== a.seat ? { action: 'save', target: s.secret.kill } : {};
+    });
+  }
+  assert.deepEqual([...seen].sort(), ['guard', 'seer', 'witch']);
+});
+
+test('whichever turn a summary falls on, the votes and deaths of every finished day are in that turn or the two before it', () => {
+  // The platform summarises a seat's stream but keeps its last two turns whole.
+  let late = 0; let pages = 0;
+  for (let n = 0; n < 8; n++) {
+    const g = start(`past-${n}`, 12, n % 2 ? 'advanced' : 'standard');
+    const turns = {};
+    play(g, () => false, (s, a, name) => {
+      const { pastDays } = nowOf(g, a.seat);
+      const mine = (turns[a.seat] ??= []); mine.push(pastDays ?? null);
+      if (s.day > 1 && !s.out.includes(a.seat)) {
+        const table = mine.slice(-3).findLast(Boolean);
+        assert.equal(table?.length, s.day - 1, `${a.seat} ${name} ${a.why} on day ${s.day}`);
+        if (name === 'night_wolves' && s.secret.packRound === 2) late++;
+      }
+      if (pastDays) {
+        pages++;
+        pastDays.forEach((line, k) => {
+          const pairs = [...line.matchAll(/([\d ]+) > (\d+|nobody)/g)].flatMap(([, from, to]) => from.trim().split(' ').map((v) => `${v}>${to}`)).sort();
+          assert.deepEqual(pairs, s.votes.filter((v) => v.day === k + 1).flatMap((v) => v.ballots.map(([from, to]) => `${from}>${to || 'nobody'}`)).sort());
+          assert.deepEqual([...line.matchAll(/seat (\d+) \((\w+)\)/g)].map((m) => [m[1], m[2]]), s.deaths.filter((d) => d.day === k + 1).map((d) => [d.seat.slice(5), d.how]));
+        });
+      }
+      // The pack disagrees at first, so it talks twice; ties send the day to a runoff.
+      if (name === 'night_wolves') return { target: aliveIds(s).filter((id) => !isWolf(s.secret.roles[id]))[s.secret.packRound === 1 ? s.secret.pending.length % 2 : 0] };
+      if (name === 'cast_vote') { const c = s.step.cands.filter((id) => id !== a.seat); return { target: c[a.why === 'day' ? s.step.at % 2 : 0] ?? 'none' }; }
+      return {};
+    });
+  }
+  assert.ok(late > 4 && pages > 40, `${late} ${pages}`);
+});

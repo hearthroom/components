@@ -314,6 +314,7 @@ function shownRoles(s, board) {
     return shooters.has(num(seat)) ? [`${seat} is the hunter${board.wolfking ? ' or the wolfking' : ''}`] : [];
   });
 }
+const VOTE_NAMES = { sheriff: 'sheriff vote', sheriffpk: 'sheriff runoff', day: 'vote', pk: 'runoff' };
 const TASK_PURPOSE = { night: 'An AI seat takes its night action', speak: 'An AI seat speaks in the day', vote: 'An AI seat votes', choose: 'An AI seat picks a seat', run: 'An AI seat decides about the sheriff election' };
 
 // Which sections of the strategy guide in the seat prompt are this role's. The whole guide sits
@@ -893,12 +894,13 @@ export function makeWolf(T) {
       role,
       playbook: playbookFor(role),
       board: { players: s.seats.length, roles: boardOf(s.n, s.level), win: edgeWin(s.n) ? 'clear-one-side' : 'outnumber', sheriff: hasSheriff(s.n) },
-      ...(isWolf(role) ? { packmates: s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id])) } : {}),
+      ...(isWolf(role) ? { packmates: packOf(s, seatId) } : {}),
       people: seatPeople(s),
       language: s.lang,
       persona: PERSONAS[s.cast[seatId]].play,
     };
   }
+  const packOf = (s, seatId) => s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id]));
   const seatPeople = (s) => Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${PERSONAS[s.cast[id]].label})`]));
   // A match dealt before the current brief keeps its first brief in the record. Each turn of
   // such a match carries what changed since (the persona, the seat names, the playbook pointer),
@@ -912,6 +914,37 @@ export function makeWolf(T) {
     const now = { persona: PERSONAS[s.cast[seatId]].play, people: seatPeople(s), playbook: playbookFor(s.secret.roles[seatId]) };
     const changed = Object.entries(now).filter(([k, v]) => JSON.stringify(stored[k]) !== JSON.stringify(v));
     return changed.length ? Object.fromEntries(changed) : null;
+  }
+  // What a player at a real table never forgets. The brief, the private lines and the early days are
+  // in the seat's stream, but once the platform summarises that stream they are only as good as the
+  // summary, so the game states them itself. In matches of three and four days the summary kept them.
+  function seatSelf(s, seatId) {
+    const { roles, log, checks, potions } = s.secret;
+    const role = roles[seatId];
+    const did = role === 'seer' ? checks.map((c) => [c.night, `${c.target} is ${c.wolf ? 'a wolf' : 'good'}`])
+      : role === 'guard' ? log.filter((n) => n.guard).map((n) => [n.night, `guarded ${n.guard}`])
+        : role === 'witch' ? log.flatMap((n) => [...(n.saved ? [[n.night, `saved ${n.kill}`]] : []), ...(n.poison ? [[n.night, `poisoned ${n.poison}`]] : [])]) : [];
+    return {
+      role,
+      ...(isWolf(role) ? { packmates: Object.fromEntries(packOf(s, seatId).map((id) => [id, s.out.includes(id) ? 'out' : 'alive'])) } : {}),
+      ...(role === 'witch' ? { potionsLeft: Object.keys(potions).filter((k) => potions[k]) } : {}),
+      ...(did.length ? { did: did.map(([night, what]) => `night ${night}: ${what}`) } : {}),
+    };
+  }
+  // The finished days in short: every vote as "voters > target", and who went out. A seat gets it with
+  // its day speech and its first night turn, not every turn: it grows by a line a day and every copy
+  // stays in the seat's stream. A summary keeps the last two turns whole, so whichever turn it falls
+  // on, a living seat still has the table in one of them or in the turn itself.
+  function pastDays(s) {
+    return Array.from({ length: s.day - 1 }, (_, i) => i + 1).map((day) => {
+      const votes = s.votes.filter((v) => v.day === day).map((v) => {
+        const by = new Map();
+        for (const [voter, target] of v.ballots) by.set(target, [...(by.get(target) ?? []), voter]);
+        return `${VOTE_NAMES[v.why]} ${[...by].map(([target, from]) => `${from.join(' ')} > ${target || 'nobody'}`).join(', ')}`;
+      });
+      const out = s.deaths.filter((d) => d.day === day).map((d) => `seat ${num(d.seat)} (${d.how})`);
+      return `day ${day}: ${[...votes, `out ${out.join(', ') || 'nobody'}`].join('; ')}`;
+    });
   }
   function seatNow(s, seatId, task, tool) {
     const role = s.secret.roles[seatId];
@@ -931,6 +964,7 @@ export function makeWolf(T) {
       ...(task === 'vote' && s.step?.cands ? { candidates: s.step.cands.filter((id) => id !== seatId) } : {}),
       ...(task === 'choose' && why ? { options: chooseOptions(s, seatId, why) } : {}),
       ...(task === 'speak' && a?.seat === seatId && s.step?.kind === 'speak' ? { speakingOrder: speakingOrder(s.step) } : {}),
+      ...(s.day > 1 && ((task === 'speak' && why === 'day') || (task === 'night' && !(why === 'wolves' && s.secret.packRound > 1))) ? { pastDays: pastDays(s) } : {}),
       ...(() => { const u = briefUpdate(s, seatId); return u ? { briefUpdate: u } : {}; })(),
     };
   }
@@ -948,7 +982,7 @@ export function makeWolf(T) {
         // A host without the card stream sends each seat the events since its last turn, and its
         // brief every turn: its history keeps the earlier turns. A whole record every turn would
         // pile up in that history, about three times faster.
-        now: (s, _input, { seatId }) => ({ ...seatNow(s, seatId, task, tool), ...(s.table.channel ? {} : { brief: { seatId, ...seatBrief(s, seatId) } }) }),
+        now: (s, _input, { seatId }) => ({ ...seatNow(s, seatId, task, tool), ...(s.table.channel ? { you: seatSelf(s, seatId) } : { brief: { seatId, ...seatBrief(s, seatId) } }) }),
         // No automatic fallback: a seat that fails stops the table, and the player chooses to
         // retry or switch that seat's model.
       });
