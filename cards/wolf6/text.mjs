@@ -729,6 +729,10 @@ export const TEXT = {
     "saves.askNew": "開新局？目前這一局會留在存檔裡，之後可以載入接著玩。",
     "setup.unlinked": "這個對話沒有連上，上次的牌局暫時讀不到。存檔都還在，請重新整理頁面。",
     "saves.working": "處理中，請稍候。",
+    "saves.unsettled": "有一步還沒有結果。請先按「確認結果」或「繼續」，有結果後就能載入、另存和開新局。",
+    "saves.takes": "占 {n} 格",
+    "moving.title": "正在開啟這個對話的牌局",
+    "moving.body": "完成後會自動顯示，不扣積分。",
   },
   "zh-Hans": {
     "common.you": "你",
@@ -1458,6 +1462,10 @@ export const TEXT = {
     "saves.askNew": "开新局？目前这一局会留在存档里，之后可以载入接着玩。",
     "setup.unlinked": "这个对话没有连上，上次的牌局暂时读不到。存档都还在，请刷新页面。",
     "saves.working": "处理中，请稍候。",
+    "saves.unsettled": "有一步还没有结果。请先按「确认结果」或「继续」，有结果后就能载入、另存和开新局。",
+    "saves.takes": "占 {n} 格",
+    "moving.title": "正在打开这个对话的牌局",
+    "moving.body": "完成后会自动显示，不扣积分。",
   },
   "en": {
     "common.you": "You",
@@ -2187,6 +2195,10 @@ export const TEXT = {
     "saves.askNew": "Start a new match? The current one stays in your saves, and you can load it later to play on.",
     "setup.unlinked": "This chat didn't connect, so your last match can't be loaded right now. Your saves are safe. Please refresh the page.",
     "saves.working": "Working on it. One moment.",
+    "saves.unsettled": "One step has no result yet. Press Check result or Resume first; loading, saving copies and starting a new match are available after that.",
+    "saves.takes": "Uses {n} slots",
+    "moving.title": "Opening this chat's match",
+    "moving.body": "It will show up on its own. No credits are used.",
   },
   "ja": {
     "common.you": "あなた",
@@ -2916,6 +2928,10 @@ export const TEXT = {
     "saves.askNew": "新しい対局を始めますか？今の対局はセーブに残り、あとで読み込んで続きから遊べます。",
     "setup.unlinked": "このチャットに接続できず、前回の対局を読み込めません。セーブは残っています。ページを再読み込みしてください。",
     "saves.working": "処理しています。少しお待ちください。",
+    "saves.unsettled": "まだ結果が出ていない手番があります。先に「結果を確認」か「再開」を押すと、読み込み、別保存、新しい対局の開始ができます。",
+    "saves.takes": "{n} 枠を使用",
+    "moving.title": "このチャットの対局を開いています",
+    "moving.body": "準備ができると自動で表示されます。ポイントは消費しません。",
   },
   "ko": {
     "common.you": "나",
@@ -3645,5 +3661,9 @@ export const TEXT = {
     "saves.askNew": "새 게임을 시작할까요? 지금 게임은 저장 목록에 남아서 나중에 불러와 이어서 할 수 있어요.",
     "setup.unlinked": "이 대화에 연결되지 않아 지난 게임을 불러올 수 없어요. 저장은 그대로 있으니 페이지를 새로고침해 주세요.",
     "saves.working": "처리하고 있어요. 잠시만 기다려 주세요.",
+    "saves.unsettled": "아직 결과가 나오지 않은 단계가 있어요. 먼저 ‘결과 확인’이나 ‘이어 하기’를 누르면 불러오기, 따로 저장, 새 게임 시작을 할 수 있어요.",
+    "saves.takes": "{n}칸 사용",
+    "moving.title": "이 대화의 게임을 여는 중이에요",
+    "moving.body": "준비되면 자동으로 표시돼요. 포인트는 차감되지 않아요.",
   },
 };

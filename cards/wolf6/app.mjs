@@ -11,7 +11,7 @@ import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
+import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
 import css from './style.mjs';
@@ -65,7 +65,7 @@ export async function play(sdk, manifest) {
   if (!boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random';
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
-  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, resumed = null, reconnect = false;
+  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, moving = 0, resumed = null, reconnect = false;
   let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
@@ -83,6 +83,7 @@ export async function play(sdk, manifest) {
     const runId = matchKey(T, s0()), saved = store.get(NOTES_KEY);
     notes = saved?.runId === runId ? { ...blank(runId), ...saved } : { ...blank(runId), showMarks: saved?.showMarks !== false };
     if (ta.value !== notes.draft) ta.value = notes.draft;
+    showModels(); // a label kept secret in one match says nothing about the next
   }
 
   // A save is named from what the player has read, so it never tells more than the page does.
@@ -157,7 +158,7 @@ export async function play(sdk, manifest) {
     await wait(300);
     if (my === gen && s0().table.activeSeat === a.seat) { const m = autoMove(s0()); if (m) game.dispatch(m.name, m.args, { source: 'system' }); }
   }
-  const blocked = () => !booted || barrier.blocked || picking || Boolean(game.locked) || held() || turnUx.getState().status === 'running' || Boolean(advice?.busy) || savesBusy;
+  const blocked = () => !booted || barrier.blocked || Boolean(moving) || picking || Boolean(game.locked) || held() || turnUx.getState().status === 'running' || Boolean(advice?.busy) || savesBusy;
   const ready = () => !roleUp && mayRun(s0(), p, { paused, fast: Boolean(fast) });
   async function drive() {
     if (busy || blocked() || explodeWaits || !ready()) return;
@@ -235,7 +236,7 @@ export async function play(sdk, manifest) {
   function tick() {
     if (!booted) return;
     const now = Date.now(), s = s0();
-    onFull(); link();
+    onFull(); link(); arrived(now);
     if (!paused && !barrier.blocked && !held()) clock += now - clockAt;
     clockAt = now;
     if (inPlay() && !roleUp) {
@@ -479,8 +480,12 @@ export async function play(sdk, manifest) {
   }
 
   // ---- saves
-  const slotRows = () => [...(game.slots?.list() ?? []), ...oldSaves(sdk.save, def.id)];
   const slotUsage = () => { const u = game.slots?.usage(); return { used: u?.usedKeys ?? 0, total: u?.totalKeys ?? MAX_SLOTS }; };
+  // The 1.x save is one row but several slots: said, or four rows would read as "8 / 8 full".
+  const slotRows = () => {
+    const rows = [...(game.slots?.list() ?? []), ...oldSaves(sdk.save, def.id)], others = rows.filter((x) => !x.legacy).length;
+    return rows.map((x) => (x.legacy ? { ...x, takes: slotUsage().used - others } : x));
+  };
   // Asked once a match, and only while an older save could make the room.
   function checkRoom() {
     const rows = slotRows(), own = rows.find((x) => x.current)?.key ?? null;
@@ -495,13 +500,20 @@ export async function play(sdk, manifest) {
     unlinked = off; savesNote = ''; mark();
     if (!off && !inPlay()) void game.save.restore().catch(() => {});
   }
+  // The chat was switched under the page: until its own match is read (seconds on a long record),
+  // what is drawn belongs to the chat left behind, and a tap on it would do nothing.
+  function arrived(now) {
+    // resume() and newGame() end it; so does a page that takes over, and a limit, so it cannot stay.
+    if (moving && (barrier.blocked || barrier.restoreOffered || game.locked || now - moving > 20000)) { moving = 0; mark(); }
+  }
+  sdk.on('conversation:switch', () => { if (started) { moving = Date.now(); mark(); } });
   const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
     if (savesBusy) return;
     if (inFlight()) { savesNote = w('saves.busy'); mark(); return; }
     savesBusy = true; savesNote = w('saves.working'); mark();
-    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(['slot_busy', 'BUSY'].includes(e?.code) ? 'saves.busy' : offline() ? 'setup.unlinked' : 'saves.failed'); }
+    try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'BUSY' ? 'saves.busy' : e?.code === 'slot_busy' || (e?.code === 'not_ready' && (held() || paused)) ? 'saves.unsettled' : offline() ? 'setup.unlinked' : 'saves.failed'); }
     savesBusy = false; mark();
   }
   async function deleteSave(key) {
@@ -599,7 +611,7 @@ export async function play(sdk, manifest) {
     shown = m; cur = screenOf(m); bar = barNow(m);
     const v = m.page, key = [v.v, v.e?.seq ?? '', v.why ?? '', m.next ?? '', m.tonight?.step ?? '', Boolean(cur.ack), s0().match].join('|'), turned = key !== pageKey;
     pageKey = key;
-    root.classList.toggle('night', m.night); root.classList.toggle('v-pick', Boolean(cur.pick)); root.classList.toggle('v-compose', Boolean(cur.comp)); root.classList.toggle('still', !turned);
+    root.classList.toggle('night', m.night || v.v === 'role'); root.classList.toggle('v-pick', Boolean(cur.pick)); root.classList.toggle('v-compose', Boolean(cur.comp)); root.classList.toggle('still', !turned);
     app.className = cur.wide ? 'wide' : '';
     app.style.setProperty('--u', (cur.u ?? 246) + 'px'); app.style.setProperty('--k', cur.k ?? '0px');
     fill('top', topBar(m, cur));
@@ -622,9 +634,9 @@ export async function play(sdk, manifest) {
     barSaid = bar?.title ?? '';
     paintSide(m, turned);
     fill('zoom', box.zoom.hidden ? '' : zoomOf(m)); box.zoom.style.setProperty('--zc', Math.ceil(m.n / 2));
-    fill('lock', game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
-    for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(game.locked);
-    pad.inert = Boolean(game.locked);
+    fill('lock', moving ? movingOf(m) : game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
+    for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(moving || game.locked);
+    pad.inert = Boolean(moving || game.locked);
     paintClock(); keyboard(); paintTyping(); clearChip(); fit(); sliders(); anchor();
   }
   let barSaid = '', nxSeen = '', mentionAt = -1;
@@ -806,13 +818,13 @@ export async function play(sdk, manifest) {
   const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
   function newGame() {
     if (inFlight() || game.save.startNew(seed()) === false) return false;
-    night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
+    moving = 0; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
     return true;
   }
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
     const b = e.target.closest('[data-a]');
-    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || (game.locked && !['copy', 'leave'].includes(b.dataset.a))) return;
+    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || ((moving || game.locked) && !['copy', 'leave'].includes(b.dataset.a))) return;
     ACT[b.dataset.a]?.(b.dataset, e);
     if (dirty) paintNow();
   });
@@ -868,7 +880,7 @@ export async function play(sdk, manifest) {
   // loaded: another save was opened, not the page.
   function resume({ loaded = false } = {}) {
     const s = s0();
-    gen++; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    gen++; moving = 0; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
     loadNotes(); count();
     // A vote chosen ahead was for the table left behind: this one asks again.
     if (loaded) notes.queued = undefined;

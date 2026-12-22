@@ -283,7 +283,7 @@ export function progress(m) {
 export function headOf(m, cur) {
   const w = m.w, v = m.page.v;
   if (m.talk) return progress(m);
-  const a = v === 'setup' ? w('top.title') : w(m.night ? 'top.night' : 'top.day', { day: m.page.e?.round ?? m.day });
+  const a = v === 'setup' || v === 'role' ? w('top.title') : w(m.night ? 'top.night' : 'top.day', { day: m.page.e?.round ?? m.day });
   if (cur.head) return [a, cur.head];
   const key = { setup: 'phaseSetup', role: 'phaseRole', end: 'phaseEnd', vote: 'phaseVote', voting: 'phaseVoting', result: 'phaseVoteResult', dawn: 'phaseDawn', ask: 'phaseSheriff', askwait: 'phaseSheriff', cands: 'phaseSheriff', withdrawn: 'phaseSheriff', event: 'phaseAfter', compose: 'yourTurn' }[v]
     ?? (v === 'night' && !cur.pick ? 'phaseNight' : 'phaseAction');
@@ -374,6 +374,7 @@ export function barOf(b, m, { beside, open }) {
   const list = [...(b.side ? [[...b.side, 0]] : []), ...(b.main && (!beside || b.own) ? [[...b.main, 1]] : [])];
   return `<div class="${b.info ? 'info' : ''}"><div class="msg"><b>${esc(b.title)}</b><span>${b.lead ? `<strong>${esc(b.lead)}</strong>` : ''}${esc(b.body)}${more ? `<button class="more1" data-a="more" aria-expanded="${open}">${h(open ? 'common.collapse' : 'common.details')}</button>` : ''}</span></div>${list.length ? `<div class="bs">${list.map(([a, k, p]) => `<button class="${p ? 'p' : ''}" data-a="${a}">${esc(w(k))}</button>`).join('')}</div>` : ''}${open && more ? `<div class="more">${esc(b.more)}${b.code ? `${b.more ? '<br>' : ''}${h('error.code', { code: b.code })}<div class="bs"><button data-a="copy">${h('error.copyReport')}</button></div>` : ''}</div>` : ''}</div>`;
 }
+export const movingOf = (m) => { const { h } = parts(m); return `<div class="locked" role="status"><div><h1>${h('moving.title')}</h1><p>${h('moving.body')}</p></div></div>`; };
 export const lockOf = (m, code) => { const { h } = parts(m); return `<div class="locked" role="alertdialog" aria-label="${h('lock.title')}"><div><h1>${h('lock.title')}</h1><p>${h('lock.body')}</p><p><b>${h('lock.action')}</b></p><p>${h('error.code', { code })}</p></div></div>`; };
 
 // ---- panels
@@ -441,7 +442,7 @@ ${n === m.me || !m.ui.modelName?.(n) ? '' : `<p class="sub" style="padding-top:1
     const { h } = P, w = m.w, { del, ask } = sheet, u = m.ui.slots, full = u.unsaved, low = !full && u.low, dl = del || full || low;
     const row = (x) => {
       const s = readSaveName(x.label), when = s ? w({ d: 'saves.whenDay', n: 'saves.whenNight', e: 'saves.whenDayEnd' }[s.when], { day: s.day }) : '';
-      const kind = x.old || x.legacy ? w('saves.oldNote') : s ? w('saves.kindLevel', { n: s.players, level: w('setup.level' + cap(s.level)) }) : '', state = s?.state ? `<em class="${s.state === 'w' ? 'won' : ''}">${h({ w: 'saves.won', l: 'saves.lost', o: 'saves.outTag' }[s.state])}</em>` : '', on = ask === x.key, asking = on || sheet.load === x.key;
+      const kind = x.old || x.legacy ? w('saves.oldNote') + (x.takes > 1 ? w('common.listSep') + w('saves.takes', { n: x.takes }) : '') : s ? w('saves.kindLevel', { n: s.players, level: w('setup.level' + cap(s.level)) }) : '', state = s?.state ? `<em class="${s.state === 'w' ? 'won' : ''}">${h({ w: 'saves.won', l: 'saves.lost', o: 'saves.outTag' }[s.state])}</em>` : '', on = ask === x.key, asking = on || sheet.load === x.key;
       const main = x.old || x.legacy ? h('saves.oldVersion') : s ? P.role(s.role) : x.label === LOBBY ? h('top.phaseSetup') : esc(x.label || w('saves.old'));
       const end = on ? `<div class="q"><p>${h('saves.askDelete')}</p>${btn('svask', w('saves.keep'), { data: 'data-i=""' })}${btn('svdel1', w('common.delete'), { cls: 'danger', data: `data-i="${x.key}"` })}</div>` : sheet.load === x.key ? `<div class="q"><p>${h('saves.askLoad')}</p>${btn('svload', w('common.cancel'), { data: 'data-i=""' })}${btn('svload', w('common.load'), { cls: 'go', data: `data-i="${x.key}" data-k="yes"` })}</div>` : x.current ? `<span class="sub">${h('saves.playing')}</span>` : dl ? btn('svask', w('common.delete'), { data: `data-i="${x.key}"`, on: !x.unsettled }) : x.old || x.legacy || x.newer ? '' : btn('svload', w('common.load'), { data: `data-i="${x.key}"`, on: !x.unsettled && !m.ui.savesBusy });
       return `<div class="sv${asking ? ' ask' : ''}"><img src="${m.artUrl('role-' + (s?.role ?? 'back'))}" alt=""><div class="i"><b>${main}${state}</b><p>${esc([kind, when].filter(Boolean).join(w('common.listSep')))}</p><p class="sub">${esc([x.old && x.label ? x.label : s ? w('role.youSit', { seat: w('common.seatNo', { n: s.seat }) }) : '', x.savedAt ? saveTime(x.savedAt, m.lang) : ''].filter(Boolean).join(w('common.listSep')))}</p></div>${end}</div>`;

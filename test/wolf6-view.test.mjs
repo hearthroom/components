@@ -241,3 +241,25 @@ test('a chat that did not connect says so before the deal, ahead of the note on 
     assert.equal(cue({ unlinked: true, updated: true }), 1, lang);
   }
 });
+
+const firstPage = (lang, check) => { let done = false; match({ players: 6, level: 'standard', prefer: 'villager', seed: 'first' }, (s, p) => { if (done) return; done = true; check(draw(s, p, { lang }).m); }); };
+
+test('the role page goes by the game\'s name: it stands before the first night, not on a day', () => {
+  for (const lang of LANGS) firstPage(lang, (m) => {
+    const at = { ...m, page: { v: 'role' }, talk: null };
+    assert.equal(V.headOf(at, V.screenOf(at))[0], TEXT[lang]['top.title'], lang);
+  });
+});
+
+test('the 1.x save says how many slots it takes; one slot goes without saying', () => {
+  for (const lang of LANGS) firstPage(lang, (m) => {
+    const page = (takes) => { m.ui.slots = { ...m.ui.slots, rows: [{ key: 'legacy', legacy: true, takes }] }; return V.panelOf(m, { k: 'saves', del: true }); };
+    const says = (n) => TEXT[lang]['saves.takes'].replace('{n}', n);
+    assert.ok(page(5).includes(says(5)), lang);
+    assert.ok(!page(1).includes(says(1)), lang);
+  });
+});
+
+test('the page over a switched chat draws in every language and names no error code', () => {
+  for (const lang of LANGS) firstPage(lang, (m) => { const html = V.movingOf(m); sound(html, `${lang} moving`); assert.doesNotMatch(html, /HR-/); });
+});
