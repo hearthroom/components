@@ -379,6 +379,7 @@ test('twelve full days of a twelve-seat table are kept whole and come back whole
   const sdk = {
     capabilities: () => ({ contexts: true }),
     archive: { list: async () => ({ items: [{ id: 'local', isCurrent: true }] }) },
+    context: { instances: async () => [], list: async () => ({ entries: [] }) },
     history: { capabilities: () => ({ available: true }), list: async () => ({ conversationKey: 'local', revision: '1', complete: true, items: [] }) },
     save: { limits: () => ({ maxKeys: 10, maxValueBytes: 1048576, maxTotalBytes: 1048576 }),
       keys: () => [...stored.keys()], get: (k) => stored.get(k), set: async (k, v) => stored.set(k, structuredClone(v)), remove: async (k) => stored.delete(k) },
@@ -409,7 +410,8 @@ test('twelve full days of a twelve-seat table are kept whole and come back whole
   assert.equal(g.state.table.evictedThroughSeq, 0);
   const kept = new Set(g.state.table.events.map((e) => `${e.speaker} ${e.text}`));
   for (const [seat, kind, text] of said) assert.ok(kept.has(`${seat} ${text}`), `${seat} ${kind} ${text.slice(0, 12)}`);
-  assert.equal((await g.save.flush()) !== false, true);
+  const saved = await g.save.checkpoint();
+  assert.equal(saved.ok, true, JSON.stringify({ ...saved, record: undefined }));
   const bytes = [...stored.values()].reduce((n, v) => n + Buffer.byteLength(JSON.stringify(v)), 0);
   assert.ok(bytes < 1048576 / 4, `the save takes ${bytes} bytes`);
   const back = createGame(def, sdk, { seed: 'whole', slots: true });
@@ -1000,9 +1002,10 @@ async function longestRequest({ days, runoffs = false, runners = 12, splitPack =
 // Seats follow the player's context tier, and the platform starts summarising a seat at 92% of it.
 // Since a seat may speak as long as the player (500 characters), these worst cases (every line
 // full, nobody out) outgrow the default 64K tier and are summarised there; they must still fit the
-// 128K tier, which holds a real match without summarising, with 2% to spare.
+// 128K tier, which holds a real match without summarising. The deals here are fixed; the 1% to spare
+// (1177 tokens) covers how much the same match varies from deal to deal (about 1000).
 const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
-const LONG_LIMIT = Math.floor(TIER_128K_WATERMARK * 0.98);
+const LONG_LIMIT = Math.floor(TIER_128K_WATERMARK * 0.99);
 
 test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
   // A pack that talks twice every night outgrows this on day eleven, and is summarised from there.

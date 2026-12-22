@@ -67,11 +67,11 @@ export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up
 // campaign: a campaign or sheriff-runoff speech by an AI seat. Every seat may run, so day 1 can hold
 // twelve of them on top of the day's round; the real ones measured on 2026-12-22 ran to 246.
 export const LIMITS = { speech: 500, campaign: 250, playerSpeech: 500, note: 300, reason: 200, say: 200 };
-// The table cuts any text or note past its limits (240 each by default) without an error, so they are raised to
-// the longest speech. It also drops its oldest events past its size without an error: the page shows
-// the whole match and the seats' stream is filled from these events, so the room is far more than
-// the longest match needs. Twelve full days of a twelve-seat table, every line at its limit, stay
-// inside it; saves are compressed, and a card has 1 MB for all of them.
+// The table cuts any text (240) or note (160) past its limit without an error, so both are raised to
+// the longest a seat may write. It also drops its oldest events past its size without an error: the
+// page shows the whole match and the seats' stream is filled from these events, so the room is more
+// than the longest match needs. Twelve full days of a twelve-seat table, every line at its limit,
+// stay inside it; saves are compressed, and a card has 1 MB for all of them.
 const TABLE_LIMITS = { maxEvents: 2000, maxStateBytes: 800000, maxTextChars: LIMITS.playerSpeech, maxThoughtChars: LIMITS.note };
 // A table keeps the limits it was made with, so a game saved before a change gets the current
 // ones before the next match starts and before the player speaks.
@@ -966,9 +966,9 @@ export function makeWolf(T) {
   const lobbyCtx = Object.fromEntries(lobbySeats.filter((id) => id !== LOBBY.human).map((id, i) => [id, AI_CONTEXTS[i]]));
 
   return {
-    // A new id, not a saveVersion bump: six-seat saves and their pending turns name steps that
-    // no longer exist, so they must stay invisible to this game rather than be migrated.
-    id: 'wolf-table',
+    // A new id, not a saveVersion bump: matches saved under 'wolf-table' and their pending turns
+    // name tools and steps that no longer exist, so this game must not read them. The page lists them.
+    id: 'wolf-table-2',
     saveVersion: 1,
     initial: (seed) => {
       const s = {
