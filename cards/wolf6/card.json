@@ -309,7 +309,7 @@
     },
     {
       "name": "wolf_speech",
-      "description": "Speak to the table, with the fields of table_speech. explode: true reveals you as a wolf and ends the day at once.",
+      "description": "Speak to the table, with the fields of table_speech. explode: true reveals you as a wolf and ends the day at once; leave it out otherwise.",
       "schema": {
         "type": "object",
         "additionalProperties": false,
@@ -319,7 +319,6 @@
           "claim",
           "check",
           "result",
-          "explode",
           "note"
         ],
         "properties": {
@@ -383,6 +382,104 @@
           },
           "explode": {
             "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "last_words_shot",
+      "description": "Your last words, with the fields of table_speech, and your shot. shoot: one of options, who goes out as soon as you have spoken, or none to hold the shot.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "speech",
+          "suspect",
+          "claim",
+          "check",
+          "result",
+          "shoot",
+          "note"
+        ],
+        "properties": {
+          "speech": {
+            "type": "string"
+          },
+          "suspect": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "enum": [
+              "seer",
+              "witch",
+              "hunter",
+              "guard",
+              "villager",
+              "none"
+            ]
+          },
+          "check": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "wolf",
+              "good",
+              "none"
+            ]
+          },
+          "shoot": {
+            "type": "string",
+            "enum": [
+              "seat_1",
+              "seat_2",
+              "seat_3",
+              "seat_4",
+              "seat_5",
+              "seat_6",
+              "seat_7",
+              "seat_8",
+              "seat_9",
+              "seat_10",
+              "seat_11",
+              "seat_12",
+              "none"
+            ]
           },
           "note": {
             "type": "string"

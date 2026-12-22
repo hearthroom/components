@@ -41,16 +41,16 @@ function play(g, stop, pick = () => ({})) {
   return g;
 }
 
-test('every tool holds only its step\'s fields and requires them all', () => {
+test('every tool holds only its step\'s fields and requires them all, but for blowing up', () => {
   const fields = Object.fromEntries(Object.entries(SEAT_TOOLS).map(([k, t]) => [k, Object.keys(t.schema.properties).sort().join()]));
   assert.deepEqual(fields, {
     night_guard: 'note,target', night_wolves: 'note,packChat,target', night_seer: 'note,target', night_witch: 'action,note,target',
     sheriff_run: 'campaign,note', sheriff_withdraw: 'campaign,note',
-    table_speech: 'check,claim,note,result,speech,suspect', wolf_speech: 'check,claim,explode,note,result,speech,suspect',
+    table_speech: 'check,claim,note,result,speech,suspect', wolf_speech: 'check,claim,explode,note,result,speech,suspect', last_words_shot: 'check,claim,note,result,shoot,speech,suspect',
     cast_vote: 'reason,target', pick_seat: 'note,target',
   });
   for (const [name, t] of Object.entries(SEAT_TOOLS)) {
-    assert.deepEqual([...t.schema.required].sort(), Object.keys(t.schema.properties).sort(), `${name} has no optional field`);
+    assert.deepEqual([...t.schema.required].sort(), Object.keys(t.schema.properties).filter((k) => k !== 'explode').sort(), name);
     assert.equal(t.schema.additionalProperties, false);
   }
   // A step with no way to pass has no word for it.
@@ -123,23 +123,23 @@ test('a wolf blows itself up through its own speech tool; no other seat, and no 
       const a = current(s);
       if (a.kind !== 'speak' || a.seat === s.human) return false;
       const wolf = isWolf(s.secret.roles[a.seat]) && s.phase === 'day' && a.why !== 'last';
-      assert.equal(toolFor(s), wolf ? 'wolf_speech' : 'table_speech');
+      assert.equal(toolFor(s), wolf ? 'wolf_speech' : a.why === 'last' && s.queue[0]?.why === 'shoot' ? 'last_words_shot' : 'table_speech');
       last ||= a.why === 'last';
       return false;
-    }, (s, a, name) => (name === 'wolf_speech' && s.day === 1 ? { speech: 'Enough.', explode: true } : name === 'cast_vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : {}));
+    }, (s, a, name) => (name === 'wolf_speech' && s.day === 1 ? { speech: 'Enough.', explode: true } : name === 'wolf_speech' ? { explode: undefined } : name === 'cast_vote' ? { target: s.step.cands.find((id) => id !== a.seat) ?? 'none' } : {}));
     blown ||= g.state.table.events.some((e) => /explode|blew|reveals/i.test(e.text ?? '') || e.kind === 'explode');
   }
   assert.ok(blown && last);
 });
 
-test('a hunter\'s shot, the badge handed on and the white wolf king\'s claw go through pick_seat', () => {
+test('the badge handed on and the white wolf king\'s claw go through pick_seat', () => {
   const done = new Set();
-  for (let n = 0; n < 40 && done.size < 3; n += 1) {
+  for (let n = 0; n < 40 && done.size < 2; n += 1) {
     const g = start(`pick-${n}`);
     for (let i = 0; i < 1500 && g.state.phase !== 'end'; i += 1) {
       const s = g.state; const a = current(s);
       if (a.seat === s.human) { humanStep(g); continue; }
-      if (a.kind === 'choose' && a.why !== 'direction') {
+      if (['badge', 'claw'].includes(a.why)) {
         const pick = chooseOptions(s, a.seat, a.why)[0];
         ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
         assert.equal(toolFor(g.state), 'pick_seat');
@@ -154,7 +154,60 @@ test('a hunter\'s shot, the badge handed on and the white wolf king\'s claw go t
         : name === 'cast_vote' ? { target: st.day > 1 && st.sheriff && st.step.cands.includes(st.sheriff) && st.sheriff !== seat.seat ? st.sheriff : st.step.cands.find((id) => id !== seat.seat) ?? 'none' } : {}));
     }
   }
-  assert.deepEqual([...done].sort(), ['badge', 'claw', 'shoot']);
+  assert.deepEqual([...done].sort(), ['badge', 'claw']);
+});
+
+test('an AI seat\'s shot never costs the table a turn of its own by day: it goes with the last words, or is settled in the night', () => {
+  const seen = { spoken: 0, night: 0, held: 0, poisoned: 0 };
+  for (let n = 0; n < 60; n += 1) {
+    const g = start(`shot-${n}`, 12, n % 2 ? 'advanced' : 'standard'); let due = null;
+    play(g, (s) => {
+      const a = current(s);
+      if (due) {
+        const line = s.table.events.find((e) => e.seq > due.seq && e.action?.kind === (due.target ? 'shot' : 'noshot') && e.action.meta.by === Number(due.seat.slice(5)));
+        if (s.phase === 'day' || line) {
+          assert.ok(line, 'the shot is told as soon as the words are out, or with the news at dawn');
+          const news = s.table.events.find((e) => e.seq > due.seq && e.action?.kind === 'dawn');
+          if (due.night) assert.ok(news && news.seq < line.seq);
+          if (due.target) assert.ok(s.out.includes(due.target)); else { assert.equal(line.channel, `private:${due.seat}`); seen.held += 1; }
+          due = null;
+        }
+      }
+      if (a.seat !== s.human && s.phase === 'day') assert.notEqual(a.why, 'shoot');
+      const words = a.kind === 'speak' && a.why === 'last' && a.seat !== s.human;
+      if (words && s.secret.roles[a.seat] === 'hunter' && s.secret.poisoned === a.seat && s.day === 1) { assert.equal(toolFor(s), 'table_speech'); seen.poisoned += 1; }
+      return false;
+    }, (s, a, name) => {
+      const since = s.table.nextSeq - 1;
+      if (name === 'last_words_shot' || a.why === 'shoot') {
+        const { options, outTonight } = nowOf(g, a.seat); const night = s.phase === 'night'; const target = n % 3 ? options[0] : 'none';
+        assert.ok(options.length && !options.includes(a.seat));
+        if (night) { assert.ok(s.day > 1 && outTonight.includes(a.seat) && !options.some((id) => outTonight.includes(id))); seen.night += 1; } else seen.spoken += 1;
+        // Nothing the page or another seat reads says that a shot is being asked for.
+        if (night) assert.deepEqual(def.project(s), def.project({ ...s, secret: { ...s.secret, shot: null } }));
+        due = { seat: a.seat, target: target === 'none' ? null : target, seq: since, night };
+        return night ? { target } : { speech: 'My last words.', shoot: target };
+      }
+      if (name === 'night_wolves' && s.day > 1) { const hunter = aliveIds(s).find((id) => s.secret.roles[id] === 'hunter'); return hunter && n % 4 < 2 ? { target: hunter } : {}; }
+      if (name === 'night_witch' && s.day === 1 && n % 4 === 3) { const hunter = aliveIds(s).find((id) => s.secret.roles[id] === 'hunter'); return hunter && hunter !== a.seat ? { action: 'poison', target: hunter } : {}; }
+      if (name === 'cast_vote') { const c = s.step.cands.filter((id) => id !== a.seat); return { target: c.find((id) => ['hunter', 'wolfking'].includes(s.secret.roles[id]) && n % 4 > 1) ?? c[0] ?? 'none' }; }
+      return {};
+    });
+    assert.equal(due, null, 'no shot is lost');
+  }
+  for (const [k, v] of Object.entries(seen)) assert.ok(v > 3, `${k} ${v}`);
+});
+
+test('a player who is the hunter still decides when the time comes, after the news or the last words', () => {
+  let night = 0; let day = 0;
+  for (let n = 0; n < 12; n += 1) {
+    play(start(`mine-${n}`, 12, 'standard', 'hunter'), (s) => {
+      const a = current(s); if (a.why !== 'shoot') return false;
+      assert.ok(a.seat === s.human && s.phase === 'day' && s.out.includes(s.human)); if (s.deaths.find((d) => d.seat === s.human).how === 'night') night += 1; else day += 1;
+      return false;
+    }, (s, a, name) => (name === 'night_wolves' && s.day > 1 && n % 2 && aliveIds(s).includes(s.human) ? { target: s.human } : name === 'cast_vote' ? { target: (n % 2 ? null : s.step.cands.find((id) => id === s.human)) ?? s.step.cands.find((id) => id !== a.seat) ?? 'none' } : {}));
+  }
+  assert.ok(night > 1 && day > 1, `${night} ${day}`);
 });
 
 test('a step that needs a seat never gets one picked for it: the answer is refused and names the seats it may pick', () => {
@@ -204,6 +257,7 @@ test('a seat is told its own role, pack and night moves every turn, and nothing 
       hidden.forEach((id, k) => { secret.roles[id] = dealt[(k + 1) % dealt.length]; });
       const swap = (id) => (id ? hidden[(hidden.indexOf(id) + 1) % hidden.length] : id);
       for (const x of secret.log) { if (role !== 'guard') x.guard = swap(x.guard); if (role !== 'witch') Object.assign(x, { poison: swap(x.poison), saved: !x.saved }); }
+      if (secret.shot && secret.shot.seat !== a.seat) secret.shot = null;
       if (role !== 'seer') for (const c of secret.checks) Object.assign(c, { target: swap(c.target), wolf: !c.wolf });
       if (role !== 'witch') secret.potions = { save: !secret.potions.save, poison: !secret.potions.poison };
       assert.deepEqual(varsOf(other, a.seat), { you, ...rest }, `${role} ${name}`);

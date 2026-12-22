@@ -450,7 +450,7 @@ export async function play(sdk, manifest) {
       const table = T.attachTable(s0().table);
       // Night steps carry no actor label: the bar must not say who acts in secret.
       const steps = batchSeats(a).map((seat) => ({ ...table.buildTurnStep(seat, { step: stepFor(s0(), seat) }),
-        actorLabel: a.kind === 'night' ? undefined : name(seat) }));
+        actorLabel: s0().phase === 'night' ? undefined : name(seat) }));
       await turnUx.execute(steps).catch((e) => console.warn('AI seat turn did not run', e?.message || e));
       return;
     }
@@ -516,7 +516,7 @@ export async function play(sdk, manifest) {
     if (!a || a.seat === ME()) return;
     const ok = (a.kind === 'night' && stage === 'night')
       || (a.kind === 'speak' && stage === 'day' && !queuedSpeech() && !(nextEntry() && !pendingSpeech()))
-      || (a.kind === 'choose' && stage === 'day' && caughtUp())
+      || (a.kind === 'choose' && (stage === 'night' ? s.phase === 'night' : stage === 'day' && caughtUp()))
       || (a.kind === 'vote' && stage === 'vote');
     if (!ok) return;
     busy = true;
