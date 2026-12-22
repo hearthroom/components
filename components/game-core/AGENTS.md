@@ -190,6 +190,12 @@ contexts declare history from the card stream remember through the platform.
   empty and the game's kept record is written again); startNew starts an empty
   stream; remove and overwrite unpin. A move the stream cannot make yet (BUSY)
   is kept in the slot and made before the next call.
+- After a move the platform lists only the calls on the line it moved to. hg-channel keeps
+  left, how far each seat's calls went at the game's last move, so a call up to there that is
+  no longer listed does not lock the game. A game that 1.6.0 left locked plays on after a
+  reload; one that was charged offers game.save.continueFromSave().
+- 1.6.0+newgame.1 is 1.6.0 with this one fix, for the public wolf6 card only. It has none of
+  1.6.1 to 1.9.0 and is not published to the component library; the library has the fix in 1.9.1.
 - A refused call with LIMIT_REACHED while the state feeds the stream has
   row.reason 'context_full': the seat's history no longer fits its model. This
   holds at plan, at run and at a confirmed run's own quote (run(plan,
