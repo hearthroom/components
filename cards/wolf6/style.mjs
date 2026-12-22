@@ -705,6 +705,12 @@ export default `
 .hr-card-wolf .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .hr-card-wolf .cand{height:clamp(76px,calc((100cqh - 200px - var(--k,0px))/4),180px)}
 }
+.hr-card-wolf #wf-top button.title{overflow:hidden}
+.hr-card-wolf #wf-top .title b,.hr-card-wolf #wf-top .title>span{max-width:100%}
+@container wf (max-width:430px){
+.hr-card-wolf:not(:lang(zh)) #wf-top button.title{padding:0}
+.hr-card-wolf:not(:lang(zh)) #wf-top .title b,.hr-card-wolf:not(:lang(zh)) #wf-top .title>span{font-size:13px;letter-spacing:-.03em}
+}
 @container wf (max-width:599px){
 .hr-card-wolf:is(:lang(en),:lang(ko)) .roles{flex-wrap:wrap}
 .hr-card-wolf:is(:lang(en),:lang(ko)) .rg{flex:var(--c) 0 auto}
