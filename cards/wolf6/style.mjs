@@ -395,7 +395,6 @@ export default `
 .hr-card-wolf .auto .vsb.calm{background:#5a6286}
 .hr-card-wolf #wf-top .phone{display:none!important}
 .hr-card-wolf #wf-stage .band{display:none}
-.hr-card-wolf #wf-sheet{display:none}
 .hr-card-wolf #wf-scene{display:block;position:relative;overflow:hidden;background:var(--bar);color:#fff}
 .hr-card-wolf #wf-scene .art{position:absolute;inset:0;background-size:cover;background-position:50% 0}
 .hr-card-wolf #wf-scene .cap{position:absolute;inset:auto 0 0;padding:90px 20px 20px;background:linear-gradient(transparent,#0a0c16f2 60%)}
@@ -578,7 +577,8 @@ export default `
 .hr-card-wolf .sv em.won{background:#14694f;color:#fff;box-shadow:none}
 .hr-card-wolf .sv.ask{background:var(--me);margin:0 -14px;padding-inline:14px}
 .hr-card-wolf .sv .q{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding-top:8px}
-.hr-card-wolf .sv .q p{grid-column:1/-1;font-weight:700}
+.hr-card-wolf .sv .q p,.hr-card-wolf .sv .q .all{grid-column:1/-1}
+.hr-card-wolf .sv .q p{font-weight:700}
 .hr-card-wolf .hs:has(>.hr:not(.l):not([hidden])) .chips{margin-right:48px}
 .hr-card-wolf .sn.now.dead b{color:#1c140e}
 .hr-card-wolf #wf-pad{grid-area:pad;background:var(--foot);border-top:1px solid var(--line);padding:3px 8px;position:relative}
@@ -615,6 +615,10 @@ export default `
 .hr-card-wolf.kb #wf-kbl.bad b{overflow:hidden;text-overflow:ellipsis}
 .hr-card-wolf.kb .speech{line-height:1.6;padding-top:6px}
 .hr-card-wolf.kb.turn #wf-pad{padding-top:5px;box-shadow:inset 0 3px 0 var(--go)}
+/* The pages with no side column (before the deal, the end) open their panels over the page, as a column that stays readable. */
+@container wf (min-width:600px){
+.hr-card-wolf #wf-sheet{padding-inline:max(0px,calc((100% - 760px)/2))}
+}
 @container wf (min-width:600px) and (min-height:450px){
 .hr-card-wolf #wf-pad{padding:8px 32px}
 .hr-card-wolf .pr{grid-template-columns:minmax(0,1fr) 84px;gap:10px;max-width:820px;margin:0 auto}

@@ -279,3 +279,22 @@ test('the lit tab is the panel shown, and Seats opens a seat even while the tabl
   });
   assert.ok(seen, 'the match reached a page where the table comes up by itself');
 });
+
+test('old saves can go in one step: asked once, and what the deal waits for is said', () => {
+  for (const lang of LANGS) firstPage(lang, (m) => {
+    const page = (rows, sheet) => { m.ui.slots = { ...m.ui.slots, used: 10, total: 10, rows }; return V.panelOf(m, { k: 'saves', del: true, ...sheet }); };
+    const old = [{ key: 'legacy', legacy: true, takes: 7 }, { key: 'hg-s0', old: true }], fill = (k) => TEXT[lang][k].replace('{n}', 8);
+    assert.ok(page(old, { deal: true }).includes(fill('saves.oldFull')), lang);
+    assert.ok(page(old, {}).includes(fill('saves.oldSome')), lang);
+    assert.ok(!page(old, { deal: true }).includes('data-a="svold"'), 'nothing is deleted by the first tap');
+    const sure = page(old, { deal: true, ask: 'old' });
+    assert.ok(sure.includes('data-a="svold"') && sure.includes(TEXT[lang]['saves.oldYesDeal']) && sure.includes(TEXT[lang]['saves.oldAsk']), lang);
+    assert.ok(!page([], {}).includes(TEXT[lang]['saves.oldAll']), lang);
+    sound(sure, `${lang} old saves`);
+  });
+});
+
+test('no layout hides the panel sheet: the pages with no side column have nowhere else to show one', () => {
+  const css = readFileSync(new URL('../cards/wolf6/style.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /#wf-sheet\{[^}]*display:none/);
+});

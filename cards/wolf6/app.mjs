@@ -288,7 +288,7 @@ export async function play(sdk, manifest) {
     if (unlinked) { toast(w('setup.unlinked')); return; }
     // Every slot taken (older versions' saves count too): deleting one comes first.
     const rows = slotRows(), usage = slotUsage(), own = rows.find((x) => x.current);
-    if (!own && usage.used >= usage.total) { savesNote = w('saves.fullFirst'); openSheet({ k: 'saves', del: true }); return; }
+    if (!own && usage.used >= usage.total) { const old = rows.some(isOld); savesNote = old ? '' : w('saves.fullFirst'); openSheet({ k: 'saves', del: true, deal: old }); return; }
     enterFull();
     store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' });
     const { players, level, prefer } = ui.setup;
@@ -480,7 +480,8 @@ export async function play(sdk, manifest) {
   }
 
   // ---- saves
-  const slotUsage = () => { const u = game.slots?.usage(); return { used: u?.usedKeys ?? 0, total: u?.totalKeys ?? MAX_SLOTS }; };
+  const slotUsage = () => { const u = game.slots?.usage(); return { used: u?.usedKeys ?? 0, total: Math.max(u?.totalKeys ?? MAX_SLOTS, u?.usedKeys ?? 0) }; }; // 1.x saves may use more than the eight this version takes
+  const isOld = (x) => Boolean(x.old || x.legacy);
   // The 1.x save is one row but several slots: said, or four rows would read as "8 / 8 full".
   const slotRows = () => {
     const rows = [...(game.slots?.list() ?? []), ...oldSaves(sdk.save, def.id)], others = rows.filter((x) => !x.legacy).length;
@@ -529,6 +530,21 @@ export async function play(sdk, manifest) {
       if (full || (low && !room.low)) { ui.sheet = null; } else ui.sheet = { k: 'saves', del: true };
     } catch (e) { console.warn('The save was not deleted', e?.code || e?.message || e); savesNote = w('saves.failed'); }
     savesBusy = false; mark();
+  }
+  // Every save this version cannot play, in one go; asked for by a deal, the deal goes on after it.
+  async function deleteOld(thenDeal) {
+    const full = saveFull(), low = roomLow(), rows = slotRows().filter(isOld);
+    if (savesBusy || !rows.length) return;
+    savesBusy = true; freedRetry = false; savesNote = w('saves.working'); mark();
+    let done = false;
+    try {
+      for (const row of rows) await (row.old ? sdk.save.remove(row.key) : game.slots.remove(row.key));
+      done = true; savesNote = '';
+    } catch (e) { console.warn('Some old saves were not deleted', e?.code || e?.message || e); savesNote = w('saves.oldFailed'); }
+    savesBusy = false; checkRoom();
+    if (done) { toast(w('saves.oldGone')); freed(); ui.sheet = full || (low && !room.low) ? null : { k: 'saves', del: slotRows().length > 0 }; }
+    if (done && thenDeal && s0().phase === 'lobby') { ui.sheet = null; deal(); }
+    mark();
   }
   // A turn stopped because the saves were full goes on by itself, once for each save deleted. The
   // component offers no Retry for a full store, since only the page knows room was made.
@@ -792,7 +808,7 @@ export async function play(sdk, manifest) {
     model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
     leave() { exit.click(); },
     fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
-    svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); },
+    svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); }, svold() { void deleteOld(Boolean(ui.sheet?.deal)); },
     svcopy() { void onSaves(async () => { await game.slots.saveAs(); }, w('saves.copied')); },
     // Midway the match is kept as a save first, so a new one never costs the player the old one.
     svnew(d) {
