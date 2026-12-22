@@ -384,7 +384,10 @@ test('eleven AI contexts, one shared preset, all answering with the rules\' tool
   for (const id of AI_CONTEXTS) {
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url)));
     assert.equal(decl.id, id);
-    assert.deepEqual(decl.history, { from: 'channel', select: { audience: ['public', id] }, render: '{{text}}' });
+    // Which kinds, and that only private notes are left out, is checked with the kinds a match writes.
+    const { kinds, ...select } = decl.history.select;
+    assert.ok(Array.isArray(kinds));
+    assert.deepEqual({ ...decl.history, select }, { from: 'channel', select: { audience: ['public', id] }, render: '{{text}}' });
     // A seat's context size is the tier the player picks for it, as in the main chat.
     assert.equal(decl.contextBudget, undefined);
     assert.equal(decl.stream, false);
@@ -742,6 +745,29 @@ test('synthetic SDK failure switch: seat A fails -> switch model on that seat on
   assert.ok(autoPass, 'skipped seat records an explicit auto fallback event');
 });
 
+test('every kind of event but a private note reaches the seats: the context lists the kinds it takes', () => {
+  const written = new Set();
+  for (const [players, level] of [[6, 'easy'], [9, 'standard'], [12, 'standard'], [12, 'advanced']]) {
+    for (const prefer of ['villager', 'wolf']) {
+      const g = fresh(`kinds-${players}-${level}-${prefer}`);
+      deal(g, players, level, prefer);
+      let seen = 0;
+      run(g, (s) => {
+        for (const e of s.table.events) if (e.seq > seen) { written.add(e.kind); seen = e.seq; }
+        return s.phase === 'end';
+      });
+    }
+  }
+  // The ones a match played by the rule book does not write: the player's signal to the pack,
+  // the pack's talk and a seat's note need a player or a model.
+  for (const kind of ['signal', 'chat', 'thought']) written.add(kind);
+  assert.ok(written.has('speech') && written.has('pass') && written.has('vote') && written.has('brief') && written.has('pick'), [...written].join());
+  for (const id of AI_CONTEXTS) {
+    const { select } = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url), 'utf8')).history;
+    assert.deepEqual([...select.kinds, 'thought'].sort(), [...written].sort(), id);
+  }
+});
+
 test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
   // game-core allows 30 AI calls a minute; a clock that moves 2.1 s on every read keeps the
   // ~340 calls of this match from waiting out real minutes.
@@ -750,7 +776,10 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
   Date.now = () => (clock += 2100);
   try {
   // Every line as long as allowed, nobody voted out, and the wolves always bite the seat the
-  // guard covered, so nobody dies at night either: the longest record a table can build.
+  // guard covered, so nobody dies at night either. The seed is fixed because the deal decides how
+  // many seats run for sheriff, and so how many speeches day 1 has: with this one every seat that
+  // can run does (the seer, one wolf, the six other good AI seats, and the player).
+  const SEED = 'long-1319';
   const cjk = (n, k) => Array.from({ length: n }, (_, i) => '月夜狼人預言女巫守衛獵人村民投票發言懷疑查殺金水'[(i * 7 + k) % 24]).join('');
   const stored = new Map();
   const g0 = {};
@@ -788,14 +817,17 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
   const sdk = withChannel(base, { contexts, overhead });
   const host = sdk.channelHost;
   // The stream follows the save slots, so the game runs with slots as the card does.
-  const g = createGame(makeWolf(T), sdk, { seed: 'long-stream', slots: true });
+  const g = createGame(makeWolf(T), sdk, { seed: SEED, slots: true });
   g0.g = g;
   await g.save.restore();
-  assert.equal(g.save.startNew(), true);
+  assert.equal(g.save.startNew(SEED), true);
   ok(g.dispatch('deal', { players: 12, level: 'advanced', prefer: 'villager', lang: 'zh-Hant' }));
   const peak = new Map();
+  const lastNote = new Map();
+  let runners = 0;
   for (let i = 0; i < 4000 && g.state.phase !== 'end' && g.state.day <= 12; i++) {
     const a = current(g.state);
+    runners = Math.max(runners, g.state.campaign?.cands.length ?? 0);
     if (a.seat === human(g)) { humanStep(g, { run: true, text: cjk(LIMITS.playerSpeech, i) }); continue; }
     ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
     const r = await g.turn.run([T.attachTable(g.state.table).buildTurnStep(a.seat, { step: `${a.kind}_${g.state.ctx[a.seat]}` })]);
@@ -806,18 +838,26 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
     assert.ok(heard.includes(`"seatId":"${a.seat}"`), `${a.seat} is on the stream and has its brief`);
     assert.ok(!/ undefined /.test(heard), 'every line names who acted');
     if (!isWolf(roles(g)[a.seat])) assert.ok(!heard.includes('[wolves]'), `${a.seat} hears no pack talk`);
+    // A seat's notes are in its own earlier moves; the stream must not send them a second time.
+    if (lastNote.has(a.seat)) assert.ok(run.history.some((h) => h.role === 'assistant' && h.content.includes(lastNote.get(a.seat))), `${a.seat} still reads its last note`);
+    assert.ok(!/ thought(:| ->)/.test(heard), `${a.seat} reads each note once`);
+    const note = g.state.table.events.findLast((e) => e.kind === 'thought' && e.speaker === a.seat)?.text;
+    if (note) lastNote.set(a.seat, note.slice(0, 100));
     assert.ok(!/\[private:seat_\d+\]/.test(heard.replaceAll(`[private:${a.seat}]`, '')), `${a.seat} hears no other seat's private line`);
   }
   assert.ok(g.state.day > 12, `the match reached day 13 (day ${g.state.day}, ${g.state.phase})`);
   assert.equal(aliveIds(g.state).length, 12, 'nobody went out');
+  assert.equal(runners, 9, 'as many seats ran for sheriff as a deal allows');
   assert.equal(host.stats.refused + host.stats.refusedQuotes, 0);
   const top = Math.max(...peak.values());
   // Seats follow the player's context tier, and the platform starts summarising a seat at 92%
   // of it. Since a seat may speak as long as the player (500 characters), this worst case
   // (every line full, twelve days, nobody out) outgrows the default 64K tier and is summarised
-  // there; it must still fit the 128K tier, which holds a real match without summarising.
+  // there; it must still fit the 128K tier, which holds a real match without summarising, with 2%
+  // to spare.
   const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
-  assert.ok(top <= TIER_128K_WATERMARK, `largest request ${top} tokens`);
+  const LIMIT = Math.floor(TIER_128K_WATERMARK * 0.98);
+  assert.ok(top <= LIMIT, `largest request ${top} tokens, over ${LIMIT}`);
   console.log(`longest seat request after twelve days: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
   } finally { Date.now = realNow; }
 });
