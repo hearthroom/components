@@ -33,6 +33,8 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     assert.deepEqual(readdirSync(join(out, 'contexts')).sort(), ['fixture.json', 'fixture.preset.json']);
     assert.ok(existsSync(join(out, 'welcome.md')) && existsSync(join(out, 'README.md')) && !existsSync(join(out, 'definition.md')));
 
+    // A launch rule may hold 512 KB. Written as \u escapes, a Chinese character takes twice its bytes.
+    assert.match(JSON.stringify(read(join(out, 'rules.json'))), /狼人殺 인랑/, 'text is kept as UTF-8');
     const manifest = read(join(out, 'assets/manifest.json'));
     const scripts = engine === 'phaser' ? ['engine/adapter', 'engine/phaser'] : ['engine/three'];
     const boot = Object.entries(manifest.assets).filter(([, a]) => a.group === 'boot').map(([k]) => k);

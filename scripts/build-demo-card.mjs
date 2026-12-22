@@ -268,7 +268,7 @@ const source = (await readFile(at(CARD, 'launch.mjs'), 'utf8'))
   .replace(/\/\*hr:manifest\*\/[\s\S]*?\/\*\/hr:manifest\*\//, () => JSON.stringify(PLACEHOLDER.manifest))
   .replace(/\/\*hr:engine\*\/[\s\S]*?\/\*\/hr:engine\*\//, () => JSON.stringify(PLACEHOLDER.engine));
 const bundled = await build({ stdin: { contents: source, resolveDir: at(CARD), sourcefile: 'launch.mjs', loader: 'js' },
-  bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', legalComments: 'inline', logLevel: 'error' });
+  bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', charset: 'utf8', legalComments: 'inline', logLevel: 'error' });
 let launch = bundled.outputFiles[0].text;
 for (const [name, value] of [['manifest', bootManifest], ['engine', opts.engine]]) {
   const token = JSON.stringify(PLACEHOLDER[name]);
