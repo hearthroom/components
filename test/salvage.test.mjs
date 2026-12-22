@@ -336,7 +336,9 @@ test('reopening a paid question reads only local progress until the player check
 
 test('a missing receipt ends the attempt without a new call and requires fresh confirmation', async () => {
   const { cashier, recoverQuestion } = await import('../cards/salvage/payment.mjs');
-  const { reopen, input, keys } = await interruptedQuestion();
+  const { reopen, input, keys, sdk } = await interruptedQuestion();
+  // Nothing arrived, so the batch charged nothing.
+  sdk.batch.close = async () => ({ settled: true, charged: 0 });
   const next = await reopen();
   assert.equal(next.turn.pending().state, 'in-flight');
   const result = await recoverQuestion(next, { manual: true });
@@ -354,6 +356,21 @@ test('a missing receipt ends the attempt without a new call and requires fresh c
   assert.equal((await cash.buy(quote)).rows.at(-1).status, 'applied');
   assert.equal(keys.length, 3);
   assert.notEqual(keys[0], keys[2]);
+});
+
+test('a charged question whose receipt is gone shows the charge before it can be asked again', async () => {
+  const { recoverQuestion, recoveryAction } = await import('../cards/salvage/payment.mjs');
+  const { reopen, input, keys } = await interruptedQuestion();
+  const next = await reopen();
+  const result = await recoverQuestion(next, { manual: true });
+  const row = result.rows.at(-1);
+  assert.deepEqual([row.status, row.error, row.charged, row.settled], ['failed', 'discarded', 14, true]);
+  assert.equal(result.charged, 14);
+  assert.equal(recoveryAction(row, next.locked), null);
+  assert.equal(keys.length, 2);
+  assert.equal(next.turn.pending(), null);
+  assert.equal(next.state.phase, 'ask');
+  assert.equal(next.state.bag[0], input.evidence);
 });
 
 for (const remaining of ['older', 'newer']) {
