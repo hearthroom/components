@@ -184,7 +184,10 @@ export const TOOLS = {
   move: {
     description: 'Your answer to this turn. kind is the turn\'s task. night: action is guard (guard), kill (wolves), save, poison or pass (witch), check (seer); target is a seat or none; say is a line to your packmates (wolves only). speak: speech goes to the table; suspect is the seat you point at, or none; claim is the role your speech openly claims, true or not, or none; check and result are the seat and outcome your speech announces as a seer check, or none; explode true reveals you as a wolf and ends the day at once (wolves only). vote: target is one of candidates, or none to abstain; reason is private. choose: target is the seat for why (shoot, badge, claw), or none. note is always private.',
     schema: {
-      type: 'object', additionalProperties: false, required: ['kind', 'note'],
+      // kind and action are left out by some models, and the platform refuses an answer short of a
+      // required field before the card sees it. The table knows the step, so move reads it as that
+      // step's and asks again for what it cannot know.
+      type: 'object', additionalProperties: false, required: ['note'],
       properties: {
         kind: { enum: ['night', 'speak', 'vote', 'choose'] },
         action: { enum: ['guard', 'kill', 'save', 'poison', 'check', 'pass'] }, target: seatList, say: { type: 'string' },

@@ -629,6 +629,40 @@ test('a night answer may leave the action out when the role has only one; the wi
   assert.deepEqual(Object.keys(seen).sort(), ['guard', 'seer', 'witch', 'wolves']);
 });
 
+// The platform checks an answer against the declared schema before the card sees it, and refuses
+// it with nothing in hand. The table knows which step is up, so an answer that leaves kind out
+// must pass there and be read as that step's.
+test('an answer without kind is declared valid and is read as the step that is up', () => {
+  const required = JSON.parse(JSON.stringify(TOOLS.move.schema)).required;
+  assert.deepEqual(required, ['note']);
+  const g = fresh('no-kind');
+  deal(g, 12, 'advanced', 'villager');
+  const up = (is) => { run(g, (s) => is(s) && current(s).seat !== s.human); const { seat } = current(g.state); ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' })); return seat; };
+  const move = (args) => g.dispatch('move', args, { source: 'model' });
+  const prey = () => aliveIds(g.state).find((id) => !isWolf(g.state.secret.roles[id]) && id !== g.state.human);
+
+  const wolf = up((s) => s.phase === 'night' && s.night.step === 'wolves');
+  // A missing target is still asked for: the card never picks one.
+  assert.match(move({ note: '' }).error, /task is night: call move again with kind "night" and target/);
+  const target = prey();
+  ok(move({ target, note: '' }));
+  assert.equal(g.state.table.events.filter((e) => e.kind === 'pick' && e.speaker === wolf).at(-1).action.target, target);
+
+  up((s) => s.phase === 'night' && s.night.step === 'witch');
+  // Three things a witch can do: without the action the card asks, it does not guess.
+  assert.match(move({ target: 'none', note: '' }).error, /and action/);
+  ok(move({ action: 'pass', target: 'none', note: '' }));
+
+  const speaker = up((s) => s.phase === 'day' && s.step?.kind === 'speak');
+  assert.match(move({ note: '' }).error, /task is speak: .* and speech/);
+  ok(move({ speech: '我先聽八號怎麼說。', note: '' }));
+  assert.equal(g.state.table.events.filter((e) => e.kind === 'speech' && e.speaker === speaker).at(-1).text, '我先聽八號怎麼說。');
+
+  up((s) => s.step?.kind === 'vote');
+  assert.match(move({ note: '' }).error, /task is vote: .* and target/);
+  ok(move({ target: 'none', note: '' }));
+});
+
 test('fallback speak_auto marks pass events as auto while a silent model speech does not', () => {
   const g = fresh('pass-auto');
   deal(g, 6, 'easy', 'villager');
