@@ -225,6 +225,39 @@ test('a poisoning reads as a night death in public, and a hunter attacked and po
   }
 });
 
+test('a hunter or wolfking who does not shoot is told so alone: no public line, no seat in the count, nothing in another seat\'s record', () => {
+  let held = 0;
+  for (let i = 0; i < 8; i++) {
+    const g = fresh(`held-${i}`);
+    deal(g, 9, 'advanced');
+    let asked = null;
+    run(g, (s) => {
+      if (current(s)?.why === 'shoot' && current(s).seat !== s.human) asked = current(s).seat;
+      return s.phase === 'end' || (asked && s.step?.why !== 'shoot');
+    }, undefined, (s, a) => (a.why === 'shoot' ? { name: 'move', args: { kind: 'choose', target: 'none', note: '' } } : null));
+    if (!asked) continue;
+    held++;
+    const s = g.state;
+    const told = s.table.events.filter((e) => e.action?.kind === 'noshot');
+    assert.deepEqual(told.map((e) => e.channel), ['private:' + asked]);
+    assert.ok(!JSON.stringify(def.project(s)).includes('noshot') && !/not shoot/.test(JSON.stringify(def.project(s))));
+    if (s.phase !== 'end') assert.ok(!(countOf(s).shown ?? '').includes(asked), 'its role stays unknown');
+  }
+  assert.ok(held >= 3, `${held} matches had a seat hold its shot`);
+});
+
+test('a match saved when the table still said who did not shoot keeps what it said', () => {
+  const g = fresh('old-noshot');
+  deal(g, 9, 'advanced');
+  const s = structuredClone(g.state);
+  const hunter = s.seats.find((id) => s.secret.roles[id] === 'hunter');
+  s.out.push(hunter);
+  s.deaths.push({ seat: hunter, day: 1, how: 'vote' });
+  assert.equal(countOf(s).shown, undefined);
+  s.table.events.push({ ...s.table.events[0], seq: s.table.nextSeq, channel: 'public', kind: 'intel', action: { kind: 'noshot', meta: { by: ALL_SEATS.indexOf(hunter) + 1 } } });
+  assert.match(countOf(s).shown, new RegExp(`${hunter} is the hunter`));
+});
+
 test('a hunter killed into a losing position still takes the shot before the win is judged', () => {
   const g = fresh('last-shot');
   deal(g, 6, 'standard', 'hunter');
@@ -318,7 +351,7 @@ test('every AI step is isolated and has no automatic fallback; a rule-book move 
     const decl = JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${step.context}.json`, import.meta.url), 'utf8'));
     T.assertContextConfig(decl, step);
     assert.equal(step.tableInput, 'channel');
-    assert.ok(/^(night|speak|vote|choose)_ai_(\d+)$/.test(name));
+    assert.ok(/^(night|speak|vote|choose|run)_ai_(\d+)$/.test(name));
   }
   const g = fresh('cursor');
   deal(g, 6, 'easy', 'villager');
@@ -445,7 +478,7 @@ test('a speaking seat is told this round\'s order: its place, who already spoke 
 
 test('every turn carries the board in plain words: how it is won, what was dealt, how many live', () => {
   for (const n of Object.keys(BOARDS).map(Number)) for (const level of levelsFor(n)) {
-    const { win, dealt } = countOf({ n, level, seats: ALL_SEATS.slice(0, n), out: [], deaths: [], queue: [], secret: { roles: {}, log: [] } });
+    const { win, dealt } = countOf({ n, level, seats: ALL_SEATS.slice(0, n), out: [], deaths: [], queue: [], table: { events: [] }, secret: { roles: {} } });
     const board = boardOf(n, level);
     const wolves = (board.wolf ?? 0) + (board.wolfking ?? 0) + (board.whitewolf ?? 0);
     const gods = GODS.filter((r) => board[r]);
@@ -479,7 +512,7 @@ test('the count says nothing a seat could not know: hidden roles can change plac
       for (const e of s.table.events) if (e.seq > events) {
         events = e.seq;
         if (e.action?.kind === 'explode') seen.add(e.action.target);
-        if (e.action?.kind === 'shot' || e.action?.kind === 'noshot') seen.add(ALL_SEATS[e.action.meta.by - 1]);
+        if (e.action?.kind === 'shot') seen.add(ALL_SEATS[e.action.meta.by - 1]);
       }
       if (s.phase !== 'day' && s.phase !== 'night') return false;
       const count = countOf(s);
@@ -497,7 +530,7 @@ test('the count says nothing a seat could not know: hidden roles can change plac
     });
     shown += seen.size;
   }
-  assert.ok(shown >= 5, `the matches showed ${shown} seats`);
+  assert.ok(shown >= 4, `the matches showed ${shown} seats`);
 });
 
 test('a persona sets only how a seat sounds, never what it notices, trusts or votes', () => {
@@ -856,7 +889,9 @@ test('every kind of event but a private note reaches the seats: the context list
 
 // Plays a twelve-seat match of `days` days on the card stream and returns the largest request a seat
 // was sent. runoffs: every day two seats tie, speak again, and tie again, so nobody goes out.
-async function longestRequest({ days, runoffs = false }) {
+// runners: how many seats run for sheriff, all staying in the race. Twelve is the most speeches; with
+// ten the two seats left to vote split, so two candidates speak and are voted on again.
+async function longestRequest({ days, runoffs = false, runners = 12, splitPack = false }) {
   // game-core allows 30 AI calls a minute; a clock that moves 2.1 s on every read keeps the
   // ~340 calls of this match from waiting out real minutes.
   const realNow = Date.now;
@@ -864,13 +899,12 @@ async function longestRequest({ days, runoffs = false }) {
   Date.now = () => (clock += 2100);
   try {
   // Every line as long as allowed, nobody voted out, and the wolves always bite the seat the
-  // guard covered, so nobody dies at night either. The seed is fixed because the deal decides how
-  // many seats run for sheriff, and so how many speeches day 1 has: with this one every seat that
-  // can run does (the seer, one wolf, the six other good AI seats, and the player).
+  // guard covered, so nobody dies at night either.
   const SEED = 'long-1319';
   const cjk = (n, k) => Array.from({ length: n }, (_, i) => '月夜狼人預言女巫守衛獵人村民投票發言懷疑查殺金水'[(i * 7 + k) % 24]).join('');
   const tieVote = (s, me) => {
     const { why, cands, order } = s.step;
+    if (why === 'sheriff' || why === 'sheriffpk') return cands[order.indexOf(me) % cands.length];
     if (why !== 'day' && why !== 'pk') return 'none';
     const pair = why === 'pk' ? cands : cands.filter((x) => x !== s.human).slice(0, 2);
     const voters = order.filter((x) => x !== s.human && !pair.includes(x));
@@ -897,10 +931,14 @@ async function longestRequest({ days, runoffs = false }) {
           const pick = aliveIds(s).find((x) => !isWolf(s.secret.roles[x]) && x !== s.secret.lastGuard);
           args = { action: 'guard', target: pick, say: '', note: cjk(LIMITS.note, k) };
         } else if (taskOf(vars) === 'night' && s.night.step === 'wolves') {
-          args = { action: 'kill', target: s.secret.guarded ?? args.target, say: cjk(LIMITS.say, k), note: cjk(LIMITS.note, k) };
+          // The pack is split every night, so it talks twice: the first wolf stands alone, the rest win.
+          const alone = splitPack && !Object.keys(s.secret.picks).length;
+          const other = aliveIds(s).find((x) => !isWolf(s.secret.roles[x]) && x !== s.secret.guarded);
+          args = { action: 'kill', target: alone ? other : s.secret.guarded ?? args.target, say: cjk(LIMITS.say, k), note: cjk(LIMITS.note, k) };
         } else if (taskOf(vars) === 'night') args = { ...args, note: cjk(LIMITS.note, k) };
-        else if (taskOf(vars) === 'speak') args = { ...args, speech: cjk(LIMITS.speech, k), note: cjk(LIMITS.note, k) };
-        else if (taskOf(vars) === 'vote') args = { target: runoffs ? tieVote(s, me) : 'none', reason: cjk(LIMITS.reason, k) };
+        else if (taskOf(vars) === 'speak') args = { ...args, speech: cjk(s.step.why === 'campaign' || s.step.why === 'sheriffpk' ? LIMITS.campaign : LIMITS.speech, k), note: cjk(LIMITS.note, k) };
+        else if (taskOf(vars) === 'run') args = { campaign: s.step.why === 'withdraw' || s.step.order.indexOf(me) < runners ? (s.step.why === 'run' ? 'run' : 'stay') : 'stay', note: cjk(LIMITS.note, k) };
+        else if (taskOf(vars) === 'vote') args = { target: runoffs || s.step.why.startsWith('sheriff') ? tieVote(s, me) : 'none', reason: cjk(LIMITS.reason, k) };
         return { status: 'complete', settled: true, charged: 1, toolCall: { valid: true, name: o.tool, args: { kind: taskOf(vars), note: '', ...args } } };
       },
     },
@@ -920,12 +958,14 @@ async function longestRequest({ days, runoffs = false }) {
   ok(g.dispatch('deal', { players: 12, level: 'advanced', prefer: 'villager', lang: 'zh-Hant' }));
   const peak = new Map();
   const lastNote = new Map();
-  let runners = 0;
+  let ran = 0;
+  let sheriffRunoff = false;
   const runoffDays = new Set();
   for (let i = 0; i < 4000 && g.state.phase !== 'end' && g.state.day <= days; i++) {
     const a = current(g.state);
     if (a.why === 'pk') runoffDays.add(g.state.day);
-    runners = Math.max(runners, g.state.campaign?.cands.length ?? 0);
+    if (a.why === 'sheriffpk') sheriffRunoff = true;
+    ran = Math.max(ran, g.state.campaign?.cands.length ?? 0);
     if (a.seat === human(g)) { humanStep(g, { run: true, text: cjk(LIMITS.playerSpeech, i) }); continue; }
     ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
     const r = await g.turn.run([T.attachTable(g.state.table).buildTurnStep(a.seat, { step: `${a.kind}_${g.state.ctx[a.seat]}` })]);
@@ -946,7 +986,8 @@ async function longestRequest({ days, runoffs = false }) {
   assert.ok(g.state.day > days, `the match went past day ${days} (day ${g.state.day}, ${g.state.phase})`);
   assert.equal(runoffDays.size, runoffs ? days : 0);
   assert.equal(aliveIds(g.state).length, 12, 'nobody went out');
-  assert.equal(runners, 9, 'as many seats ran for sheriff as a deal allows');
+  assert.equal(ran, runners);
+  assert.equal(sheriffRunoff, runners === 10);
   assert.equal(host.stats.refused + host.stats.refusedQuotes, 0);
   return Math.max(...peak.values());
   } finally { Date.now = realNow; }
@@ -960,14 +1001,17 @@ const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
 const LONG_LIMIT = Math.floor(TIER_128K_WATERMARK * 0.98);
 
 test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
-  const top = await longestRequest({ days: 12 });
-  assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
-  console.log(`longest seat request after twelve days: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
+  // A pack that talks twice every night outgrows this on day eleven, and is summarised from there.
+  for (const [days, runners, splitPack] of [[12, 12, false], [12, 10, false], [10, 10, true]]) {
+    const top = await longestRequest({ days, runners, splitPack });
+    console.log(`longest seat request after ${days} days, ${runners} running for sheriff${splitPack ? ', the pack split every night' : ''}: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
+    assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
+  }
 });
 
 test('nine days with a runoff every day fit too', async () => {
   // Two more speeches and a second vote a day. Past day ten such a match is summarised.
-  const top = await longestRequest({ days: 9, runoffs: true });
+  const top = await longestRequest({ days: 9, runoffs: true, runners: 10 });
   assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
   console.log(`longest seat request after nine days of runoffs: ${top} tokens`);
 });
@@ -1019,9 +1063,9 @@ test('a seat whose answer is sent again is told what this task\'s move needs, an
   const rejected = repairLine('night', { code: 'command_rejected', detail: 'This turn\'s task is night: call move again with kind "night" and action.' });
   assert.match(rejected, /^The last move was not accepted: This turn's task is night/);
   assert.match(rejected, /call move once, with kind "night", action/);
-  for (const task of ['night', 'speak', 'vote', 'choose']) assert.match(repairLine(task, {}), new RegExp(`kind "${task}"`));
+  for (const task of ['night', 'speak', 'vote', 'choose', 'run']) assert.match(repairLine(task, {}), new RegExp(`kind "${task}"`));
   const moves = Object.entries(def.steps).filter(([, step]) => step.tool === 'move');
-  assert.equal(moves.length, 44);
+  assert.equal(moves.length, 55);
   for (const [name, step] of moves) assert.equal(step.repairHint(def.initial, {}, { code: 'tool_missing' }), repairLine(name.split('_')[0], { code: 'tool_missing' }), name);
 });
 
