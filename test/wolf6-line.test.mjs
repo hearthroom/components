@@ -46,3 +46,10 @@ test('the question takes the place of the error and names no seat or number', ()
 test('every language has the question', () => {
   for (const [lang, t] of Object.entries(TEXT)) for (const k of ['line.title', 'line.body', 'line.all', 'line.one', 'line.some']) assert.ok(t[k], `${lang} ${k}`);
 });
+
+test('the switched notice goes once another seat is answering', () => {
+  const at = (seat, x = {}) => statusOf({ turn: { status: 'running' }, seat, switched: 1, waited: 3, ...x }, w)?.title ?? '';
+  assert.match(at(1), /1號已換模型/);
+  assert.doesNotMatch(at(2), /已換模型/);
+  assert.match(at(0, { night: true }), /^已換模型/);
+});

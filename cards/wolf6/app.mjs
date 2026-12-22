@@ -631,7 +631,7 @@ export async function play(sdk, manifest) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = WHY.includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking, checked, reconnect, line: Boolean(line), switched: Boolean(switched), resume: resumed }, w);
+      checking, checked, reconnect, line: Boolean(line), switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.

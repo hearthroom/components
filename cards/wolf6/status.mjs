@@ -75,7 +75,8 @@ export function statusOf(x, w) {
   }
   if (x.idle > 60) return row({ title: w('status.stuck.title'), body: w('status.stuck.body'), code: 'WF-STALLED' });
   if (x.reconnect) return row({ info: true, title: w('status.reconnect.title'), body: w('status.reconnect.body') });
-  if (x.switched) return row({ info: true, own: true, title: night || !no ? w('status.nswitched.title') : w('status.switched.title', { seat: no }), body: w(night || !no ? 'status.nswitched.body' : 'status.switched.body'), main: ['clear', 'common.gotIt'] });
+  // Only while that seat is still the one answering: the table may be past it within the 8 seconds.
+  if (x.switched && (night || !x.seat || x.switched === true || x.switched === x.seat)) return row({ info: true, own: true, title: night || !no ? w('status.nswitched.title') : w('status.switched.title', { seat: no }), body: w(night || !no ? 'status.nswitched.body' : 'status.switched.body'), main: ['clear', 'common.gotIt'] });
   // The night's length says who is at work, so a slow night says nothing.
   if (!night && no && x.waited >= 120) return row({ info: true, title: w('status.slow2.title', { seat: no }), body: w('status.slow2.body'), code: 'WF-WAITING' });
   if (!night && no && x.waited >= 45) return row({ info: true, title: w('status.slow.title', { seat: no }), body: w('status.slow.body') });
