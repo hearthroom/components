@@ -215,7 +215,7 @@ export async function play(sdk, manifest) {
     newPage = null;
     const to = next.at;
     if (next.seen > p.seen) resumed = null;
-    p = next; ui.sel = null; ui.explodeAsk = false;
+    p = next; ui.sel = null; ui.explodeAsk = false; showLine(null);
     const e = to === 'live' ? null : beatsOf(s0()).find((x) => x.seq === to), k = e?.action?.kind;
     if (e && ['explode', 'shot', 'claw'].includes(k)) juice(k); else if (e?.action?.meta?.why && ['exile', 'tie', 'sheriff', 'badge-lost'].includes(k)) juice('vote:reveal');
     if (to === 'live' && s0().phase === 'end' && !night) { juice('match:end'); void game.save.checkpoint().catch(() => {}); }
