@@ -730,6 +730,7 @@ export default `
 .hr-card-wolf:not(:lang(zh)) #wf-dock.sm .next:has(span) svg{display:none}
 .hr-card-wolf .band .vs em{display:inline-block;max-width:100%;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .hr-card-wolf #wf-top .leave{flex:none}
+.hr-card-wolf .cand .tm{max-width:calc(100% - 8px);padding:0 5px;border-radius:3px;background:#8c1f2d;color:#fff;font-size:15px;line-height:21px;font-weight:700;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hr-card-wolf #wf-app{top:env(safe-area-inset-top);left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom)}
 .hr-card-wolf.still *{animation:none!important}
 .hr-card-wolf .cue{border-radius:6px}

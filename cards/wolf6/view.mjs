@@ -20,7 +20,7 @@ function pick(m, P, o) {
   const whyNot = (k) => (m.dead(k) ? w('pick.out') : o.not?.(k) ?? '');
   const grid = `<div class="grid" style="${style}" role="group" aria-label="${h('pick.gridLabel')}">${l.map((k) => {
     const b = whyNot(k), by = m.pressOn(k), kn = P.known(k);
-    return `<button class="cand" data-a="sel" data-n="${k}" aria-pressed="${n === k}" data-on="${h('pick.selectedBadge')}" ${b ? 'disabled' : ''}><span class="f" style="background-image:${m.person(k).img}"></span>${b ? `<span class="no">${esc(b)}</span>` : P.mark(k)}<span class="b"><b>${k} ${esc(name(k))}</b>${P.claim(k) ? `<span class="rw rc-${P.claim(k)}">${esc(P.claimText(k))}</span>` : ''}${kn && m.role === 'seer' ? `<span>${esc(kn.text)}</span>` : ''}${by && !b ? `<i class="p">${h('common.suspected', { n: by.length })}</i>` : ''}</span></button>`;
+    return `<button class="cand" data-a="sel" data-n="${k}" aria-pressed="${n === k}" data-on="${h('pick.selectedBadge')}" ${b ? 'disabled' : ''}><span class="f" style="background-image:${m.person(k).img}"></span>${b ? `<span class="no">${esc(b)}</span>` : mate(m, k) ? `<span class="m tm">${h('pick.packmate')}</span>` : P.mark(k)}<span class="b"><b>${k} ${esc(name(k))}</b>${P.claim(k) ? `<span class="rw rc-${P.claim(k)}">${esc(P.claimText(k))}</span>` : ''}${kn && m.role === 'seer' ? `<span>${esc(kn.text)}</span>` : ''}${by && !b ? `<i class="p">${h('common.suspected', { n: by.length })}</i>` : ''}</span></button>`;
   }).join('')}</div>`;
   const by = n ? m.pressOn(n) : null;
   const mine = o.lines ? P.lines(n || 0).filter((x) => n || !o.only || o.only.includes(x.s)) : [];
@@ -38,6 +38,8 @@ function pick(m, P, o) {
   };
 }
 
+// A wolf's own pack may be voted for, so it is marked, not barred.
+const mate = (m, k) => m.known[k]?.from === 'pack';
 const self = (m, k) => (k === m.me ? m.w('pick.self') : '');
 const NIGHT = {
   wolves(m, P) {

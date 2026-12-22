@@ -208,3 +208,19 @@ test('the last page tells every night: who was guarded, attacked, poisoned and c
   });
   assert.ok(nights > 0 && checks > 0);
 });
+
+test('a wolf player sees its own pack on every vote, and may still vote for them', () => {
+  const seen = new Set();
+  for (const seed of ['p1', 'p2', 'p3']) match({ players: 12, level: 'advanced', prefer: 'wolf', seed }, (s, p) => {
+    if (p.at !== 'live' || s.step?.kind !== 'vote') return;
+    const { m, html } = draw(s, p);
+    if (m.page.v !== 'vote') return;
+    const cards = html.match(/<button class="cand".*?<\/button>/gs) ?? [];
+    for (const card of cards) {
+      const k = Number(/data-n="(\d+)"/.exec(card)[1]), pack = m.known[k]?.from === 'pack' && !m.dead(k);
+      assert.equal(card.includes('class="m tm"'), pack, `seat ${k}`);
+      if (pack) { assert.ok(!/ disabled/.test(card)); seen.add(m.page.why); }
+    }
+  });
+  assert.ok(seen.has('day') && seen.size > 1, [...seen].join());
+});
