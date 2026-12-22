@@ -3,7 +3,7 @@ import { CHANNEL_MARK, channelSystem } from './channel.mjs';
 import { saveSystem } from './saves.mjs';
 import { createSlotSaves } from './slot-save.mjs';
 import { readSaveLimits } from './save-limits.mjs';
-import { SLOT_KEYS } from './slot-store.mjs';
+import { MAX_KEYS, SLOT_KEYS } from './slot-store.mjs';
 import { turnError } from './errors.mjs';
 import { clone, commandEngine, executionId, initialMachine } from './state.mjs';
 import { turnSystem } from './turn.mjs';
@@ -80,7 +80,12 @@ export function createGame(def, sdk, options = {}) {
   const slotOptions = options.slots;
   if (slotOptions !== undefined && typeof slotOptions !== 'boolean' &&
     !(slotOptions && typeof slotOptions === 'object' && (slotOptions.label === undefined || typeof slotOptions.label === 'function'))) {
-    throw new TypeError('slots must be a boolean or { label(state) }');
+    throw new TypeError('slots must be a boolean or { label(state), max }');
+  }
+  // max: how many of the card's save keys may be used before no new slot is taken.
+  const slotMax = slotOptions?.max;
+  if (slotMax !== undefined && !(Number.isInteger(slotMax) && slotMax >= 1 && slotMax <= MAX_KEYS)) {
+    throw new TypeError(`slots.max must be a whole number from 1 to ${MAX_KEYS}`);
   }
   const slotLabel = typeof slotOptions?.label === 'function' ? () => {
     try {
@@ -94,7 +99,7 @@ export function createGame(def, sdk, options = {}) {
   // key on a newer one.
   const saveLimits = readSaveLimits(sdk.save);
   // save:usage fires when a write leaves the playing game's slot at 80% or more of the room it has.
-  const slots = slotOptions && sdk.save ? createSlotSaves(sdk.save, { game: def.id, name: slotLabel, limits: saveLimits, onWrite: ({ key, bytes }) => {
+  const slots = slotOptions && sdk.save ? createSlotSaves(sdk.save, { game: def.id, name: slotLabel, limits: saveLimits, max: slotMax, onWrite: ({ key, bytes }) => {
     const percent = Math.round((bytes / Math.max(1, slots.store.room(key))) * 100);
     if (percent >= 80) emit('save:usage', { key, bytes, percent });
   } }) : null;
@@ -144,7 +149,8 @@ export function createGame(def, sdk, options = {}) {
   runtime.savedAt = () => slots?.active()?.savedAt ?? null;
   // definition.channel (multi-context-table tableChannel()): seats that remember through the
   // card stream. Needs save slots; off on hosts without sdk.channel.
-  const channel = channelSystem(def, sdk, slots);
+  const channel = channelSystem(def, sdk, slots, { seats: () => saves.lastCalls(), listing: (conversation) => saves.listing(conversation),
+    epoch: () => runtime.epoch });
   runtime.channel = channel;
   const saves = saveSystem(runtime);
   const { turn, ai } = turnSystem(runtime, saves, mainReplyTimeoutMs);
@@ -189,16 +195,16 @@ export function createGame(def, sdk, options = {}) {
   }
   // game.save.startNew() keeps its 1.x shape (sync, true or false). A chat that already
   // has a slot replaces its game there in the background; a chat only opening the card takes
-  // no slot until its first turn. The write is skipped once a turn has started; if it fails,
-  // the next turn writes the new game.
+  // no slot until its first turn. A turn started meanwhile waits for it; if the write fails,
+  // that turn writes the new game.
   function startNewInSlot(seed) {
     const replacing = Boolean(slots.active()?.key) && !slots.unsettled();
     if (!saves.startNewGame(seed)) return false;
     channel.owe(null);
     if (!replacing && !channel.enabled()) return true;
     const epoch = runtime.epoch;
-    void slotOp(async () => {
-      if (runtime.epoch !== epoch || runtime.busy) return;
+    runtime.replacing = slotOp(async () => {
+      if (runtime.epoch !== epoch) return;
       if (replacing) await replacePlaying();
       await moveStream();
     }).catch(() => {});
