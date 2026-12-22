@@ -2,6 +2,9 @@
 // to press. Built from the turn component's status; the page draws it. At night it never says
 // which seat, what it was doing or how often it failed.
 
+/** Trouble that has a cause to tell: what failed is not the seat's answer. */
+export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_full', 'context_unavailable', 'conflict', 'conversation_changed', 'saves_missing', 'contexts_missing', 'save_write', 'unsaved_progress', 'ai_moderated', 'card_updated', 'card_error', 'slot_busy', 'slot_unreadable'];
+
 /**
  * @param {object} x
  *   turn: turnUx.getState(), seat: the failed or awaited seat's number (0 unknown), night,
@@ -9,7 +12,7 @@
  *   paused: the player's stop holds, waited: seconds an AI seat has been awaited, sent: a call is
  *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
  *   out: the player watches, checking: a check is running, checked: it came back with nothing,
- *   savedNow
+ *   why: the component's sentence for trouble of its own kind (WHY)
  * @returns null or { info, title, body, more, code, main, side, own, act }
  *   main / side: [action, text key]; own: the bar carries its own button even beside a page's
  */
@@ -35,6 +38,14 @@ export function statusOf(x, w) {
   }
   const failed = ['failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported', 'needs_reconcile'].includes(st);
   if (st === 'rate_limited') return row({ title: w('status.rate.title', { seat: night || !no ? w('night.label') : no, n: turn.retryAfterSec ?? 15 }), body: w('error.charge.noneAuto'), wait: true, code });
+  // Trouble a plain retry does not mend (signed out, a chat switched, a record too long to read):
+  // the component's own sentence says what it is. It names no seat, so the night may show it too.
+  if (failed && x.why) {
+    const key = turn.error?.key, model = turn.canSwitchModel && ['context_full', 'ai_moderated', 'context_unavailable'].includes(key) ? MODEL : null, retry = turn.canRetry ? RETRY : null;
+    const fromSave = key === 'unsaved_progress' ? ['fromsave', 'error.fromSave'] : null, first = fromSave ?? model ?? retry;
+    const charge = night ? '' : turn.charge === 'none' ? w(retry ? 'error.charge.noneRetry' : 'error.charge.none') : retry ? w(turn.charge === 'some' ? 'error.charge.someResend' : 'error.charge.maybeResend') : '';
+    return row({ title: w(night ? 'status.nerror.title' : 'status.hidden.title'), body: [x.why, charge].filter(Boolean).join(' '), main: first, side: first === retry ? null : retry, code });
+  }
   if (failed && hush) {
     const title = w(night ? 'status.nerror.title' : 'status.hidden.title'), more = w(night ? 'status.night.noSeat' : 'status.hidden.more');
     if (st === 'insufficient') return row({ title, body: w('error.charge.nonePay'), main: RETRY, side: MODEL, code });

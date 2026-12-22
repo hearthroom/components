@@ -8,7 +8,7 @@ import { factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
 import { createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
-import { statusOf, holds } from './status.mjs';
+import { statusOf, holds, WHY } from './status.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tableOf, waited } from './view.mjs';
@@ -50,7 +50,7 @@ export async function play(sdk, manifest) {
   box.qbar.setAttribute('aria-label', w('pad.lineAria'));
 
   const load = (key) => import(new URL(manifest.assets[key].url, location.href).href);
-  const [core, { createBarrier }, T, { createTurnUx }, { createRoster }] = await Promise.all(['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
+  const [core, { createBarrier }, T, { createTurnUx, TURN_TEXT, turnLocale }, { createRoster }] = await Promise.all(['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load));
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
@@ -225,6 +225,7 @@ export async function play(sdk, manifest) {
   function tick() {
     if (!booted) return;
     const now = Date.now(), s = s0();
+    onFull();
     if (!paused && !barrier.blocked && !held()) clock += now - clockAt;
     clockAt = now;
     if (inPlay() && !roleUp) {
@@ -492,9 +493,9 @@ export async function play(sdk, manifest) {
   const isFull = () => fullBtn()?.getAttribute('aria-pressed') === 'true';
   let wasFull = false;
   function enterFull() { if (globalThis.matchMedia?.('(pointer: coarse)').matches && fullBtn() && !isFull() && !store.get(FULL_KEY)) fullBtn().click(); }
-  const onFull = () => { const f = isFull(); if (wasFull && !f) store.set(FULL_KEY, true); if (f !== wasFull) { wasFull = f; mark(); } };
-  document.addEventListener('fullscreenchange', onFull);
-  sdk.on('dispose', () => document.removeEventListener('fullscreenchange', onFull));
+  // The host page goes full screen, not this frame, so no event arrives here: the button is read on
+  // the clock.
+  const onFull = () => { if (!fullBtn()) return; const f = isFull(); if (wasFull && !f) store.set(FULL_KEY, true); if (f !== wasFull) { wasFull = f; mark(); } };
 
   // ---- drawing
   let toastAt = 0;
@@ -523,7 +524,8 @@ export async function play(sdk, manifest) {
     const ctx = held() ? failedCtx() : null, seat = ctx ? seatOfCtx(ctx) : a && a.seat !== me() ? a.seat : null;
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
-    return statusOf({ turn: st, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
+    const why = WHY.includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
+    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
       checking, checked, reconnect, switched: Boolean(switched), resume: resumed }, w);
   }
   const REGIONS = {};
@@ -659,7 +661,7 @@ export async function play(sdk, manifest) {
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
   const ACT = {
     next() { if (night) { if (night.done) endNight(); return; } turnTo(forward(s0(), p)); }, prev() { turnTo(back(s0(), p)); },
-    tools() { toolsOpen = !toolsOpen; mark(); }, roomok() { room.asked = true; mark(); },
+    fromsave() { void turnUx.continueFromSave().catch(() => {}); }, tools() { toolsOpen = !toolsOpen; mark(); }, roomok() { room.asked = true; mark(); },
     enter() { roleUp = false; mark(); }, deal, ok: confirmPick, skip: skipPick, send, stop,
     ack() { if (night) { night.acked = true; mark(); } },
     sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
@@ -706,7 +708,7 @@ export async function play(sdk, manifest) {
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
     again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void newGame(); },
     model(d) { void pickSeatModel(d.n ? Number(d.n) : undefined); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
-    fs() { fullBtn()?.click(); setTimeout(onFull, 300); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
+    fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
     svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); },
     svcopy() { void onSaves(() => game.slots.saveAs(), w('saves.copied')); },
     svload(d) {

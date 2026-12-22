@@ -31,7 +31,7 @@ test('every panel and the page before the deal draw in every language', () => {
       for (const rtab of ['t', 's', 'v', 'l', 'w']) { m.ui.rtab = rtab; sound(V.panelOf(m, { k: 'rec' }), `${lang} records ${rtab}`); }
       assert.ok(!V.panelOf(m, { k: 'saves' }).includes('<b>old</b>'), 'a save name is text, never markup');
       for (const status of ['ready', 'running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const out of [false, true])
-        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
+        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { why: 'the cause' }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
           const b = statusOf({ turn: { status, charge: 'unknown', canRetry, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, failedStops: canRetry ? 0 : 3, error: { key: 'ai_bad_action', code: 'X-1' } }, seat: night ? 0 : 3, night, out, waited: 0, idle: 0, ...x }, m.w);
           // Where the reader left off is public; anything else on the bar at night may not name a seat.
           if (b && night && !x.resume) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
@@ -154,4 +154,14 @@ test('what comes while the player types waits behind Next, and trouble keeps its
     assert.match(V.typingLine(m, cur, bar, V.nextOf(m, cur, bar)).h, /data-a="retry"/);
   });
   assert.ok(waits);
+});
+
+test('trouble a retry cannot mend says its cause and offers only what helps', () => {
+  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]);
+  const of = (key, x = {}, night = false) => statusOf({ turn: { status: 'failed_uncharged', charge: 'none', canRetry: false, canSwitchModel: true, error: { key, code: 'X' }, ...x }, why: '原因', seat: night ? 0 : 3, night }, w);
+  assert.equal(of('signed_out').main, null); assert.match(of('signed_out').body, /^原因/);
+  assert.equal(of('context_full').main[0], 'model'); assert.equal(of('unsaved_progress').main[0], 'fromsave');
+  assert.deepEqual([of('ai_moderated', { canRetry: true }).main[0], of('ai_moderated', { canRetry: true }).side[0]], ['model', 'retry']);
+  // At night a charge would say that somebody was at work.
+  assert.equal(of('conflict', { canRetry: true }, true).body, '原因'); assert.equal(of('conflict', { canRetry: true }, true).main[0], 'retry');
 });
