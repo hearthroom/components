@@ -642,7 +642,7 @@ export async function play(sdk, manifest) {
   let barSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
     const use = layout.side && !cur.wide, sheet = ui.sheet && (ui.sheet.k !== 'watch') ? ui.sheet : null;
-    ui.hold = Boolean(ui.seatAt) && ui.seatAt === pageKey;
+    m.ui.hold = Boolean(ui.seatAt) && ui.seatAt === pageKey;
     const html = sheet ? panelOf(m, sheet) : use ? sideOf(m, cur) : '';
     const target = use ? 'side' : 'sheet', y = box[target].scrollTop, x = box[target].querySelector('.tw')?.scrollLeft;
     box.sheet.hidden = !(sheet && !use);
