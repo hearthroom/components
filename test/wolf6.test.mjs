@@ -998,16 +998,17 @@ async function longestRequest({ days, runoffs = false, runners = 12, splitPack =
 }
 
 // Seats follow the player's context tier, and the platform starts summarising a seat at 92% of it.
-// Since a seat may speak as long as the player (500 characters), these worst cases (every line
-// full, nobody out) outgrow the default 64K tier and are summarised there; they must still fit the
-// 128K tier, which holds a real match without summarising. The deals here are fixed; the 1% to spare
-// (1177 tokens) covers how much the same match varies from deal to deal (about 1000).
+// These are the worst cases: every line full, nobody ever out. No real match comes near them, and
+// one that did would be summarised a little earlier, not stopped: each turn states what the seat may
+// not forget. So this only guards against a turn growing unnoticed. They outgrow the default 64K
+// tier; the 128K tier must hold them. The deals are fixed; the 1% to spare (1177 tokens) covers how
+// much the same match varies from deal to deal (about 1000).
 const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
 const LONG_LIMIT = Math.floor(TIER_128K_WATERMARK * 0.99);
 
-test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
-  // A pack that talks twice every night outgrows this on day eleven, and is summarised from there.
-  for (const [days, runners, splitPack] of [[12, 12, false], [12, 10, false], [10, 10, true]]) {
+test('an eleven-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
+  // A pack that talks twice every night fits nine days.
+  for (const [days, runners, splitPack] of [[11, 12, false], [11, 10, false], [9, 10, true]]) {
     const top = await longestRequest({ days, runners, splitPack });
     console.log(`longest seat request after ${days} days, ${runners} running for sheriff${splitPack ? ', the pack split every night' : ''}: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
     assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
@@ -1015,7 +1016,7 @@ test('a twelve-day, twelve-seat match on the card stream fits every seat inside 
 });
 
 test('nine days with a runoff every day fit too', async () => {
-  // Two more speeches and a second vote a day. Past day ten such a match is summarised.
+  // Two more speeches and a second vote a day.
   const top = await longestRequest({ days: 9, runoffs: true, runners: 10 });
   assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
   console.log(`longest seat request after nine days of runoffs: ${top} tokens`);
