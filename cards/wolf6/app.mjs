@@ -1310,13 +1310,11 @@ export async function play(sdk, manifest) {
     const stalled = stalledCode();
     if (stalled && !game.locked) {
       hint = fill(stalled === 'waiting-answer' ? t.aiWaiting : t.aiStalled, { code: stalled });
-      if (stalled !== 'waiting-answer') extra.push(button('hr-wf-btn hr-wf-wide', t.reloadBtn, () => location.reload()));
     }
     if (game.locked) {
       hint = lockText();
       extra.length = 0;
       chips.length = 0;
-      extra.push(button('hr-wf-btn hr-wf-btn--primary hr-wf-wide', t.reloadBtn, () => location.reload()));
     } else if (turnStopped() && stage !== 'end') {
       // The status bar states why the turn stopped and offers Retry and Switch model;
       // a second line here would repeat it, and "no response" is wrong for most of those causes.
@@ -1464,7 +1462,7 @@ export async function play(sdk, manifest) {
       }
       if (game.locked) {
         flip.setAttribute('aria-disabled', 'true');
-        foot.append(el('p', 'hr-wf-rule', lockText()), button('hr-wf-btn hr-wf-wide', t.reloadBtn, () => location.reload()));
+        foot.append(el('p', 'hr-wf-rule', lockText()));
       }
       foot.append(flip);
       card.addEventListener('click', deal);

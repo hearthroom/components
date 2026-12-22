@@ -601,8 +601,8 @@ const V2 = {
    
     switchTitle: '換模型', switchTitleSeat: '替 {seat}換模型', compRole: { 'community/game-turn-ux': 'AI 回合狀態、失敗時重試、換模型與跳過', 'community/ai-player-roster': '單席 AI 模型選擇選單' },
     aiWaiting: '還在等 AI 回應（{code}），超過兩分鐘了。',
-    aiStalled: '牌桌停了超過一分鐘（{code}），可以重新整理網頁後繼續。',
-    newerProgress: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。', progressUnverified: '暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。', reloadBtn: '重新整理',
+    aiStalled: '牌桌停了超過一分鐘（{code}）。請重新整理整個網頁，進度會保留。',
+    newerProgress: '已有較新的遊戲進度，請重新整理網頁，或離開後再進入這張卡片。', progressUnverified: '暫時無法確認遊戲進度，請重新整理網頁，或離開後再進入這張卡片。',
    
     modelsSetting: '正在分配模型…', aiSeats: 'AI 座位', aiSeatNo: 'AI {n}', seatModelTitle: 'AI {n} 的模型', followAll: '全部跟隨對話模型', shuffleModels: '隨機分配', seatFollow: '跟隨對話模型', seatLoading: '讀取中', seatDepth: '推理深度：{depth}', seatsNote: 'AI 座位的模型設定會保留到下次更改，換局、讀檔都不變。', modelsFailed: '模型沒有設定成功，請再試一次。', modelLabel: '模型：{name}', setupAdvisor: 'AI 參謀', advisorTitle: '參謀', advisorBusy: '分析中…', advisorFail: '參謀這次沒有回應，可以再問一次', advisorAsk: '請參謀分析局勢', advisorAgain: '再問一次', reviewBtn: '復盤', reviewRoles: '全部身分', rvGuard: '守 {seat}', rvKill: '刀 {seat}', rvSaved: '（被救）', rvPoison: '毒 {seat}', rvCheck: '驗 {seat}：{result}', rvDied: '出局：{list}',
     roleWolfking: '狼王', roleWhitewolf: '白狼王', roleHunter: '獵人', roleGuard: '守衛',
@@ -635,8 +635,8 @@ const V2 = {
    
     switchTitle: '换模型', switchTitleSeat: '替 {seat}换模型', compRole: { 'community/game-turn-ux': 'AI 回合状态、失败时重试、换模型与跳过', 'community/ai-player-roster': '单席 AI 模型选择菜单' },
     aiWaiting: '还在等 AI 回应（{code}），超过两分钟了。',
-    aiStalled: '牌桌停了超过一分钟（{code}），可以刷新网页后继续。',
-    newerProgress: '已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。', progressUnverified: '暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。', reloadBtn: '刷新',
+    aiStalled: '牌桌停了超过一分钟（{code}）。请刷新整个网页，进度会保留。',
+    newerProgress: '已有较新的游戏进度，请刷新网页，或离开后再进入这张卡片。', progressUnverified: '暂时无法确认游戏进度，请刷新网页，或离开后再进入这张卡片。',
    
     modelsSetting: '正在分配模型…', aiSeats: 'AI 座位', aiSeatNo: 'AI {n}', seatModelTitle: 'AI {n} 的模型', followAll: '全部跟随对话模型', shuffleModels: '随机分配', seatFollow: '跟随对话模型', seatLoading: '读取中', seatDepth: '推理深度：{depth}', seatsNote: 'AI 座位的模型设置会保留到下次更改，换局、读档都不变。', modelsFailed: '模型没有设置成功，请再试一次。', modelLabel: '模型：{name}', setupAdvisor: 'AI 参谋', advisorTitle: '参谋', advisorBusy: '分析中…', advisorFail: '参谋这次没有回应，可以再问一次', advisorAsk: '请参谋分析局势', advisorAgain: '再问一次', reviewBtn: '复盘', reviewRoles: '全部身份', rvGuard: '守 {seat}', rvKill: '刀 {seat}', rvSaved: '（被救）', rvPoison: '毒 {seat}', rvCheck: '验 {seat}：{result}', rvDied: '出局：{list}',
     roleWolfking: '狼王', roleWhitewolf: '白狼王', roleHunter: '猎人', roleGuard: '守卫',
@@ -669,8 +669,8 @@ const V2 = {
    
     switchTitle: 'Switch model', switchTitleSeat: 'Switch model for {seat}', compRole: { 'community/game-turn-ux': 'AI turn status, retry, model switch and skip on failure', 'community/ai-player-roster': 'Per-seat AI model picker' },
     aiWaiting: 'Still waiting for an AI answer ({code}), over two minutes now.',
-    aiStalled: 'The table has not moved for a minute ({code}). Reload the page to continue.',
-    newerProgress: 'There\'s newer game progress. Reload the page, or leave and reopen this card.', progressUnverified: 'Can\'t confirm the game progress right now. Reload the page, or leave and reopen this card.', reloadBtn: 'Reload',
+    aiStalled: 'The table has not moved for a minute ({code}). Reload the whole page. Your progress is kept.',
+    newerProgress: 'There\'s newer game progress. Reload the page, or leave and reopen this card.', progressUnverified: 'Can\'t confirm the game progress right now. Reload the page, or leave and reopen this card.',
    
     modelsSetting: 'Assigning models…', aiSeats: 'AI seats', aiSeatNo: 'AI {n}', seatModelTitle: "AI {n}'s model", followAll: 'All follow the chat model', shuffleModels: 'Shuffle models', seatFollow: 'Follows the chat model', seatLoading: 'Loading', seatDepth: 'Reasoning: {depth}', seatsNote: 'Each AI seat keeps its model until you change it, across new matches and loads.', modelsFailed: "The models weren't set. Try again.", modelLabel: 'Model: {name}', setupAdvisor: 'AI advisor', advisorTitle: 'Advisor', advisorBusy: 'Thinking…', advisorFail: 'The advisor did not answer this time. Ask again.', advisorAsk: 'Ask the advisor', advisorAgain: 'Ask again', reviewBtn: 'Review', reviewRoles: 'All roles', rvGuard: 'Guarded {seat}', rvKill: 'Attacked {seat}', rvSaved: ' (saved)', rvPoison: 'Poisoned {seat}', rvCheck: 'Checked {seat}: {result}', rvDied: 'Out: {list}',
     roleWolfking: 'Wolf King', roleWhitewolf: 'White Wolf King', roleHunter: 'Hunter', roleGuard: 'Guard',
@@ -703,8 +703,8 @@ const V2 = {
    
     switchTitle: 'モデルを変更', switchTitleSeat: '{seat}のモデルを変更', compRole: { 'community/game-turn-ux': 'AI ターンの状態、失敗時の再試行・モデル変更・スキップ', 'community/ai-player-roster': '席ごとの AI モデル選択メニュー' },
     aiWaiting: 'AI の応答を待っています（{code}）。2 分を超えました。',
-    aiStalled: '1 分以上テーブルが止まっています（{code}）。ページを再読み込みして続けてください。',
-    newerProgress: 'より新しい進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。', progressUnverified: '進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。', reloadBtn: '再読み込み',
+    aiStalled: '1 分以上テーブルが止まっています（{code}）。ページ全体を再読み込みしてください。進行状況は保存されています。',
+    newerProgress: 'より新しい進行状況があります。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。', progressUnverified: '進行状況を確認できません。ページを再読み込みするか、いったん離れてからこのカードを開き直してください。',
    
     modelsSetting: 'モデルを割り当て中…', aiSeats: 'AI 席', aiSeatNo: 'AI {n}', seatModelTitle: 'AI {n} のモデル', followAll: 'すべて会話のモデルに合わせる', shuffleModels: 'ランダムに割り当て', seatFollow: '会話のモデルに連動', seatLoading: '読み込み中', seatDepth: '推論の深さ：{depth}', seatsNote: 'AI 席のモデルは変更するまで保持され、新しい対局やロードでも変わりません。', modelsFailed: 'モデルを設定できませんでした。もう一度お試しください。', modelLabel: 'モデル：{name}', setupAdvisor: 'AI 参謀', advisorTitle: '参謀', advisorBusy: '分析中…', advisorFail: '参謀から応答がありませんでした。もう一度どうぞ', advisorAsk: '参謀に分析してもらう', advisorAgain: 'もう一度聞く', reviewBtn: '振り返り', reviewRoles: '全員の役職', rvGuard: '護衛 {seat}', rvKill: '襲撃 {seat}', rvSaved: '（解毒）', rvPoison: '毒 {seat}', rvCheck: '占い {seat}：{result}', rvDied: '退場：{list}',
     roleWolfking: '狼王', roleWhitewolf: '白狼王', roleHunter: '狩人', roleGuard: '騎士',
@@ -737,8 +737,8 @@ const V2 = {
    
     switchTitle: '모델 변경', switchTitleSeat: '{seat} 모델 변경', compRole: { 'community/game-turn-ux': 'AI 턴 상태, 실패 시 재시도·모델 변경·건너뛰기', 'community/ai-player-roster': '좌석별 AI 모델 선택 메뉴' },
     aiWaiting: 'AI 응답을 기다리는 중이에요({code}). 2분이 넘었어요.',
-    aiStalled: '테이블이 1분 넘게 멈췄어요({code}). 페이지를 새로고침한 뒤 계속하세요.',
-    newerProgress: '더 새로운 게임 진행이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열어 주세요.', progressUnverified: '지금은 게임 진행을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열어 주세요.', reloadBtn: '새로고침',
+    aiStalled: '테이블이 1분 넘게 멈췄어요({code}). 페이지 전체를 새로고침해 주세요. 진행 상황은 유지돼요.',
+    newerProgress: '더 새로운 게임 진행이 있어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열어 주세요.', progressUnverified: '지금은 게임 진행을 확인할 수 없어요. 페이지를 새로고침하거나 나갔다가 이 카드를 다시 열어 주세요.',
    
     modelsSetting: '모델 배정 중…', aiSeats: 'AI 자리', aiSeatNo: 'AI {n}', seatModelTitle: 'AI {n}의 모델', followAll: '모두 대화 모델 따라가기', shuffleModels: '무작위 배정', seatFollow: '대화 모델 따라감', seatLoading: '불러오는 중', seatDepth: '추론 깊이: {depth}', seatsNote: 'AI 자리의 모델은 바꿀 때까지 유지되고, 새 판이나 불러오기에도 바뀌지 않아요.', modelsFailed: '모델을 설정하지 못했어요. 다시 시도해 주세요.', modelLabel: '모델: {name}', setupAdvisor: 'AI 참모', advisorTitle: '참모', advisorBusy: '분석 중…', advisorFail: '참모가 이번엔 답하지 않았어요. 다시 물어보세요', advisorAsk: '참모에게 분석 요청', advisorAgain: '다시 묻기', reviewBtn: '복기', reviewRoles: '전체 역할', rvGuard: '보호 {seat}', rvKill: '습격 {seat}', rvSaved: '(해독)', rvPoison: '독 {seat}', rvCheck: '조사 {seat}: {result}', rvDied: '탈락: {list}',
     roleWolfking: '늑대왕', roleWhitewolf: '백랑왕', roleHunter: '사냥꾼', roleGuard: '수호자',
