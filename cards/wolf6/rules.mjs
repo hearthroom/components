@@ -59,6 +59,8 @@ export const PERSONAS = {
   idol: { label: 'maid', play: 'A flawlessly polite head maid: formal words with a barb in them.' },
 };
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
+// How many times the pack may talk over one night's target: again only while it disagrees.
+export const PACK_ROUNDS = 2;
 export const SIGNALS = { lead: 'I will lead the accusations tomorrow. Back me up.', lowkey: 'Keep a low profile tomorrow. Do not defend me.' };
 // playerSpeech fits a dictated paragraph; the page shows the count and refuses to send past it.
 // An AI seat may say as much as the player (speech); note holds a seat's read of the table.
@@ -336,6 +338,7 @@ export function makeWolf(T) {
       const ai = wolves.filter((id) => id !== s.human);
       const lead = ai.find((id) => num(id) > num(sec.packLead ?? 'seat_0')) ?? ai[0];
       sec.packLead = lead ?? null;
+      if (sec.packRound !== undefined) sec.packRound = 1;
       sec.pending = [...ai.slice(ai.indexOf(lead)), ...ai.slice(0, ai.indexOf(lead)), ...wolves.filter((id) => id === s.human)];
     } else if (step === 'seer') sec.pending = roleAlive(s, (r) => r === 'seer');
     else {
@@ -348,21 +351,39 @@ export function makeWolf(T) {
     if (!sec.pending.length) nextStep(s, t, rng);
   }
 
+  // Whom the pack attacks: one vote each, the player's like any other; the most votes win, and a tie
+  // is drawn with the match's own random numbers, so a reload or a retry draws the same seat.
+  function packKill(s, rng) {
+    const { picks, packRound } = s.secret;
+    const tally = {};
+    for (const id of Object.values(picks)) if (id) tally[id] = (tally[id] || 0) + 1;
+    const top = Math.max(0, ...Object.values(tally));
+    // A night begun before the pack voted: the player's choice stands, else the first wolf's among the top.
+    if (packRound === undefined) return { kill: picks[s.human] ?? Object.values(picks).find((id) => id && tally[id] === top) ?? null };
+    const tied = Object.keys(tally).filter((id) => tally[id] === top).sort((a, b) => num(a) - num(b));
+    return { kill: tied.length > 1 ? tied[rng.int(tied.length)] : tied[0] ?? null, tie: tied.length > 1,
+      votes: Object.entries(picks).filter(([, id]) => id).map(([by, id]) => [num(by), num(id)]) };
+  }
+
   function nextStep(s, t, rng) {
     const order = nightSteps(s.n, s.level);
     const i = order.indexOf(s.night.step);
     if (s.night.step === 'wolves') {
       const sec = s.secret;
-      const humanPick = sec.picks[s.human];
-      let kill = humanPick ?? null;
-      if (!kill) {
-        const tally = {};
-        for (const id of Object.keys(sec.picks)) if (sec.picks[id]) tally[sec.picks[id]] = (tally[sec.picks[id]] || 0) + 1;
-        const top = Math.max(0, ...Object.values(tally));
-        kill = Object.values(sec.picks).find((v) => v && tally[v] === top) ?? null;
+      // The same wolves answer again, in the same order, now with everything the first round said.
+      if (sec.packRound < PACK_ROUNDS && new Set(Object.values(sec.picks)).size > 1) {
+        sec.packRound++;
+        sec.pending = Object.keys(sec.picks);
+        sec.picks = {};
+        return;
       }
+      const { kill, votes, tie } = packKill(s, rng);
       sec.kill = kill;
-      if (sec.kill) say(t, s, 'night', { channel: 'wolves', text: `The pack attacks ${label(sec.kill)} tonight.`, action: { kind: 'attack', target: sec.kill } });
+      if (kill) {
+        const count = Object.values(sec.picks).filter((id) => id === kill).length;
+        say(t, s, 'night', { channel: 'wolves', text: `The pack attacks ${label(kill)} tonight${tie ? `, drawn by lot from a tie at ${count} each` : ''}.`,
+          action: { kind: 'attack', target: kill, ...(votes ? { meta: { votes, tie } } : {}) } });
+      }
     }
     if (i + 1 < order.length) enterStep(s, t, order[i + 1], rng);
     else dawn(s, t, rng);
@@ -372,7 +393,7 @@ export function makeWolf(T) {
     s.phase = 'night';
     s.step = null;
     s.queue = [];
-    Object.assign(s.secret, { pending: [], picks: {}, kill: null, saved: false, poisoned: null, guarded: null });
+    Object.assign(s.secret, { pending: [], picks: {}, packRound: 0, kill: null, saved: false, poisoned: null, guarded: null });
     say(t, s, 'night', { channel: 'public', text: `Night ${s.day} falls.`, action: { kind: 'night' } });
     enterStep(s, t, nightSteps(s.n, s.level)[0], rng);
   }
@@ -711,7 +732,7 @@ export function makeWolf(T) {
     const step = s.night.step;
     s.secret.pending.shift();
     if (!s.secret.pending.length) nextStep(s, t, rng);
-    else if (s.night?.step === step) bindNext(s, t);
+    if (s.phase === 'night' && s.night.step === step && s.secret.pending.length) bindNext(s, t);
   };
 
   // claim: { role, seat, result } the speech announces, kept for the page's tags only.
@@ -904,6 +925,7 @@ export function makeWolf(T) {
       task,
       ...(why ? { why } : {}),
       ...(task === 'night' ? { nightStep: s.night?.step ?? null } : {}),
+      ...(task === 'night' && isWolf(role) && s.night?.step === 'wolves' && s.secret.packRound ? { packRound: s.secret.packRound } : {}),
       ...(task === 'night' && role === 'witch' ? { potions: { ...s.secret.potions }, canSaveSelf: s.day === 1 } : {}),
       ...(task === 'night' && role === 'guard' ? { cannotGuard: s.secret.lastGuard } : {}),
       ...(task === 'vote' && s.step?.cands ? { candidates: s.step.cands.filter((id) => id !== seatId) } : {}),

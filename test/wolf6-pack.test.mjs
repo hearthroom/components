@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { withChannel } from '../components/game-core/test/support/channel-sdk.mjs';
-import { makeWolf, AI_CONTEXTS, aliveIds, autoMove, current, isWolf } from '../cards/wolf6/rules.mjs';
+import { makeWolf, AI_CONTEXTS, PACK_ROUNDS, aliveIds, autoMove, current, isWolf } from '../cards/wolf6/rules.mjs';
 
 const ok = (r) => (assert.ok(r.ok, r.error), r);
 const contexts = AI_CONTEXTS.map((id) => JSON.parse(readFileSync(new URL(`../cards/wolf6/contexts/${id}.json`, import.meta.url), 'utf8')));
@@ -113,4 +113,134 @@ test('when a wolf goes out, the next night opens with the wolf after last night\
     ok(g.dispatch(m.name, m.args, { source: m.name === 'move' ? 'model' : 'system' }));
   }
   assert.ok(seen >= 2, `${seen} nights compared`);
+});
+
+// ---- how the pack settles on a seat
+const def = makeWolf(T);
+function atWolves(seed, { players = 12, level = 'standard', prefer = 'villager', rules = def } = {}) {
+  const g = createGame(rules, {}, { seed });
+  ok(g.dispatch('deal', { players, level, prefer, lang: 'en' }));
+  while (g.state.night?.step === 'guard') step(g);
+  return g;
+}
+const pack = (g) => aliveIds(g.state).filter((id) => isWolf(g.state.secret.roles[id]));
+const prey = (g) => aliveIds(g.state).filter((id) => !isWolf(g.state.secret.roles[id]));
+// One wolf answers with the seat `want` names for it; other seats play their rule-book move.
+function step(g, want, words = '') {
+  const a = current(g.state); const wolves = g.state.phase === 'night' && g.state.night.step === 'wolves';
+  if (a.seat === g.state.human) {
+    ok(g.dispatch('night_choice', wolves ? { use: 'kill', target: want(a.seat), ...(words ? { say: words } : {}) } : { use: g.state.night.step === 'seer' ? 'check' : 'pass', target: g.state.night.step === 'seer' ? prey(g)[0] : null }));
+    return a.seat;
+  }
+  ok(g.dispatch('begin_turn', { seatId: a.seat }, { source: 'system' }));
+  if (wolves) ok(g.dispatch('move', { kind: 'night', action: 'kill', target: want(a.seat), say: words, note: '' }, { source: 'model' }));
+  else { const m = autoMove(g.state); ok(g.dispatch(m.name, m.args, { source: 'system' })); }
+  return a.seat;
+}
+// Plays the pack's step to its end: rounds[i] says whom each wolf wants in that round.
+function settle(g, rounds) {
+  const asked = [];
+  while (g.state.phase === 'night' && g.state.night.step === 'wolves') asked.push(step(g, rounds[Math.floor(asked.length / pack(g).length)]));
+  return asked;
+}
+const attack = (g) => g.state.table.events.findLast((e) => e.action?.kind === 'attack');
+
+test('a pack that agrees is asked once; one that does not talks once more, in the same order, and no further', () => {
+  assert.equal(PACK_ROUNDS, 2);
+  const g = atWolves('agree');
+  const [x, y] = prey(g);
+  const wolves = pack(g);
+  assert.equal(settle(g, [() => x]).length, 4);
+  assert.equal(attack(g).action.target, x);
+
+  const h = atWolves('agree');
+  const order = [...h.state.secret.pending];
+  const split = (id) => (id === wolves[0] ? y : x);
+  assert.deepEqual(settle(h, [split, split]), [...order, ...order], 'still split after the second round: no third');
+  assert.equal(attack(h).action.target, x, 'the most votes decide');
+});
+
+test('only the second round\'s votes count, and a wolf may change its mind', () => {
+  const g = atWolves('change');
+  const [x, y] = prey(g);
+  const lead = g.state.secret.pending[0];
+  settle(g, [(id) => (id === lead ? y : x), () => y]);
+  assert.equal(attack(g).action.target, y);
+  assert.deepEqual(attack(g).action.meta.votes.map(([, target]) => target), Array(4).fill(Number(y.slice(5))));
+  assert.equal(attack(g).action.meta.tie, false);
+});
+
+test('a tie is drawn among the tied seats, the same way when the match is replayed, and not always the first', () => {
+  const drawn = new Set();
+  for (let i = 0; i < 12; i++) {
+    const play = () => {
+      const g = atWolves(`tie-${i}`); const [x, y, z] = prey(g); const wolves = pack(g);
+      const want = (id) => [x, x, y, y][wolves.indexOf(id)];
+      settle(g, [want, want]);
+      assert.equal(attack(g).action.meta.tie, true);
+      assert.ok([x, y].includes(attack(g).action.target) && attack(g).action.target !== z);
+      return [x, y].indexOf(attack(g).action.target);
+    };
+    const at = play();
+    assert.equal(play(), at);
+    drawn.add(at);
+  }
+  assert.equal(drawn.size, 2);
+});
+
+test('a wolf player has one vote like the rest: the pack can outvote them, a split with them brings the second round, and they answer last', () => {
+  const g = atWolves('player', { prefer: 'wolf' });
+  const [x, y] = prey(g); const me = g.state.human;
+  const want = (id) => (id === me ? y : x);
+  const asked = settle(g, [want, want]);
+  assert.deepEqual([asked[3], asked[7]], [me, me]);
+  assert.equal(attack(g).action.target, x);
+  assert.equal(attack(g).channel, 'wolves');
+  assert.ok(attack(g).action.meta.votes.some(([by, target]) => by === Number(me.slice(5)) && target === Number(y.slice(5))), 'the page can show who chose whom');
+});
+
+test('a lone wolf decides at once', () => {
+  const g = createGame(def, {}, { seed: 'alone' });
+  ok(g.dispatch('deal', { players: 6, level: 'easy', prefer: 'villager', lang: 'en' }));
+  const s = g.state; const one = pack(g)[0];
+  const alone = { ...def, initial: () => { const c = structuredClone(s); for (const id of pack(g)) if (id !== one) c.secret.roles[id] = 'villager'; c.secret.pending = [one]; return c; } };
+  const h = createGame(alone, {}, { seed: 'alone' });
+  assert.equal(settle(h, [() => prey(h)[0]]).length, 1);
+  assert.equal(attack(h).action.target, prey(h)[0]);
+});
+
+test('in the second round each wolf has everything said and chosen in the first, and is told which round it is; good seats get no sign of it', () => {
+  const g = atWolves('told');
+  const [x, y] = prey(g); const order = [...g.state.secret.pending]; const good = prey(g).find((id) => id !== g.state.human);
+  const vars = (id) => { const s = g.state; return def.steps[`night_${s.ctx[id]}`].vars({ ...s, table: { ...s.table, activeSeat: id } }, undefined, { channels: true }); };
+  assert.equal(vars(order[0]).packRound, 1);
+  const before = { view: def.project(g.state), stream: def.channel.outbox(g.state, 0).events.length };
+  for (const id of order) step(g, () => (id === order[0] ? y : x), `words of ${id}`);
+  assert.equal(current(g.state).seat, order[0], 'the same wolf opens');
+  assert.equal(vars(order[0]).packRound, 2);
+  const sent = def.channel.outbox(g.state, 0).events.slice(before.stream);
+  for (const id of order) assert.ok(sent.some((e) => e.text.includes(`words of ${id}`) && order.every((w) => w === id || e.audience.includes(g.state.ctx[w]))), id);
+  assert.ok(sent.every((e) => !e.audience.includes('public') && !e.audience.includes(g.state.ctx[good])));
+  const view = def.project(g.state);
+  assert.deepEqual({ ...view, table: null }, { ...before.view, table: null }, 'the public view is the same as in the first round');
+  assert.equal(JSON.stringify(vars(good)).includes('packRound'), false);
+});
+
+test('a night already begun under the old rule ends under it: one round, and a wolf player\'s choice stands; the next night uses the vote', () => {
+  const source = atWolves('old-night', { prefer: 'wolf' }).state;
+  delete source.secret.packRound;
+  const g = createGame({ ...def, initial: () => structuredClone(source) }, {}, { seed: 'old-night' });
+  const [x, y] = prey(g); const me = g.state.human;
+  assert.equal(settle(g, [(id) => (id === me ? y : x)]).length, 4);
+  assert.equal(attack(g).action.target, y);
+  for (let i = 0; i < 400 && !(g.state.day === 2 && g.state.phase === 'night' && g.state.night.step === 'wolves'); i++) {
+    const a = current(g.state);
+    if (a.seat !== me) { step(g); continue; }
+    if (a.kind === 'night') step(g, () => prey(g)[0]);
+    else if (a.kind === 'run') ok(g.dispatch('run', { join: false }));
+    else if (a.kind === 'speak') ok(g.dispatch('speak', { text: 'Listening.' }));
+    else if (a.kind === 'vote') ok(g.dispatch('vote', { target: null }));
+    else ok(g.dispatch('choose', a.why === 'direction' ? { target: null, dir: 1 } : { target: null }));
+  }
+  assert.equal(g.state.secret.packRound, 1);
 });

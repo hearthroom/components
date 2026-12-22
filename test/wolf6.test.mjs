@@ -830,7 +830,7 @@ test('every kind of event but a private note reaches the seats: the context list
 // was sent. runoffs: every day two seats tie, speak again, and tie again, so nobody goes out.
 // runners: how many seats run for sheriff, all staying in the race. Twelve is the most speeches; with
 // ten the two seats left to vote split, so two candidates speak and are voted on again.
-async function longestRequest({ days, runoffs = false, runners = 12 }) {
+async function longestRequest({ days, runoffs = false, runners = 12, splitPack = false }) {
   // game-core allows 30 AI calls a minute; a clock that moves 2.1 s on every read keeps the
   // ~340 calls of this match from waiting out real minutes.
   const realNow = Date.now;
@@ -870,7 +870,10 @@ async function longestRequest({ days, runoffs = false, runners = 12 }) {
           const pick = aliveIds(s).find((x) => !isWolf(s.secret.roles[x]) && x !== s.secret.lastGuard);
           args = { action: 'guard', target: pick, say: '', note: cjk(LIMITS.note, k) };
         } else if (taskOf(vars) === 'night' && s.night.step === 'wolves') {
-          args = { action: 'kill', target: s.secret.guarded ?? args.target, say: cjk(LIMITS.say, k), note: cjk(LIMITS.note, k) };
+          // The pack is split every night, so it talks twice: the first wolf stands alone, the rest win.
+          const alone = splitPack && !Object.keys(s.secret.picks).length;
+          const other = aliveIds(s).find((x) => !isWolf(s.secret.roles[x]) && x !== s.secret.guarded);
+          args = { action: 'kill', target: alone ? other : s.secret.guarded ?? args.target, say: cjk(LIMITS.say, k), note: cjk(LIMITS.note, k) };
         } else if (taskOf(vars) === 'night') args = { ...args, note: cjk(LIMITS.note, k) };
         else if (taskOf(vars) === 'speak') args = { ...args, speech: cjk(s.step.why === 'campaign' || s.step.why === 'sheriffpk' ? LIMITS.campaign : LIMITS.speech, k), note: cjk(LIMITS.note, k) };
         else if (taskOf(vars) === 'run') args = { campaign: s.step.why === 'withdraw' || s.step.order.indexOf(me) < runners ? (s.step.why === 'run' ? 'run' : 'stay') : 'stay', note: cjk(LIMITS.note, k) };
@@ -937,9 +940,10 @@ const TIER_128K_WATERMARK = Math.floor(128000 * 0.92);
 const LONG_LIMIT = Math.floor(TIER_128K_WATERMARK * 0.98);
 
 test('a twelve-day, twelve-seat match on the card stream fits every seat inside its budget, and each seat hears only its share', async () => {
-  for (const runners of [12, 10]) {
-    const top = await longestRequest({ days: 12, runners });
-    console.log(`longest seat request after twelve days, ${runners} running for sheriff: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
+  // A pack that talks twice every night outgrows this on day eleven, and is summarised from there.
+  for (const [days, runners, splitPack] of [[12, 12, false], [12, 10, false], [10, 10, true]]) {
+    const top = await longestRequest({ days, runners, splitPack });
+    console.log(`longest seat request after ${days} days, ${runners} running for sheriff${splitPack ? ', the pack split every night' : ''}: ${top} tokens (the 128K tier summarises at ${TIER_128K_WATERMARK})`);
     assert.ok(top <= LONG_LIMIT, `largest request ${top} tokens, over ${LONG_LIMIT}`);
   }
 });
