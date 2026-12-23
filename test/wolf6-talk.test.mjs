@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sentencesOf, paragraphsOf, seatRefs, mentions, roleWords, claimIn, quotesIn } from '../cards/wolf6/talk.mjs';
+import { PERSONAS } from '../cards/wolf6/rules.mjs';
+import { LOOKS, words as textIn } from '../cards/wolf6/model.mjs';
 
 test('sentences keep every character, so a highlighted sentence stays the same one after a reload', () => {
   for (const text of ['先聽3號。他說「我是好人。」我不信！\n再來呢？', 'I trust Seat 3. He said 1.5 votes count! Right?', '…沒有句號', '。。。', ' ', '一句\n\n兩句']) {
@@ -87,4 +89,21 @@ test('the last claim of a speech wins, and two different ones cancel out', () =>
 
 test('only quoted words of some length are looked up', () => {
   assert.deepEqual(quotesIn('你說「我先聽完再說」，還有“對”和「好」。').map((q) => q.text), ['我先聽完再說']);
+});
+
+test('no nickname is a role word, so a seat that says its own name claims nothing', () => {
+  const SAY = { 'zh-Hant': (n) => `我是${n}。`, 'zh-Hans': (n) => `我是${n}。`, en: (n) => `I am the ${n}.`, ja: (n) => `私は${n}です。`, ko: (n) => `저는 ${n}입니다.` };
+  // The sentence does carry a claim when the word is a role.
+  for (const [lang, role] of [['zh-Hant', '預言家'], ['zh-Hans', '预言家'], ['en', 'fortune teller'], ['ja', '占い師'], ['ko', '예언자']]) assert.equal(claimIn(SAY[lang](role), lang)?.role, 'seer', lang);
+  for (const [key, p] of Object.entries(PERSONAS)) {
+    for (const lang of Object.keys(SAY)) {
+      const shown = textIn(lang)(`cast.name.${LOOKS[key][0]}`);
+      // The seats read the English nickname whatever language they speak.
+      for (const name of [shown, p.label]) {
+        assert.deepEqual(roleWords(name, lang), [], `${key} ${lang} ${name}`);
+        assert.equal(claimIn(SAY[lang](name), lang), null, `${key} ${lang} ${name}`);
+      }
+    }
+    assert.deepEqual(roleWords(p.play, 'en'), [], `${key}: ${p.play}`);
+  }
 });

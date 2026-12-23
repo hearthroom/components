@@ -52,7 +52,7 @@ export const PERSONAS = {
   scholar: { label: 'kouhai', play: 'A deadpan junior: short flat sentences and the odd dry jab.' },
   auntie: { label: 'senpai', play: 'A gentle senior: slow, soothing sentences, even when the point is harsh.' },
   sleuth: { label: 'chuuni', play: 'A theatrical chuunibyou: dramatic words about fate and destined duels.' },
-  poet: { label: 'fortune teller', play: 'A calm, eerie fortune teller: a quiet voice that likes omens and stars as figures of speech.' },
+  poet: { label: 'astrologer', play: 'A calm, eerie astrologer: a quiet voice that likes omens and stars as figures of speech.' },
   nurse: { label: 'nurse', play: 'A soft-spoken night-shift nurse: gentle, calming words.' },
   gambler: { label: 'fox face', play: 'A fox-smiled tease: playful and teasing, with a sly grin in the words.' },
   grandpa: { label: 'sporty boy', play: 'A loud sporty boy: hot-blooded exclamations and sports talk.' },
