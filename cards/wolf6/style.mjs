@@ -301,6 +301,9 @@ export default `
 .hr-card-wolf .bar .btn{flex:1;max-width:340px}
 .hr-card-wolf .locked{position:absolute;inset:44px 0 0;background:#10131fe8;color:#fff;z-index:25;display:grid;place-items:center;padding:20px}
 .hr-card-wolf .locked div{max-width:30em;display:grid;gap:12px;background:var(--raise);color:var(--ink);padding:22px;border-radius:8px}
+.hr-card-wolf #wf-top .title.halt{display:flex;align-items:center;align-self:stretch}
+.hr-card-wolf .locked .btn{justify-self:start}
+.hr-card-wolf .locked .code{font-size:13px;opacity:.75}
 .hr-card-wolf #wf-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @container wf (max-width:599px) and (max-height:620px){
 .hr-card-wolf .band{height:54px}

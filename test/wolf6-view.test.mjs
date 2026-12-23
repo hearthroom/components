@@ -298,3 +298,20 @@ test('no layout hides the panel sheet: the pages with no side column have nowher
   const css = readFileSync(new URL('../cards/wolf6/style.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /#wf-sheet\{[^}]*display:none/);
 });
+
+test('a locked page waits for nobody, stops nothing and has a way out', () => {
+  let drawn = 0;
+  match({ players: 6, level: 'standard', prefer: 'villager', seed: 'lock' }, (s, p) => {
+    for (const lang of LANGS) {
+      const { m, cur } = draw(s, p, { lang, ui: { locked: 'newer_progress' } }), next = V.nextOf(m, cur, null), lock = V.lockOf(m, 'HR-NEWER-SAVE');
+      sound(lock, lang);
+      assert.deepEqual([...V.topBar(m, cur).matchAll(/data-a="([^"]*)"/g)].map((x) => x[1]), ['leave']);
+      assert.equal(next.a, ''); assert.doesNotMatch(next.h.replace(/<[^>]*>/g, ''), /\d/);
+      assert.match(lock, /<button[^>]*data-a="leave"/);
+      // The page cannot tell another tab from a reload during a call that was charged.
+      assert.doesNotMatch(lock, /沒有送出|没有发送|Nothing was sent|何も送信|아무것도 보내지/);
+      drawn++;
+    }
+  });
+  assert.ok(drawn > 50);
+});
