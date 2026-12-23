@@ -49,7 +49,17 @@ await copyFile(path.join(threePkg, 'LICENSE'), at('components/engine-three/dist/
 // file under dist/ and assets/ except Markdown, licence and dot files. Each listed file is
 // MIT licensed; the code files carry their licence text, the repository keeps the rest.
 async function packedPaths(dir, manifest) {
-  const paths = new Set([manifest.entry, manifest.provides?.variables, ...(manifest.provides?.contexts || []), ...(manifest.provides?.tools || [])]);
+  // Preserve explicitly packaged editor files without sweeping project caches.
+  const authorFiles = (manifest.files ?? [])
+    .map(file => file.path)
+    .filter(file => file.startsWith('.author/'));
+  const paths = new Set([
+    manifest.entry,
+    manifest.provides?.variables,
+    ...(manifest.provides?.contexts || []),
+    ...(manifest.provides?.tools || []),
+    ...authorFiles,
+  ]);
   for (const p of [null, undefined, '']) paths.delete(p);
   async function walk(rel) {
     let entries;
