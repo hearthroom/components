@@ -12,6 +12,7 @@ import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
+import { readPacks, chosenPack, pickOf, THEME_KEYS } from './packs.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
@@ -63,6 +64,12 @@ export async function play(sdk, manifest, load) {
   if (!BOARDS[ui.setup.players]) ui.setup.players = 9;
   if (!BOARDS[ui.setup.players][ui.setup.level]) ui.setup.level = levelsFor(ui.setup.players).at(-1);
   if (!boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random';
+  // The character packs the player has on: their rules ran before this program (packs.mjs).
+  const { packs, bad: badPacks } = readPacks(window.__wolf6Packs);
+  for (const x of badPacks) console.warn('Werewolf character pack', x.id, x.why, x.at);
+  const packNow = () => packs.find((x) => x.id === chosenPack(packs, ui.setup.pack)) ?? null;
+  const packNotes = [...new Set(badPacks.filter((x) => x.why !== 'theme').map((x) => (x.why === 'newer' ? 'setup.packNewer' : 'setup.packBroken')))];
+  const lost = new Set(); // backgrounds of a pack that did not load: the page shows its own instead
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
   let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, moving = 0, resumed = null, reconnect = false;
@@ -292,7 +299,8 @@ export async function play(sdk, manifest, load) {
     enterFull();
     store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' });
     const { players, level, prefer } = ui.setup;
-    if (!act('deal', { players, level, prefer, lang })) return;
+    const pack = packNow();
+    if (!act('deal', { players, level, prefer, lang, ...(pack ? { pack } : {}) })) return;
     juice('card:flip');
     p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; pace = []; resumed = null;
     notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = ''; ta.blur();
@@ -614,7 +622,7 @@ export async function play(sdk, manifest, load) {
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), badPacks: packNotes, lost,
       model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0, mine: !night.done } : newPage });
@@ -647,6 +655,18 @@ export async function play(sdk, manifest, load) {
     if (typed && next) { next.value = typed.v; next.setSelectionRange(typed.a, typed.b); }
     return true;
   }
+  // A pack's colours and backgrounds, put on when they change: the look of the match on screen, or
+  // of the pack picked for the next one.
+  let dressed = '';
+  function dress(m) {
+    const { look } = m, time = root.classList.contains('night') ? 'night' : 'day', key = look ? [look.id, look.version, time, lost.size].join('|') : '';
+    if (key === dressed) return;
+    dressed = key;
+    for (const k of THEME_KEYS) { const c = look?.theme?.[time][k]; if (c) root.style.setProperty('--' + k, c); else root.style.removeProperty('--' + k); }
+    root.style.setProperty('--wf-soft-day', m.art('bg-day-soft')); root.style.setProperty('--wf-soft-night', m.art('bg-night-soft'));
+    for (const u of Object.values(look?.backgrounds ?? {})) if (!tried.has(u)) { tried.add(u); const i = new Image(); i.onerror = () => { lost.add(u); mark(); }; i.src = u; }
+  }
+  const tried = new Set();
   let pageKey = '', cur = null, shown = null, bar = null;
   function paint() {
     if (!booted) return;
@@ -659,6 +679,7 @@ export async function play(sdk, manifest, load) {
     const v = m.page, key = [v.v, v.e?.seq ?? '', v.why ?? '', m.next ?? '', m.tonight?.step ?? '', Boolean(cur.ack), s0().match].join('|'), turned = key !== pageKey;
     pageKey = key;
     root.classList.toggle('night', m.night || v.v === 'role'); root.classList.toggle('v-pick', Boolean(cur.pick)); root.classList.toggle('v-compose', Boolean(cur.comp)); root.classList.toggle('still', !turned);
+    dress(m);
     app.className = cur.wide ? 'wide' : '';
     app.style.setProperty('--u', (cur.u ?? 246) + 'px'); app.style.setProperty('--k', cur.k ?? '0px');
     fill('top', topBar(m, cur));
@@ -834,7 +855,7 @@ export async function play(sdk, manifest, load) {
     peek(d) { ui.peekAsk = d.k === '1'; if (d.k === '2') { notes.peek = true; saveNotes(); } mark(); },
     ff() { if (night) fast = 'dawn'; else { fast = 'vote'; skipFrom = p.seen; } mark(); },
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
-    players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
+    players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, cast(d) { ui.setup.pack = pickOf(packs, d.k); mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
     again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void freshGame(); },
     model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
     leave() { exit.click(); },

@@ -6,6 +6,7 @@
 // The day is a queue of plain items (campaign, announce, last words, shots, speeches, votes)
 // worked through one interactive step at a time, so a restored save resumes mid-day.
 // makeWolf(T) takes the table module, so the card can load it from its asset manifest.
+import { readPack, castFrom } from './packs.mjs';
 export const ALL_SEATS = Array.from({ length: 12 }, (_, i) => `seat_${i + 1}`);
 export const AI_CONTEXTS = Array.from({ length: 11 }, (_, i) => `ai_${i + 1}`);
 export const SIZES = [6, 7, 8, 9, 10, 11, 12];
@@ -58,6 +59,8 @@ export const PERSONAS = {
   grandpa: { label: 'sporty boy', play: 'A loud sporty boy: hot-blooded exclamations and sports talk.' },
   idol: { label: 'maid', play: 'A flawlessly polite head maid: formal words with a barb in them.' },
 };
+// Who sits at a seat: the match's own copy of its pack's person, or one of the above (packs.mjs).
+const personaOf = (s, seatId) => s.pack?.people[s.cast[seatId]] ?? PERSONAS[s.cast[seatId]];
 // What a wolf player's signal buttons tell the AI packmates, in the record they read.
 // How many times the pack may talk over one night's target: again only while it disagrees.
 export const PACK_ROUNDS = 2;
@@ -945,11 +948,11 @@ export function makeWolf(T) {
       ...(isWolf(role) ? { packmates: packOf(s, seatId) } : {}),
       people: seatPeople(s),
       language: s.lang,
-      persona: PERSONAS[s.cast[seatId]].play,
+      persona: personaOf(s, seatId).play,
     };
   }
   const packOf = (s, seatId) => s.seats.filter((id) => id !== seatId && isWolf(s.secret.roles[id]));
-  const seatPeople = (s) => Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${PERSONAS[s.cast[id]].label})`]));
+  const seatPeople = (s) => Object.fromEntries(s.seats.map((id) => [id, `${label(id)} (${personaOf(s, id).label})`]));
   // A match dealt before the current brief keeps its first brief in the record. Each turn of
   // such a match carries what changed since (the persona, the seat names, the playbook pointer),
   // which replaces the old; the role and the rest of the brief stand. A current brief needs
@@ -959,7 +962,7 @@ export function makeWolf(T) {
     if (!event) return null;
     let stored;
     try { stored = JSON.parse(event.text); } catch { return null; }
-    const now = { persona: PERSONAS[s.cast[seatId]].play, people: seatPeople(s), playbook: playbookFor(s.secret.roles[seatId]) };
+    const now = { persona: personaOf(s, seatId).play, people: seatPeople(s), playbook: playbookFor(s.secret.roles[seatId]) };
     const changed = Object.entries(now).filter(([k, v]) => JSON.stringify(stored[k]) !== JSON.stringify(v));
     return changed.length ? Object.fromEntries(changed) : null;
   }
@@ -1080,10 +1083,10 @@ export function makeWolf(T) {
         description: 'Deal roles for a board and start the first night',
         sources: ['player'],
         schema: { type: 'object', additionalProperties: false, required: ['players', 'level', 'prefer', 'lang'],
-          properties: { players: { enum: SIZES }, level: { enum: LEVELS }, prefer: { enum: ['random', ...ROLES] }, lang: { type: 'string', maxLength: 16 } } },
-        validate: (s, { players, level }) => (s.phase !== 'lobby' && s.phase !== 'end' ? 'A match is already running'
-          : !BOARDS[players]?.[level] ? 'No such board' : null),
-        apply(s, { players, level, prefer, lang }, { rng }) {
+          properties: { players: { enum: SIZES }, level: { enum: LEVELS }, prefer: { enum: ['random', ...ROLES] }, lang: { type: 'string', maxLength: 16 }, pack: { type: 'object' } } },
+        validate: (s, { players, level, pack }) => (s.phase !== 'lobby' && s.phase !== 'end' ? 'A match is already running'
+          : !BOARDS[players]?.[level] ? 'No such board' : pack && !readPack(pack).pack ? 'This character pack cannot be read' : null),
+        apply(s, { players, level, prefer, lang, pack: raw }, { rng }) {
           const board = BOARDS[players][level];
           const deck = Object.entries(board).flatMap(([r, k]) => Array(k).fill(r));
           const seats = ALL_SEATS.slice(0, players);
@@ -1092,7 +1095,8 @@ export function makeWolf(T) {
           if (prefer !== 'random' && deck.includes(prefer)) { deck.splice(deck.indexOf(prefer), 1); roles[human] = prefer; }
           for (let i = deck.length - 1; i > 0; i--) { const j = rng.int(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
           for (const id of seats) if (!roles[id]) roles[id] = deck.shift();
-          const pool = Object.keys(PERSONAS);
+          const pack = raw ? readPack(raw).pack : null;
+          const pool = pack ? pack.people.map((p) => p.key) : Object.keys(PERSONAS);
           for (let i = pool.length - 1; i > 0; i--) { const j = rng.int(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
           s.match++;
           Object.assign(s, {
@@ -1101,6 +1105,8 @@ export function makeWolf(T) {
             day: 1, lang, night: null, step: null, queue: [], out: [], voted: [], deaths: [], sheriff: null, badgeLost: false, badges: [],
             campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null,
           });
+          // Kept whole in the match: the DLC may be off, gone or changed the next time it is opened.
+          if (pack) s.pack = castFrom(pack, Object.values(s.cast)); else delete s.pack;
           s.secret = { ...freshSecret(), roles };
           // A table saved before the stream records nowhere: the next match starts on a stream one.
           if (!s.table.channel) s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: TABLE_LIMITS, channel: true });

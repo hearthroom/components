@@ -37,9 +37,9 @@ export function draw(s, p, { lang = 'zh-Hant', layout = LAYOUTS[0], night = null
   return { m, cur, html: Object.values(all).join('\n'), at };
 }
 
-function deal({ players, level, prefer = 'random', seed }) {
+function deal({ players, level, prefer = 'random', seed, pack }) {
   const g = createGame(makeWolf(T), { capabilities: () => ({}) }, { seed });
-  ok(g.dispatch('deal', { players, level, prefer, lang: 'zh-Hant' }, { source: 'player' }));
+  ok(g.dispatch('deal', { players, level, prefer, lang: 'zh-Hant', ...(pack ? { pack } : {}) }, { source: 'player' }));
   return g;
 }
 function aiMove(g, i) {
@@ -82,11 +82,11 @@ export const nightOf = (s) => {
   return [...plan.map((x) => ({ step: x, mine: x === step, over: false })), { step: null, mine: false, over: true }];
 };
 
-/** Every page of whole matches at these table sizes, for each board and role. */
-export function drawMatches(sizes) {
+/** Every page of whole matches at these table sizes, for each board and role, with a character pack or without. */
+export function drawMatches(sizes, { pack } = {}) {
   const seen = new Set();
   for (const players of sizes) for (const level of levelsFor(players)) for (const prefer of ROLES.filter((r) => boardOf(players, level)[r])) {
-    match({ players, level, prefer, seed: `v-${players}-${level}-${prefer}` }, (s, p, i) => {
+    match({ players, level, prefer, pack, seed: `v-${players}-${level}-${prefer}` }, (s, p, i) => {
       const lang = LANGS[i % 5], layout = LAYOUTS[i % 3];
       const dark = s.phase === 'night' && p.at === 'live' && unread(s, p) === 0;
       const { m } = draw(s, p, { lang, layout });

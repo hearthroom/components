@@ -131,6 +131,8 @@ export function parts(m) {
   const scene = (n, sub, cls = '', cap = '') => ({ cls, h: `<div class="art" style="background-image:${img(n)}"></div><div class="cap">${cap ? `<span class="cap2">${esc(cap)}</span>` : ''}<div class="num">${esc(no(n))}<small>${esc(name(n))}</small></div><div class="tags">${sub}</div></div>` });
   const place = (art, title, sub) => ({ cls: '', h: `<div class="art" style="background-image:${m.art(art)};background-position:${art.startsWith('bg') ? '78% 0' : '50% 30%'}"></div><div class="cap"><h1>${title}</h1><p>${esc(sub)}</p></div>` });
   const depart = (ns, text, alive) => `<div class="depart ${ns.length < 2 ? 'one' : ''}">${ns.map((n) => `<div class="${alive ? '' : 'gone'}"><i style="background-image:${img(n)}"></i><span>${esc(no(n))} ${esc(name(n))}<small>${esc(text)}</small></span></div>`).join('')}</div>`;
+  // What one of a character pack's people says about what everyone has just seen. Not part of the match.
+  const said = (l) => (l ? `<div class="said" data-said="${l.n}">${face(l.n)}<div><b>${esc(no(l.n))} ${esc(name(l.n))}</b><p>${esc(l.text)}</p></div></div>` : '');
   const slider = (x, cls = '') => `<div class="hs ${cls}">${x}<button class="hr" data-a="hs" data-k="1" aria-label="${h('common.scrollRight')}" tabindex="-1" hidden>${ic('go')}</button><button class="hr l" data-a="hs" data-k="-1" aria-label="${h('common.scrollLeft')}" tabindex="-1" hidden>${ic('back')}</button></div>`;
   const bullets = (keys) => `<ul class="pts">${keys.map((k) => `<li><span>${em(w(k))}</span></li>`).join('')}</ul>`;
   function roleCards(board) {
@@ -140,5 +142,5 @@ export function parts(m) {
   }
 
   return { h, no, name, list, tint, em, role, roleName, withRole, mark, known, kc, badge, face, faces, phase, when, votePhase, claimRow, claim, claimText, claimBtn, tags,
-    refClass, refInner, speech, flat, about, says, lastSaid, lines, lineList, tally, marksUI, hero, band, scene, place, depart, slider, bullets, roleCards, namesMe, mentionsOf: (r) => mentions(r.x, m.me, m.n) };
+    refClass, refInner, speech, flat, about, says, lastSaid, lines, lineList, tally, marksUI, hero, band, scene, place, depart, said, slider, bullets, roleCards, namesMe, mentionsOf: (r) => mentions(r.x, m.me, m.n) };
 }

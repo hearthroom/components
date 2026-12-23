@@ -528,6 +528,10 @@ export default `
 .hr-card-wolf .rc-guard{--rc:var(--r-guard)}
 .hr-card-wolf .rc-villager{--rc:var(--r-villager)}
 .hr-card-wolf .rw{color:var(--rc)}
+.hr-card-wolf .cast{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin-top:8px;max-width:640px}
+.hr-card-wolf .cast i{aspect-ratio:1;border-radius:4px;background-color:#333;background-size:165%;background-position:50% 21%}
+.hr-card-wolf .said{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:6px;background:var(--raise)}
+.hr-card-wolf .said p{overflow-wrap:anywhere}
 .hr-card-wolf .speech .rw,.hr-card-wolf .full .rw,.hr-card-wolf .ent p .rw{font-weight:600}
 .hr-card-wolf .vsb u{text-decoration:none}
 .hr-card-wolf .tag.rw{color:var(--rc)!important;font-weight:600;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 55%,transparent)}

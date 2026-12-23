@@ -5,6 +5,7 @@ import { TEXT } from './text.mjs';
 import { factsOf, beatsOf, suspicion } from './facts.mjs';
 import { livePage } from './pages.mjs';
 import { current, isWolf, GODS, PERSONAS, bestThought, humanTitle } from './rules.mjs';
+import { initialArt, lineFor } from './packs.mjs';
 
 // Who a persona is on screen: the portrait and the name share a key; colour backs the portrait.
 export const LOOKS = {
@@ -12,11 +13,16 @@ export const LOOKS = {
   rookie: ['gyaru', '#C99A2E'], poet: ['occult', '#2E8068'], idol: ['maid', '#6A6F8E'], nurse: ['nurse', '#D66B88'],
   sleuth: ['chuuni', '#4B58B8'], veteran: ['glasses', '#3B6D7A'], grandpa: ['hotblood', '#C94A38'], gambler: ['trickster', '#9E7638'],
 };
+// The backgrounds a pack may bring, by the key the page asks for.
+const PACK_ART = { 'bg-day': 'day', 'bg-night': 'night', 'bg-day-soft': 'daySoft', 'bg-night-soft': 'nightSoft' };
 export const words = (lang) => (k, v) => {
   const s = TEXT[lang]?.[k] ?? TEXT['zh-Hant'][k];
   if (s === undefined) throw new Error(`No text for ${k}`);
   return v ? s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : s;
 };
+
+/** A pack's person on the page. The letter lies under the portrait and shows when it does not come. */
+export const faceOf = (p, lang) => { const name = p.name[lang] ?? p.name['zh-Hant']; return { name, img: `url('${p.art}'),${initialArt(name, p.color)}`, color: p.color }; };
 
 const TALK = ['campaign', 'sheriffpk', 'day', 'pk', 'last'];
 const ELECTION = ['campaign', 'sheriffpk'];
@@ -50,7 +56,7 @@ export function pageOf(s, p, { night = null, role = false } = {}) {
  *   art(key): a css url(), layout: { side, desk, big, strip }, night/role: see pageOf,
  *   held: { page, seat } the live page kept while the player types, though a new one has come
  */
-export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', layout = {}, night = null, role = false, held = null }) {
+export function modelOf({ s, p, notes, ui = {}, lang, art: cardArt, artUrl = () => '', layout = {}, night = null, role = false, held = null }) {
   const w = words(lang);
   // A vote chosen ahead of the player's turn counts for that vote only: a tie opens another.
   const voted = s.step?.kind === 'vote' && s.voted.includes(s.human);
@@ -77,17 +83,25 @@ export function modelOf({ s, p, notes, ui = {}, lang, art, artUrl = () => '', la
   const phase = page.e?.phase ?? page.why;
   const campaigning = f.day === 1 && (ELECTION.includes(phase) || phase === 'sheriff');
   const press = Object.entries(suspicion(f, f.day, campaigning ? ELECTION : ['day', 'pk'])).map(([id, by]) => [num(id), by.map(num)]).sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
+  // The match's own copy of its pack; before a deal, the pack picked on the setup page.
+  const pack = s.pack ?? null, look = s.phase === 'lobby' ? ui.pack ?? null : pack;
+  const packArt = (key) => { const u = look?.backgrounds?.[PACK_ART[key]]; return u && !ui.lost?.has(u) ? u : ''; };
+  const art = (key) => { const u = packArt(key); return u ? `url('${u}')` : cardArt(key); };
   const person = (k) => {
+    const own = pack?.people[s.cast[s.seats[k - 1]]];
+    if (own) return { ...faceOf(own, lang), style: own.style[lang] ?? own.style['zh-Hant'] };
     const [key, color] = LOOKS[s.cast?.[s.seats[k - 1]]] ?? [null, '#6a6f8e'];
     return { name: key ? w('cast.name.' + key) : '', style: key ? w('cast.style.' + key) : '', img: key ? art('char-' + key) : 'none', color };
   };
   const m = {
-    held, w, lang, art, artUrl, num, layout, page, notes, ui, person, n, level: s.level, me, all, role: f.role, day: f.day || s.day, over, peek,
+    held, w, lang, art, artUrl, look, num, layout, page, notes, ui, person, n, level: s.level, me, all, role: f.role, day: f.day || s.day, over, peek,
     rows, votes, out, known, press, running: f.running?.map(num) ?? [], sheriff: num(f.sheriff), badgeLost: f.badgeLost, winner: f.winner,
     dead: (k) => gone.get(k), alive: all.filter((k) => !gone.has(k)), iAmOut: gone.has(me), showMarks: notes.showMarks !== false,
     pressOn: (k) => press.find(([x]) => x === k)?.[1] ?? null,
     model: ui.model ?? (() => ''), dropped: s.table.evictedThroughSeq > 0, night: page.v === 'night', wolfTeam: isWolf(f.role),
   };
+  // A line of the pack's people, for a page whose result everyone has just been shown.
+  m.line = (x) => lineFor({ pack, cast: s.cast, seats: s.seats, me, lang }, x);
   m.guess = guessOf(m, s);
   if (page.v === 'read' || (page.v === 'wait' && page.seat)) m.talk = talkOf(m, s, page);
   if (page.e) m.row = rows.find((r) => r.i === page.e.seq) ?? null;
