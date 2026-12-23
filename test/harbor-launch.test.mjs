@@ -21,7 +21,7 @@ const BARRIER_URL = 'data:text/javascript,' + encodeURIComponent(`
       whenPlayable: async () => {},
       closeButton: () => document.createElement('button'),
       mounted: () => {},
-      offerRestore: () => {},
+      offerRestore: () => { globalThis.harborOffers = (globalThis.harborOffers ?? 0) + 1; },
     };
   }
 `);
@@ -102,7 +102,8 @@ async function answered(h, ms = 5000) {
   }
 }
 
-async function mountHarbor(t, { runImpl } = {}) {
+async function mountHarbor(t, { runImpl, prepare } = {}) {
+  globalThis.harborOffers = 0;
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const { doc, stageEl, findButtons } = makeDom();
@@ -135,6 +136,7 @@ async function mountHarbor(t, { runImpl } = {}) {
     };
   };
 
+  prepare?.(f);
   globalThis.document = doc;
   globalThis.window = { sdk: f.sdk };
 
@@ -223,4 +225,43 @@ test('harbor launch: INSUFFICIENT and MODEL_UNSUPPORTED show specific refusal me
   h2.buttonByText('問港務長').click();
   await answered(h2);
   assert.equal(h2.note.textContent, '這一步需要支援工具的模型，請更換模型後再試。');
+});
+
+// The chat's messages are answered only when `answer()` is called, while `slow.on` is set.
+function slowReads(f, slow) {
+  const { list } = f.sdk.history;
+  slow.waiting = [];
+  slow.answer = async () => { slow.on = false; for (const go of slow.waiting.splice(0)) go(); await flush(60); };
+  f.sdk.history.list = async (...args) => { if (slow.on) await new Promise((resolve) => { slow.waiting.push(resolve); }); return list(...args); };
+}
+
+test('harbor launch: another chat is still being read: no new game can be pressed, and none is offered to restore', async (t) => {
+  const slow = { on: false };
+  const h = await mountHarbor(t, { prepare: (f) => slowReads(f, slow) });
+  const fresh = h.buttonByText('新的一局');
+  assert.equal(fresh.disabled, false);
+  slow.on = true;
+  h.f.emit('conversation:switch', { conversationId: 'another' });
+  await flush();
+  assert.equal(fresh.disabled, true);
+  fresh.click();
+  assert.equal(globalThis.harborOffers, 0);
+  await slow.answer();
+  assert.equal(fresh.disabled, false);
+  assert.equal(globalThis.harborOffers, 0);
+});
+
+test('harbor launch: the player turns to another chat while the page opens: the game starts there once it is read', async (t) => {
+  const slow = { on: true };
+  const h = await mountHarbor(t, { prepare: (f) => slowReads(f, slow) });
+  h.f.emit('conversation:switch', { conversationId: 'another' });
+  await flush();
+  // The first chat's messages come; those of the chat on the screen do not yet.
+  assert.equal(slow.waiting.length, 2);
+  slow.waiting.shift()();
+  await flush(60);
+  assert.equal(globalThis.harborOffers, 0, 'nothing is offered while it is read');
+  await slow.answer();
+  assert.equal(globalThis.harborOffers, 0);
+  assert.equal(h.buttonByText('問港務長').disabled, false, 'the game has started');
 });
