@@ -537,6 +537,7 @@ export default `
 .hr-card-wolf #wf-dlc{--chat-text:var(--ink);--chat-text-muted:var(--sub);--chat-surface:var(--field);--chat-border:var(--line);--chat-accent:var(--go);--chat-danger:var(--hot)}
 .hr-card-wolf .hr-dlc-list{margin-top:12px}
 .hr-card-wolf .hr-dlc-notice{margin-top:12px;border-radius:8px}
+.hr-card-wolf .hr-dlc-notice:not([data-kind="failed"]){background:var(--soft)}
 .hr-card-wolf .hr-dlc-blank{margin-top:12px;border-radius:8px}
 .hr-card-wolf .hr-dlc-row{border-radius:8px}
 .hr-card-wolf .hr-dlc-cover{border-radius:6px}
