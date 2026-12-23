@@ -83,11 +83,11 @@ test('a player who is out may skip the parts, and then sees only that the night 
 test('later nights are planned from times the player has seen, for the board and not for who is left', () => {
   assert.equal(paceOf([]), CALL_MS);
   const near = (a, b, by) => assert.ok(Math.abs(a - b) <= by, `${a} is not near ${b}`);
-  near(paceOf(Array(12).fill({ n: 1, ms: 9000 })), 9000, 700);
-  near(paceOf(Array(12).fill({ n: 4, ms: 9000 * 1.55 })), 9000, 700); // four asked together take as long as the last of them
+  near(paceOf(Array(12).fill({ n: 1, ms: 9000 })), 9000, 1100);
+  near(paceOf(Array(12).fill({ n: 4, ms: 36_000 })), 9000, 700); // four seats, one after another
   assert.ok(paceOf(Array(8).fill({ n: 1, ms: 400 })) >= 5000 && paceOf(Array(8).fill({ n: 1, ms: 300_000 })) <= 30_000, 'a stuck line does not make nights endless');
   const of = (step, p) => p.find((x) => x.step === step).ms;
-  assert.ok(of('wolves', plan) > 2 * of('guard', plan), 'four wolves, one or two rounds of talk');
+  assert.ok(of('wolves', plan) >= 4 * of('guard', plan), 'four wolves, one after another');
   assert.ok(of('wolves', planNight({ order: ORDER, wolves: 4, pace: CALL_MS, pack: 20_000, random: steady })) < of('wolves', plan), 'their first night counts');
   const drawn = Array.from({ length: 50 }, () => of('witch', planNight({ order: ORDER, wolves: 4, pace: CALL_MS, random: Math.random })));
   assert.ok(new Set(drawn).size > 20 && Math.min(...drawn) >= CALL_MS * 0.85, 'no two nights alike');
@@ -112,9 +112,9 @@ test('the first night follows the rules: each part ends when its answers are in,
 });
 
 test('a first night that takes long says so on the part it waits for, the pack\'s after twice the time', () => {
-  for (const [engine, step, from] of [[0, 'guard', 45], [1, 'wolves', 90]]) {
+  for (const [engine, step, from] of [[0, 'guard', 45], [1, 'wolves', plan[1].ms * 1.5 / 1000]]) {
     const night = createNight({ plan, at: engine, now: 0, follow: true });
-    night.tick((from - 1) * 1000, { engine }); assert.deepEqual([night.view().step, night.view().slow], [step, false]);
+    night.tick(from * 1000 - 1000, { engine }); assert.deepEqual([night.view().step, night.view().slow], [step, false]);
     night.tick(from * 1000, { engine }); assert.deepEqual([night.view().step, night.view().slow], [step, true]);
   }
 });
@@ -124,8 +124,9 @@ test('a night that runs over its plan waits for the seats that are out as well',
   const full = watch({ calls: slow }), out = watch({ calls: gone, night: createNight({ plan, now: 0, absent: 36_000 }) });
   assert.deepEqual(out.map(([line]) => line), full.map(([line]) => line));
   assert.ok(Math.abs(out.at(-1)[1] - full.at(-1)[1]) <= 500);
-  const some = Array.from({ length: 400 }, () => absentMs(1, CALL_MS, Math.random)), mean = some.reduce((a, b) => a + b, 0) / some.length;
-  assert.ok(mean > CALL_MS * 0.85 && mean < CALL_MS * 1.15, String(mean)); assert.equal(absentMs(0, CALL_MS, Math.random), 0);
+  const some = Array.from({ length: 400 }, () => absentMs({ parts: 1 }, CALL_MS, Math.random)), mean = some.reduce((a, b) => a + b, 0) / some.length;
+  assert.ok(mean > CALL_MS * 0.85 && mean < CALL_MS * 1.15, String(mean)); assert.equal(absentMs({}, CALL_MS, Math.random), 0);
+  assert.ok(absentMs({ wolves: 2 }, CALL_MS, () => 0.5) > absentMs({ wolves: 1 }, CALL_MS, () => 0.5));
 });
 
 test('an older save of the same night opened after the player acted: their part opens again and the night ends', () => {

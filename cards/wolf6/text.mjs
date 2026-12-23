@@ -2205,7 +2205,7 @@ export const TEXT = {
     "role.ability.guard": "Protect one player each night, never the same one twice in a row.",
     "role.name.villager": "Villager",
     "role.ability.villager": "No night action. Find the wolves through speeches and votes.",
-    "role.guideTip": "Tap a role to see what it does",
+    "role.guideTip": "Tap one for details",
     "role.guideAria": "{role}, {n} in this game. See what it does",
     "role.adviceTitle": "New to it?",
     "role.campWolf": "Wolf side",

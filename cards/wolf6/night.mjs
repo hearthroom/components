@@ -11,40 +11,36 @@ import { SLOW_S } from './waiting.mjs';
 // A short answer took 16 s on average in two real twelve-seat matches (6 to 48 s, 2026-12-22).
 export const CALL_MS = 16000;
 const LEAST_MS = 6000, MOST_MS = 30000, STUCK_MS = 48000;
-// Seats asked together: how much longer the last of n answers takes than one answer does.
-const LAST_OF = [1, 1, 1.25, 1.4, 1.55], TOGETHER = 4;
-// The default counts as one answer, so one odd answer does not set a whole night.
-const PRIOR = 1;
-// The pack talks once or twice.
-const TALKS = 1.5;
-// The planned night is this much longer than an average one: most nights the answers are in when the
-// last part ends, and a night with everyone in waits for the page well under 15 s on average.
-export const SPARE_MS = 6500;
+// The default counts as this many answers, so one odd answer does not set a whole night.
+const PRIOR = 2;
+// The pack answers one seat after another, once or twice over. The plan counts a little less than
+// the middle: a long night then ends on 'almost dawn' instead of every short one being drawn out.
+const TALKS = 1.5, PLANNED = 1.2;
 const SWING = 0.12;
 /** The least a part of the first night is on the page. */
 export const SEEN_MS = 3500;
-const lastOf = (n) => LAST_OF[Math.min(n, TOGETHER)] * Math.ceil(n / TOGETHER);
 
-/** The time of one short answer in this match, from times the player has seen: { n, ms }, n seats
- *  asked together (votes, running for sheriff, the parts of the first night). */
+/** The time of one short answer in this match, from times the player has seen: { n, ms } is n
+ *  seats answering one after another (votes, running for sheriff, the parts of the first night). */
 export function paceOf(samples) {
-  const one = samples.filter((x) => x.n).map((x) => Math.min(STUCK_MS, x.ms / lastOf(x.n)));
-  return Math.round(Math.min(MOST_MS, Math.max(LEAST_MS, (one.reduce((a, b) => a + b, 0) + CALL_MS * PRIOR) / (one.length + PRIOR))));
+  let ms = CALL_MS * PRIOR, n = PRIOR;
+  for (const x of samples) { ms += Math.min(STUCK_MS * x.n, x.ms); n += x.n; }
+  return Math.round(Math.min(MOST_MS, Math.max(LEAST_MS, ms / n)));
 }
 
 /** The night's parts. wolves is how many the board was dealt, never how many are left; pack is how
- *  long their part of the first night took. own is the player's part, which lasts as they like. */
-export function planNight({ order, wolves, pace, pack = 0, own = null, random }) {
-  const talk = pace * lastOf(wolves) * TALKS, ms = (step) => (step !== 'wolves' ? pace : pack ? (Math.min(pack, 2 * talk) + talk) / 2 : talk);
-  const more = 1 + SPARE_MS / Math.max(1, order.filter((step) => step !== own).reduce((sum, step) => sum + ms(step), 0));
-  return order.map((step) => ({ step, ms: Math.round(ms(step) * more * (1 - SWING + 2 * SWING * random())) }));
+ *  long their part of the first night took. */
+export function planNight({ order, wolves, pace, pack = 0, random }) {
+  const talk = pace * wolves * PLANNED, ms = (step) => (step !== 'wolves' ? pace : pack ? (Math.min(pack, 2 * talk) + talk) / 2 : talk);
+  return order.map((step) => ({ step, ms: Math.round(ms(step) * (1 - SWING + 2 * SWING * random())) }));
 }
 
-/** The answers of n parts that nobody plays any more. When a night runs over its plan, dawn comes
- *  this much after the rules are done, as it would with those seats still in. */
-export function absentMs(n, pace, random) {
+/** The answers of the seats that are out: parts nobody plays any more, and wolves of the pack. When a
+ *  night runs over its plan, dawn comes this much after the rules are done, as it would with those
+ *  seats still in. */
+export function absentMs({ parts = 0, wolves = 0 }, pace, random) {
   let sum = 0;
-  for (let i = 0; i < n; i++) sum += Math.min(STUCK_MS, pace * Math.exp(0.9 * (random() + random() + random() - 1.5) - 0.1));
+  for (let i = parts + (random() < TALKS - 1 ? 2 : 1) * wolves; i > 0; i--) sum += Math.min(STUCK_MS, pace * Math.exp(0.9 * (random() + random() + random() - 1.5) - 0.1));
   return Math.round(sum);
 }
 
@@ -79,9 +75,9 @@ export function createNight({ plan, at = 0, own = null, now, follow = false, abs
       done = engine >= plan.length ? done ?? clock : null;
       over = at >= plan.length && done !== null && (fast || clock - done >= absent);
       // Past the first night, only where nobody is named: a named part lasts as planned. The
-      // player's own is as long as they like. The pack may talk twice.
+      // player's own is as long as they like. A pack takes longer than one seat.
       const waits = follow ? !open : at >= plan.length || (names[at] === own && !open);
-      slow = !over && waits && clock - since >= SLOW_S * 1000 * (follow && names[at] === 'wolves' ? 2 : 1);
+      slow = !over && waits && clock - since >= Math.max(SLOW_S * 1000, follow && at < plan.length ? plan[at].ms * 1.5 : 0);
       return was !== `${at}|${open}|${over}|${slow}`;
     },
     /** step: the role whose part is playing, or null while the night just goes on.

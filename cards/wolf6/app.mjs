@@ -186,10 +186,10 @@ export async function play(sdk, manifest, load) {
     const step = !aliveIds(s).includes(me()) ? null : isWolf(role) ? 'wolves' : order.includes(role) ? role : null;
     const wolves = WOLF_TEAM.reduce((a, r) => a + (boardOf(s.n, s.level)[r] ?? 0), 0);
     const seen = notes.pace ?? [], pace = paceOf(seen), { roles, potions } = s.secret;
-    // The parts nobody plays tonight, as the rules skip them: only how long dawn may wait depends on it.
-    const absent = order.filter((r) => r !== 'wolves' && r !== step && !aliveIds(s).some((id) => roles[id] === r && (r !== 'witch' || potions.save || potions.poison))).length;
+    // The seats nobody asks tonight, as the rules skip them: only how long dawn may wait depends on it.
+    const absent = { wolves: wolves - aliveIds(s).filter((id) => isWolf(roles[id])).length, parts: order.filter((r) => r !== 'wolves' && r !== step && !aliveIds(s).some((id) => roles[id] === r && (r !== 'witch' || potions.save || potions.poison))).length };
     const day = kept?.day ?? s.day, own = kept ? kept.own : step;
-    night = { day, own, acked: false, clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace, pack: notes.pack, own, random: Math.random }),
+    night = { day, own, acked: false, clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace, pack: notes.pack, random: Math.random }),
       absent: kept ? kept.absent ?? 0 : absentMs(absent, pace, Math.random), at: kept?.at ?? 0, own, now: clock, follow: day === 1, resumed: Boolean(kept) }) };
     Object.assign(ui, { sel: null, potion: undefined, packSay: '', signal: null });
     if (!kept) juice('night:start');
