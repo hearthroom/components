@@ -11,6 +11,8 @@ import { asRead } from '../cards/wolf6/facts.mjs';
 import { startPages } from '../cards/wolf6/pages.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
 import { panelOf } from '../cards/wolf6/view.mjs';
+import { parts } from '../cards/wolf6/view-parts.mjs';
+import STYLE from '../cards/wolf6/style.mjs';
 import { draw, drawMatches, match, sound, LANGS, LAYOUTS } from './support/wolf6-pages-drawn.mjs';
 
 const def = makeWolf(T);
@@ -221,6 +223,15 @@ test('the list shows everyone once, marks who is picked, and says why a person c
   assert.match(cell(me, 'nurse'), /aria-pressed="true"/);
   assert.match(cell(me, 'poet'), /aria-pressed="false"/);
   assert.equal([...mates.matchAll(/data-a="cpick"/g)].length, 36);
+});
+
+// The rows of small seat faces (a wolf's teammates, who has voted) are on many pages of a match. The
+// list once took the class they wear, and its large mark covered every face in them.
+test('the list has a look of its own, which no other page wears', () => {
+  const lobby = createGame(def, { capabilities: () => ({}) }, { seed: 'l' }), { m } = draw(lobby.state, startPages(), { ui: { packs: [A], mix: true } });
+  const grid = panelOf(m, { k: 'cast' }).match(/<\/h2><div class="([^" ]+)">/)[1], played = deal({ mix: mixOf(NINE) }).g.state;
+  assert.ok(STYLE.includes(`.${grid} em{`), grid);
+  assert.ok(!parts(draw(played, startPages()).m).faces([1, 2]).includes(`"${grid}"`), grid);
 });
 
 test('every page of a match draws with a picked cast', () => {
