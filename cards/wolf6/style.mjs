@@ -531,6 +531,22 @@ export default `
 .hr-card-wolf .rc-villager{--rc:var(--r-villager)}
 .hr-card-wolf .rw{color:var(--rc)}
 .hr-card-wolf .cast{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin-top:8px;max-width:640px}
+.hr-card-wolf .cast.own{grid-template-columns:repeat(var(--n),minmax(0,1fr));max-width:calc(var(--n)*54px)}
+.hr-card-wolf .cast .q{background:none;border:1.5px dashed var(--sub);display:grid;place-items:center;font-style:normal;font-size:13px;color:var(--sub)}
+.hr-card-wolf .cast .me{outline:3px solid var(--go);outline-offset:-1px}
+.hr-card-wolf #wf-sheet .top{position:sticky;top:0;z-index:3;background:var(--raise);border-bottom:1px solid var(--line)}
+.hr-card-wolf #wf-sheet .top .ph{position:static;border:0}
+.hr-card-wolf #wf-sheet .top .seg{margin:4px 14px 10px}
+.hr-card-wolf #wf-sheet .top~.pb h2{font-size:15px;margin:14px 0 8px}
+.hr-card-wolf .faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--fw,76px),1fr));gap:8px;margin-bottom:22px}
+.hr-card-wolf:lang(ja) .faces,.hr-card-wolf:lang(en) .faces{--fw:100px}
+.hr-card-wolf .faces button{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;justify-items:center;gap:4px;padding:4px 4px 8px;border-radius:8px;font-size:14px;line-height:1.25;font-weight:600;text-align:center;overflow-wrap:anywhere}
+.hr-card-wolf .faces i{width:100%;aspect-ratio:1;border-radius:6px;background-color:#333;background-size:150%;background-position:50% 18%}
+.hr-card-wolf .faces [aria-pressed=true]{background:var(--pick);color:var(--picki)}
+.hr-card-wolf .faces button:disabled{background:var(--soft);cursor:not-allowed}
+.hr-card-wolf .faces small{font-size:13px;font-weight:400}
+.hr-card-wolf .faces em{position:absolute;top:8px;right:8px;min-width:22px;padding:0 6px;border-radius:11px;background:var(--pick);color:var(--picki);font-style:normal;font-size:13px;line-height:22px}
+.hr-card-wolf .faces em.you{background:var(--go);color:var(--goi)}
 .hr-card-wolf .cast i{aspect-ratio:1;border-radius:4px;background-color:#333;background-size:165%;background-position:50% 21%}
 .hr-card-wolf .said{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:6px;background:var(--raise)}
 .hr-card-wolf .said p{overflow-wrap:anywhere}

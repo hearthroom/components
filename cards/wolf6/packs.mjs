@@ -15,6 +15,8 @@ export const PACK_LANGS = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'];
 export const LINE_KINDS = ['out', 'win', 'voted'];
 export const BOND_KINDS = ['out', 'voted', 'win'];
 export const PACK_BACKGROUNDS = ['day', 'night', 'daySoft', 'nightSoft'];
+/** The cast the player picks (own-cast.mjs), where a pack's id would stand: no pack can have it. */
+export const MIX = '*';
 // label and play are the only words of a pack an AI seat reads.
 // bytes: the whole pack as JSON. A match keeps a copy of it, and all saves share 1 MB (save-name.mjs).
 export const PACK_LIMITS = { label: 14, play: 240, name: 24, style: 60, line: 120, bonds: 24, url: 300, bytes: 32 * 1024 };
@@ -60,6 +62,31 @@ function theme(raw) {
   return out;
 }
 
+export const bytesOf = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
+const lines = (x, at) => Object.fromEntries(LINE_KINDS.map((k) => [k, words(x?.[k], PACK_LIMITS.line, `${at}.lines.${k}`)]));
+function person(p, at) {
+  need(isObject(p) && typeof p.key === 'string' && KEY.test(p.key), `${at}.key`);
+  need(/^[A-Za-z][A-Za-z .'-]*$/.test(p.label ?? ''), `${at}.label`);
+  need(HEX.test(p.color ?? ''), `${at}.color`);
+  return { key: p.key, label: text(p.label, PACK_LIMITS.label, `${at}.label`), play: text(p.play, PACK_LIMITS.play, `${at}.play`), color: p.color, art: url(p.art, `${at}.art`),
+    name: words(p.name, PACK_LIMITS.name, `${at}.name`), style: words(p.style, PACK_LIMITS.style, `${at}.style`) };
+}
+// Two people under one key or one nickname could not be told apart, by the game or by a seat.
+function apart(keys, labels) {
+  need(new Set(keys).size === keys.length, 'people: a key is used twice');
+  need(new Set(labels.map((l) => l.toLowerCase())).size === labels.length, 'people: a label is used twice');
+}
+function bondsOf(list, ids) {
+  const keys = new Set(ids);
+  need(Array.isArray(list) && list.length <= PACK_LIMITS.bonds, 'bonds');
+  return list.map((b, i) => {
+    const at = `bonds[${i}]`;
+    need(isObject(b) && keys.has(b.who) && keys.has(b.about) && b.who !== b.about, at);
+    need(BOND_KINDS.includes(b.when), `${at}.when`);
+    return { who: b.who, about: b.about, when: b.when, text: words(b.text, PACK_LIMITS.line, `${at}.text`) };
+  });
+}
+
 /** A pack as the game uses it, with everything it does not know left out: { pack } or
  * { why: 'newer' | 'broken', at }. A theme whose texts would not read is dropped with the
  * backgrounds, not the pack. */
@@ -77,26 +104,9 @@ export function readPack(given) {
     need(typeof raw.version === 'string' && /^\d+\.\d+\.\d+$/.test(raw.version), 'version');
     const work = words(raw.work, PACK_LIMITS.name, 'work'), name = words(raw.name, PACK_LIMITS.name, 'name');
     need(Array.isArray(raw.people) && raw.people.length === PACK_PEOPLE, 'people');
-    const people = raw.people.map((p, i) => {
-      const at = `people[${i}]`;
-      need(isObject(p) && typeof p.key === 'string' && KEY.test(p.key), `${at}.key`);
-      need(/^[A-Za-z][A-Za-z .'-]*$/.test(p.label ?? ''), `${at}.label`);
-      need(HEX.test(p.color ?? ''), `${at}.color`);
-      return { key: p.key, label: text(p.label, PACK_LIMITS.label, `${at}.label`), play: text(p.play, PACK_LIMITS.play, `${at}.play`), color: p.color, art: url(p.art, `${at}.art`),
-        name: words(p.name, PACK_LIMITS.name, `${at}.name`), style: words(p.style, PACK_LIMITS.style, `${at}.style`),
-        lines: Object.fromEntries(LINE_KINDS.map((k) => [k, words(p.lines?.[k], PACK_LIMITS.line, `${at}.lines.${k}`)])) };
-    });
-    // Two people under one key or one nickname could not be told apart, by the game or by a seat.
-    need(new Set(people.map((p) => p.key)).size === people.length, 'people: a key is used twice');
-    need(new Set(people.map((p) => p.label.toLowerCase())).size === people.length, 'people: a label is used twice');
-    const keys = new Set(people.map((p) => p.key)), list = raw.bonds ?? [];
-    need(Array.isArray(list) && list.length <= PACK_LIMITS.bonds, 'bonds');
-    const bonds = list.map((b, i) => {
-      const at = `bonds[${i}]`;
-      need(isObject(b) && keys.has(b.who) && keys.has(b.about) && b.who !== b.about, at);
-      need(BOND_KINDS.includes(b.when), `${at}.when`);
-      return { who: b.who, about: b.about, when: b.when, text: words(b.text, PACK_LIMITS.line, `${at}.text`) };
-    });
+    const people = raw.people.map((p, i) => ({ ...person(p, `people[${i}]`), lines: lines(p.lines, `people[${i}]`) }));
+    apart(people.map((p) => p.key), people.map((p) => p.label));
+    const bonds = bondsOf(raw.bonds ?? [], people.map((p) => p.key));
     let backgrounds = null;
     if (raw.backgrounds !== undefined && raw.backgrounds !== null) {
       need(isObject(raw.backgrounds), 'backgrounds');
@@ -106,7 +116,7 @@ export function readPack(given) {
     try { colours = theme(raw.theme); } catch (e) { if (!(e instanceof Bad)) throw e; dropped = e.message; }
     if (!colours !== !backgrounds) { dropped ??= 'theme and backgrounds: one without the other'; colours = null; backgrounds = null; }
     const pack = { format: PACK_FORMAT, id, version: raw.version, work, name, people, bonds, backgrounds, theme: colours };
-    need(new TextEncoder().encode(JSON.stringify(pack)).length <= PACK_LIMITS.bytes, 'size');
+    need(bytesOf(pack) <= PACK_LIMITS.bytes, 'size');
     return { pack, ...(dropped ? { dropped } : {}) };
   } catch (e) {
     if (e instanceof Bad) return { why: 'broken', at: e.message, id };
@@ -152,13 +162,37 @@ export function castFrom(pack, keys) {
     bonds: pack.bonds.filter((b) => here.has(b.who) && here.has(b.about)) };
 }
 
+/** The cast the player picked, as own-cast.mjs mixFrom() writes it, checked like a pack:
+ * { mix: { ids, mine, pack } } or { at }. n: the seats; own: PERSONAS. pack is what the match keeps, as
+ * castFrom() makes it, or null when nobody comes from a pack. Its keys carry the pack they are from,
+ * so two packs may use the same one; the game's own people keep theirs and are not in it. */
+export function readMix(given, { n, own }) {
+  try {
+    const raw = JSON.parse(JSON.stringify(given) ?? 'null');
+    need(isObject(raw) && Array.isArray(raw.people) && raw.people.length === n, 'people');
+    need(bytesOf(raw) <= PACK_LIMITS.bytes, 'size');
+    const people = raw.people.map((p, i) => {
+      const at = `people[${i}]`;
+      if (p?.from === '') { need(typeof p.key === 'string' && Object.hasOwn(own, p.key), `${at}.key`); return { id: p.key, label: own[p.key].label }; }
+      need(typeof p?.from === 'string' && KEY.test(p.from), `${at}.from`);
+      const { key, ...kept } = person(p, at);
+      return { id: `${p.from}:${key}`, label: kept.label, kept: { ...kept, ...(p.lines === undefined ? {} : { lines: lines(p.lines, at) }) } };
+    });
+    const ids = people.map((p) => p.id), guests = people.filter((p) => p.kept);
+    apart(ids, people.map((p) => p.label));
+    need(raw.mine === null || ids.includes(raw.mine), 'mine');
+    const bonds = bondsOf(raw.bonds, guests.map((p) => p.id));
+    return { mix: { ids, mine: raw.mine, pack: guests.length ? { id: MIX, theme: null, backgrounds: null, people: Object.fromEntries(guests.map((p) => [p.id, p.kept])), bonds } : null } };
+  } catch (e) { return { at: why(e) }; }
+}
+
 /** The line of one page, or null: { n, text }. Read from what the page itself already shows, never
  * from a role. x says what everybody has just seen, by seat number:
  *   voted: who the votes fell on, by(n): who voted for n
  *   out: who left, here: who is still in
  *   won: the winning side, on the last page
  * What one person says to another comes first, then the person's own line. The player's own seat
- * never speaks: those would be words put in the player's mouth. */
+ * never speaks: those would be words put in the player's mouth. At a picked table some have no lines. */
 export function lineFor({ pack, cast, seats, me, lang }, { voted = [], by = () => [], out = [], here = [], won = [] }) {
   if (!pack) return null;
   const key = (n) => cast[seats[n - 1]], say = (n, t) => ({ n, text: t[lang] ?? t['zh-Hant'] });
@@ -168,7 +202,7 @@ export function lineFor({ pack, cast, seats, me, lang }, { voted = [], by = () =
     if (b) return say(who, b.text);
   }
   const [when, list] = out.length ? ['out', out] : won.length ? ['win', won] : ['voted', voted];
-  const own = list.find((n) => n !== me);
+  const own = list.find((n) => n !== me && pack.people[key(n)]?.lines);
   return own ? say(own, pack.people[key(own)].lines[when]) : null;
 }
 

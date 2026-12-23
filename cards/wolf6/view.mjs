@@ -2,10 +2,12 @@
 // the seat bar, the panels and the status bar around it. A button names what it does in data-a;
 // app.mjs acts on it. Nothing here decides anything about the match.
 import { parts, esc, ic, MARKS, boardList, isGod } from './view-parts.mjs';
-import { SIZES, levelsFor, isWolf, LIMITS } from './rules.mjs';
+import { SIZES, levelsFor, isWolf, LIMITS, PERSONAS } from './rules.mjs';
 import { sentencesOf } from './talk.mjs';
 import { saveTime, readSaveName, LOBBY } from './save-name.mjs';
 import { faceOf, LOOKS } from './model.mjs';
+import { MIX } from './packs.mjs';
+import { peopleOf, pickedNow } from './own-cast.mjs';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const btn = (a, text, { cls = '', on = true, data = '' } = {}) => `<button class="btn ${cls}" data-a="${a}" ${data} ${on ? '' : 'disabled'}>${esc(text)}</button>`;
@@ -88,13 +90,27 @@ const NIGHT = {
   },
 };
 
+// The cast the player picks, as the setup page and its list show it. seats: how many sit with the player.
+function ownCast(m) {
+  const w = m.w, { packs = [], setup } = m.ui, people = peopleOf(packs, PERSONAS), now = pickedNow(people, setup), seats = setup.players - 1, n = now.picks.length;
+  const face = (p) => (p.person ? faceOf(p.person, m.lang) : { name: w('cast.name.' + LOOKS[p.id][0]), img: m.art('char-' + LOOKS[p.id][0]) });
+  return { ...now, people, seats, face, over: n > seats, count: w(n > seats ? 'setup.castOver' : 'setup.castCount', { n, seats }) };
+}
+function ownField(m, P) {
+  const { h } = P, w = m.w, c = ownCast(m), left = c.seats - c.picks.length;
+  const cell = (p, cls = '') => `<i class="${cls}" style="background-image:${c.face(p).img}"></i>`;
+  const faces = [c.mine ? cell(c.mine, 'me') : '<i class="q me">?</i>', ...c.picks.slice(0, c.over ? c.seats - 1 : c.seats).map((p) => cell(p)), ...(c.over ? [`<i class="q">+${1 - left}</i>`] : Array(left).fill('<i class="q">?</i>'))];
+  const rest = c.over || !left ? '' : w(c.picks.length || c.mine ? 'setup.castFill' : 'setup.castAll');
+  return `<div class="cast own" style="--n:${c.seats + 1}" aria-hidden="true">${faces.join('')}</div><button class="btn sb" data-a="castpick">${h('setup.castChoose')} <span>${esc(c.mine ? w('setup.castYou', { name: c.face(c.mine).name }) : w('setup.castYouRandom'))}</span></button><p class="sub">${esc(c.count)}${rest ? `<br>${esc(rest)}` : ''}</p>`;
+}
+
 // Whose cast plays: shown only while a character pack is on. The strip shows the whole cast picked.
 function castField(m, P) {
-  const { h } = P, { packs = [], pack = null } = m.ui;
+  const { h } = P, { packs = [], pack = null, mix = false } = m.ui, now = mix ? MIX : pack?.id ?? '';
   if (!packs.length) return '';
-  const one = (k, name) => `<button class="btn ${(pack?.id ?? '') === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${(pack?.id ?? '') === k}">${esc(name)}</button>`;
+  const one = (k, name) => `<button class="btn ${now === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${now === k}">${esc(name)}</button>`;
   const faces = pack ? pack.people.map((p) => faceOf(p, m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
-  return `<div class="fld"><b>${h('setup.cast')}</b><div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}</div><div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}</div>`;
+  return `<div class="fld"><b>${h('setup.cast')}</b><div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}${one(MIX, m.w('setup.castPick'))}</div>${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
 }
 
 const V = {
@@ -451,6 +467,19 @@ ${n === m.me || !m.ui.modelName?.(n) ? '' : `<p class="sub" style="padding-top:1
     const own = `<p style="line-height:1.7">${top[0] ? h('advisor.mostSuspected', { n: top[0][1].length, seat: no(top[0][0]) }) : h('advisor.noSuspects')}</p>${top.length ? `<div class="ent">${top.map(([n, by]) => `<div class="row nw" style="padding:5px 0">${P.face(n)}<p><b>${esc(no(n))}</b>　${h('advisor.namedBy', { list: P.list(by) })}</p></div>`).join('')}</div>` : ''}`;
     const said = a?.out ? `<p style="line-height:1.7">${P.tint(a.out.read)}</p>${a.out.suspects.length ? `<div class="ent">${a.out.suspects.map((x) => { const n = m.num(x.seat); return `<div class="row nw" style="padding:5px 0">${P.face(n)}<p><b>${esc(no(n))}</b>　${P.tint(x.why)}</p></div>`; }).join('')}</div>` : ''}<p style="padding:10px 0"><b>${h('advisor.tip')}</b>　${P.tint(a.out.tip)}</p>` : a?.busy ? `<p>${h('advisor.busy')}</p>` : a?.failed ? `<p>${h('advisor.failed')}</p>` : '';
     return head(P, w('advisor.title'), w('advisor.sub')) + `<div class="pb">${said}${own}${m.ui.canAdvise ? btn('advise', w(a?.out ? 'advisor.again' : 'advisor.ask'), { on: !a?.busy }) : ''}</div>`;
+  },
+  // Two pages of the same faces: who sits with the player, and who the player is.
+  cast(m, P) {
+    const { h } = P, w = m.w, c = ownCast(m), me = m.ui.castTab === 'me', packs = m.ui.packs ?? [];
+    const cell = (p) => {
+      const { name, img } = c.face(p), mine = p === c.mine, on = me ? mine : c.picks.includes(p), twin = c.clash.get(p.id), same = me && twin === c.mine ? null : twin;
+      const tag = mine ? `<em class="you">${h('setup.castYouTag')}</em>` : c.picks.includes(p) ? '<em aria-hidden="true">✓</em>' : '';
+      return `<button data-a="cpick" data-i="${p.id}" aria-pressed="${on}" ${same || (mine && !me) ? 'disabled' : ''}><i style="background-image:${img}"></i><span>${esc(name)}</span>${tag}${same ? `<small>${esc(w('setup.castSame', { name: c.face(same).name }))}</small>` : ''}</button>`;
+    };
+    const group = (from, name) => `<h2>${esc(name)}</h2><div class="faces">${c.people.filter((p) => p.from === from).map(cell).join('')}</div>`;
+    const tab = (k, key) => `<button data-a="ctab" data-k="${k}" aria-pressed="${(me ? 'me' : '') === k}">${h(key)}</button>`;
+    return `<div class="top">${head(P, w('setup.castChoose'), c.count, '', me ? '' : `<button class="btn" data-a="cclear" ${c.picks.length ? '' : 'disabled'}>${h('setup.castClear')}</button>`)}<div class="seg">${tab('', 'setup.castMates')}${tab('me', 'setup.castMine')}</div></div>`
+      + `<div class="pb">${me ? `<div class="row"><button class="btn ${c.mine ? '' : 'on'}" data-a="crand" aria-pressed="${!c.mine}">${h('setup.random')}</button></div>` : ''}${packs.map((k) => group(k.id, k.work[m.lang] ?? k.work['zh-Hant'])).join('')}${group('', w('setup.castOwn'))}</div>`;
   },
   saves(m, P, sheet) {
     const { h } = P, w = m.w, { del, ask } = sheet, u = m.ui.slots, full = u.unsaved, low = !full && u.low, dl = del || full || low;

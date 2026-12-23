@@ -6,7 +6,7 @@
 // The day is a queue of plain items (campaign, announce, last words, shots, speeches, votes)
 // worked through one interactive step at a time, so a restored save resumes mid-day.
 // makeWolf(T) takes the table module, so the card can load it from its asset manifest.
-import { readPack, castFrom } from './packs.mjs';
+import { readPack, readMix, castFrom, PACK_PEOPLE } from './packs.mjs';
 export const ALL_SEATS = Array.from({ length: 12 }, (_, i) => `seat_${i + 1}`);
 export const AI_CONTEXTS = Array.from({ length: 11 }, (_, i) => `ai_${i + 1}`);
 export const SIZES = [6, 7, 8, 9, 10, 11, 12];
@@ -1083,10 +1083,11 @@ export function makeWolf(T) {
         description: 'Deal roles for a board and start the first night',
         sources: ['player'],
         schema: { type: 'object', additionalProperties: false, required: ['players', 'level', 'prefer', 'lang'],
-          properties: { players: { enum: SIZES }, level: { enum: LEVELS }, prefer: { enum: ['random', ...ROLES] }, lang: { type: 'string', maxLength: 16 }, pack: { type: 'object' } } },
-        validate: (s, { players, level, pack }) => (s.phase !== 'lobby' && s.phase !== 'end' ? 'A match is already running'
-          : !BOARDS[players]?.[level] ? 'No such board' : pack && !readPack(pack).pack ? 'This character pack cannot be read' : null),
-        apply(s, { players, level, prefer, lang, pack: raw }, { rng }) {
+          properties: { players: { enum: SIZES }, level: { enum: LEVELS }, prefer: { enum: ['random', ...ROLES] }, lang: { type: 'string', maxLength: 16 }, pack: { type: 'object' }, mix: { type: 'object' } } },
+        validate: (s, { players, level, pack, mix }) => (s.phase !== 'lobby' && s.phase !== 'end' ? 'A match is already running'
+          : !BOARDS[players]?.[level] ? 'No such board' : pack && !readPack(pack).pack ? 'This character pack cannot be read'
+          : mix && !readMix(mix, { n: players, own: PERSONAS }).mix ? 'This cast cannot be read' : null),
+        apply(s, { players, level, prefer, lang, pack: raw, mix: picked }, { rng }) {
           const board = BOARDS[players][level];
           const deck = Object.entries(board).flatMap(([r, k]) => Array(k).fill(r));
           const seats = ALL_SEATS.slice(0, players);
@@ -1096,8 +1097,15 @@ export function makeWolf(T) {
           for (let i = deck.length - 1; i > 0; i--) { const j = rng.int(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
           for (const id of seats) if (!roles[id]) roles[id] = deck.shift();
           const pack = raw ? readPack(raw).pack : null;
-          const pool = pack ? pack.people.map((p) => p.key) : Object.keys(PERSONAS);
+          const mix = picked ? readMix(picked, { n: players, own: PERSONAS }).mix : null;
+          let pool = mix ? [...mix.ids] : pack ? pack.people.map((p) => p.key) : Object.keys(PERSONAS);
+          // A picked cast has nobody to spare: with the empty places the draw takes as many numbers
+          // as any other, and the match after it runs the same.
+          while (pool.length < PACK_PEOPLE) pool.push(null);
           for (let i = pool.length - 1; i > 0; i--) { const j = rng.int(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+          pool = pool.filter(Boolean);
+          // The player's person changes places with whoever was drawn for that seat.
+          if (mix?.mine) { const at = seats.indexOf(human), from = pool.indexOf(mix.mine); [pool[at], pool[from]] = [pool[from], pool[at]]; }
           s.match++;
           Object.assign(s, {
             n: players, level, human, seats, ctx: Object.fromEntries(seats.filter((id) => id !== human).map((id, i) => [id, AI_CONTEXTS[i]])),
@@ -1106,7 +1114,8 @@ export function makeWolf(T) {
             campaign: null, lastNight: [], votes: [], winner: null, revealed: null, log: null,
           });
           // Kept whole in the match: the DLC may be off, gone or changed the next time it is opened.
-          if (pack) s.pack = castFrom(pack, Object.values(s.cast)); else delete s.pack;
+          const kept = mix ? mix.pack : pack ? castFrom(pack, Object.values(s.cast)) : null;
+          if (kept) s.pack = kept; else delete s.pack;
           s.secret = { ...freshSecret(), roles };
           // A table saved before the stream records nowhere: the next match starts on a stream one.
           if (!s.table.channel) s.table = T.createTableState({ runId: 'lobby', seats: seatRows(s, null), limits: TABLE_LIMITS, channel: true });
