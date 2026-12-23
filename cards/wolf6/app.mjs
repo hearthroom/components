@@ -662,7 +662,7 @@ export async function play(sdk, manifest, load) {
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
-    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: unstored(), flying: inFlight(), saveLow: roomLow(), out: m.iAmOut,
+    return statusOf({ turn: st, why, rejoin: TURN_TEXT[turnLocale(lang)].rejoining ?? '', seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: unstored(), flying: inFlight(), saveLow: roomLow(), out: m.iAmOut,
       checking: taking.on || checkSoon(), checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true)}, w);
   }
   const REGIONS = {};

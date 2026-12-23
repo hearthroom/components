@@ -17,6 +17,7 @@ export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_f
  *   what it was switched to, '' for the chat's own, { down } that the line is out of service
  *   toVote: { left } the player skips to the vote, with that many seats still to speak,
  *   out: the player watches, checking: a check is running, checkedFor: for how many seconds, checked: it came back with nothing,
+ *   rejoin: the component's words for asking again after the line gave no answer,
  *   why: the component's sentence for trouble of its own kind (WHY), or for a line out of service
  * @returns null or { info, title, body, more, code, main, side, own, act }
  *   main / side: [action, text key]; own: the bar carries its own button even beside a page's
@@ -42,6 +43,8 @@ export function statusOf(x, w) {
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
   // With a call on its way the match has found its place, though that is written once the call is settled.
   if (x.saveFull && !x.flying) return row({ own: true, full: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
+  // The line gave no answer and the same step is asked about again: the component's own words, which name no seat.
+  if (turn.rejoining && x.rejoin) return row({ info: true, title: x.rejoin });
   if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'top.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
   // The seat that stopped has its new model; the others on the line it left are asked about.
   if (x.line) return row({ title: x.line.model ? w('line.title', { model: x.line.model }) : w('line.titleFollow'), body: w(x.line.down ? 'line.body' : 'line.bodyKeep'), main: ['lineall', 'line.all'], side: ['lineone', 'line.one'] });

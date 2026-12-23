@@ -119,6 +119,7 @@ test('while only the player can move the match on, no page says that somebody is
   });
   assert.deepEqual(seen, { night: 1, wait: 1 });
   // What goes on by itself keeps its own words and its Stop.
+  for (const night of [true, false]) { const bar = statusOf({ turn: { status: 'running', rejoining: true }, night, seat: 3, checking: true, rejoin: 'R' }, (k) => k); assert.deepEqual([bar.title, bar.info, bar.main, haltOf(bar)], ['R', true, null, '']); }
   const w = (k) => k;
   for (const x of [{ turn: { status: 'rate_limited' } }, { turn: { status: 'idle', stopping: true } }, { turn: { status: 'running' }, checking: true }, { turn: { status: 'running' }, seat: 3, waited: 60 }]) assert.equal(haltOf(statusOf(x, w)), '');
 });
