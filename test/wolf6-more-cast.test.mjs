@@ -32,9 +32,11 @@ test('without DLC, or where the platform does not offer it, the setup page is as
 });
 
 test('the pack picked after the reload is the one that was not there before it', () => {
-  assert.equal(packJustOn([A, B], ['test_a']).id, 'test_b');
-  assert.equal(packJustOn([A], []).id, 'test_a');
-  // Turned off, unchanged, or a DLC that is no character pack.
-  for (const was of [['test_a', 'test_b'], undefined, null, 'test_a']) assert.equal(packJustOn([A, B], was), null);
-  assert.equal(packJustOn([], ['test_a']), null);
+  assert.equal(packJustOn([A, B], { on: true, packs: ['test_a'] }).id, 'test_b');
+  assert.equal(packJustOn([A], { on: true, packs: [] }).id, 'test_a');
+  // Unchanged, a DLC that is no character pack, or a note that cannot be read.
+  for (const was of [{ on: true, packs: ['test_a', 'test_b'] }, { on: true }, { on: true, packs: 'test_a' }, undefined, null, 'x']) assert.equal(packJustOn([A, B], was), null);
+  // Turned off, while another came on by itself; or two at once: which one was meant is not known.
+  assert.equal(packJustOn([B], { on: false, packs: ['test_a'] }), null);
+  assert.equal(packJustOn([A, B], { on: true, packs: [] }), null);
 });

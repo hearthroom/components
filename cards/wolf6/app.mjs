@@ -76,16 +76,17 @@ export async function play(sdk, manifest, load) {
   // switch loads the page again, and in a match the platform refuses it while an AI answers.
   // What is set up goes along with the reload, and a pack just turned on is the one picked after it,
   // unless the player is picking people one by one.
-  let moreCast = false, dlcSlot = null, dlcGone = null;
+  let moreCast = false, dlcSlot = null, dlcGone = null, turningOn = false;
   const dlc = createDlcManager({
     sdk, locale: lang,
-    beforeReload: () => { store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' }); return s0().phase === 'lobby' || game.save.checkpoint(); },
-    screen: () => ({ prefer: ui.setup.prefer, packs: packs.map((x) => x.id) }),
+    beforeReload: ({ on }) => { turningOn = on; store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' }); return s0().phase === 'lobby' || game.save.checkpoint(); },
+    // The table goes in the note too: either store may be closed to the page.
+    screen: () => ({ on: turningOn, setup: ui.setup, mix: Boolean(mixNow()), packs: packs.map((x) => x.id) }),
     onResume: (was) => {
       if (s0().phase !== 'lobby') return;
-      ui.setup.prefer = was?.prefer ?? 'random'; fixPrefer();
-      const now = packJustOn(packs, was?.packs);
-      if (now && ui.setup.pack !== MIX) { ui.setup.pack = now.id; toast(w('setup.castNow', { name: now.work[lang] ?? now.work['zh-Hant'] })); mark(); } else openSheet({ k: 'dlc' });
+      Object.assign(ui.setup, was?.setup); fixPrefer();
+      const now = packJustOn(packs, was);
+      if (now && !was.mix) { ui.setup.pack = now.id; toast(w('setup.castNow', { name: now.work[lang] ?? now.work['zh-Hant'] })); mark(); } else openSheet({ k: 'dlc' });
     },
   });
   // Known once the list has been read; while it is read again the button stays as it was.

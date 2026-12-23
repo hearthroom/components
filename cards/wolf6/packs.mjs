@@ -143,9 +143,12 @@ export function readPacks(list) {
  * game's own cast. A pack may come on by itself (a DLC attached for everyone), so being on is no pick. */
 export const chosenPack = (packs, was) => (packs.some((p) => p.id === was) ? was : '');
 
-/** The pack that came with a DLC the player has just turned on: the one that was not there on the page
- * before the reload. was: the ids of the packs on that page. */
-export const packJustOn = (packs, was) => (Array.isArray(was) ? packs.find((p) => !was.includes(p.id)) ?? null : null);
+/** The pack that came with the DLC the player has just turned on, or null when that is not certain.
+ * was: how it was before the reload: on (which way the switch went) and packs (the ids on that page). */
+export function packJustOn(packs, was) {
+  const fresh = was?.on === true && Array.isArray(was.packs) ? packs.filter((p) => !was.packs.includes(p.id)) : [];
+  return fresh.length === 1 ? fresh[0] : null;
+}
 
 /** A pack's colours and backgrounds, both or neither: colours made for one background fight with
  * another. lost: the addresses that did not load. */
