@@ -27,12 +27,14 @@ export function parts(m) {
   const list = (ns, f = no) => ns.map(f).join(w('common.listSep'));
   const img = (n) => m.person(n).img;
   // Role words of the page's own sentences carry the role's colour; *stars* mark the words in bold.
-  const tint = (text) => {
+  // tap: in what a seat said, where a role word opens its explanation.
+  const tint = (text, tap) => {
     let out = '', at = 0;
-    for (const r of roleWords(text, m.lang)) { out += esc(text.slice(at, r.at)) + `<span class="rw rc-${r.role}">${esc(r.text)}</span>`; at = r.at + r.text.length; }
+    for (const r of roleWords(text, m.lang)) { out += esc(text.slice(at, r.at)) + (tap ? roleWord(r.role, r.text) : `<span class="rw rc-${r.role}">${esc(r.text)}</span>`); at = r.at + r.text.length; }
     return out + esc(text.slice(at));
   };
   const em = (text) => tint(text).replace(/\*([^*]+)\*/g, '<b>$1</b>');
+  const roleWord = (r, text) => `<button class="rw gw rc-${r}" data-a="guide" data-k="${r}">${esc(text)}</button>`;
   const roleName = (r) => w('role.name.' + r);
   const role = (r) => `<b class="rw rc-${r}">${esc(roleName(r))}</b>`;
   // A sentence with a role in it: the name is written in the role's colour.
@@ -82,7 +84,7 @@ export function parts(m) {
       if (x.at < at) continue;
       out += esc(text.slice(at, x.at));
       at = x.at + x.text.length;
-      if (!x.seat) { out += `<span class="rw rc-${x.role}">${esc(x.text)}</span>`; continue; }
+      if (!x.seat) { out += roleWord(x.role, x.text); continue; }
       const b = `<button class="${refClass(x.n)}" data-a="seat" data-n="${x.n}" data-t0="${esc(x.text)}">${refInner(x.n, x.text)}</button>`;
       // Punctuation stays on the line of the number it follows.
       const p = text.slice(at).match(/^[，。、；：？！」』,.;:?!)）]+/)?.[0] ?? '';
@@ -109,7 +111,7 @@ export function parts(m) {
   const flat = (r, quote = '') => sentencesOf(r.x).map((s, i) => {
     const at = quote ? s.indexOf(quote.trim()) : -1;
     const q = quote.trim();
-    return span(r, i, at >= 0 ? `${esc(s.slice(0, at))}<mark>${esc(q)}</mark>${esc(s.slice(at + q.length))}` : tint(s));
+    return span(r, i, at >= 0 ? `${esc(s.slice(0, at))}<mark>${esc(q)}</mark>${esc(s.slice(at + q.length))}` : tint(s, true));
   }).join('');
 
   const about = (n, day) => m.rows.filter((r) => r.x && r.s !== n && (!day || r.d === day)).flatMap((r) => mentions(r.x, n, m.n).map((q) => ({ r, q: q.trim() })));
@@ -141,7 +143,7 @@ export function parts(m) {
   function roleCards(board) {
     const groups = [['wolf', board.filter(([r]) => isWolf(r))], ['god', board.filter(([r]) => isGod(r))], ['folk', board.filter(([r]) => r === 'villager')]].filter(([, l]) => l.length);
     const title = { wolf: w('mark.wolf'), god: w('mark.special'), folk: roleName('villager') };
-    return `<div class="roles">${groups.map(([g, l]) => `<div class="rg" style="--c:${l.length}"><p>${esc(title[g])}${l.length > 1 ? ' ' + l.reduce((a, x) => a + x[1], 0) : ''}</p><ul>${l.map(([r, c]) => `<li class="rc-${r}"><i style="background-image:${m.art('role-' + r)}"></i><b class="rw">${esc(roleName(r))}</b><span>×${c}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
+    return `<div class="roles">${groups.map(([g, l]) => `<div class="rg" style="--c:${l.length}"><p>${esc(title[g])}${l.length > 1 ? ' ' + l.reduce((a, x) => a + x[1], 0) : ''}</p><ul>${l.map(([r, c]) => `<li class="rc-${r}"><button data-a="guide" data-k="${r}" aria-label="${h('role.guideAria', { role: roleName(r), n: c })}"><i style="background-image:${m.art('role-' + r)}"></i><b class="rw">${esc(roleName(r))}</b><span>×${c}</span></button></li>`).join('')}</ul></div>`).join('')}</div>`;
   }
 
   return { h, no, name, list, tint, em, role, roleName, withRole, mark, known, kc, badge, face, faces, phase, when, votePhase, claimRow, claim, claimText, claimBtn, tags,

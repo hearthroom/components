@@ -565,6 +565,20 @@ export default `
 .hr-card-wolf .rg>p{font-size:15px;line-height:1.3;color:var(--sub);white-space:nowrap;letter-spacing:-.03em;padding-bottom:3px;border-bottom:2px solid var(--line);margin-bottom:4px}
 .hr-card-wolf .rg ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:2px}
 .hr-card-wolf .rg li{text-align:center;font-size:15px;line-height:1.3;border-top:4px solid var(--rc);background:color-mix(in srgb,var(--rc) 12%,var(--raise));border-radius:3px;overflow:hidden;padding-bottom:3px}
+.hr-card-wolf .rg li button{display:block;width:100%;color:inherit;font:inherit;line-height:inherit}
+.hr-card-wolf .gt{font-weight:400;margin-left:10px}
+.hr-card-wolf .gw{display:inline;font:inherit;line-height:inherit;text-align:inherit;border-bottom:1px solid color-mix(in srgb,var(--rc) 45%,transparent)!important}
+.hr-card-wolf .adv1{margin-top:6px}
+.hr-card-wolf .adv1>b{margin-right:8px}
+.hr-card-wolf #wf-guide{grid-area:stage;align-self:end;z-index:22;max-height:100%;overflow:auto;overscroll-behavior:contain;padding:12px 16px 14px;background:var(--raise);color:var(--ink);border-top:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -8px 28px #0007;font-size:16px;line-height:1.6}
+.hr-card-wolf #wf-guide[hidden]{display:none}
+.hr-card-wolf #wf-guide.at{position:absolute;grid-area:auto;align-self:auto;width:min(380px,calc(100cqw - 24px));border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 32px #0008;padding:14px 16px}
+.hr-card-wolf .gh{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+.hr-card-wolf .gh img{width:52px;height:70px;object-fit:cover;border-radius:5px;flex:none}
+.hr-card-wolf .gh>div{flex:1;min-width:0}
+.hr-card-wolf .gh .gn{display:block;font-size:20px;line-height:1.35}
+.hr-card-wolf .gh .x{width:44px;height:44px;display:grid;place-items:center;flex:none;align-self:flex-start}
+.hr-card-wolf #wf-guide:not(.pin) .x{visibility:hidden}
 .hr-card-wolf .rg i{display:block;height:50px;background-size:cover;background-position:50% 42%}
 .hr-card-wolf .rg li b{display:block;white-space:nowrap;letter-spacing:-.07em;padding-top:3px}
 .hr-card-wolf .rg li span{white-space:nowrap}

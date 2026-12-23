@@ -106,6 +106,20 @@ export function nightNow(m) {
   return { title: x.wait ? 'night.' + x.wait : 'night.inProgress', short: x.wait ? 'night.short.' + x.wait : 'night.inProgressShort' };
 }
 
+/** How each side wins on this board. */
+function winsOf(w, n, level) {
+  const b = boardList(n, level), sum = (f) => b.reduce((a, [r, c]) => a + (f(r) ? c : 0), 0);
+  return { good: w('role.condWolvesOut', { n: sum(isWolf) }), bad: n >= 9 ? w('role.condSidesOut', { villagers: sum((r) => r === 'villager'), specials: sum(isGod) }) : w('role.condParity') };
+}
+const advice = (P, r) => `<p class="adv1"><b>${P.h('role.adviceTitle')}</b>${P.tint(P.w('role.advice.' + r))}</p>`;
+/** What a role is, for a player who has never met it: public rules only, nothing of this match. */
+export function guideOf(m, r) {
+  const P = parts(m), { h } = P, w = m.w, [n, level] = m.page.v === 'setup' ? [m.ui.setup.players, m.ui.setup.level] : [m.n, m.level];
+  const camp = w(isWolf(r) ? 'role.campWolf' : 'role.campGood'), { good, bad } = winsOf(w, n, level), can = w('role.ability.' + r);
+  return `<div class="gh"><img src="${m.artUrl('role-' + r)}" alt=""><div><b class="gn">${P.role(r)}</b><span class="sub">${esc(camp)}</span></div><button class="x" data-a="guideOff" aria-label="${h('common.close')}">${ic('x')}</button></div>
+<p>${P.tint(can.startsWith(camp) ? can.slice(camp.length).replace(/^[。. ]+/, '') : can)}</p><p class="adv1"><b>${h('role.howToWin')}</b>${esc(isWolf(r) ? bad : good)}</p>${advice(P, r)}${boardList(n, level).some(([x]) => x === r) ? '' : `<p class="sub">${h('role.notInGame')}</p>`}`;
+}
+
 const V = {
   setup(m, P) {
     const { h } = P, w = m.w, { players, level, prefer, advisor } = m.ui.setup;
@@ -114,17 +128,15 @@ const V = {
     return { wide: 1, h: P.hero('bg-day', h('setup.title'), `<p>${h('setup.subtitle', { n: players - 1 })}</p>`)
       + `<div class="wrap">${m.ui.unlinked ? `<p class="cue">${h('setup.unlinked')}</p>` : m.ui.updated ? `<p class="cue">${h('setup.updated')}</p>` : ''}${(m.ui.badPacks ?? []).map((k) => `<p class="cue">${h(k)}</p>`).join('')}${castField(m, P)}<div class="two"><div class="fld"><b>${h('setup.players')}</b><div class="seg">${SIZES.map((n) => `<button data-a="players" data-n="${n}" aria-pressed="${players === n}">${n}</button>`).join('')}</div></div>
 <div class="fld"><b>${h('setup.level')}</b><div class="seg">${lv.map((l) => `<button data-a="level" data-k="${l}" aria-pressed="${level === l}">${h('setup.level' + cap(l))}</button>`).join('')}</div></div></div>
-<div class="fld"><b>${h('setup.roles')}</b>${P.roleCards(board)}<p class="sub">${h(players >= 9 ? 'setup.ruleSheriff' : 'setup.ruleNoSheriff')}</p></div>
+<div class="fld"><b>${h('setup.roles')}<span class="sub gt">${h('role.guideTip')}</span></b>${P.roleCards(board)}<p class="sub">${h(players >= 9 ? 'setup.ruleSheriff' : 'setup.ruleNoSheriff')}</p></div>
 <div class="two"><div class="fld"><b>${h('setup.preferRole')}</b><div class="row">${roles.map((r) => `<button class="btn ${prefer === r ? 'on' : r === 'random' ? '' : 'rw rc-' + r}" data-a="prefer" data-k="${r}" aria-pressed="${prefer === r}">${r === 'random' ? h('setup.random') : esc(P.roleName(r))}</button>`).join('')}</div></div>
 <div class="fld"><b>${h('setup.ai')}</b><button class="btn sb" data-a="models">${h(m.ui.ownModels ? 'setup.modelPerSeat' : 'setup.modelFollowAll')} <span>${h('setup.perSeat')}</span></button><button class="btn sb" data-a="advisor0" aria-pressed="${advisor}">${h('setup.advisorToggle')} <span>${h(advisor ? 'common.on' : 'common.off')}</span></button><p class="sub">${h('setup.advisorNote')}</p></div></div></div>`,
       act: btn('saves', w('setup.loadSave')) + btn('deal', w('setup.deal'), { cls: 'go' }) };
   },
   role(m, P) {
-    const { h, no } = P, w = m.w, r = m.role, b = Object.fromEntries(boardList(m.n, m.level));
-    const wolves = Object.entries(b).reduce((a, [k, c]) => a + (isWolf(k) ? c : 0), 0), gods = Object.entries(b).reduce((a, [k, c]) => a + (isGod(k) ? c : 0), 0);
-    const good = w('role.condWolvesOut', { n: wolves }), bad = m.n >= 9 ? w('role.condSidesOut', { villagers: b.villager, specials: gods }) : w('role.condParity');
+    const { h, no } = P, w = m.w, r = m.role, { good, bad } = winsOf(w, m.n, m.level);
     const mates = m.all.filter((k) => m.known[k]?.from === 'pack');
-    return { wide: 1, h: `<div class="wrap"><div class="rolecard"><img src="${m.artUrl('role-' + r)}" alt=""><div><p class="sub">${h('role.youSit', { seat: no(m.me) })}</p><h1>${P.withRole('role.youAre', r)}</h1><p style="margin-top:6px">${P.tint(w('role.ability.' + r))}</p>${mates.length ? `<p style="margin-top:8px"><b>${h('role.teammates')}</b></p>${P.faces(mates)}${mates.filter((k) => m.known[k].role !== 'wolf').map((k) => `<p class="sub">${P.withRole('role.seatIsRole', m.known[k].role, { seat: no(k) })}</p>`).join('')}` : ''}</div></div>
+    return { wide: 1, h: `<div class="wrap"><div class="rolecard"><img src="${m.artUrl('role-' + r)}" alt=""><div><p class="sub">${h('role.youSit', { seat: no(m.me) })}</p><h1>${P.withRole('role.youAre', r)}</h1><p style="margin-top:6px">${P.tint(w('role.ability.' + r))}</p>${advice(P, r)}${mates.length ? `<p style="margin-top:8px"><b>${h('role.teammates')}</b></p>${P.faces(mates)}${mates.filter((k) => m.known[k].role !== 'wolf').map((k) => `<p class="sub">${P.withRole('role.seatIsRole', m.known[k].role, { seat: no(k) })}</p>`).join('')}` : ''}</div></div>
 <div class="fld"><b>${h('role.howToWin')}</b><ul class="wl"><li><b>${h('role.win')}</b><span>${P.em(m.wolfTeam ? bad : good)}</span></li><li><b>${h('role.lose')}</b><span>${P.em(m.wolfTeam ? good : bad)}</span></li></ul></div>
 <div class="fld"><b>${h('role.tablemates')}</b><div class="two">${m.all.map((k) => `<div class="row nw" style="margin-bottom:8px">${P.face(k)}<div><b>${k === m.me ? h('role.youTag', { name: m.person(k).name }) : esc(m.person(k).name)}</b><br><span class="sub">${esc(m.person(k).style)}</span></div></div>`).join('')}</div></div></div>`,
     act: btn('enter', w('role.enterNight'), { cls: 'go' }) };
@@ -140,7 +152,7 @@ const V = {
     const order = x.order ? `<ol class="nord" aria-label="${h('night.order')}">${x.order.map((r, i) => `<li class="rc-${r === 'wolves' ? 'wolf' : r}${i < x.at ? ' did' : i > x.at ? '' : x.step ? ' on' : ' nxt'}"${i === x.at && x.step ? ' aria-current="step"' : ''}><b class="rw">${esc(P.roleName(r === 'wolves' ? 'wolf' : r))}</b></li>`).join('')}</ol>` : '';
     return { now: w(now.title), sc: P.place(art, title, text), nx: 'night',
       h: P.hero(art, title, `<p>${esc(text)}</p>`) + `<div class="wrap">${order}${m.iAmOut ? watchBody(m, P) : `<p class="sub">${h('night.whileWaiting')}</p>${said.length ? `<div class="fld"><h2>${h('night.yesterdayLast')}</h2>${P.says(said.map((r) => ({ r, q: sentencesOf(r.x).slice(-2).join('') })))}</div>`
-        : `<div class="fld"><h2>${h('night.yourRole')}</h2><div class="rolecard"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:76px"><p>${P.role(m.role)}<br>${P.tint(w('role.ability.' + m.role))}</p></div></div><div class="fld"><h2>${h('setup.roles')}</h2>${P.roleCards(boardList(m.n, m.level))}</div>`}`}</div>` };
+        : `<div class="fld"><h2>${h('night.yourRole')}</h2><div class="rolecard"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:76px"><p>${P.role(m.role)}<br>${P.tint(w('role.ability.' + m.role))}</p></div></div><div class="fld"><h2>${h('setup.roles')}<span class="sub gt">${h('role.guideTip')}</span></h2>${P.roleCards(boardList(m.n, m.level))}</div>`}`}</div>` };
   },
   ask(m, P) {
     const { h, no, name } = P, w = m.w;
@@ -158,7 +170,7 @@ const V = {
     const chose = mine === undefined ? '' : `<p>${h(m.page.why === 'withdraw' ? (mine ? 'sheriff.stay' : 'sheriff.withdraw') : mine ? 'sheriff.youRun' : 'sheriff.youPass')}</p>`;
     const who = m.count.now ? `<p>${P.busy(w(m.page.why === 'withdraw' ? 'sheriff.thinkingStay' : 'sheriff.thinking', { seat: P.no(m.count.now) }))}</p>` : '';
     return { nx: 'wait', live: 1, sc: P.place('bg-day', h('sheriff.waitTitle'), w('sheriff.noEarlyReveal')),
-      h: P.hero('bg-day', h('sheriff.decidedCount', { done, total }), chose) + `<div class="wrap">${who}<div class="pips" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div><p class="sub">${h('sheriff.revealTogether')}</p><div><h2>${h('sheriff.watchForTitle')}</h2>${P.bullets(['sheriff.watchFor.first', 'sheriff.watchFor.noReason'])}</div><div><h2>${h('setup.roles')}</h2>${P.roleCards(boardList(m.n, m.level))}</div></div>` };
+      h: P.hero('bg-day', h('sheriff.decidedCount', { done, total }), chose) + `<div class="wrap">${who}<div class="pips" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div><p class="sub">${h('sheriff.revealTogether')}</p><div><h2>${h('sheriff.watchForTitle')}</h2>${P.bullets(['sheriff.watchFor.first', 'sheriff.watchFor.noReason'])}</div><div><h2>${h('setup.roles')}<span class="sub gt">${h('role.guideTip')}</span></h2>${P.roleCards(boardList(m.n, m.level))}</div></div>` };
   },
   cands(m, P) {
     const { h, no, name } = P, w = m.w, order = m.speakers;
@@ -436,7 +448,7 @@ const W = {
     const nav = auto ? '' : `<button class="x" data-a="seat" data-n="${n > 1 ? n - 1 : m.n}" aria-label="${h('seat.prev')}">${ic('back')}</button><button class="x" data-a="seat" data-n="${n < m.n ? n + 1 : 1}" aria-label="${h('seat.next')}">${ic('go')}</button>`;
     const state = [d ? outText(m, d) : w('seat.alive'), m.sheriff === n ? w('sheriff.tag') : '', kn?.text].filter(Boolean).join(w('common.listSep'));
     const mine = n !== m.me ? P.marksUI(n) + `<input class="inp" data-note="${n}" maxlength="80" aria-label="${h('seat.noteAria', { seat: no(n) })}" placeholder="${h('seat.notePlaceholder')}" value="${esc(m.notes.memo[n] ?? '')}"><p class="sub">${h('notes.localOnly')}</p>`
-      : `<div class="rolecard" style="margin-bottom:8px"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:64px"><div><b>${P.withRole(d ? 'seat.youAreOut' : 'seat.youAre', m.role)}</b><p>${P.tint(w('role.ability.' + m.role))}</p></div></div>${m.ui.canExplode ? (m.ui.explodeAsk ? `<div class="ent"><p><b>${h('seat.explodeAsk')}</b>${h('seat.explodeWarn')}</p><div class="row">${btn('ex', w('common.cancel'), { data: 'data-k="0"' })}${btn('ex', w('seat.explodeConfirm'), { cls: 'danger', data: 'data-k="2"' })}</div></div>` : btn('ex', w('seat.explode'), { data: 'data-k="1"' })) : ''}`;
+      : `<div class="rolecard" style="margin-bottom:8px"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:64px"><div><b>${P.withRole(d ? 'seat.youAreOut' : 'seat.youAre', m.role)}</b><p>${P.tint(w('role.ability.' + m.role))}</p>${advice(P, m.role)}</div></div>${m.ui.canExplode ? (m.ui.explodeAsk ? `<div class="ent"><p><b>${h('seat.explodeAsk')}</b>${h('seat.explodeWarn')}</p><div class="row">${btn('ex', w('common.cancel'), { data: 'data-k="0"' })}${btn('ex', w('seat.explodeConfirm'), { cls: 'danger', data: 'data-k="2"' })}</div></div>` : btn('ex', w('seat.explode'), { data: 'data-k="1"' })) : ''}`;
     return `${auto ? `<div class="auto"><div class="vsb ${m.ui.autoHot ? '' : 'calm'}"><i style="background-image:${m.person(n).img}"></i><span>${esc(auto)}<b>${esc(no(n))}<small>${esc(name(n))}</small></b>${P.claim(n) ? `<u class="rw rc-${P.claim(n)}">${esc(P.claimText(n))}</u>` : d ? esc(outText(m, d)) : m.sheriff === n ? h('sheriff.tag') : ''}</span></div>` : '<div>'}${head(P, w('common.seatName', { seat: no(n), name: name(n) }), state, P.face(n), nav)}<div class="pb">${P.claim(n) ? `<div class="cl1">${P.claimBtn(n)}<span class="sub">${h('seat.seeSource')}</span></div>` : ''}${mine}
 ${lines.length ? `<div class="fld" style="margin-top:12px"><h2>${h('seat.yourLines', { seat: no(n) })}</h2>${P.lineList(lines)}</div>` : ''}
 <div class="tabs" role="tablist"><button role="tab" data-a="tab" data-k="a" aria-selected="${tab === 'a'}">${h('seat.tabSaid', { n: said.length })}</button><button role="tab" data-a="tab" data-k="b" aria-selected="${tab === 'b'}">${h('seat.tabAbout', { n: about.length })}</button></div>

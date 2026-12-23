@@ -14,7 +14,7 @@ import { SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, THEME_KEYS } from './packs.mjs';
-import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
+import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited, guideOf } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
 import css from './style.mjs';
@@ -40,14 +40,14 @@ export async function play(sdk, manifest, load) {
   const root = document.createElement('div');
   root.className = 'hr-card-wolf';
   root.lang = lang;
-  root.innerHTML = `<div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
+  root.innerHTML = `<div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><section id="wf-guide" role="dialog" hidden></section><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
   // Made here, not written in the markup: the platform takes a style tag out of the card's text, also
   // out of a string in its script.
   root.prepend(Object.assign(document.createElement('style'), { textContent: css }));
   const host = sdk.stage.el();
   host.replaceChildren(root);
   const $ = (id) => root.querySelector('#wf-' + id);
-  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), lock: $('lock'), pt: $('pt'), qbar: $('qbar'), kbl: $('kbl') };
+  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), guide: $('guide'), lock: $('lock'), pt: $('pt'), qbar: $('qbar'), kbl: $('kbl') };
   const app = $('app'), pad = $('pad'), ta = $('ta'), cnt = $('cnt'), padBtn = $('pb'), mirror = $('tam'), toastBox = $('toast');
   box.dock.setAttribute('aria-label', w('dock.aria'));
   box.side.setAttribute('aria-label', w('side.recordsAria'));
@@ -817,6 +817,39 @@ export async function play(sdk, manifest, load) {
   const sideUsed = () => layout.side && !cur?.wide;
   function openSheet(sheet) { if (!ui.sheet) lastFocus = document.activeElement; zoom(false); ui.sheet = sheet; if (sheet.k !== 'saves') savesNote = ''; mark(); paintNow(); if (!sideUsed() && !typing()) box.sheet.querySelector('[data-a="close"]')?.focus({ preventScroll: true }); }
   const paintNow = () => paint();
+  // ---- what a role is: beside the pointer on a wide page, from the bottom on a phone. Pointing at
+  // a role shows it for as long as the pointer stays; a click keeps it.
+  const hovers = () => Boolean(globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
+  let guide = null, guideTimer = 0;
+  function showGuide(by, pin) {
+    clearTimeout(guideTimer);
+    const el = box.guide, r = by.dataset.k;
+    if (guide?.by !== by) el.innerHTML = guideOf(shown, r);
+    guide = { by, r, pin, page: pageKey };
+    el.hidden = false; el.setAttribute('aria-label', w('role.name.' + r)); el.classList.toggle('pin', pin);
+    const near = root.clientWidth >= 700 && hovers();
+    el.classList.toggle('at', near);
+    if (!near) { el.style.left = el.style.top = ''; return; }
+    // The host may show the page scaled: measure in the page's own pixels.
+    const a = app.getBoundingClientRect(), k = a.width / app.offsetWidth || 1, b = by.getBoundingClientRect(), gap = 6, high = el.offsetHeight, wide = el.offsetWidth;
+    const top = (b.top - a.top) / k, end = (b.bottom - a.top) / k, x = (b.left + b.width / 2 - a.left) / k - wide / 2;
+    el.style.left = Math.max(12, Math.min(app.offsetWidth - wide - 12, x)) + 'px';
+    el.style.top = Math.max(8, end + gap + high <= app.offsetHeight - 8 ? end + gap : top - gap - high >= 8 ? top - gap - high : app.offsetHeight - high - 8) + 'px';
+  }
+  function hideGuide(back) {
+    clearTimeout(guideTimer);
+    if (!guide) return;
+    const { by } = guide; guide = null; box.guide.hidden = true;
+    if (back && by.isConnected && !typing()) by.focus({ preventScroll: true });
+  }
+  root.addEventListener('mouseover', (e) => {
+    if (guide?.pin || !hovers()) return;
+    if (e.target.closest('#wf-guide')) { clearTimeout(guideTimer); return; }
+    const by = e.target.closest('[data-a="guide"]');
+    if (by) { if (guide?.by === by) clearTimeout(guideTimer); else { clearTimeout(guideTimer); guideTimer = setTimeout(() => { if (by.isConnected && !guide?.pin && booted) showGuide(by, false); }, 150); } }
+    else { clearTimeout(guideTimer); if (guide) guideTimer = setTimeout(() => hideGuide(), 220); }
+  });
+  root.addEventListener('mouseleave', () => { if (!guide?.pin) hideGuide(); });
   function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
   // A wolf speaks with its own tool, and so do the last words of a seat that may shoot: the report a
@@ -837,6 +870,8 @@ export async function play(sdk, manifest, load) {
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
+    guide(d, e) { const by = e.target.closest('[data-a="guide"]'); if (guide?.pin && guide.by === by) { hideGuide(true); return; } showGuide(by, true); if (!typing()) box.guide.querySelector('.x').focus({ preventScroll: true }); },
+    guideOff() { hideGuide(true); },
     close() { ui.sheet = null; ui.explodeAsk = false; mark(); paintNow(); if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); },
     pin(d) { ui.pin = d.k; ui.seatAt = d.k === 'seat' ? pageKey : ''; ui.sheet = null; mark(); }, tab(d) { ui.tab = d.k; if (ui.sheet?.t) ui.sheet = { ...ui.sheet, t: undefined }; mark(); }, rtab(d) { ui.rtab = d.k; mark(); paintNow(); box[sideUsed() ? 'side' : 'sheet'].scrollTop = 0; },
     open(d) { const i = Number(d.i); if (!ui.open.delete(i)) ui.open.add(i); mark(); },
@@ -915,6 +950,8 @@ export async function play(sdk, manifest, load) {
   const freshGame = async () => { if (starting) return true; const ok = await newGame(); if (!ok) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); return ok; };
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
+    // A click beside the explanation only puts it away; the bars around the page keep working.
+    if (guide && !e.target.closest('#wf-guide,[data-a="guide"]')) { hideGuide(); if (e.target.closest('#wf-stage,#wf-sheet,#wf-side,#wf-tbl')) return; }
     const b = e.target.closest('[data-a]');
     if (!b || !b.dataset.a || b.disabled || !root.contains(b) || ((moving || game.locked) && !['copy', 'leave'].includes(b.dataset.a))) return;
     ACT[b.dataset.a]?.(b.dataset, e);
@@ -937,7 +974,7 @@ export async function play(sdk, manifest, load) {
   root.addEventListener('scroll', (e) => { if (e.target.classList?.contains('chips')) sliders(); }, true);
   const onKey = (e) => {
     if (!booted || barrier.blocked || game.locked || picking || !cur) return;
-    if (e.key === 'Escape') { if (!box.zoom.hidden) zoom(false); else if (ui.sheet) ACT.close(); return; }
+    if (e.key === 'Escape') { if (guide) hideGuide(true); else if (!box.zoom.hidden) zoom(false); else if (ui.sheet) ACT.close(); return; }
     if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return;
     if (e.target?.id === 'wf-speech' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) {
       const l = [...e.target.querySelectorAll('.s')]; let i = l.findIndex((x) => x.classList.contains('kb'));
