@@ -875,7 +875,7 @@ export async function play(sdk, manifest, load) {
     line = null; moving = 0; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
     return true;
   }
-  const freshGame = async () => { if (!starting && !(await newGame())) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); };
+  const freshGame = async () => { if (starting) return true; const ok = await newGame(); if (!ok) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); return ok; };
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
     const b = e.target.closest('[data-a]');
@@ -926,7 +926,10 @@ export async function play(sdk, manifest, load) {
   const putAway = () => { ta.blur(); booted = false; stopClock(); gen++; };
   const barrier = createBarrier({ sdk, game, root, needs: [],
     mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); },
-    unmount: putAway, onNewGame: () => { void freshGame(); } });
+    unmount: putAway, 
+    // The barrier has closed by now. If the game could not start, the page behind it may be another
+    // chat's match, so the choice comes back instead.
+    onNewGame: () => { void freshGame().then((ok) => { if (!ok) barrier.offerRestore(); }); } });
   exit = barrier.closeButton();
   sdk.on('stage:close', putAway);
   sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
