@@ -111,13 +111,13 @@ function winsOf(w, n, level) {
   const b = boardList(n, level), sum = (f) => b.reduce((a, [r, c]) => a + (f(r) ? c : 0), 0);
   return { good: w('role.condWolvesOut', { n: sum(isWolf) }), bad: n >= 9 ? w('role.condSidesOut', { villagers: sum((r) => r === 'villager'), specials: sum(isGod) }) : w('role.condParity') };
 }
-const advice = (P, r) => `<p class="adv1"><b>${P.h('role.adviceTitle')}</b>${P.tint(P.w('role.advice.' + r))}</p>`;
+const advice = (P, w, r) => `<p class="adv1"><b>${P.h('role.adviceTitle')}</b>${P.tint(w('role.advice.' + r))}</p>`;
 /** What a role is, for a player who has never met it: public rules only, nothing of this match. */
 export function guideOf(m, r) {
   const P = parts(m), { h } = P, w = m.w, [n, level] = m.page.v === 'setup' ? [m.ui.setup.players, m.ui.setup.level] : [m.n, m.level];
   const camp = w(isWolf(r) ? 'role.campWolf' : 'role.campGood'), { good, bad } = winsOf(w, n, level), can = w('role.ability.' + r);
   return `<div class="gh"><img src="${m.artUrl('role-' + r)}" alt=""><div><b class="gn">${P.role(r)}</b><span class="sub">${esc(camp)}</span></div><button class="x" data-a="guideOff" aria-label="${h('common.close')}">${ic('x')}</button></div>
-<p>${P.tint(can.startsWith(camp) ? can.slice(camp.length).replace(/^[。. ]+/, '') : can)}</p><p class="adv1"><b>${h('role.howToWin')}</b>${esc(isWolf(r) ? bad : good)}</p>${advice(P, r)}${boardList(n, level).some(([x]) => x === r) ? '' : `<p class="sub">${h('role.notInGame')}</p>`}`;
+<p>${P.tint(can.startsWith(camp) ? can.slice(camp.length).replace(/^[。. ]+/, '') : can)}</p><p class="adv1"><b>${h('role.howToWin')}</b>${esc(isWolf(r) ? bad : good)}</p>${advice(P, w, r)}${boardList(n, level).some(([x]) => x === r) ? '' : `<p class="sub">${h('role.notInGame')}</p>`}`;
 }
 
 const V = {
@@ -136,7 +136,7 @@ const V = {
   role(m, P) {
     const { h, no } = P, w = m.w, r = m.role, { good, bad } = winsOf(w, m.n, m.level);
     const mates = m.all.filter((k) => m.known[k]?.from === 'pack');
-    return { wide: 1, h: `<div class="wrap"><div class="rolecard"><img src="${m.artUrl('role-' + r)}" alt=""><div><p class="sub">${h('role.youSit', { seat: no(m.me) })}</p><h1>${P.withRole('role.youAre', r)}</h1><p style="margin-top:6px">${P.tint(w('role.ability.' + r))}</p>${advice(P, r)}${mates.length ? `<p style="margin-top:8px"><b>${h('role.teammates')}</b></p>${P.faces(mates)}${mates.filter((k) => m.known[k].role !== 'wolf').map((k) => `<p class="sub">${P.withRole('role.seatIsRole', m.known[k].role, { seat: no(k) })}</p>`).join('')}` : ''}</div></div>
+    return { wide: 1, h: `<div class="wrap"><div class="rolecard"><img src="${m.artUrl('role-' + r)}" alt=""><div><p class="sub">${h('role.youSit', { seat: no(m.me) })}</p><h1>${P.withRole('role.youAre', r)}</h1><p style="margin-top:6px">${P.tint(w('role.ability.' + r))}</p>${advice(P, w, r)}${mates.length ? `<p style="margin-top:8px"><b>${h('role.teammates')}</b></p>${P.faces(mates)}${mates.filter((k) => m.known[k].role !== 'wolf').map((k) => `<p class="sub">${P.withRole('role.seatIsRole', m.known[k].role, { seat: no(k) })}</p>`).join('')}` : ''}</div></div>
 <div class="fld"><b>${h('role.howToWin')}</b><ul class="wl"><li><b>${h('role.win')}</b><span>${P.em(m.wolfTeam ? bad : good)}</span></li><li><b>${h('role.lose')}</b><span>${P.em(m.wolfTeam ? good : bad)}</span></li></ul></div>
 <div class="fld"><b>${h('role.tablemates')}</b><div class="two">${m.all.map((k) => `<div class="row nw" style="margin-bottom:8px">${P.face(k)}<div><b>${k === m.me ? h('role.youTag', { name: m.person(k).name }) : esc(m.person(k).name)}</b><br><span class="sub">${esc(m.person(k).style)}</span></div></div>`).join('')}</div></div></div>`,
     act: btn('enter', w('role.enterNight'), { cls: 'go' }) };
@@ -448,7 +448,7 @@ const W = {
     const nav = auto ? '' : `<button class="x" data-a="seat" data-n="${n > 1 ? n - 1 : m.n}" aria-label="${h('seat.prev')}">${ic('back')}</button><button class="x" data-a="seat" data-n="${n < m.n ? n + 1 : 1}" aria-label="${h('seat.next')}">${ic('go')}</button>`;
     const state = [d ? outText(m, d) : w('seat.alive'), m.sheriff === n ? w('sheriff.tag') : '', kn?.text].filter(Boolean).join(w('common.listSep'));
     const mine = n !== m.me ? P.marksUI(n) + `<input class="inp" data-note="${n}" maxlength="80" aria-label="${h('seat.noteAria', { seat: no(n) })}" placeholder="${h('seat.notePlaceholder')}" value="${esc(m.notes.memo[n] ?? '')}"><p class="sub">${h('notes.localOnly')}</p>`
-      : `<div class="rolecard" style="margin-bottom:8px"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:64px"><div><b>${P.withRole(d ? 'seat.youAreOut' : 'seat.youAre', m.role)}</b><p>${P.tint(w('role.ability.' + m.role))}</p>${advice(P, m.role)}</div></div>${m.ui.canExplode ? (m.ui.explodeAsk ? `<div class="ent"><p><b>${h('seat.explodeAsk')}</b>${h('seat.explodeWarn')}</p><div class="row">${btn('ex', w('common.cancel'), { data: 'data-k="0"' })}${btn('ex', w('seat.explodeConfirm'), { cls: 'danger', data: 'data-k="2"' })}</div></div>` : btn('ex', w('seat.explode'), { data: 'data-k="1"' })) : ''}`;
+      : `<div class="rolecard" style="margin-bottom:8px"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:64px"><div><b>${P.withRole(d ? 'seat.youAreOut' : 'seat.youAre', m.role)}</b><p>${P.tint(w('role.ability.' + m.role))}</p>${advice(P, w, m.role)}</div></div>${m.ui.canExplode ? (m.ui.explodeAsk ? `<div class="ent"><p><b>${h('seat.explodeAsk')}</b>${h('seat.explodeWarn')}</p><div class="row">${btn('ex', w('common.cancel'), { data: 'data-k="0"' })}${btn('ex', w('seat.explodeConfirm'), { cls: 'danger', data: 'data-k="2"' })}</div></div>` : btn('ex', w('seat.explode'), { data: 'data-k="1"' })) : ''}`;
     return `${auto ? `<div class="auto"><div class="vsb ${m.ui.autoHot ? '' : 'calm'}"><i style="background-image:${m.person(n).img}"></i><span>${esc(auto)}<b>${esc(no(n))}<small>${esc(name(n))}</small></b>${P.claim(n) ? `<u class="rw rc-${P.claim(n)}">${esc(P.claimText(n))}</u>` : d ? esc(outText(m, d)) : m.sheriff === n ? h('sheriff.tag') : ''}</span></div>` : '<div>'}${head(P, w('common.seatName', { seat: no(n), name: name(n) }), state, P.face(n), nav)}<div class="pb">${P.claim(n) ? `<div class="cl1">${P.claimBtn(n)}<span class="sub">${h('seat.seeSource')}</span></div>` : ''}${mine}
 ${lines.length ? `<div class="fld" style="margin-top:12px"><h2>${h('seat.yourLines', { seat: no(n) })}</h2>${P.lineList(lines)}</div>` : ''}
 <div class="tabs" role="tablist"><button role="tab" data-a="tab" data-k="a" aria-selected="${tab === 'a'}">${h('seat.tabSaid', { n: said.length })}</button><button role="tab" data-a="tab" data-k="b" aria-selected="${tab === 'b'}">${h('seat.tabAbout', { n: about.length })}</button></div>
