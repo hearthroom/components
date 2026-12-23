@@ -57,7 +57,8 @@ function theme(raw) {
 }
 
 /** A pack as the game uses it, with everything it does not know left out: { pack } or
- * { why: 'newer' | 'broken', at }. A theme whose texts would not read is dropped, not the pack. */
+ * { why: 'newer' | 'broken', at }. A theme whose texts would not read is dropped with the
+ * backgrounds, not the pack. */
 export function readPack(raw) {
   const id = isObject(raw) && typeof raw.id === 'string' && KEY.test(raw.id) ? raw.id : null;
   try {
@@ -66,7 +67,7 @@ export function readPack(raw) {
     need(raw.format === PACK_FORMAT, 'format');
     need(id, 'id');
     need(typeof raw.version === 'string' && /^\d+\.\d+\.\d+$/.test(raw.version), 'version');
-    const name = words(raw.name, PACK_LIMITS.name, 'name');
+    const work = words(raw.work, PACK_LIMITS.name, 'work'), name = words(raw.name, PACK_LIMITS.name, 'name');
     need(Array.isArray(raw.people) && raw.people.length === PACK_PEOPLE, 'people');
     const people = raw.people.map((p, i) => {
       const at = `people[${i}]`;
@@ -95,7 +96,8 @@ export function readPack(raw) {
     }
     let colours = null, dropped = null;
     try { colours = theme(raw.theme); } catch (e) { if (!(e instanceof Bad)) throw e; dropped = e.message; }
-    const pack = { format: PACK_FORMAT, id, version: raw.version, name, people, bonds, backgrounds, theme: colours };
+    if (!colours !== !backgrounds) { dropped ??= 'theme and backgrounds: one without the other'; colours = null; backgrounds = null; }
+    const pack = { format: PACK_FORMAT, id, version: raw.version, work, name, people, bonds, backgrounds, theme: colours };
     need(new TextEncoder().encode(JSON.stringify(pack)).length <= PACK_LIMITS.bytes, 'size');
     return { pack, ...(dropped ? { dropped } : {}) };
   } catch (e) {
@@ -118,17 +120,16 @@ export function readPacks(list) {
   return { packs, bad };
 }
 
-/** Which pack the setup page starts on: the last one picked while it is still there; with one pack
- * on, that pack; with several and nothing picked, the game's own cast ('').
- * was: { use, of } as kept by pickOf(), of: the packs that were on when it was picked. */
-export function chosenPack(packs, was) {
-  const ids = packs.map((p) => p.id);
-  if (was?.use && ids.includes(was.use)) return was.use;
-  // The own cast was picked over these very packs; over others, the pick says nothing.
-  if (was?.use === '' && Array.isArray(was.of) && ids.every((id) => was.of.includes(id))) return '';
-  return ids.length === 1 ? ids[0] : '';
+/** The pack the setup page starts on: the one last picked while it is still on, else '' for the
+ * game's own cast. A pack may come on by itself (a DLC attached for everyone), so being on is no pick. */
+export const chosenPack = (packs, was) => (packs.some((p) => p.id === was) ? was : '');
+
+/** A pack's colours and backgrounds, both or neither: colours made for one background fight with
+ * another. lost: the addresses that did not load. */
+export function dressOf(look, lost) {
+  const { theme, backgrounds } = look ?? {};
+  return theme && backgrounds && !Object.values(backgrounds).some((u) => lost?.has(u)) ? { theme, backgrounds } : null;
 }
-export const pickOf = (packs, use) => ({ use, of: packs.map((p) => p.id) });
 
 /** What a match keeps of its pack: the people dealt in, the lines between them and the look. */
 export function castFrom(pack, keys) {

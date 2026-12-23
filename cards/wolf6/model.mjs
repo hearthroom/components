@@ -5,7 +5,7 @@ import { TEXT } from './text.mjs';
 import { factsOf, beatsOf, suspicion } from './facts.mjs';
 import { livePage } from './pages.mjs';
 import { current, isWolf, GODS, PERSONAS, bestThought, humanTitle } from './rules.mjs';
-import { initialArt, lineFor } from './packs.mjs';
+import { dressOf, initialArt, lineFor } from './packs.mjs';
 
 // Who a persona is on screen: the portrait and the name share a key; colour backs the portrait.
 export const LOOKS = {
@@ -85,7 +85,7 @@ export function modelOf({ s, p, notes, ui = {}, lang, art: cardArt, artUrl = () 
   const press = Object.entries(suspicion(f, f.day, campaigning ? ELECTION : ['day', 'pk'])).map(([id, by]) => [num(id), by.map(num)]).sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
   // The match's own copy of its pack; before a deal, the pack picked on the setup page.
   const pack = s.pack ?? null, look = s.phase === 'lobby' ? ui.pack ?? null : pack;
-  const packArt = (key) => { const u = look?.backgrounds?.[PACK_ART[key]]; return u && !ui.lost?.has(u) ? u : ''; };
+  const dress = dressOf(look, ui.lost), packArt = (key) => dress?.backgrounds[PACK_ART[key]] ?? '';
   const art = (key) => { const u = packArt(key); return u ? `url('${u}')` : cardArt(key); };
   const person = (k) => {
     const own = pack?.people[s.cast[s.seats[k - 1]]];

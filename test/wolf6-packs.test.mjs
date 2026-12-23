@@ -5,14 +5,15 @@ import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { makeWolf, PERSONAS, SIZES, levelsFor, current, stepFor, advisorVars, playbookFor } from '../cards/wolf6/rules.mjs';
-import { readPack, readPacks, chosenPack, pickOf, castFrom, lineFor, initialArt, PACK_LIMITS, PACK_PEOPLE, PACK_LANGS } from '../cards/wolf6/packs.mjs';
+import { readPack, readPacks, chosenPack, dressOf, castFrom, lineFor, initialArt, PACK_LIMITS, PACK_PEOPLE, PACK_LANGS } from '../cards/wolf6/packs.mjs';
 import { asRead } from '../cards/wolf6/facts.mjs';
+import { startPages } from '../cards/wolf6/pages.mjs';
 import { claimIn } from '../cards/wolf6/talk.mjs';
 import { packRule, roleWordsIn, mergePack } from '../scripts/build-wolf-pack.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
 import { compressValue, storedBytes } from '../components/game-core/src/slot-codec.mjs';
 import { lowRoom, ROOM_FOR_A_MATCH, ROOM_FOR_A_PACK } from '../cards/wolf6/save-name.mjs';
-import { draw, drawMatches, match, nightOf, LANGS } from './support/wolf6-pages-drawn.mjs';
+import { draw, drawMatches, match, nightOf, LANGS, LAYOUTS } from './support/wolf6-pages-drawn.mjs';
 
 const def = makeWolf(T);
 const good = (id, x) => { const r = readPack(fakePack(id, x)); assert.ok(r.pack, r.at); return r.pack; };
@@ -148,15 +149,52 @@ test('a pack has a size, and a match with one asks for the room it takes', () =>
   assert.equal(lowRoom(rows, 'b', 1_000_000, true), true);
 });
 
-test('which pack the setup page starts on', () => {
-  assert.equal(chosenPack([], pickOf([A], 'test_a')), '');
-  assert.equal(chosenPack([A], undefined), 'test_a');
+test('the setup page starts on the pack last picked, and on the own cast when there is none', () => {
+  assert.equal(chosenPack([A], undefined), '', 'a pack may come on by itself: that is not a pick');
   assert.equal(chosenPack([A, B], undefined), '');
-  assert.equal(chosenPack([A, B], pickOf([A, B], 'test_b')), 'test_b');
-  assert.equal(chosenPack([A], pickOf([A, B], 'test_b')), 'test_a');
-  assert.equal(chosenPack([A], pickOf([A], '')), '');
-  assert.equal(chosenPack([B], pickOf([A], '')), 'test_b', 'the own cast picked over another pack says nothing about this one');
-  assert.equal(chosenPack([A], { use: 7, of: 'x' }), 'test_a');
+  assert.equal(chosenPack([A, B], 'test_b'), 'test_b');
+  assert.equal(chosenPack([A], 'test_b'), '', 'picked, but no longer on');
+  assert.equal(chosenPack([A], ''), '');
+  assert.equal(chosenPack([A], { use: 'test_a' }), '');
+});
+
+test('colours and backgrounds come together or not at all', () => {
+  const only = (k) => { const x = fakePack('test_a'); delete x[k]; return readPack(x); };
+  for (const k of ['theme', 'backgrounds']) {
+    const r = only(k);
+    assert.equal(r.pack.theme, null, k); assert.equal(r.pack.backgrounds, null, k);
+    assert.equal(r.pack.people.length, PACK_PEOPLE);
+    assert.match(r.dropped, /theme.*backgrounds/);
+  }
+  const plain = fakePack('test_a'); delete plain.theme; delete plain.backgrounds;
+  assert.equal(readPack(plain).dropped, undefined, 'a pack with neither is a whole pack');
+});
+
+test('a background that does not load takes the colours with it', () => {
+  const { theme, backgrounds } = A;
+  assert.deepEqual(dressOf(A, new Set()), { theme, backgrounds });
+  for (const u of Object.values(backgrounds)) assert.equal(dressOf(A, new Set([u])), null);
+  assert.equal(dressOf(null, new Set()), null);
+  assert.equal(dressOf({ ...A, theme: null, backgrounds: null }, new Set()), null);
+});
+
+test('the setup page names the work on the button and the whole pack under the faces', () => {
+  const lobby = createGame(def, { capabilities: () => ({}) }, { seed: 'l' });
+  for (const lang of LANGS) {
+    const { html } = draw(lobby.state, startPages(), { lang, ui: { packs: [A, B], pack: B } });
+    const at = (x) => { const i = html.indexOf(x); assert.ok(i > 0, `${lang}: ${x}`); return i; };
+    assert.match(html, new RegExp(`data-a="cast" data-k="test_a"[^>]*>${A.work[lang]}</button>`));
+    assert.ok(at('class="cast"') < at(`>${B.name[lang]}</p>`));
+    assert.ok(!html.includes(A.name[lang]), 'only the pack picked');
+    assert.ok(!draw(lobby.state, startPages(), { lang, ui: { packs: [A, B], pack: null } }).html.includes(B.name[lang]));
+  }
+});
+
+test('packs that come on during a match with the own cast change nothing on any page of it', () => {
+  match({ players: 9, level: 'standard', seed: 'joined' }, (s, p) => {
+    if (s.phase === 'lobby') return;
+    for (const layout of LAYOUTS) assert.equal(draw(s, p, { layout, ui: { packs: [A, B], pack: null } }).html, draw(s, p, { layout }).html);
+  });
 });
 
 test('a line between two people comes first, then the person\'s own; the player\'s seat never speaks', () => {

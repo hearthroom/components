@@ -12,7 +12,7 @@ import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { readPacks, chosenPack, pickOf, THEME_KEYS } from './packs.mjs';
+import { readPacks, chosenPack, dressOf, THEME_KEYS } from './packs.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
@@ -662,7 +662,8 @@ export async function play(sdk, manifest, load) {
     const { look } = m, time = root.classList.contains('night') ? 'night' : 'day', key = look ? [look.id, look.version, time, lost.size].join('|') : '';
     if (key === dressed) return;
     dressed = key;
-    for (const k of THEME_KEYS) { const c = look?.theme?.[time][k]; if (c) root.style.setProperty('--' + k, c); else root.style.removeProperty('--' + k); }
+    const on = dressOf(look, lost);
+    for (const k of THEME_KEYS) { const c = on?.theme[time][k]; if (c) root.style.setProperty('--' + k, c); else root.style.removeProperty('--' + k); }
     root.style.setProperty('--wf-soft-day', m.art('bg-day-soft')); root.style.setProperty('--wf-soft-night', m.art('bg-night-soft'));
     for (const u of Object.values(look?.backgrounds ?? {})) if (!tried.has(u)) { tried.add(u); const i = new Image(); i.onerror = () => { lost.add(u); mark(); }; i.src = u; }
   }
@@ -855,7 +856,7 @@ export async function play(sdk, manifest, load) {
     peek(d) { ui.peekAsk = d.k === '1'; if (d.k === '2') { notes.peek = true; saveNotes(); } mark(); },
     ff() { if (night) fast = 'dawn'; else { fast = 'vote'; skipFrom = p.seen; } mark(); },
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
-    players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, cast(d) { ui.setup.pack = pickOf(packs, d.k); mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
+    players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, cast(d) { ui.setup.pack = d.k ?? ''; mark(); }, advisor0() { ui.setup.advisor = !ui.setup.advisor; mark(); },
     again(d) { if (d.k !== 'role') ui.setup.prefer = 'random'; void freshGame(); },
     model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
     leave() { exit.click(); },

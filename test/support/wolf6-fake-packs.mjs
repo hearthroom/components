@@ -11,7 +11,7 @@ export function fakePack(id = 'test_a', x = {}) {
   const tag = id.at(-1).toUpperCase(), root = `https://assets.arkolink.com/library/test/wolf-pack-${id.at(-1)}`;
   const nameOf = (i, l) => (l === 'en' ? LABELS[i][0].toUpperCase() + LABELS[i].slice(1) + ' ' + tag : `${NAMES[l][i]}${tag}`);
   return {
-    format: 1, id, version: '1.0.0', name: all((l) => say(l, `測試包${tag}`, `Test pack ${tag}`, `テスト${tag}`, `테스트 ${tag}`)),
+    format: 1, id, version: '1.0.0', work: all((l) => say(l, `作品${tag}`, `Work ${tag}`, `作品${tag}`, `작품 ${tag}`)), name: all((l) => say(l, `作品${tag}・測試包`, `Work ${tag} (test pack)`, `作品${tag} テストパック`, `작품 ${tag} 테스트 팩`)),
     people: LABELS.map((label, i) => ({ key: `${label}_${id.at(-1)}`, label: `${label} ${tag.toLowerCase()}`, play: `Speaks like ${label}: short plain sentences, and a dry word at the end of a point.`, color: COLORS[i], art: `${root}/char-${i + 1}.webp`,
       name: all((l) => nameOf(i, l)), style: all((l) => say(l, '說話簡短，偶爾補一句冷話', 'Short sentences, a dry aside', '短く話し、たまに一言そえる', '짧게 말하고 가끔 한마디')),
       lines: { out: all((l) => say(l, `${nameOf(i, l)}先退場了，你們慢慢聊。`, `${nameOf(i, l)} is off. Carry on.`, `${nameOf(i, l)}は先に抜けます。`, `${nameOf(i, l)} 먼저 갑니다.`)),

@@ -94,7 +94,7 @@ function castField(m, P) {
   if (!packs.length) return '';
   const one = (k, name) => `<button class="btn ${(pack?.id ?? '') === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${(pack?.id ?? '') === k}">${esc(name)}</button>`;
   const faces = pack ? pack.people.map((p) => faceOf(p, m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
-  return `<div class="fld"><b>${h('setup.cast')}</b><div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.name[m.lang] ?? p.name['zh-Hant'])).join('')}</div><div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div></div>`;
+  return `<div class="fld"><b>${h('setup.cast')}</b><div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}</div><div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}</div>`;
 }
 
 const V = {

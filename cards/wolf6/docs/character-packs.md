@@ -26,7 +26,8 @@ the page and the table read "I am the hunter" as a claim. Put the rule it prints
 | `format` | `1`. A higher number is told to the player as "needs a newer version of this game" | |
 | `id` | the pack's code, the same in every version | `a-z`, `0-9`, `_`; 32 |
 | `version` | `1.2.3` | |
-| `name` | shown on the setup page, 5 languages | 24 each |
+| `work` | the work's name alone, on the setup page's button, 5 languages | 24 each |
+| `name` | the whole pack's name, under the faces, 5 languages | 24 each |
 | `people` | exactly 12 (the deal then draws as it does for the game's own cast) | |
 | `people[].key` | the person's code, once in a pack | `a-z`, `0-9`, `_`; 32 |
 | `people[].label` | the nickname **the AI seats read**, in Latin letters | 14 |
@@ -36,19 +37,20 @@ the page and the table read "I am the hunter" as a claim. Put the rule it prints
 | `people[].art` | portrait, 3:4, in the platform's library | |
 | `people[].lines` | `out`, `win`, `voted`, 5 languages each | 120 |
 | `bonds` | optional: `{ who, about, when, text }`, `who` says it about `about`; `when` is `out`, `voted` or `win` | 24; text 120 |
-| `backgrounds` | optional: `day`, `night`, `daySoft`, `nightSoft`, all four | |
-| `theme` | optional: `day` and `night`, each any of `bg paper raise field soft line foot bar0 bar bar2 bar3 barl` | `#rrggbb` |
+| `backgrounds` | optional, with `theme`: `day`, `night`, `daySoft`, `nightSoft`, all four | |
+| `theme` | optional, with `backgrounds`: `day` and `night`, each any of `bg paper raise field soft line foot bar0 bar bar2 bar3 barl` | `#rrggbb` |
 
 The 5 languages are `zh-Hant`, `zh-Hans`, `en`, `ja`, `ko`; none may be missing. A whole pack is at
 most 32 KB. Pictures must be `https://assets.harperharbor.com/…` or `https://assets.arkolink.com/…`.
 
 `theme` sets surfaces only. The text and role colours are the game's own, and a surface they do not
-read on (4.5:1) drops the theme; the rest of the pack still plays.
+read on (4.5:1) drops them. `theme` and `backgrounds` come together: one without the other, or a
+background that does not load, and the page keeps the game's own of both. The pack still plays.
 
 ## What the player sees
 
-- The setup page has a row for the cast only while a pack is on. One pack on: that pack. Several:
-  the last one picked, or the game's own cast when none was.
+- The setup page has a row for the cast only while a pack is on. It starts on the pack last picked
+  if that is still on, else on the game's own cast: a pack may have come on by itself.
 - A pack that is broken or too new is left out with a sentence saying so. The match can always start.
 - A fixed line shows only on a page whose result everyone has just been told: who left, a day vote,
   the end. What one person says to another comes before the person's own line. The player's own seat
