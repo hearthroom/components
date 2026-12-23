@@ -129,6 +129,8 @@ export function parts(m) {
     return `<div class="band"><div class="who ${cls}" style="--c:${m.person(n).color}"><div class="pic" style="background-image:${img(n)}"></div>${cap ? `<span class="cap1">${esc(cap)}</span>` : ''}<div class="t"><div class="num">${esc(no(n))}<small>${esc(name(n))}</small></div><div class="tags">${sub}</div></div></div>${t ? `<button class="vs" data-a="seat" data-n="${t}" aria-label="${h('read.seeRecordAria', { seat: no(t) })}"><i style="background-image:${img(t)}"></i><span>${h('read.suspectsCard', { seat: '\u0001', name: '\u0002' }).replace(/\u0001 ?\u0002/, () => `<em>${esc(no(t))} ${esc(name(t))}</em>`)}</span></button>` : ''}</div>`;
   };
   const scene = (n, sub, cls = '', cap = '') => ({ cls, h: `<div class="art" style="background-image:${img(n)}"></div><div class="cap">${cap ? `<span class="cap2">${esc(cap)}</span>` : ''}<div class="num">${esc(no(n))}<small>${esc(name(n))}</small></div><div class="tags">${sub}</div></div>` });
+  // Three dots that move while somebody is being waited for (not while the game is stopped).
+  const dots = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
   const place = (art, title, sub) => ({ cls: '', h: `<div class="art" style="background-image:${m.art(art)};background-position:${art.startsWith('bg') ? '78% 0' : '50% 30%'}"></div><div class="cap"><h1>${title}</h1><p>${esc(sub)}</p></div>` });
   const depart = (ns, text, alive) => `<div class="depart ${ns.length < 2 ? 'one' : ''}">${ns.map((n) => `<div class="${alive ? '' : 'gone'}"><i style="background-image:${img(n)}"></i><span>${esc(no(n))} ${esc(name(n))}<small>${esc(text)}</small></span></div>`).join('')}</div>`;
   // What one of a character pack's people says about what everyone has just seen. Not part of the match.
@@ -142,5 +144,5 @@ export function parts(m) {
   }
 
   return { h, no, name, list, tint, em, role, roleName, withRole, mark, known, kc, badge, face, faces, phase, when, votePhase, claimRow, claim, claimText, claimBtn, tags,
-    refClass, refInner, speech, flat, about, says, lastSaid, lines, lineList, tally, marksUI, hero, band, scene, place, depart, said, slider, bullets, roleCards, namesMe, mentionsOf: (r) => mentions(r.x, m.me, m.n) };
+    refClass, refInner, speech, flat, about, says, lastSaid, lines, lineList, tally, marksUI, dots, hero, band, scene, place, depart, said, slider, bullets, roleCards, namesMe, mentionsOf: (r) => mentions(r.x, m.me, m.n) };
 }

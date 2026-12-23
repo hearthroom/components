@@ -231,6 +231,20 @@ export default `
 .hr-card-wolf .hero.card::before{content:"";display:block;z-index:0;inset:0 auto 0 42%;aspect-ratio:464/150;background:var(--b) 0 43.3%/auto 400% no-repeat;-webkit-mask:linear-gradient(90deg,#0000 17%,#000 27%,#000 48%,#0000 82%);mask:linear-gradient(90deg,#0000 17%,#000 27%,#000 48%,#0000 82%)}
 .hr-card-wolf .wrap{padding:14px 16px 20px;max-width:46em;margin:0 auto;display:grid;gap:14px}
 .hr-card-wolf .wrap>*{min-width:0}
+.hr-card-wolf .dots{display:inline-flex;gap:.18em;margin-left:.3em;vertical-align:.12em}
+.hr-card-wolf .dots i{width:.24em;height:.24em;border-radius:50%;background:currentColor}
+.hr-card-wolf.halted .dots{display:none}
+@media(prefers-reduced-motion:no-preference){
+.hr-card-wolf .dots i,.hr-card-wolf.still .dots i{animation:wf-dots 1.5s ease-in-out infinite!important}
+.hr-card-wolf .dots i:nth-child(2){animation-delay:.2s!important}
+.hr-card-wolf .dots i:nth-child(3){animation-delay:.4s!important}
+}
+.hr-card-wolf .nord{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:15px;line-height:1.3}
+.hr-card-wolf .nord li{display:flex;align-items:center;padding:4px 10px;border:1.5px solid var(--line);border-radius:6px}
+.hr-card-wolf .nord .did{opacity:.55}
+.hr-card-wolf .nord .did b::after{content:" ✓"}
+.hr-card-wolf .nord .on{border-color:var(--ink);background:var(--soft)}
+.hr-card-wolf .nord .nxt{border-style:dashed;border-color:var(--sub)}
 .hr-card-wolf .pips{display:flex;gap:4px;flex-wrap:wrap}
 .hr-card-wolf .pips i{height:12px;flex:1;min-width:12px;border-radius:2px;border:1.5px solid var(--sub)}
 .hr-card-wolf .pips i.on{background:var(--ink);border-color:var(--ink)}
@@ -277,6 +291,7 @@ export default `
 .hr-card-wolf .tally.sm .big{width:52px;height:56px}
 .hr-card-wolf .faces{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .hr-card-wolf .faces .face{animation:wf-land .3s both;animation-delay:calc(var(--k)*70ms)}
+@keyframes wf-dots{0%,60%,100%{opacity:.3}30%{opacity:1}}
 @keyframes wf-land{from{transform:translateY(-14px);opacity:0}}
 @keyframes wf-come{from{transform:translateX(-18px);opacity:0}}
 .hr-card-wolf .band .pic,.hr-card-wolf #wf-scene .art{animation:wf-come .28s ease-out both}

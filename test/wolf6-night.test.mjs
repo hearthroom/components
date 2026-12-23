@@ -113,3 +113,23 @@ test('a shot decided in the night, after the witch, shows nowhere: her part is o
     assert.equal(night.view().over, true);
   }
 });
+
+test('the view tells the public order, how far it has come, and why it names nobody', () => {
+  const witch = ORDER.indexOf('witch'), night = createNight({ plan, own: 'witch', now: 0 });
+  assert.deepEqual([night.view().order, night.view().at, night.view().wait], [ORDER, 0, null]);
+  let now = 0;
+  while (night.view().at < witch && now < 4 * total) night.tick(now += 250, { engine: 0 });
+  assert.deepEqual([night.view().step, night.view().at, night.view().wait], [null, witch, 'soon']);
+  night.tick(now, { engine: witch });
+  assert.deepEqual([night.view().step, night.view().wait], ['witch', null]);
+  while (night.view().at < ORDER.length && now < 8 * total) night.tick(now += 250, { engine: ORDER.length - 0.5 });
+  assert.deepEqual([night.view().step, night.view().wait, night.view().over], [null, 'dawn', false]);
+});
+
+test('a wait is called long by the time the page has shown it, and only where nobody is named', () => {
+  const night = createNight({ plan, now: 0 }); let now = 0, named = 0;
+  while (night.view().at < ORDER.length && now < 4 * total) { night.tick(now += 250, { engine: 0 }); if (night.view().slow) named++; }
+  assert.equal(named, 0, 'a part that has a name is as long as planned');
+  const from = now; while (!night.view().slow && now < 8 * total) night.tick(now += 250, { engine: 0 });
+  assert.ok(now - from >= 45000 && now - from < 46000, String(now - from));
+});

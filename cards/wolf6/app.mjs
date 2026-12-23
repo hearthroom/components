@@ -10,6 +10,7 @@ import { createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
+import { SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, THEME_KEYS } from './packs.mjs';
@@ -266,7 +267,7 @@ export async function play(sdk, manifest, load) {
     }
     if (explodeWaits && !inFlight()) { explodeWaits = false; if (canExplode()) act('explode', {}); }
     const key = a && a.seat !== me() ? `${s.table.nextSeq}|${a.seat}|${a.kind}` : '';
-    if (key !== watch.key) watch = { key, since: clock };
+    watch = sinceSent(watch, key, clock, inFlight());
     if (!inPlay() || roleUp || !ready() || inFlight() || blocked()) idleSince = clock; else if (clock - idleSince > 60000) mark();
     if ((game.locked ?? null) !== (ui.locked ?? null)) { ui.locked = game.locked ?? null; mark(); }
     if (checked && !held()) checked = false;
@@ -423,7 +424,7 @@ export async function play(sdk, manifest, load) {
   // player presses for it: every answer is charged.
   async function askAdvisor() {
     if (advice?.busy || inFlight() || !live()) return;
-    const mine = { busy: true };
+    const mine = { busy: true }, late = setTimeout(() => { mine.slow = true; mark(); }, SLOW_S * 1000);
     advice = mine; mark();
     let out = null;
     try {
@@ -432,6 +433,7 @@ export async function play(sdk, manifest, load) {
       out = r?.toolCall?.valid ? r.toolCall.args : null;
       if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
     } catch (e) { console.warn('Advisor did not answer', e?.code || e?.message || e); }
+    clearTimeout(late);
     // Another match or save was opened meanwhile: the answer is about a table no longer here.
     if (advice !== mine) return;
     advice = { busy: false, out, failed: !out }; mark();
@@ -625,7 +627,7 @@ export async function play(sdk, manifest, load) {
       ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), badPacks: packNotes, lost,
       modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
-    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0, mine: !night.done } : newPage });
+    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { ...night.clock.view(), step: null, mine: false, slow: false, wait: night.done ? 'over' : 'turn' } }, seat: 0, mine: !night.done } : newPage });
     // Out by what the page has told, never by what the rules already know.
     view.advisorOn &&= !m.iAmOut;
     view.canSkip = m.iAmOut && ['read', 'wait'].includes(m.page.v) && (m.page.e?.phase ?? m.page.why) === 'day' && !fast;
@@ -700,6 +702,9 @@ export async function play(sdk, manifest, load) {
     fill('status', barOf(bar, m, { beside: canNext, open: more }));
     if (bar && bar.title !== barSaid) say([bar.title, bar.lead, bar.body].filter(Boolean).join(' '));
     barSaid = bar?.title ?? '';
+    root.classList.toggle('halted', holds(bar));
+    if (cur.now && cur.now !== nowSaid) say(cur.now);
+    nowSaid = cur.now ?? '';
     paintSide(m, turned);
     fill('zoom', box.zoom.hidden ? '' : zoomOf(m)); box.zoom.style.setProperty('--zc', Math.ceil(m.n / 2));
     fill('lock', moving ? movingOf(m) : game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
@@ -707,7 +712,7 @@ export async function play(sdk, manifest, load) {
     pad.inert = Boolean(moving || game.locked);
     paintClock(); keyboard(); paintTyping(); clearChip(); fit(); sliders(); anchor();
   }
-  let barSaid = '', nxSeen = '', mentionAt = -1;
+  let barSaid = '', nowSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
     const use = layout.side && !cur.wide, sheet = ui.sheet && (ui.sheet.k !== 'watch') ? ui.sheet : null;
     m.ui.hold = Boolean(ui.seatAt) && ui.seatAt === pageKey;
@@ -726,6 +731,7 @@ export async function play(sdk, manifest, load) {
     const s = waitedFor(), slow = Math.floor(s / 5);
     shown.ui.waited = s;
     const wt = $('wt'); if (wt) { const text = waited(shown); if (wt.textContent !== text) wt.textContent = text; }
+    if ((s >= SLOW_S) !== Boolean(ui.late)) { ui.late = s >= SLOW_S; mark(); }
     if (slow !== ui.slow) { ui.slow = slow; const b = barNow(shown); if (JSON.stringify(b) !== JSON.stringify(bar)) mark(); }
     if (turnUx.getState().status === 'rate_limited') mark();
     if (cur.wide || cur.pick) return;

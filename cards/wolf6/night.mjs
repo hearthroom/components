@@ -2,6 +2,7 @@
 // every role on the board in order, for a time worked out from the board and from public answers.
 // So neither the words nor the clock tells who is out, what the witch has left, how many wolves
 // are alive or whether the pack talked twice.
+import { SLOW_S } from './waiting.mjs';
 
 // A short answer took 16 s on average in two real twelve-seat matches (6 to 48 s, 2026-12-22).
 export const CALL_MS = 16000;
@@ -25,13 +26,13 @@ export function planNight({ order, wolves, pace, random }) {
  * the rules reach it and closes when they leave it. at is the part to begin with (a reload).
  */
 export function createNight({ plan, at = 0, own = null, now }) {
-  let since = now, open = false, over = false;
+  let since = now, open = false, over = false, slow = false;
   const names = plan.map((x) => x.step);
   return {
     /** engine: the index of the step the rules are on, or plan.length once their night is done.
      *  holding: the player is still reading their own result. Returns whether the view changed. */
     tick(clock, { engine, holding = false, fast = false }) {
-      const was = `${at}|${open}|${over}`;
+      const was = `${at}|${open}|${over}|${slow}`;
       open = false;
       // An older save of the same night was opened: the clock had gone past the player's part, and
       // the rules are back at or before it.
@@ -45,11 +46,18 @@ export function createNight({ plan, at = 0, own = null, now }) {
         at++; since = clock;
       }
       over = at >= plan.length && engine >= plan.length;
-      return was !== `${at}|${open}|${over}`;
+      // Only where nobody is named: a named part lasts as planned, and the player's own as they like.
+      slow = !over && (at >= plan.length || (names[at] === own && !open)) && clock - since >= SLOW_S * 1000;
+      return was !== `${at}|${open}|${over}|${slow}`;
     },
     /** step: the role whose part is playing, or null while the night just goes on.
-     *  mine: it is the player's own part. over: dawn may come. */
-    view: () => ({ step: at < plan.length && (names[at] !== own || open) ? names[at] : null, mine: open, over }),
+     *  mine: it is the player's own part. over: dawn may come. order, at: the board's parts and how
+     *  far the page has come. wait: why nobody is named, 'soon' before the player's own part or
+     *  'dawn' after the last one. slow: that wait has been a long one. */
+    view: () => {
+      const step = at < plan.length && (names[at] !== own || open) ? names[at] : null;
+      return { step, mine: open, over, order: names, at, wait: step ? null : at >= plan.length ? 'dawn' : 'soon', slow };
+    },
     reached: (step) => names.indexOf(step) < at || (names[at] === step && (step !== own || open)),
     /** What to store so that a reload goes on from the same part. */
     keep: () => ({ plan, at }),
