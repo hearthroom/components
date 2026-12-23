@@ -479,7 +479,7 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
       const tag = mine ? `<em class="you">${h('setup.castYouTag')}</em>` : c.picks.includes(p) ? '<em aria-hidden="true">✓</em>' : '';
       return `<button data-a="cpick" data-i="${p.id}" aria-pressed="${on}" ${same || (mine && !me) ? 'disabled' : ''}><i style="background-image:${img}"></i><span>${esc(name)}</span>${tag}${same ? `<small>${esc(w('setup.castSame', { name: c.face(same).name }))}</small>` : ''}</button>`;
     };
-    const group = (from, name) => `<h2>${esc(name)}</h2><div class="faces">${c.people.filter((p) => p.from === from).map(cell).join('')}</div>`;
+    const group = (from, name) => `<h2>${esc(name)}</h2><div class="castlist">${c.people.filter((p) => p.from === from).map(cell).join('')}</div>`;
     const tab = (k, key) => `<button data-a="ctab" data-k="${k}" aria-pressed="${(me ? 'me' : '') === k}">${h(key)}</button>`;
     return `<div class="top">${head(P, w('setup.castChoose'), c.count, '', me ? '' : `<button class="btn" data-a="cclear" ${c.picks.length ? '' : 'disabled'}>${h('setup.castClear')}</button>`)}<div class="seg">${tab('', 'setup.castMates')}${tab('me', 'setup.castMine')}</div></div>`
       + `<div class="pb">${me ? `<div class="row"><button class="btn ${c.mine ? '' : 'on'}" data-a="crand" aria-pressed="${!c.mine}">${h('setup.random')}</button></div>` : ''}${packs.map((k) => group(k.id, k.work[m.lang] ?? k.work['zh-Hant'])).join('')}${group('', w('setup.castOwn'))}</div>`;
