@@ -40,6 +40,13 @@ the page and the table read "I am the hunter" as a claim. Put the rule it prints
 | `backgrounds` | optional, with `theme`: `day`, `night`, `daySoft`, `nightSoft`, all four | |
 | `theme` | optional, with `backgrounds`: `day` and `night`, each any of `bg paper raise field soft line foot bar0 bar bar2 bar3 barl` | `#rrggbb` |
 
+`play` says how the person sounds and nothing else. A word on how to play, whom to trust, what to
+look at or when to speak is read by the seat as an instruction, and makes it play worse or give
+itself away. No check can tell the two apart: read every voice for it before a pack goes out.
+
+Texts are one line of what can be seen: control characters, invisible ones (but the two joiners) and
+half pairs are refused.
+
 The 5 languages are `zh-Hant`, `zh-Hans`, `en`, `ja`, `ko`; none may be missing. A whole pack is at
 most 32 KB. Pictures must be `https://assets.harperharbor.com/…` or `https://assets.arkolink.com/…`.
 

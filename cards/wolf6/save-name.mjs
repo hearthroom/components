@@ -2,6 +2,8 @@
 // language the page is in. It is written from what the player has read, not from where the rules
 // are: a save must not say that somebody died before the page does.
 //   wf1|12|advanced|wolf|4|2|n|o   players, level, role, own seat, day, d day n night e end, state
+import { PACK_LIMITS } from './packs.mjs';
+
 const TAG = 'wf1';
 const LEVELS = ['easy', 'standard', 'advanced'];
 const ROLES = ['wolf', 'wolfking', 'whitewolf', 'seer', 'witch', 'hunter', 'guard', 'villager'];
@@ -22,8 +24,9 @@ export function readSaveName(label) {
 /** What a whole match may need. A long twelve-seat match with every speech at its limit takes up to
  * 268 KB while a turn is being written, when the old copy and the new one are both kept. */
 export const ROOM_FOR_A_MATCH = 270 * 1024;
-/** What a match dealt with a character pack needs on top: its copy of the pack, twice for the same reason. */
-export const ROOM_FOR_A_PACK = 56 * 1024;
+/** What a match dealt with a character pack needs on top: its copy of the pack, twice for the same
+ * reason, and at its full size, since a text may not compress at all. */
+export const ROOM_FOR_A_PACK = 2 * PACK_LIMITS.bytes + 8 * 1024;
 /** Whether the store may not hold this match to its end. rows: game.slots.list(), key: the slot
  * being played (null before it has one), total: the store's bytes, null when the host does not say;
  * pack: the match keeps a character pack. */

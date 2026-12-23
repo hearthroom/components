@@ -1,7 +1,7 @@
 // Character packs: the author's DLCs that put another work's cast at the table. A pack changes who
 // sits there and how they sound, never the rules, the guide or what a seat is told about the match.
 // A DLC carries one display rule whose replacement is a small script (scripts/build-wolf-pack.mjs
-// writes it): (window.__wolf6Packs ??= []).push({...}). The platform runs it before the game starts.
+// writes it) that adds the pack to the list window.__wolf6Packs. The platform runs it before the game starts.
 // The format is written down in docs/character-packs.md.
 //
 // The rule goes away when the DLC is turned off and changes when it is updated, so a match never
@@ -37,8 +37,11 @@ export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) 
 class Bad extends Error {}
 const need = (ok, what) => { if (!ok) throw new Bad(what); };
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
-// One line of plain text: no line breaks or control characters, which a seat's brief could be split by.
-const text = (x, max, at) => { need(typeof x === 'string' && x.trim() && [...x].length <= max && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(x), at); return x.trim(); };
+// One line of plain text: no line breaks or control characters, which a seat's brief could be split by,
+// none that hide or turn the text round, and no half of a pair, which cannot be put in an address
+// (initialArt). The two joiners stay: emoji and some scripts are written with them.
+const UNSEEN = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
+const text = (x, max, at) => { need(typeof x === 'string' && x.trim() && [...x].length <= max && !UNSEEN.test(x), at); return x.trim(); };
 const words = (x, max, at) => { need(isObject(x), at); return Object.fromEntries(PACK_LANGS.map((l) => [l, text(x[l], max, `${at}.${l}`)])); };
 const url = (x, at) => { need(typeof x === 'string' && x.length <= PACK_LIMITS.url && URL_OK.test(x), at); return x; };
 
@@ -59,7 +62,11 @@ function theme(raw) {
 /** A pack as the game uses it, with everything it does not know left out: { pack } or
  * { why: 'newer' | 'broken', at }. A theme whose texts would not read is dropped with the
  * backgrounds, not the pack. */
-export function readPack(raw) {
+export function readPack(given) {
+  // Read once, as plain data: what is checked below is then what the page and the deal use. A value
+  // that changes between two reads or throws, and a list with holes, end here.
+  let raw;
+  try { raw = JSON.parse(JSON.stringify(given) ?? 'null'); } catch (e) { return { why: 'broken', at: String(e?.message ?? e), id: null }; }
   const id = isObject(raw) && typeof raw.id === 'string' && KEY.test(raw.id) ? raw.id : null;
   try {
     need(isObject(raw), 'pack');
@@ -110,9 +117,10 @@ export function readPack(raw) {
  * rest. Whatever is in the list, this never throws: a bad pack must not keep the game from starting. */
 export function readPacks(list) {
   const packs = [], bad = [];
-  for (const raw of Array.isArray(list) ? list : []) {
+  if (!Array.isArray(list)) return { packs, bad: list === undefined || list === null ? bad : [{ id: null, why: 'broken', at: 'the list of packs' }] };
+  for (let i = 0; i < list.length; i++) {
     let r;
-    try { r = readPack(raw); } catch (e) { r = { why: 'broken', at: String(e?.message ?? e), id: null }; }
+    try { r = readPack(list[i]); } catch (e) { r = { why: 'broken', at: String(e?.message ?? e), id: null }; }
     if (!r.pack) bad.push({ id: r.id ?? null, why: r.why, at: r.at });
     else if (!packs.some((p) => p.id === r.pack.id)) packs.push(r.pack);
     if (r.dropped) bad.push({ id: r.pack.id, why: 'theme', at: r.dropped });

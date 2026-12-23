@@ -118,9 +118,38 @@ test('a pack that is broken or newer is told apart, and never throws', () => {
   const r = readPacks([...Object.values(broken), fakePack('test_b'), fakePack('test_b')]);
   assert.deepEqual(r.packs.map((x) => x.id), ['test_b']);
   assert.equal(r.bad.length, Object.keys(broken).length);
-  for (const none of [undefined, null, 'x', {}]) assert.deepEqual(readPacks(none), { packs: [], bad: [] });
+  for (const none of [undefined, null, []]) assert.deepEqual(readPacks(none), { packs: [], bad: [] });
+  // Something else sits where the packs should be: the player is told, not left to wonder.
+  for (const odd of ['x', {}, 5]) { const x = readPacks(odd); assert.deepEqual(x.packs, []); assert.equal(x.bad[0]?.why, 'broken'); }
   // The deal refuses what the reader refuses, so nothing unread gets into a save.
   assert.equal(createGame(def, {}, { seed: 'x' }).dispatch('deal', { players: 6, level: 'easy', prefer: 'random', lang: 'en', pack: broken.eleven }).ok, false);
+});
+
+test('what is checked is what is used: a pack is read once, as plain data', () => {
+  // An id that reads well twice and then turns into HTML.
+  let reads = 0;
+  const turning = Object.defineProperty(fakePack('test_a'), 'id', { enumerable: true, get: () => (++reads > 2 ? '" data-x="1' : 'test_a') });
+  const seen = readPacks([turning]);
+  for (const x of seen.packs) assert.match(x.id, /^[a-z][a-z0-9_]*$/);
+  // A place in the list that throws, before a good pack.
+  const list = [null, fakePack('test_b')];
+  Object.defineProperty(list, 0, { enumerable: true, get() { throw new Error('no'); } });
+  const r = readPacks(list);
+  assert.deepEqual([r.packs.map((x) => x.id), r.bad.length], [['test_b'], 1]);
+  // Lists with holes would be refused by the deal, after the setup page had offered the pack.
+  const holes = fakePack('test_a'); holes.bonds = Array(1);
+  assert.equal(readPack(holes).why, 'broken');
+  const loop = fakePack('test_a'); loop.self = loop;
+  assert.equal(readPacks([loop]).bad.length, 1);
+});
+
+test('a text of a pack holds no character that cannot be drawn or that hides in a line', () => {
+  const at = (f) => { const x = fakePack('test_a'); f(x); return readPack(x); };
+  for (const c of ['\ud800', '\u0085', '\u202e', '\u200b', '\ufeff', '\u2028']) {
+    assert.equal(at((x) => { x.people[0].name.en = `${c}Ann`; }).why, 'broken', c.charCodeAt(0).toString(16));
+    assert.equal(at((x) => { x.people[0].play = `Short${c} sentences.`; }).why, 'broken', c.charCodeAt(0).toString(16));
+  }
+  assert.ok(at((x) => { x.people[0].name.en = '\u{1f600} Ann'; x.people[1].lines.win.en = 'Ours \u{1f469}\u200d\u{1f4bb}\ufe0f'; }).pack);
 });
 
 test('unknown fields of a pack go no further, and colours that hide the text are dropped', () => {
@@ -144,6 +173,8 @@ test('a pack has a size, and a match with one asks for the room it takes', () =>
   const { pack } = readPack(filled(len)), kept = castFrom(pack, pack.people.map((p) => p.key));
   const bytes = storedBytes(compressValue({ pack: kept }));
   assert.ok(2 * bytes <= ROOM_FOR_A_PACK, `${bytes} bytes in a save`);
+  // Letters and signs that do not compress at all: a save then holds the pack at its full size, twice.
+  assert.ok(ROOM_FOR_A_PACK >= 2 * PACK_LIMITS.bytes);
   const rows = [{ key: 'a', bytes: 1_000_000 - ROOM_FOR_A_MATCH - 10 }];
   assert.equal(lowRoom(rows, 'b', 1_000_000), false);
   assert.equal(lowRoom(rows, 'b', 1_000_000, true), true);
@@ -257,6 +288,12 @@ test('the rule a DLC carries gives back the same pack, whatever its texts hold',
   new Function('window', code)(window);
   assert.deepEqual(readPack(window.__wolf6Packs[0]).pack, readPack(raw).pack);
   assert.equal('x'.replace(/x/, rule.replace), rule.replace);
+  // Something else already sits under the name the packs are kept in: the pack still arrives.
+  const taken = { __wolf6Packs: {} };
+  new Function('window', code)(taken);
+  assert.equal(readPacks(taken.__wolf6Packs).packs.length, 1);
+  new Function('window', code)(taken);
+  assert.equal(taken.__wolf6Packs.length, 2);
   assert.throws(() => packRule({ ...raw, people: [] }), /people/);
 });
 

@@ -51,7 +51,7 @@ export function packRule(raw) {
   if (roles.length) throw new Error(`This pack uses words for roles:\n${roles.join('\n')}`);
   // Written so that nothing in a text can end the script, or be read as part of a replacement.
   const data = JSON.stringify(r.pack).replace(/[<$\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-  const replace = `<script>(window.__wolf6Packs ??= []).push(${data})</script>`;
+  const replace = `<script>(Array.isArray(window.__wolf6Packs)?window.__wolf6Packs:(window.__wolf6Packs=[])).push(${data})</script>`;
   if (Buffer.byteLength(replace) > RULE_MAX) throw new Error('This pack is larger than one display rule may be (512 KB)');
   return { name: `wolf6 pack ${r.pack.id} ${r.pack.version}`, find: `⟦wolf6-pack:${r.pack.id}⟧`, replace, enabled: true };
 }
