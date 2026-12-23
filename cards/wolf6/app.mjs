@@ -12,7 +12,7 @@ import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { readPacks, chosenPack, dressOf, dressKey, THEME_KEYS, MIX } from './packs.mjs';
+import { readPacks, chosenPack, dressOf, dressKey, packJustOn, THEME_KEYS, MIX } from './packs.mjs';
 import { peopleOf, pickedNow, seatTable, mixFrom } from './own-cast.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
@@ -53,7 +53,7 @@ export async function play(sdk, manifest, load) {
   box.side.setAttribute('aria-label', w('side.recordsAria'));
   box.qbar.setAttribute('aria-label', w('pad.lineAria'));
 
-  const [core, { createBarrier }, T, { createTurnUx, TURN_TEXT, turnLocale }, { createRoster }] = ['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster'].map(load);
+  const [core, { createBarrier }, T, { createTurnUx, TURN_TEXT, turnLocale }, { createRoster }, { createDlcManager }] = ['core', 'barrier', 'multi-context-table', 'game-turn-ux', 'ai-player-roster', 'dlc-manager'].map(load);
   const def = makeWolf(T);
   const seed = () => 'wolf6:' + Date.now();
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
@@ -72,6 +72,30 @@ export async function play(sdk, manifest, load) {
   // The cast the player picks, which needs a pack too: without one the setup page has no row for it.
   const mixNow = () => packs.length > 0 && ui.setup.pack === MIX;
   const everyone = peopleOf(packs, PERSONAS), castAt = {}; // castAt: how far each page of the list was scrolled
+  // The author's DLC, listed on the setup page (community/dlc-manager). It is offered there alone: a
+  // switch loads the page again, and in a match the platform refuses it while an AI answers.
+  // What is set up goes along with the reload, and a pack just turned on is the one picked after it,
+  // unless the player is picking people one by one.
+  let moreCast = false, dlcSlot = null, dlcGone = null;
+  const dlc = createDlcManager({
+    sdk, locale: lang,
+    beforeReload: () => { store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' }); return s0().phase === 'lobby' || game.save.checkpoint(); },
+    screen: () => ({ prefer: ui.setup.prefer, packs: packs.map((x) => x.id) }),
+    onResume: (was) => {
+      if (s0().phase !== 'lobby') return;
+      ui.setup.prefer = was?.prefer ?? 'random'; fixPrefer();
+      const now = packJustOn(packs, was?.packs);
+      if (now && ui.setup.pack !== MIX) { ui.setup.pack = now.id; toast(w('setup.castNow', { name: now.work[lang] ?? now.work['zh-Hant'] })); mark(); } else openSheet({ k: 'dlc' });
+    },
+  });
+  // Known once the list has been read; while it is read again the button stays as it was.
+  dlc.subscribe((x) => { const now = x.phase === 'ready' ? x.items.length > 0 : x.phase === 'unsupported' ? false : moreCast; if (now !== moreCast) { moreCast = now; mark(); } });
+  // The list is a node of the component's own: it is put in when its sheet is drawn, and taken out with it.
+  function dlcList() {
+    const slot = root.querySelector('#wf-dlc');
+    if (slot === dlcSlot) return;
+    dlcGone?.(); dlcSlot = slot; dlcGone = slot ? dlc.render(slot, { heading: false }) : null;
+  }
   const packNotes = [...new Set(badPacks.filter((x) => x.why !== 'theme').map((x) => (x.why === 'newer' ? 'setup.packNewer' : 'setup.packBroken')))];
   const lost = new Set(); // backgrounds of a pack that did not load: the page shows its own instead
   let layout = { side: false, desk: false, big: false, strip: true };
@@ -550,7 +574,7 @@ export async function play(sdk, manifest, load) {
     if (moving && (barrier.blocked || barrier.restoreOffered || game.locked || now - moving > 20000)) { moving = 0; mark(); }
   }
   // A save picked in the chat left behind is not asked about in this one.
-  sdk.on('conversation:switch', () => { if (started) { moving = Date.now(); if (['saves', 'cast'].includes(ui.sheet?.k)) ui.sheet = null; mark(); } });
+  sdk.on('conversation:switch', () => { if (started) { moving = Date.now(); if (['saves', 'cast', 'dlc'].includes(ui.sheet?.k)) ui.sheet = null; mark(); } });
   const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
@@ -626,7 +650,7 @@ export async function play(sdk, manifest, load) {
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), mix: mixNow(), badPacks: packNotes, lost,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), mix: mixNow(), more: moreCast, badPacks: packNotes, lost,
       model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0, mine: !night.done } : newPage });
@@ -713,7 +737,7 @@ export async function play(sdk, manifest, load) {
   }
   let barSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
-    if (ui.sheet?.k === 'cast' && m.page.v !== 'setup') ui.sheet = null;
+    if (['cast', 'dlc'].includes(ui.sheet?.k) && m.page.v !== 'setup') ui.sheet = null;
     const use = layout.side && !cur.wide, sheet = ui.sheet && (ui.sheet.k !== 'watch') ? ui.sheet : null;
     m.ui.hold = Boolean(ui.seatAt) && ui.seatAt === pageKey;
     const html = sheet ? panelOf(m, sheet) : use ? sideOf(m, cur) : '';
@@ -721,6 +745,7 @@ export async function play(sdk, manifest, load) {
     box.sheet.hidden = !(sheet && !use);
     const changed = fill('side', use ? sideTabs(m, tabOf(m, sheet)) + html : '');
     const opened = fill('sheet', use ? '' : html);
+    dlcList();
     const cast = sheet?.k === 'cast', k = JSON.stringify(sheet) + (cast ? ui.castTab ?? '' : ''), fresh = k !== ui.sheetSeen; ui.sheetSeen = k;
     if (changed || opened) { box[target].scrollTop = fresh && cast ? castAt[ui.castTab ?? ''] ?? 0 : fresh || (turned && !sheet) ? 0 : y; if (x) { const tw = box[target].querySelector('.tw'); if (tw) tw.scrollLeft = x; } }
     fill('tbl', layout.big && !cur.wide ? `<div class="pb"><h2>${w('records.tabTable')}</h2>${tableOf(m)}</div>` : '');
@@ -861,7 +886,7 @@ export async function play(sdk, manifest, load) {
     ff() { if (night) fast = 'dawn'; else { fast = 'vote'; skipFrom = p.seen; } mark(); },
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, cast(d) { ui.setup.pack = d.k ?? ''; mark(); },
-    castpick() { openSheet({ k: 'cast' }); }, ctab(d) { ui.castTab = d.k ?? ''; mark(); }, cclear() { ui.setup.picks = []; mark(); }, crand() { ui.setup.mine = null; mark(); },
+    more() { openSheet({ k: 'dlc' }); }, castpick() { openSheet({ k: 'cast' }); }, ctab(d) { ui.castTab = d.k ?? ''; mark(); }, cclear() { ui.setup.picks = []; mark(); }, crand() { ui.setup.mine = null; mark(); },
     // Only the people there are now count; those of a pack that is off stay as they were picked.
     cpick(d) {
       const was = Array.isArray(ui.setup.picks) ? ui.setup.picks : [], on = pickedNow(everyone, ui.setup).picks.some((x) => x.id === d.i);
@@ -966,7 +991,7 @@ export async function play(sdk, manifest, load) {
     onNewGame: () => { void freshGame().then((ok) => { if (!ok) barrier.offerRestore(); }); } });
   exit = barrier.closeButton();
   sdk.on('stage:close', putAway);
-  sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); sound.close(); });
+  sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); dlc.dispose(); sound.close(); });
 
   // A restored match opens on the last page this device read; without a record, on the newest.
   // loaded: another save was opened, not the page.
@@ -1007,6 +1032,8 @@ export async function play(sdk, manifest, load) {
   clearTimeout(settling); reconnect = false; started = true;
   turnUx.refresh();
   mark(); paintNow();
+  // After the save is back: what comes with a reload is told on the page it belongs to.
+  void dlc.load();
 
   async function currentChat() {
     try { return (await sdk.archive.list()).items.find((x) => x.isCurrent)?.id ?? null; } catch { return null; }
