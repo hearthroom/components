@@ -83,11 +83,14 @@ test('a seat is waited for from the moment it is asked', () => {
 
 test('a vote chosen ahead counts as the player\'s own, not as the seat still deciding', () => {
   let seen = 0;
-  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'ahead' }, (s, p) => {
-    if (seen || p.at !== 'live' || s.step?.kind !== 'vote' || s.voted.includes(s.human) || s.step.order.indexOf(s.human) <= s.step.at) return;
-    const n = { marks: {}, memo: {}, lines: [], guesses: [], peek: false, showMarks: true, draft: '', queued: { open: s.step.open, n: 0 } }, { m } = draw(s, p, { n });
-    if (m.page.v !== 'voting') return;
-    seen++; assert.equal(m.count.done, s.step.at + 1); assert.ok(m.count.did.includes(m.me)); assert.ok(!m.count.did.includes(m.count.now));
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'ahead' }, (live, p) => {
+    if (live.step?.kind !== 'vote' || p.at !== 'live' || live.voted.includes(live.human) || live.step.order.indexOf(live.human) < 1) return;
+    // The same vote as it stood when the first seat was still deciding.
+    const s = structuredClone(live); s.step.at = 0; s.voted = []; s.secret.votes = {};
+    const n = { marks: {}, memo: {}, lines: [], guesses: [], peek: false, showMarks: true, draft: '', queued: { open: s.step.open, n: 0 } }, { m, cur } = draw(s, p, { n });
+    assert.equal(m.page.v, 'voting'); assert.deepEqual([m.count.did, m.count.done], [[m.me], 1]);
+    assert.equal(m.count.now, s.seats.indexOf(s.step.order[0]) + 1); assert.ok(plain(cur.h).includes(TEXT['zh-Hant']['vote.thinking'].replace('{seat}', m.count.now + '號')));
+    seen++;
   });
   assert.ok(seen);
 });
