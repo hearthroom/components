@@ -295,6 +295,10 @@ export default `
 .hr-card-wolf .two>.fld+.fld{margin-top:14px}
 .hr-card-wolf .rolecard{display:flex;gap:14px;align-items:flex-start}
 .hr-card-wolf .rolecard>img{width:132px;border-radius:8px;flex:none}
+.hr-card-wolf .mates{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.hr-card-wolf .mates span{display:flex;align-items:center;gap:8px;min-width:0}
+.hr-card-wolf .mates b{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.hr-card-wolf .mates .face{flex:none}
 .hr-card-wolf .wide #wf-stage{grid-row:2/7;display:flex;flex-direction:column}
 .hr-card-wolf .wide #wf-stage>*{flex:none}
 .hr-card-wolf .wide #wf-stage>.wrap{width:100%}
