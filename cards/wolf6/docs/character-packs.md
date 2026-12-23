@@ -70,3 +70,11 @@ The deal copies the pack's name, version, look and the people dealt in into the 
 (`state.pack`). A match goes on with the same people after the DLC is turned off, updated or taken
 down; the next deal reads what is on then. So **a picture that was ever published must stay in the
 library under the same name**: old matches still point at it. Give a changed picture a new name.
+
+## Known limits
+
+Two ways a pack can go missing without a word on the setup page. Neither can come from a rule the
+build script wrote, and the match still starts with the game's own cast or the packs that did arrive.
+
+- A rule written by hand whose script stops before it adds the pack: the game never learns there was one.
+- Another script that freezes `window.__wolf6Packs`: the packs after it cannot be added.
