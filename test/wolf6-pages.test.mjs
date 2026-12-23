@@ -4,7 +4,7 @@ import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { makeWolf, current, autoMove, aliveIds, chooseOptions, isWolf, levelsFor, toolFor, SIZES } from '../cards/wolf6/rules.mjs';
 import { factsOf, beatsOf, limitOf } from '../cards/wolf6/facts.mjs';
-import { startPages, settle, forward, back, open, unread, livePage, mayRun, resumePages } from '../cards/wolf6/pages.mjs';
+import { startPages, settle, forward, back, open, unread, livePage, mayRun, resumePages, notEntered } from '../cards/wolf6/pages.mjs';
 
 const ok = (r) => { assert.equal(r?.ok, true, JSON.stringify(r?.error)); return r; };
 function deal({ players = 9, level = 'standard', prefer = 'villager', seed = 'p1' } = {}) {
@@ -194,4 +194,25 @@ test('a shot decided in the night runs while the page shows the night, and the p
     assert.equal(mayRun(s, p), p.at === 'live' && unread(s, p) === 0, 'it waits for the night page like every night step');
   });
   assert.ok(asked, 'no seat had to decide in the night');
+});
+
+test('a match dealt but not entered is told from one whose first night has begun', () => {
+  const all = [...SIZES].flatMap((players) => levelsFor(players).map((level) => ({ players, level })));
+  assert.ok(all.length > 6);
+  for (const size of all) for (const prefer of ['villager', 'wolf']) {
+    const g = deal({ ...size, prefer, seed: `role-${size.players}-${size.level}` }), name = JSON.stringify({ ...size, prefer });
+    assert.equal(notEntered(g.state), true, `dealt: ${name}`);
+    assert.equal(notEntered(JSON.parse(JSON.stringify(g.state))), true, `dealt and read back: ${name}`);
+    // Whoever acts first, a guard included (its part leaves no line in the record), the night is on.
+    if (current(g.state).seat === g.state.human) myMove(g, 0); else aiMove(g, 0);
+    assert.equal(notEntered(g.state), false, `first part done: ${name}`);
+  }
+  assert.equal(notEntered(createGame(makeWolf(T), { capabilities: () => ({}) }, { seed: 'x' }).state), false, 'the setup page');
+});
+
+test('no later moment of a match is taken for the deal', () => {
+  for (const seed of ['late-1', 'late-2']) {
+    const g = deal({ players: 12, seed }); let first = true;
+    playThrough(g, {}, (s) => { if (!first) { const a = current(s); if (s.day > 1 || s.phase !== 'night' || s.table.events.some((e) => e.action?.kind === 'pick')) assert.equal(notEntered(s), false, `day ${s.day} ${s.phase} ${a?.kind}`); } first = false; });
+  }
 });

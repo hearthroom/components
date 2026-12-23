@@ -4,7 +4,7 @@
 //   at:   the page on screen, a line's seq or 'live'
 // AI seats play one page ahead of the reader and then wait, so a speech is ready when the reader
 // turns to it and nothing costs credits that the reader has not caught up with.
-import { current } from './rules.mjs';
+import { boardOf, current, nightSteps, WOLF_TEAM } from './rules.mjs';
 import { beatsOf } from './facts.mjs';
 
 const ownLine = (s, e) => e.speaker === s.human;
@@ -66,6 +66,15 @@ export function resumePages(s, saved) {
   if (!Number.isFinite(saved?.seen)) return { seen: last, at: last || 'live', fresh: true };
   const seen = Math.min(saved.seen, last);
   return { seen, at: beats.findLast((e) => e.seq <= seen)?.seq ?? 'live' };
+}
+
+/** Whether a dealt match has not begun its first night: nobody has done a part of it. A guard's part
+ * leaves no line in the record, so this reads the night itself. */
+export function notEntered(s) {
+  if (s.phase !== 'night' || s.day !== 1 || s.night.step !== nightSteps(s.n, s.level)[0]) return false;
+  const board = boardOf(s.n, s.level), { pending, picks, packRound } = s.secret;
+  if (s.night.step !== 'wolves') return pending.length === 1 && !Object.keys(picks).length;
+  return packRound === 1 && !Object.keys(picks).length && pending.length === WOLF_TEAM.reduce((a, r) => a + (board[r] ?? 0), 0);
 }
 
 /** What the live page is. Only the kind of wait is told for an AI seat's choice (a shot, the
