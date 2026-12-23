@@ -138,6 +138,7 @@ export default `
 .hr-card-wolf .next{grid-column:7;grid-row:1/3;background:var(--go);color:var(--goi);font-size:15px;font-weight:700;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 2px;text-align:center}
 .hr-card-wolf .next svg{width:18px;height:18px}
 .hr-card-wolf .next small{font-size:15px;font-weight:600}
+.hr-card-wolf .next>span{text-wrap:balance}
 .hr-card-wolf .next.wait{background:var(--bar3);color:var(--bart)}
 .hr-card-wolf .next.fix,.hr-card-wolf .btn.fix{background:#ffc75a;color:#2a1c00}
 .hr-card-wolf #wf-actions:empty,.hr-card-wolf #wf-status:empty{display:none}
