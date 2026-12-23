@@ -548,7 +548,7 @@ export async function play(sdk, manifest, load) {
   function checkRoom() {
     const rows = slotRows(), own = rows.find((x) => x.current)?.key ?? null;
     // A saved match opened with every place taken: on the table, but stored nowhere until one is freed.
-    room.none = inPlay() && Boolean(game.slots) && !own && (Boolean(room.none) || slotUsage().used >= slotUsage().total);
+    room.none = inPlay() && Boolean(game.slots) && !own && slotUsage().used >= slotUsage().total;
     room.low = inPlay() && rows.some((x) => x.key !== own) && lowRoom(rows, own, sdk.save?.limits?.()?.maxTotalBytes, Boolean(s0().pack));
   }
   // The chat did not open (a lost connection): its records cannot be read, so a match of this
@@ -577,28 +577,26 @@ export async function play(sdk, manifest, load) {
     try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'BUSY' ? 'saves.busy' : e?.code === 'slot_busy' || (e?.code === 'not_ready' && (held() || paused)) ? 'saves.unsettled' : offline() ? 'setup.unlinked' : 'saves.failed'); }
     savesBusy = false; mark();
   }
-  function unstored() {
-    // The first write of a match into its own place is not announced as a change of the saves.
-    if (room.none && game.slots?.list().some((x) => x.current)) room.none = false;
-    return saveFull() || Boolean(room.none);
-  }
+  // With a call on its way the match has found its place, though that is written only once the call is settled.
+  const unstored = () => !inFlight() && (saveFull() || Boolean(room.none));
   async function deleteSave(key) {
     const full = unstored(), low = roomLow(), row = slotRows().find((x) => x.key === key);
     if (!row) return;
     // Deleting is allowed while an AI answers: it touches no slot in use.
     savesBusy = true; freedRetry = false; mark();
     try {
+      const none = room.none;
       if (row.old) await sdk.save.remove(key); else await game.slots.remove(key);
       savesNote = ''; checkRoom();
       toast(w(low && !room.low ? 'saves.roomOk' : 'saves.deleted'));
-      if (row.old) freed();
+      if (row.old) freed(none);
       if (full || (low && !room.low)) { ui.sheet = null; } else ui.sheet = { k: 'saves', del: true };
     } catch (e) { console.warn('The save was not deleted', e?.code || e?.message || e); savesNote = w('saves.failed'); }
     savesBusy = false; mark();
   }
   // Every save this version cannot play, in one go; asked for by a deal, the deal goes on after it.
   async function deleteOld(thenDeal) {
-    const full = unstored(), low = roomLow(), rows = slotRows().filter(isOld);
+    const full = unstored(), none = room.none, low = roomLow(), rows = slotRows().filter(isOld);
     if (savesBusy || !rows.length) return;
     savesBusy = true; freedRetry = false; savesNote = w('saves.working'); mark();
     let done = false;
@@ -607,15 +605,15 @@ export async function play(sdk, manifest, load) {
       done = true; savesNote = '';
     } catch (e) { console.warn('Some old saves were not deleted', e?.code || e?.message || e); savesNote = w('saves.oldFailed'); }
     savesBusy = false; checkRoom();
-    if (done) { toast(w('saves.oldGone')); freed(); ui.sheet = full || (low && !room.low) ? null : { k: 'saves', del: slotRows().length > 0 }; }
+    if (done) { toast(w('saves.oldGone')); freed(none); ui.sheet = full || (low && !room.low) ? null : { k: 'saves', del: slotRows().length > 0 }; }
     if (done && thenDeal && s0().phase === 'lobby') { ui.sheet = null; deal(); }
     mark();
   }
   // A turn stopped because the saves were full goes on by itself, once for each save deleted. The
   // component offers no Retry for a full store, since only the page knows room was made.
-  function freed() {
+  function freed(none = false) {
     const u = slotUsage();
-    if (!saveFull()) { freedRetry = false; if (room.none && u.used < u.total) void game.save.checkpoint().catch(() => {}); return; }
+    if (!saveFull()) { freedRetry = false; if (none && !room.none) void game.save.checkpoint().catch(() => {}); return; }
     // Out of space rather than slots: this match has its slot, however many older saves are kept.
     if (!freedRetry && !paused && (u.used < u.total || turnUx.getState().error?.key === 'save_full')) { freedRetry = true; void turnUx.retry().catch(() => {}); }
   }
@@ -1054,7 +1052,7 @@ export async function play(sdk, manifest, load) {
   // A few words that go away by themselves; the page behind them can be read and used at once.
   function sayWhere() { if (resumed) toast(w('status.resume.title', { day: resumed.day, seat: w('common.seatNo', { n: resumed.seat }) })); resumed = null; }
   game.on('state:change', (e) => { if (e.reason === 'restore') resume({ loaded: started }); else mark(); });
-  game.on('slots:change', () => { slotsSeen = null; checkRoom(); freed(); mark(); });
+  game.on('slots:change', () => { const none = room.none; slotsSeen = null; checkRoom(); freed(none); mark(); });
 
   let started = false;
   const restored = await game.save.restore();
