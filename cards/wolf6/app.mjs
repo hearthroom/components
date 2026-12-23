@@ -577,7 +577,11 @@ export async function play(sdk, manifest, load) {
     try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'BUSY' ? 'saves.busy' : e?.code === 'slot_busy' || (e?.code === 'not_ready' && (held() || paused)) ? 'saves.unsettled' : offline() ? 'setup.unlinked' : 'saves.failed'); }
     savesBusy = false; mark();
   }
-  const unstored = () => saveFull() || Boolean(room.none);
+  function unstored() {
+    // The first write of a match into its own place is not announced as a change of the saves.
+    if (room.none && game.slots?.list().some((x) => x.current)) room.none = false;
+    return saveFull() || Boolean(room.none);
+  }
   async function deleteSave(key) {
     const full = unstored(), low = roomLow(), row = slotRows().find((x) => x.key === key);
     if (!row) return;
