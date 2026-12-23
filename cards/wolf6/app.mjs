@@ -137,9 +137,9 @@ export async function play(sdk, manifest, load) {
   sdk.on('dispose', () => roster.unmount());
   const rosterSeat = (ctx) => roster.getState().seats.find((x) => x.seatId === ctx) ?? null;
   const fullName = (x) => (x?.modelName ? (x.modelLane ? `${x.modelName} · ${x.modelLane}` : x.modelName) : '');
-  const labelOf = (x) => (x.modelId && x.modelName ? { full: fullName(x), short: x.modelName.split(/\s+/)[0] } : null);
-  // What each seat's label says. A seat switched at night, or while its choice is a secret, keeps
-  // its old label to the end of the match (notes.labels): a new one, even at dawn, tells who failed.
+  const labelOf = (x) => (x.modelId && x.modelName ? { full: fullName(x) } : null);
+  // The model each seat is listed with (the models panel). A seat switched at night, or while its choice is a secret, keeps
+  // its old name to the end of the match (notes.labels): a new one, even at dawn, tells who failed.
   function showModels() {
     shownModels = {};
     for (const x of roster.getState().seats) {
@@ -652,7 +652,7 @@ export async function play(sdk, manifest, load) {
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
       ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), mix: mixNow(), more: moreCast, badPacks: packNotes, lost,
-      model: (n) => shownModels[s.ctx?.[seatId(n)]]?.short ?? '', modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
+      modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0, mine: !night.done } : newPage });
     // Out by what the page has told, never by what the rules already know.

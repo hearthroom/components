@@ -315,3 +315,32 @@ test('a locked page waits for nobody, stops nothing and has a way out', () => {
   });
   assert.ok(drawn > 50);
 });
+
+test('seats go by the name of the person, and only the models panel names a model', () => {
+  const ui = { modelName: () => 'Model X9', ownModels: true };
+  for (const lang of LANGS) {
+    let n = 0, full = 0;
+    match({ players: 12, level: 'advanced', prefer: 'villager', seed: 'names' }, (s, p) => {
+      if (n++ % 5) return;
+      for (const layout of LAYOUTS) {
+        const { m, html, at } = draw(s, p, { lang, layout, ui });
+        assert.ok(!html.includes('X9'), at);
+        for (const sheet of [{ k: 'seat', n: m.me === 3 ? 4 : 3 }, { k: 'rec' }, { k: 'menu' }]) assert.ok(!V.panelOf(m, sheet).includes('X9'), `${at} ${sheet.k}`);
+        assert.ok(V.panelOf(m, { k: 'models' }).includes('Model X9'), at);
+        const seats = V.dockOf(m, {}).h.split('<button class="seat').slice(1);
+        for (const [i, h] of seats.entries()) {
+          const k = i + 1;
+          if (k === m.me) assert.ok(!h.includes('class="nm"'), `${at} ${k}`);
+          else assert.ok(h.includes(`<b class="nm">${m.person(k).name}</b>`), `${at} ${k}: ${h}`);
+        }
+        // The name takes no room from what a seat claims to be and who suspects it.
+        const row = m.rows.find((r) => r.s !== m.me && !m.dead(r.s) && !m.known[r.s]);
+        if (!row || layout.strip) continue;
+        const h = V.dockOf({ ...m, rows: [...m.rows, { ...row, claim: { role: 'seer', quote: '' } }], pressOn: () => [1, 2] }, {}).h.split('<button class="seat')[row.s];
+        assert.match(h, /<span class="lbl two"><b class="nm">[^<]+<\/b><u class="rw rc-seer">[^<]+<\/u><i>/, at);
+        full++;
+      }
+    });
+    assert.ok(full, `${lang}: no seat with a claim and a suspicion was drawn`);
+  }
+});
