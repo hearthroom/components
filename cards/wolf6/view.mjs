@@ -95,7 +95,9 @@ const NIGHT = {
 function ownCast(m) {
   const w = m.w, { packs = [], setup } = m.ui, people = peopleOf(packs, PERSONAS), now = pickedNow(people, setup), seats = setup.players - 1, n = now.picks.length;
   const face = (p) => (p.person ? faceOf(p.person, m.lang) : { name: w('cast.name.' + LOOKS[p.id][0]), img: m.art('char-' + LOOKS[p.id][0]) });
-  return { ...now, people, seats, face, over: n > seats, count: w(n > seats ? 'setup.castOver' : 'setup.castCount', { n, seats }) };
+  const over = n > seats, count = w(over ? 'setup.castOver' : 'setup.castCount', { n, seats });
+  // The list has no line of its own saying who the player is, and that person is not one of the count.
+  return { ...now, people, seats, face, over, count, listCount: over || !now.mine ? count : w('setup.castCountYou', { n, seats, name: face(now.mine).name }) };
 }
 function ownField(m, P) {
   const { h } = P, w = m.w, c = ownCast(m), left = c.seats - c.picks.length;
@@ -143,7 +145,7 @@ const V = {
     const board = boardList(players, level), lv = levelsFor(players);
     const roles = ['random', ...board.map(([r]) => r)];
     return { wide: 1, h: P.hero('bg-day', h('setup.title'), `<p>${h('setup.subtitle', { n: players - 1 })}</p>`)
-      + `<div class="wrap">${m.ui.unlinked ? `<p class="cue">${h('setup.unlinked')}</p>` : m.ui.updated ? `<p class="cue">${h('setup.updated')}</p>` : ''}${(m.ui.badPacks ?? []).map((k) => `<p class="cue">${h(k)}</p>`).join('')}${castField(m, P)}<div class="two"><div class="fld"><b>${h('setup.players')}</b><div class="seg">${SIZES.map((n) => `<button data-a="players" data-n="${n}" aria-pressed="${players === n}">${n}</button>`).join('')}</div></div>
+      + `<div class="wrap">${m.ui.unlinked ? `<p class="cue">${h('setup.unlinked')}</p>` : m.ui.updated ? `<p class="cue">${h('setup.updated')}</p>` : ''}${m.ui.packsMoved ? `<p class="cue">${h('setup.packsMoved')}</p>` : ''}${(m.ui.badPacks ?? []).map((k) => `<p class="cue">${h(k)}</p>`).join('')}${castField(m, P)}<div class="two"><div class="fld"><b>${h('setup.players')}</b><div class="seg">${SIZES.map((n) => `<button data-a="players" data-n="${n}" aria-pressed="${players === n}">${n}</button>`).join('')}</div></div>
 <div class="fld"><b>${h('setup.level')}</b><div class="seg">${lv.map((l) => `<button data-a="level" data-k="${l}" aria-pressed="${level === l}">${h('setup.level' + cap(l))}</button>`).join('')}</div></div></div>
 <div class="fld"><b>${h('setup.roles')}<span class="sub gt">${h('role.guideTip')}</span></b>${P.roleCards(board)}<p class="sub">${h(players >= 9 ? 'setup.ruleSheriff' : 'setup.ruleNoSheriff')}</p></div>
 <div class="two"><div class="fld"><b>${h('setup.preferRole')}</b><div class="row">${roles.map((r) => `<button class="btn ${prefer === r ? 'on' : r === 'random' ? '' : 'rw rc-' + r}" data-a="prefer" data-k="${r}" aria-pressed="${prefer === r}">${r === 'random' ? h('setup.random') : esc(P.roleName(r))}</button>`).join('')}</div></div>
@@ -509,7 +511,7 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
     };
     const group = (from, name) => `<h2>${esc(name)}</h2><div class="castlist">${c.people.filter((p) => p.from === from).map(cell).join('')}</div>`;
     const tab = (k, key) => `<button data-a="ctab" data-k="${k}" aria-pressed="${(me ? 'me' : '') === k}">${h(key)}</button>`;
-    return `<div class="top">${head(P, w('setup.castChoose'), c.count, '', me ? '' : `<button class="btn" data-a="cclear" ${c.picks.length ? '' : 'disabled'}>${h('setup.castClear')}</button>`)}<div class="seg">${tab('', 'setup.castMates')}${tab('me', 'setup.castMine')}</div></div>`
+    return `<div class="top">${head(P, w('setup.castChoose'), c.listCount, '', me ? '' : `<button class="btn" data-a="cclear" ${c.picks.length ? '' : 'disabled'}>${h('setup.castClear')}</button>`)}<div class="seg">${tab('', 'setup.castMates')}${tab('me', 'setup.castMine')}</div></div>`
       + `<div class="pb">${me ? `<div class="row"><button class="btn ${c.mine ? '' : 'on'}" data-a="crand" aria-pressed="${!c.mine}">${h('setup.random')}</button></div>` : ''}${packs.map((k) => group(k.id, k.work[m.lang] ?? k.work['zh-Hant'])).join('')}${group('', w('setup.castOwn'))}</div>`;
   },
   saves(m, P, sheet) {

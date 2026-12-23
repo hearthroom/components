@@ -15,6 +15,7 @@ import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, packJustOn, THEME_KEYS, MIX } from './packs.mjs';
 import { peopleOf, pickedNow, seatTable, mixFrom } from './own-cast.mjs';
+import { packWatch } from './pack-watch.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited, guideOf } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
@@ -103,7 +104,7 @@ export async function play(sdk, manifest, load) {
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
   let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, moving = 0, resumed = null, reconnect = false;
-  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false, line = null;
+  let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false, packsMoved = false, line = null;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
   let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false;
@@ -663,7 +664,7 @@ export async function play(sdk, manifest, load) {
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), mix: mixNow(), more: moreCast, badPacks: packNotes, lost,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), mix: mixNow(), more: moreCast, badPacks: packNotes, packsMoved, lost,
       modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { ...night.clock.view(), step: null, mine: false, slow: false, wait: night.done ? 'over' : 'turn' } }, seat: 0, mine: !night.done } : newPage });
@@ -1037,8 +1038,11 @@ export async function play(sdk, manifest, load) {
   const stopClock = () => { clearInterval(timer); timer = null; };
   root.style.setProperty('--wf-soft-day', art('bg-day-soft')); root.style.setProperty('--wf-soft-night', art('bg-night-soft'));
   const putAway = () => { ta.blur(); booted = false; stopClock(); gen++; };
+  // The player may be back from the platform's window, where a DLC can be switched.
+  const dlcNow = packWatch({ chat: currentChat, list: () => sdk.workshop.list() });
+  async function lookAtPacks() { const now = await dlcNow.moved(); if (now !== packsMoved) { packsMoved = now; mark(); } }
   const barrier = createBarrier({ sdk, game, root, needs: [],
-    mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); },
+    mount: async () => { booted = true; ro.observe(root); measure(); startClock(); paintNow(); void lookAtPacks(); },
     unmount: putAway, 
     // The barrier has closed by now. If the game could not start, the page behind it may be another
     // chat's match, so the choice comes back instead.
@@ -1084,6 +1088,7 @@ export async function play(sdk, manifest, load) {
   if (!booted) { booted = true; ro.observe(root); measure(); startClock(); }
   await game.turn.resume().catch(() => null);
   clearTimeout(settling); reconnect = false; started = true;
+  void lookAtPacks();
   turnUx.refresh();
   mark(); paintNow();
   // After the save is back: what comes with a reload is told on the page it belongs to.
