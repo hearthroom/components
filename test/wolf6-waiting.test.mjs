@@ -7,6 +7,7 @@ import { nightSteps } from '../cards/wolf6/rules.mjs';
 import { unread } from '../cards/wolf6/pages.mjs';
 import { sinceSent } from '../cards/wolf6/waiting.mjs';
 import * as V from '../cards/wolf6/view.mjs';
+import { statusOf, haltOf } from '../cards/wolf6/status.mjs';
 import { LANGS, draw, match, nightOf } from './support/wolf6-pages-drawn.mjs';
 
 const T = TEXT['zh-Hant'], dark = (s, p) => s.phase === 'night' && p.at === 'live' && unread(s, p) === 0;
@@ -93,4 +94,29 @@ test('a vote chosen ahead counts as the player\'s own, not as the seat still dec
     seen++;
   });
   assert.ok(seen);
+});
+
+test('while only the player can move the match on, no page says that somebody is at work', () => {
+  const HELD = { full: { saveFull: true }, credits: { turn: { status: 'insufficient', canRetry: true } }, failed: { turn: { status: 'failed_uncharged', canRetry: true, error: { code: 'X' } } },
+    unsure: { turn: { status: 'needs_reconcile' } }, tools: { turn: { status: 'tool_unsupported' } }, stopped: { paused: true }, line: { line: { model: 'M' } } };
+  const seen = { night: 0, wait: 0 };
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'held' }, (s, p) => {
+    const night = dark(s, p), base = draw(s, p);
+    if (seen[night ? 'night' : 'wait'] || (!night && (base.m.page.v !== 'wait' || !base.m.next))) return;
+    seen[night ? 'night' : 'wait'] += 1;
+    for (const lang of LANGS) for (const [name, x] of Object.entries(HELD)) for (const at of night ? nightOf(s).filter((n) => n.step) : [null]) {
+      const bar = statusOf({ turn: { status: 'idle' }, night, seat: night ? 0 : 3, speech: true, ...x }, (k, v) => base.m.w(k, v)), halt = haltOf(bar);
+      const { m, cur } = draw(s, p, { lang, ...(at ? { night: at } : {}), ui: { halt } }), said = TEXT[lang][name === 'full' ? 'next.fullSaves' : 'next.halted'], where = `${lang} ${name}`;
+      assert.ok(said, where);
+      for (const html of [cur.h, cur.sc.h]) { assert.ok(html.includes(said), where); assert.ok(!html.includes('class="dots"') && !html.includes('wf-wt'), `${where}: nothing moves`); }
+      assert.ok(V.headOf(m, cur).join(' ').includes(said), `${where} in the header`);
+      assert.match(V.topBar(m, cur), /class="stop" data-a="stop" disabled/, `${where}: nothing to stop`);
+      const next = V.nextOf(m, cur, bar);
+      if (name === 'full') assert.ok(next.a === '' && next.h.includes(said), where); else assert.ok(!next.h.includes(TEXT[lang]['night.acting']), where);
+    }
+  });
+  assert.deepEqual(seen, { night: 1, wait: 1 });
+  // What goes on by itself keeps its own words and its Stop.
+  const w = (k) => k;
+  for (const x of [{ turn: { status: 'rate_limited' } }, { turn: { status: 'idle', stopping: true } }, { turn: { status: 'running' }, checking: true }, { turn: { status: 'running' }, seat: 3, waited: 60 }]) assert.equal(haltOf(statusOf(x, w)), '');
 });

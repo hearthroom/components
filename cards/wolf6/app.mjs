@@ -8,7 +8,7 @@ import { asRead, factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages, notEntered } from './pages.mjs';
 import { absentMs, createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
-import { statusOf, holds, WHY } from './status.mjs';
+import { statusOf, holds, haltOf, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
 import { createTaking } from './taking.mjs';
 import { LONG_CHECK_S, SLOW_S, sinceSent } from './waiting.mjs';
@@ -701,7 +701,7 @@ export async function play(sdk, manifest, load) {
     if (inPlay() && !roleUp && !night && !fast) follow();
     dirty = false;
     const m = model();
-    shown = m; cur = screenOf(m); bar = barNow(m);
+    shown = m; bar = barNow(m); m.ui.halt = haltOf(bar); cur = screenOf(m);
     const v = m.page, key = [v.v, v.e?.seq ?? '', v.why ?? '', m.next ?? '', m.tonight?.step ?? '', Boolean(cur.ack), s0().match].join('|'), turned = key !== pageKey;
     pageKey = key;
     root.classList.toggle('night', m.night || v.v === 'role'); root.classList.toggle('v-pick', Boolean(cur.pick)); root.classList.toggle('v-compose', Boolean(cur.comp)); root.classList.toggle('still', !turned);

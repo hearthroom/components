@@ -40,7 +40,7 @@ export function statusOf(x, w) {
   const lines = (...list) => list.filter(Boolean).join(' ');
 
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
-  if (x.saveFull) return row({ own: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
+  if (x.saveFull) return row({ own: true, full: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
   if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'top.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
   // The seat that stopped has its new model; the others on the line it left are asked about.
   if (x.line) return row({ title: x.line.model ? w('line.title', { model: x.line.model }) : w('line.titleFollow'), body: w(x.line.down ? 'line.body' : 'line.bodyKeep'), main: ['lineall', 'line.all'], side: ['lineone', 'line.one'] });
@@ -93,3 +93,6 @@ export function statusOf(x, w) {
 }
 /** Whether the bar holds the match: its button takes the place of the page's Next. */
 export const holds = (b) => Boolean(b) && !b.info && !b.own;
+/** What the page says in place of who is at work while only the player can move the match on, as a
+ * text key; '' while a seat answers, a stop is under way or the match goes on by itself. */
+export const haltOf = (b) => (b?.full ? 'next.fullSaves' : holds(b) && !b.stopping && !b.wait ? 'next.halted' : '');

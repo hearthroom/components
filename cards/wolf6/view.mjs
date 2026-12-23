@@ -150,7 +150,7 @@ const V = {
     const title = ['over', 'turn'].includes(x.wait) ? h(now.title) : P.busy(w(now.title)), art = x.step ? 'role-' + (x.step === 'wolves' ? 'wolf' : x.step) : 'bg-night';
     // The board's own order: which part is playing is told by the page's clock alone.
     const order = x.order ? `<ol class="nord" aria-label="${h('night.order')}">${x.order.map((r, i) => `<li class="rc-${r === 'wolves' ? 'wolf' : r}${i < x.at ? ' did' : i > x.at ? '' : x.step ? ' on' : ' nxt'}"${i === x.at && x.step ? ' aria-current="step"' : ''}><b class="rw">${esc(P.roleName(r === 'wolves' ? 'wolf' : r))}</b></li>`).join('')}</ol>` : '';
-    return { now: w(now.title), sc: P.place(art, title, text), nx: 'night',
+    return { now: w(m.ui.halt || now.title), sc: P.place(art, title, text), nx: 'night',
       h: P.hero(art, title, `<p>${esc(text)}</p>`) + `<div class="wrap">${order}${m.iAmOut ? watchBody(m, P) : `<p class="sub">${h('night.whileWaiting')}</p>${said.length ? `<div class="fld"><h2>${h('night.yesterdayLast')}</h2>${P.says(said.map((r) => ({ r, q: sentencesOf(r.x).slice(-2).join('') })))}</div>`
         : `<div class="fld"><h2>${h('night.yourRole')}</h2><div class="rolecard"><img src="${m.artUrl('role-' + m.role)}" alt="" style="width:76px"><p>${P.role(m.role)}<br>${P.tint(w('role.ability.' + m.role))}</p></div></div><div class="fld"><h2>${h('setup.roles')}<span class="sub gt">${h('role.guideTip')}</span></h2>${P.roleCards(boardList(m.n, m.level))}</div>`}`}</div>` };
   },
@@ -205,7 +205,7 @@ const V = {
   },
   read(m, P) { return { nx: 'read', ...speechPage(m, P, m.row, { next: m.talk.next, chain: chainOf(m, P, m.row) }) }; },
   wait(m, P) {
-    const { h, no } = P, w = m.w, n = m.next, clock = '<span class="tag" id="wf-wt"></span>', busy = `<span class="tag">${P.busy(w(m.page.why === 'last' ? 'wait.lastWords' : 'wait.thinking'))}</span>`;
+    const { h, no } = P, w = m.w, n = m.next, clock = m.ui.halt ? '' : '<span class="tag" id="wf-wt"></span>', busy = `<span class="tag">${P.busy(w(m.page.why === 'last' ? 'wait.lastWords' : 'wait.thinking'))}</span>`;
     // Whose choice it is would tell a role, so the page says only that it goes on.
     const late = w((m.ui.waited ?? 0) >= SLOW_S ? 'wait.slow' : 'wait.stepSub');
     if (!n) return { nx: 'wait', live: 1, sc: P.place('bg-day', P.busy(w('wait.step')), late), h: P.hero('bg-day', P.busy(w('wait.step')), `<p>${esc(late)}</p>`) + `<div class="wrap"><div><h2>${h('wait.soFar')}</h2>${P.tally()}</div></div>` };
@@ -315,7 +315,7 @@ export function screenOf(m) {
 export function progress(m) {
   const w = m.w, t = m.talk, no = (n) => w('common.seatNo', { n }), day = w('top.day', { day: t.day }), join = (a) => w('common.pairJoin', { a: day, b: a });
   if (t.why === 'last') return [join(w('top.lastWords', { seat: no(m.row?.s ?? m.next) })), w('top.phaseAfter')];
-  const a = !t.next ? w('top.speechOver') : t.next === m.me ? w('top.yourTurn') : t.ready && m.row ? w('top.spoke', { seat: no(t.next) }) : w('top.waitingSpeech', { seat: no(t.next) });
+  const a = !t.next ? w('top.speechOver') : t.next === m.me ? w('top.yourTurn') : t.ready && m.row ? w('top.spoke', { seat: no(t.next) }) : m.ui.halt ? w(m.ui.halt) : w('top.waitingSpeech', { seat: no(t.next) });
   return [join(a), t.why === 'pk' || t.why === 'sheriffpk' ? w('top.tieAgain') : t.untilMe > 0 && !m.iAmOut ? w('top.turnsBeforeYou', { n: t.untilMe }) : w('top.spokenCount', { done: t.done, total: t.total })];
 }
 export function headOf(m, cur) {
@@ -323,6 +323,7 @@ export function headOf(m, cur) {
   if (m.talk) return progress(m);
   const a = v === 'setup' || v === 'role' ? w('top.title') : w(m.night ? 'top.night' : 'top.day', { day: m.page.e?.round ?? m.day });
   if (cur.head) return [a, cur.head];
+  if (m.ui.halt && !cur.pick && ['night', 'wait', 'voting', 'askwait'].includes(v)) return [a, w(m.ui.halt)];
   if (v === 'night' && !cur.pick) return [a, w(nightNow(m).short)];
   const key = { setup: 'phaseSetup', role: 'phaseRole', end: 'phaseEnd', vote: 'phaseVote', voting: 'phaseVoting', result: 'phaseVoteResult', dawn: 'phaseDawn', ask: 'phaseSheriff', askwait: 'phaseSheriff', cands: 'phaseSheriff', withdrawn: 'phaseSheriff', event: 'phaseAfter', wait: 'phaseAfter', compose: 'yourTurn' }[v] ?? 'phaseAction';
   return [a, w('top.' + key)];
@@ -334,7 +335,7 @@ export function topBar(m, cur) {
 const out = icon('leave', 'back', w('top.backToChat'), 'leave').replace(/<\/button>$/, `<span class="lab">${h('top.chat')}</span></button>`);
   // Locked, nothing on this page can go on: no seat to wait for, nothing to stop, one way out.
   if (u.locked) return `${out}<div class="title halt"><b>${h('lock.top')}</b></div>`;
-  return `${out}<button class="title" data-a="${watching ? 'watch' : play ? 'table' : ''}"><b>${esc(a)}</b><span>${watching ? `<i class="outb">${h('top.spectating')}${ic('go')}</i><span class="lab2 sb1">${esc(b)}</span>` : `<span class="sb1">${esc(b)}</span>`}</span></button>${play ? icon('rec', 'list', w('top.records'), 'lab') + icon('me', 'me', w('top.myRole'), 'lab') + (u.advisorOn ? icon('adv', 'adv', w('top.advisor'), 'lab') : '') : ''}${u.full === null || u.full === undefined ? '' : icon('fs', u.full ? 'unfull' : 'full', w(u.full ? 'fs.exit' : 'fs.enter'))}${icon('snd', u.muted ? 'mute' : 'snd', w(u.muted ? 'top.soundOff' : 'top.soundOn'), 'sndx')}<button data-a="menu" aria-label="${h('top.menu')}">${ic('menu')}<span class="lab">${h('top.settings')}</span></button>${play && v !== 'role' ? `<button class="stop" data-a="stop" ${u.stopping || u.stopped ? 'disabled' : ''}>${ic('stop')}<span>${h(u.stopping ? 'top.stopping' : 'top.stop')}</span></button>` : ''}`;
+  return `${out}<button class="title" data-a="${watching ? 'watch' : play ? 'table' : ''}"><b>${esc(a)}</b><span>${watching ? `<i class="outb">${h('top.spectating')}${ic('go')}</i><span class="lab2 sb1">${esc(b)}</span>` : `<span class="sb1">${esc(b)}</span>`}</span></button>${play ? icon('rec', 'list', w('top.records'), 'lab') + icon('me', 'me', w('top.myRole'), 'lab') + (u.advisorOn ? icon('adv', 'adv', w('top.advisor'), 'lab') : '') : ''}${u.full === null || u.full === undefined ? '' : icon('fs', u.full ? 'unfull' : 'full', w(u.full ? 'fs.exit' : 'fs.enter'))}${icon('snd', u.muted ? 'mute' : 'snd', w(u.muted ? 'top.soundOff' : 'top.soundOn'), 'sndx')}<button data-a="menu" aria-label="${h('top.menu')}">${ic('menu')}<span class="lab">${h('top.settings')}</span></button>${play && v !== 'role' ? `<button class="stop" data-a="stop" ${u.stopping || u.stopped || u.halt ? 'disabled' : ''}>${ic('stop')}<span>${h(u.stopping ? 'top.stopping' : 'top.stop')}</span></button>` : ''}`;
 }
 
 // ---- the one button that moves the match on: { a, cls, h }
@@ -345,8 +346,10 @@ export function nextOf(m, cur, bar, { small = false } = {}) {
   if (bar && !bar.info && !bar.own) return bar.main ? { a: bar.main[0], cls: 'fix', h: esc(w(bar.main[1])) } : hold(esc(w(bar.stopping ? 'next.stopping' : bar.wait ? 'next.rateWaiting' : 'next.halted')));
   // Something new came while the player was typing: it waits for the player's own tap.
   if (m.held) return go(m.held.mine ? w('next.yourTurn') : m.held.seat ? w('next.speaks', { seat: no(m.held.seat) }) : w('next.go'));
+  const halt = m.ui.halt ? sp(w(m.ui.halt)) : '';
+  if (halt && ['wait', 'night'].includes(cur.nx)) return hold(halt);
   switch (cur.nx) {
-    case 'read': return !t.next ? (t.ready ? go(w('next.go')) : hold(sp(w('next.waitingAll')) + sm(waited(m)))) : t.next === m.me ? go(w('next.yourTurn')) : t.ready ? go(w('next.speaks', { seat: no(t.next) })) : { a: 'next', cls: 'wait', h: sp(w('next.waiting', { seat: no(t.next) })) + sm(waited(m)) };
+    case 'read': return !t.next ? (t.ready ? go(w('next.go')) : hold(sp(w('next.waitingAll')) + sm(waited(m)))) : t.next === m.me ? go(w('next.yourTurn')) : t.ready ? go(w('next.speaks', { seat: no(t.next) })) : { a: 'next', cls: 'wait', h: halt || sp(w('next.waiting', { seat: no(t.next) })) + sm(waited(m)) };
     case 'mine': return hold(sp(w('next.yourTurn')) + sm(w('next.mineSub')));
     case 'wait': return hold(sp(m.next ? w('next.waiting', { seat: no(m.next) }) : w('next.waitingAll')) + sm(waited(m)));
     case 'night': return (m.iAmOut || (m.page.night?.skip && m.page.night.wait !== 'over')) && !m.ui.fast ? { a: 'ff', cls: '', h: sp(w('night.skipToDawn')) } : hold(m.page.night?.step ? sp(w('role.name.' + (m.page.night.step === 'wolves' ? 'wolf' : m.page.night.step))) + sm(w('night.acting')) : sp(w('night.label')) + sm(w(nightNow(m).short)));
