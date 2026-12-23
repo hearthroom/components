@@ -158,9 +158,10 @@ export function lineFor({ pack, cast, seats, me, lang }, { voted = [], by = () =
   return own ? say(own, pack.people[key(own)].lines[when]) : null;
 }
 
-/** A picture for a person whose portrait is not there: the colour with the name's first letter. */
+/** A picture for a person whose portrait is not there: the colour with the name's first letter.
+ * The letter sits where a face does: the smallest crop, 40px at 165%, shows only y 46 to 227. */
 export function initialArt(name, color) {
   const letter = ([...String(name).trim()][0] ?? '').replace(/[<>&"']/g, '');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="${color}"/><text x="150" y="150" font-size="150" font-weight="700" text-anchor="middle" fill="#fff" stroke="#0006" stroke-width="6" paint-order="stroke" font-family="system-ui,sans-serif">${letter}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="${color}"/><text x="150" y="186" font-size="130" font-weight="700" text-anchor="middle" fill="#fff" stroke="#0006" stroke-width="6" paint-order="stroke" font-family="system-ui,sans-serif">${letter}</text></svg>`;
   return `url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')}')`;
 }
