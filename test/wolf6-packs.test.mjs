@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { makeWolf, PERSONAS, SIZES, levelsFor, current, stepFor, advisorVars, playbookFor } from '../cards/wolf6/rules.mjs';
-import { readPack, readPacks, chosenPack, dressOf, castFrom, lineFor, initialArt, PACK_LIMITS, PACK_PEOPLE, PACK_LANGS } from '../cards/wolf6/packs.mjs';
+import { readPack, readPacks, chosenPack, dressOf, dressKey, castFrom, lineFor, initialArt, PACK_LIMITS, PACK_PEOPLE, PACK_LANGS } from '../cards/wolf6/packs.mjs';
 import { asRead } from '../cards/wolf6/facts.mjs';
 import { startPages } from '../cards/wolf6/pages.mjs';
 import { claimIn } from '../cards/wolf6/talk.mjs';
@@ -152,7 +152,7 @@ test('a text of a pack holds no character that cannot be drawn or that hides in 
     assert.equal(at((x) => { x.people[0].name.en = `${c}Ann`; }).why, 'broken', c.charCodeAt(0).toString(16));
     assert.equal(at((x) => { x.people[0].play = `Short${c} sentences.`; }).why, 'broken', c.charCodeAt(0).toString(16));
   }
-  for (const c of ['\u3164', '\ufe0f', '\u200d ']) assert.equal(at((x) => { x.work.en = c; }).why, 'broken', 'nothing to see');
+  for (const c of ['\u2800', '\u3164', '\ufe0f', '\u200d ']) assert.equal(at((x) => { x.work.en = c; }).why, 'broken', 'nothing to see');
   assert.ok(at((x) => { x.people[0].name.en = '\u{1f600} Ann'; x.people[1].lines.win.en = 'Ours \u{1f469}\u200d\u{1f4bb}\ufe0f'; }).pack);
 });
 
@@ -211,6 +211,16 @@ test('a background that does not load takes the colours with it', () => {
   for (const u of Object.values(backgrounds)) assert.equal(dressOf(A, new Set([u])), null);
   assert.equal(dressOf(null, new Set()), null);
   assert.equal(dressOf({ ...A, theme: null, backgrounds: null }, new Set()), null);
+});
+
+test('the look on the page is told apart by what it is, not by the version its author gave it', () => {
+  const other = fakePack('test_a'); other.theme.night.bg = '#07130f';
+  const B2 = readPack(other).pack, none = new Set();
+  assert.deepEqual([B2.id, B2.version], [A.id, A.version]);
+  assert.notEqual(dressKey(dressOf(A, none), 'night'), dressKey(dressOf(B2, none), 'night'));
+  assert.notEqual(dressKey(dressOf(A, none), 'night'), dressKey(dressOf(A, none), 'day'));
+  assert.equal(dressKey(dressOf(A, none), 'day'), dressKey(dressOf(castFrom(A, []), none), 'day'));
+  assert.equal(dressKey(dressOf(A, new Set([A.backgrounds.day])), 'day'), dressKey(dressOf(null, none), 'night'));
 });
 
 test('the setup page names the work on the button and the whole pack under the faces', () => {

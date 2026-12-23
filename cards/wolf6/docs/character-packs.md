@@ -73,8 +73,9 @@ library under the same name**: old matches still point at it. Give a changed pic
 
 ## Known limits
 
-Two ways a pack can go missing without a word on the setup page. Neither can come from a rule the
-build script wrote, and the match still starts with the game's own cast or the packs that did arrive.
+Two ways a pack can go missing without a word on the setup page. Both take a script the build script
+did not write, and the match still starts with the game's own cast or the packs that did arrive.
 
 - A rule written by hand whose script stops before it adds the pack: the game never learns there was one.
-- Another script that freezes `window.__wolf6Packs`: the packs after it cannot be added.
+- Another script that freezes `window.__wolf6Packs`: the packs after it cannot be
+  added, whoever wrote their rules.

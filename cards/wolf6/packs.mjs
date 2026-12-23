@@ -42,7 +42,7 @@ const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x)
 // none that hide or turn the text round, and no half of a pair, which cannot be put in an address
 // (initialArt). The two joiners stay: emoji and some scripts are written with them.
 const UNSEEN = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
-const text = (x, max, at) => { need(typeof x === 'string' && x.replace(/\p{Default_Ignorable_Code_Point}/gu, '').trim() && [...x].length <= max && !UNSEEN.test(x), at); return x.trim(); };
+const text = (x, max, at) => { need(typeof x === 'string' && x.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '').trim() && [...x].length <= max && !UNSEEN.test(x), at); return x.trim(); };
 const words = (x, max, at) => { need(isObject(x), at); return Object.fromEntries(PACK_LANGS.map((l) => [l, text(x[l], max, `${at}.${l}`)])); };
 const url = (x, at) => { need(typeof x === 'string' && x.length <= PACK_LIMITS.url && URL_OK.test(x), at); return x; };
 
@@ -139,6 +139,10 @@ export function dressOf(look, lost) {
   const { theme, backgrounds } = look ?? {};
   return theme && backgrounds && !Object.values(backgrounds).some((u) => lost?.has(u)) ? { theme, backgrounds } : null;
 }
+
+/** What tells one look on the page from another: the look itself. An author may change a colour and
+ * forget the version, and a save dealt before that keeps the old one. '' is the game's own. */
+export const dressKey = (dress, time) => (dress ? time + JSON.stringify(dress) : '');
 
 /** What a match keeps of its pack: the people dealt in, the lines between them and the look. */
 export function castFrom(pack, keys) {

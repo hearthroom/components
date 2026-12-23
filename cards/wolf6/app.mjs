@@ -12,7 +12,7 @@ import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { readPacks, chosenPack, dressOf, THEME_KEYS } from './packs.mjs';
+import { readPacks, chosenPack, dressOf, dressKey, THEME_KEYS } from './packs.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
@@ -659,10 +659,9 @@ export async function play(sdk, manifest, load) {
   // of the pack picked for the next one.
   let dressed = '';
   function dress(m) {
-    const { look } = m, time = root.classList.contains('night') ? 'night' : 'day', key = look ? [look.id, look.version, time, lost.size].join('|') : '';
+    const { look } = m, time = root.classList.contains('night') ? 'night' : 'day', on = dressOf(look, lost), key = dressKey(on, time);
     if (key === dressed) return;
     dressed = key;
-    const on = dressOf(look, lost);
     for (const k of THEME_KEYS) { const c = on?.theme[time][k]; if (c) root.style.setProperty('--' + k, c); else root.style.removeProperty('--' + k); }
     root.style.setProperty('--wf-soft-day', m.art('bg-day-soft')); root.style.setProperty('--wf-soft-night', m.art('bg-night-soft'));
     for (const u of Object.values(look?.backgrounds ?? {})) if (!tried.has(u)) { tried.add(u); const i = new Image(); i.onerror = () => { lost.add(u); mark(); }; i.src = u; }
