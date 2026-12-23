@@ -534,9 +534,9 @@ export default `
 .hr-card-wolf .rc-villager{--rc:var(--r-villager)}
 .hr-card-wolf .rw{color:var(--rc)}
 .hr-card-wolf .cast{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin-top:8px;max-width:640px}
-.hr-card-wolf .cap{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
-.hr-card-wolf .cap button{min-height:44px;display:inline-flex;align-items:center;gap:2px;font-weight:600;color:var(--go)}
-.hr-card-wolf .cap svg.i{width:18px;height:18px}
+.hr-card-wolf .capbar{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.hr-card-wolf .capbar button{min-height:44px;display:inline-flex;align-items:center;gap:2px;font-weight:600;color:var(--go)}
+.hr-card-wolf .capbar svg.i{width:18px;height:18px}
 .hr-card-wolf #wf-dlc{--chat-text:var(--ink);--chat-text-muted:var(--sub);--chat-surface:var(--field);--chat-border:var(--line);--chat-accent:var(--go);--chat-danger:var(--hot)}
 .hr-card-wolf .hr-dlc-list{margin-top:12px}
 .hr-card-wolf .hr-dlc-notice{margin-top:12px;border-radius:8px}

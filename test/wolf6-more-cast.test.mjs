@@ -7,6 +7,8 @@ import { makeWolf } from '../cards/wolf6/rules.mjs';
 import { readPack, packJustOn } from '../cards/wolf6/packs.mjs';
 import { startPages } from '../cards/wolf6/pages.mjs';
 import { panelOf } from '../cards/wolf6/view.mjs';
+import { parts } from '../cards/wolf6/view-parts.mjs';
+import STYLE from '../cards/wolf6/style.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
 import { draw, sound, LANGS, LAYOUTS } from './support/wolf6-pages-drawn.mjs';
 
@@ -29,6 +31,14 @@ test('without DLC, or where the platform does not offer it, the setup page is as
   assert.equal(page({ packs: [], more: false }), page({}));
   assert.ok(!page({}).includes('data-a="cast"'));
   assert.ok(!page({ packs: [A], more: false }).includes('data-a="more"'));
+});
+
+// The caption over a scene's picture once took this row's layout.
+test('the row of the button has a look of its own, which the scenes do not wear', () => {
+  const { m, html } = draw(lobby, startPages(), { ui: { packs: [A], more: true } }), P = parts({ ...m, person: () => ({ name: 'x', color: '#000' }) });
+  const row = html.match(/<div class="([^" ]+)"><b>[^<]*<\/b><button data-a="more">/)[1];
+  assert.ok(STYLE.includes(`.${row}{`), row);
+  assert.ok(!P.place('bg-day', 'a', 'b').h.includes(`"${row}"`), row);
 });
 
 test('the pack picked after the reload is the one that was not there before it', () => {

@@ -111,7 +111,7 @@ function castField(m, P) {
   if (!packs.length && !more) return '';
   const one = (k, name) => `<button class="btn ${now === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${now === k}">${esc(name)}</button>`;
   const faces = pack ? pack.people.map((p) => faceOf(p, m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
-  return `<div class="fld">${more ? `<div class="cap"><b>${h('setup.cast')}</b><button data-a="more">${h('setup.castMore')}${ic('go')}</button></div>` : `<b>${h('setup.cast')}</b>`}<div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}${packs.length ? one(MIX, m.w('setup.castPick')) : ''}</div>${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
+  return `<div class="fld">${more ? `<div class="capbar"><b>${h('setup.cast')}</b><button data-a="more">${h('setup.castMore')}${ic('go')}</button></div>` : `<b>${h('setup.cast')}</b>`}<div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}${packs.length ? one(MIX, m.w('setup.castPick')) : ''}</div>${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
 }
 
 const V = {
