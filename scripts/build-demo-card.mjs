@@ -273,6 +273,15 @@ if (COVER) {
   await cp(at(CARD, portrait), path.join(out, COVER));
   await add('cover', COVER, 'cover', 'image');
 }
+// Push turns only paths under assets/ into addresses, so a picture the introduction shows from
+// promo/ is copied there. The card keeps no address of its own, which would name one card's id.
+let intro = existsSync(at(CARD, 'intro.md')) ? await readFile(at(CARD, 'intro.md'), 'utf8') : null;
+for (const file of new Set([...(intro ?? '').matchAll(/!\[[^\]]*\]\((promo\/[^\s()]+)\)/g)].map((m) => m[1]))) {
+  await mkdir(path.dirname(path.join(out, 'assets', file)), { recursive: true });
+  await cp(at(CARD, file), path.join(out, 'assets', file));
+  await add(file, `assets/${file}`, 'cover', 'image');
+  intro = intro.replaceAll(`](${file})`, `](assets/${file})`);
+}
 const assetManifest = { version: 1, assets };
 
 // Library hosting: push uploads every relative asset path in the rules and rewrites
@@ -321,7 +330,8 @@ const contextFiles = HARBOR ? ['harbormaster.json', 'harbormaster.preset.json']
 if (contextFiles.length) await mkdir(path.join(out, 'contexts'), { recursive: true });
 for (const file of contextFiles) await cp(path.join(contextDir, file), path.join(out, 'contexts', file));
 // cards/harbor/README.md documents the repository card, not the card itself.
-for (const file of ['definition.md', 'welcome.md', 'intro.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
+if (intro !== null) await writeFile(path.join(out, 'intro.md'), intro);
+for (const file of ['definition.md', 'welcome.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
 for (const file of card.game.promoImages || []) {
   await mkdir(path.dirname(path.join(out, file)), { recursive: true });
   await cp(at(CARD, file), path.join(out, file));
