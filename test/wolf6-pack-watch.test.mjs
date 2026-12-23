@@ -46,7 +46,7 @@ test('the setup page says it in every language, with packs on or none, and not o
   for (const lang of LANGS) {
     const cue = (packsMoved) => draw(s, startPages(), { lang, ui: { packs: [], packsMoved } }).html;
     assert.equal(cue(false), draw(s, startPages(), { lang, ui: { packs: [] } }).html);
-    seen.add(cue(true).match(/<p class="cue">([^<]+)<\/p>/)?.[1]);
+    seen.add(cue(true).match(/<p class="cue tell">([^<]+)<\/p>/)?.[1]);
   }
   assert.equal(seen.size, LANGS.length); assert.ok(!seen.has(undefined));
 });
