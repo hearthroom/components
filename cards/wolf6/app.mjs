@@ -547,6 +547,8 @@ export async function play(sdk, manifest, load) {
   // Asked once a match, and only while an older save could make the room.
   function checkRoom() {
     const rows = slotRows(), own = rows.find((x) => x.current)?.key ?? null;
+    // A saved match opened with every place taken: on the table, but stored nowhere until one is freed.
+    room.none = inPlay() && Boolean(game.slots) && !own && (Boolean(room.none) || slotUsage().used >= slotUsage().total);
     room.low = inPlay() && rows.some((x) => x.key !== own) && lowRoom(rows, own, sdk.save?.limits?.()?.maxTotalBytes, Boolean(s0().pack));
   }
   // The chat did not open (a lost connection): its records cannot be read, so a match of this
@@ -575,8 +577,9 @@ export async function play(sdk, manifest, load) {
     try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'BUSY' ? 'saves.busy' : e?.code === 'slot_busy' || (e?.code === 'not_ready' && (held() || paused)) ? 'saves.unsettled' : offline() ? 'setup.unlinked' : 'saves.failed'); }
     savesBusy = false; mark();
   }
+  const unstored = () => saveFull() || Boolean(room.none);
   async function deleteSave(key) {
-    const full = saveFull(), low = roomLow(), row = slotRows().find((x) => x.key === key);
+    const full = unstored(), low = roomLow(), row = slotRows().find((x) => x.key === key);
     if (!row) return;
     // Deleting is allowed while an AI answers: it touches no slot in use.
     savesBusy = true; freedRetry = false; mark();
@@ -591,7 +594,7 @@ export async function play(sdk, manifest, load) {
   }
   // Every save this version cannot play, in one go; asked for by a deal, the deal goes on after it.
   async function deleteOld(thenDeal) {
-    const full = saveFull(), low = roomLow(), rows = slotRows().filter(isOld);
+    const full = unstored(), low = roomLow(), rows = slotRows().filter(isOld);
     if (savesBusy || !rows.length) return;
     savesBusy = true; freedRetry = false; savesNote = w('saves.working'); mark();
     let done = false;
@@ -607,8 +610,8 @@ export async function play(sdk, manifest, load) {
   // A turn stopped because the saves were full goes on by itself, once for each save deleted. The
   // component offers no Retry for a full store, since only the page knows room was made.
   function freed() {
-    if (!saveFull()) { freedRetry = false; return; }
     const u = slotUsage();
+    if (!saveFull()) { freedRetry = false; if (room.none && u.used < u.total) void game.save.checkpoint().catch(() => {}); return; }
     // Out of space rather than slots: this match has its slot, however many older saves are kept.
     if (!freedRetry && !paused && (u.used < u.total || turnUx.getState().error?.key === 'save_full')) { freedRetry = true; void turnUx.retry().catch(() => {}); }
   }
@@ -641,7 +644,7 @@ export async function play(sdk, manifest, load) {
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, starting, packs, pack: packNow(), badPacks: packNotes, lost,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: unstored(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, starting, packs, pack: packNow(), badPacks: packNotes, lost,
       modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { ...night.clock.view(), step: null, mine: false, slow: false, wait: night.done ? 'over' : 'turn' } }, seat: 0, mine: !night.done } : newPage });
@@ -657,7 +660,7 @@ export async function play(sdk, manifest, load) {
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
-    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
+    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: unstored(), saveLow: roomLow(), out: m.iAmOut,
       checking: taking.on || checkSoon(), checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true)}, w);
   }
   const REGIONS = {};
@@ -939,7 +942,12 @@ export async function play(sdk, manifest, load) {
     svload(d) {
       if (!d.i) { ui.sheet = { k: 'saves' }; mark(); return; }
       if (d.k !== 'yes' && ['night', 'day'].includes(s0().phase)) { ui.sheet = { k: 'saves', load: d.i }; mark(); return; }
-      void onSaves(async () => { await game.slots.load(d.i); ui.sheet = null; });
+      void onSaves(async () => {
+        const was = s0();
+        // With every place taken the match opens but cannot be stored: the status line says that, not this page.
+        try { await game.slots.load(d.i); } catch (e) { if (s0() === was || e?.code !== 'save_unavailable') throw e; }
+        checkRoom(); ui.sheet = null;
+      });
     },
   };
   const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
