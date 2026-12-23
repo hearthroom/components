@@ -98,7 +98,7 @@ export function modelOf({ s, p, notes, ui = {}, lang, art: cardArt, artUrl = () 
     rows, votes, out, known, press, running: f.running?.map(num) ?? [], sheriff: num(f.sheriff), badgeLost: f.badgeLost, winner: f.winner,
     dead: (k) => gone.get(k), alive: all.filter((k) => !gone.has(k)), iAmOut: gone.has(me), showMarks: notes.showMarks !== false,
     pressOn: (k) => press.find(([x]) => x === k)?.[1] ?? null,
-    model: ui.model ?? (() => ''), dropped: s.table.evictedThroughSeq > 0, night: page.v === 'night', wolfTeam: isWolf(f.role),
+    dropped: s.table.evictedThroughSeq > 0, night: page.v === 'night', wolfTeam: isWolf(f.role),
   };
   // A line of the pack's people, for a page whose result everyone has just been shown.
   m.line = (x) => lineFor({ pack, cast: s.cast, seats: s.seats, me, lang }, x);

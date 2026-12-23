@@ -481,7 +481,10 @@ export default `
 .hr-card-wolf:lang(en) .band .num,.hr-card-wolf:lang(ja) .band .num{font-size:21px}
 .hr-card-wolf:lang(en) .mk{gap:3px;letter-spacing:-.04em}
 .hr-card-wolf .m.me{width:auto!important;font-size:12px!important;padding:0 2px}
-.hr-card-wolf .seat .lbl .md{white-space:normal;line-height:1.1;max-width:100%}
+.hr-card-wolf .seat .lbl .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.15;max-width:100%;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;background:#0c0d14;padding:0 3px}
+.hr-card-wolf .seat .lbl:has(.nm){top:3px;gap:2px}
+.hr-card-wolf .seat .lbl u{max-width:123%;overflow:hidden;text-overflow:ellipsis}
+.hr-card-wolf .seat .lbl.two .nm{-webkit-line-clamp:1;word-break:break-all}
 @container wf (min-width:600px) and (min-height:450px){
 .hr-card-wolf #wf-dock .next br,.hr-card-wolf #wf-nx2 br,.hr-card-wolf .bar [data-a=ff] br{display:none}
 }
