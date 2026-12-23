@@ -126,6 +126,8 @@ export async function play(sdk, manifest, load) {
   // ---- AI turns
   const taking = createTaking();
   let checkAt = 0; // since when the check on its way has run, 0 without one
+  let soonTill = 0; // until when an unsure step of this browser is about to be checked by the component itself
+  const checkSoon = () => Date.now() < soonTill && turnUx.getState().status === 'needs_reconcile' && Boolean(game.turn.pending?.()?.own);
   const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: (state) => { taking.see(state.status); checkAt = taking.on ? checkAt || Date.now() : 0; mark(); }, onSwitchModel: async () => { switchedModel = await pickSeatModel(); },
     seatModel: (state) => { const step = state?.error?.step; const x = rosterSeat(stepInfo(step)?.ctx); return x?.modelId ? fullName(x) : x?.modelName ? `${x.modelName} (follows the chat model)` : ''; } });
   sdk.on('dispose', () => turnUx.dispose());
@@ -284,6 +286,7 @@ export async function play(sdk, manifest, load) {
     if (!inPlay() || roleUp || !ready() || inFlight() || blocked()) idleSince = clock; else if (clock - idleSince > 60000) mark();
     if ((game.locked ?? null) !== (ui.locked ?? null)) { ui.locked = game.locked ?? null; mark(); }
     if (switched && now - switched > 8000) { switched = 0; mark(); }
+    if (soonTill && now >= soonTill) { soonTill = 0; mark(); }
     if (checkAt && now - checkAt >= LONG_CHECK_S * 1000 && bar && !bar.main) mark();
     void drive();
     if (dirty) paint(); else paintClock();
@@ -656,7 +659,7 @@ export async function play(sdk, manifest, load) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking: taking.on, checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+      checking: taking.on || checkSoon(), checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.
@@ -1049,7 +1052,7 @@ export async function play(sdk, manifest, load) {
   await barrier.mounted();
   if (!booted) { booted = true; ro.observe(root); measure(); startClock(); }
   // A step left on its way is checked by the turn component, which then finishes that turn.
-  started = true;
+  started = true; soonTill = Date.now() + 1500;
   turnUx.refresh();
   mark(); paintNow();
 
