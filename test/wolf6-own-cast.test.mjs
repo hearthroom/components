@@ -234,6 +234,13 @@ test('the list has a look of its own, which no other page wears', () => {
   assert.ok(!parts(draw(played, startPages()).m).faces([1, 2]).includes(`"${grid}"`), grid);
 });
 
+test('a wolf reads who the other wolves are by name, not only by seat', () => {
+  const { g } = deal({ mix: mixOf(NINE), prefer: 'wolf' }), { m, html } = draw(g.state, startPages(), { role: true });
+  const wolves = m.all.filter((k) => m.known[k]?.from === 'pack'), row = html.match(/<div class="mates">(.*?)<\/div>/)[1];
+  assert.equal(wolves.length, 2);
+  for (const k of wolves) assert.ok(row.includes(`<b>${m.person(k).name}</b>`), row);
+});
+
 test('every page of a match draws with a picked cast', () => {
   drawMatches([9], { mix: mixOf(NINE, 'nurse') });
 });
