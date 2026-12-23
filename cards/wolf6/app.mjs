@@ -5,7 +5,7 @@
 import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
 import { wolfLocale } from './copy.mjs';
 import { asRead, factsOf, beatsOf, suspicion } from './facts.mjs';
-import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages } from './pages.mjs';
+import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages, notEntered } from './pages.mjs';
 import { createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
@@ -938,11 +938,15 @@ export async function play(sdk, manifest, load) {
   // loaded: another save was opened, not the page.
   function resume({ loaded = false } = {}) {
     const s = s0();
-    gen++; line = null; moving = 0; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    gen++; line = null; moving = 0; night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = false; fast = null; roleUp = false; resumed = null; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
     loadNotes(); count();
     // A vote chosen ahead was for the table left behind: this one asks again.
     if (loaded) notes.queued = undefined;
     if (!inPlay()) { p = startPages(); mark(); return; }
+    // Left on the page that shows the player's role: the first night, which costs credits, starts
+    // when the player says so. A night begun on this device is in the notes; for a save loaded
+    // over the match on screen those notes tell of what came after it, unless a call still runs.
+    if (notEntered(s) && (!notes.night || (loaded && !game.turn.pending?.()))) { p = startPages(); roleUp = true; turnUx.refresh(); showModels(); mark(); return; }
     const r = resumePages(s, notes.pages);
     p = { seen: r.seen, at: notes.pages && notes.pages.at === 'live' && unread(s, r) === 0 ? 'live' : r.at };
     const kept = notes.night;
