@@ -809,5 +809,6 @@ export default `
 .hr-card-wolf.still *{animation:none!important}
 .hr-card-wolf #wf-status.beside>div{padding-left:158px;min-height:44px}
 .hr-card-wolf .cue{border-radius:6px}
+.hr-card-wolf .cue.tell{background:var(--soft);box-shadow:inset 4px 0 0 var(--go)}
 @media (prefers-reduced-motion:reduce){.hr-card-wolf *{animation:none!important;transition:none!important}}
 `;
