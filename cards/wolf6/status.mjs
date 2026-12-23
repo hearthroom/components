@@ -17,6 +17,7 @@ export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_f
  *   what it was switched to, '' for the chat's own, { down } that the line is out of service
  *   toVote: { left } the player skips to the vote, with that many seats still to speak,
  *   out: the player watches, checking: a check is running, checkedFor: for how many seconds, checked: it came back with nothing,
+ *   lost: the match could not be written to the saves,
  *   rejoin: the component's words for asking again after the line gave no answer,
  *   why: the component's sentence for trouble of its own kind (WHY), or for a line out of service
  * @returns null or { info, title, body, more, code, main, side, own, act }
@@ -43,6 +44,8 @@ export function statusOf(x, w) {
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
   // With a call on its way the match has found its place, though that is written once the call is settled.
   if (x.saveFull && !x.flying) return row({ own: true, full: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
+  // A match without a place among the saves is not played on: no AI is asked before it has one.
+  if (x.lost && !x.flying) return row({ own: true, title: w('status.lost.title'), body: w('status.lost.body'), more: w('status.savefull.more'), main: ['resave', 'error.retry'] });
   // The line gave no answer and the same step is asked about again: the component's own words, which name no seat.
   if (turn.rejoining && x.rejoin) return row({ info: true, title: x.rejoin });
   if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'top.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
@@ -68,7 +71,8 @@ export function statusOf(x, w) {
   }
   if (failed && hush) {
     const title = w(night ? 'status.nerror.title' : 'status.hidden.title'), hidden = w(night ? 'status.night.noSeat' : 'status.hidden.more');
-    if (st === 'insufficient') return row({ title, press: 'press.pay', main: RETRY, side: MODEL, code, more: charged });
+    // That credits are missing tells nothing of who was asked.
+    if (st === 'insufficient') return row({ title: w(night ? 'status.nocredits.night' : 'status.nocredits.hidden'), press: 'press.pay', main: RETRY, side: MODEL, code, more: charged });
     const more = lines(night && charge !== 'none' ? w('error.charge.dawn') : charged, hidden);
     if (st === 'tool_unsupported') return row({ title, ...again(!turn.canRetry), code, more });
     if (unsure) return row({ title, press: 'press.check', main: CHECK, code, more });

@@ -592,7 +592,7 @@ export default `
 .hr-card-wolf .pts li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sub);flex:none;margin-top:.6em}
 .hr-card-wolf .wl li{display:flex;gap:10px;align-items:flex-start}
 .hr-card-wolf .wl li>b{flex:none;width:26px;text-align:center;border-radius:4px;background:var(--soft)}
-.hr-card-wolf #wf-toast{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:70;max-width:calc(100cqw - 24px);width:max-content;background:#14161f;color:#fff;border:1px solid #6a708a;border-radius:6px;padding:10px 14px;font-size:15px}
+.hr-card-wolf #wf-toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);z-index:70;max-width:calc(100cqw - 24px);width:max-content;background:#14161f;color:#fff;border:1px solid #6a708a;border-radius:6px;padding:10px 14px;font-size:15px}
 .hr-card-wolf #wf-toast[hidden]{display:none}
 @container wf (max-width:599px){
 .hr-card-wolf #wf-top .sndx{display:none}
