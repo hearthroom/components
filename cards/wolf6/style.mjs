@@ -299,7 +299,7 @@ export default `
 .hr-card-wolf .wide #wf-stage>.wrap{width:100%}
 .hr-card-wolf .bar{margin-top:auto;position:sticky;bottom:0;display:flex;gap:8px;padding:8px 12px;background:var(--foot);border-top:1px solid var(--line);justify-content:center;z-index:2}
 .hr-card-wolf .bar .btn{flex:1;max-width:340px}
-.hr-card-wolf .locked{position:absolute;inset:44px 0 0;background:#10131fe8;color:#fff;z-index:25;display:grid;place-items:center;padding:20px}
+.hr-card-wolf .locked{position:absolute;inset:44px 0 0;background:#10131fe8;color:#fff;z-index:25;display:grid;place-items:safe center;overflow:auto;padding:20px}
 .hr-card-wolf .locked div{max-width:30em;display:grid;gap:12px;background:var(--raise);color:var(--ink);padding:22px;border-radius:8px}
 .hr-card-wolf #wf-top .title.halt{display:flex;align-items:center;align-self:stretch}
 .hr-card-wolf .locked .btn{justify-self:start}
