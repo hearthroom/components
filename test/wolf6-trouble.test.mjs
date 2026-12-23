@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { statusOf } from '../cards/wolf6/status.mjs';
-import { createTaking, sinceSent } from '../cards/wolf6/taking.mjs';
+import { createTaking } from '../cards/wolf6/taking.mjs';
 import { TEXT } from '../cards/wolf6/text.mjs';
 
 const say = (lang) => (k, v = {}) => { assert.ok(TEXT[lang][k] !== undefined, `${lang} ${k}`); return TEXT[lang][k].replace(/\{(\w+)\}/g, (_, x) => v[x]); };
@@ -71,13 +71,6 @@ test('a check pressed on a kept failure counts too, also when it needs no call',
   t.see('ready'); assert.equal(t.checked, false);
   t.see('failed_uncharged'); t.press(); t.pressed('failed_uncharged'); assert.equal(t.checked, true);
   t.see('running'); assert.equal(t.on, false, 'the press is spent');
-});
-
-test('a seat is waited for from the moment it is asked', () => {
-  let x = sinceSent({ key: '', since: 0 }, 'a', 1000, false);
-  x = sinceSent(x, 'a', 90000, false); assert.equal(x.since, 90000, 'not asked yet');
-  x = sinceSent(x, 'a', 95000, true); assert.equal(x.since, 90000);
-  x = sinceSent(x, 'b', 99000, true); assert.equal(x.since, 99000, 'the next seat of the same turn starts over');
 });
 
 test('stopped or failed for any cause, a switch asks about the other seats of the line', () => {

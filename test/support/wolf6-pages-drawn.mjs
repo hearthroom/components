@@ -79,7 +79,8 @@ export function match(opts, onPage) {
 }
 export const nightOf = (s) => {
   const plan = nightSteps(s.n, s.level), role = s.secret.roles[s.human], step = !aliveIds(s).includes(s.human) ? null : isWolf(role) ? 'wolves' : plan.includes(role) ? role : null;
-  return [...plan.map((x) => ({ step: x, mine: x === step, over: false })), { step: null, mine: false, over: true }];
+  const at = (i, x) => ({ order: plan, at: i, mine: false, over: false, slow: false, wait: null, step: null, ...x }), own = plan.indexOf(step);
+  return [...plan.map((x, i) => at(i, { step: x, mine: x === step })), ...(own < 0 ? [] : [at(own, { wait: 'soon' }), at(own, { wait: 'turn' })]), at(plan.length, { wait: 'dawn' }), at(plan.length, { wait: 'dawn', slow: true }), at(plan.length, { wait: 'over', over: true })];
 };
 
 /** Every page of whole matches at these table sizes, for each board and role, with a character pack or without. */

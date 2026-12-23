@@ -1,5 +1,4 @@
-// Following the turn component from the outside: whether it is finding out how an earlier step
-// ended, and since when a seat has been waited for.
+// Following the turn component from the outside: whether it is finding out how an earlier step ended.
 
 /**
  * A check is the run that follows 'needs_reconcile', whether the player pressed for it or the
@@ -24,6 +23,3 @@ export function createTaking() {
     pressed(status) { if (asked) checked = failed(status); asked = false; },
   };
 }
-
-/** A seat's wait counts from the moment it was asked: until then the start moves along with the clock. */
-export const sinceSent = (watch, key, clock, asking) => (key !== watch.key || !asking ? { key, since: clock } : watch);

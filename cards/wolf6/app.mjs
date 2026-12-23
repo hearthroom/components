@@ -6,15 +6,16 @@ import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps
 import { wolfLocale } from './copy.mjs';
 import { asRead, factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages, notEntered } from './pages.mjs';
-import { createNight, planNight, paceOf } from './night.mjs';
+import { absentMs, createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
-import { createTaking, sinceSent } from './taking.mjs';
+import { createTaking } from './taking.mjs';
+import { SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, THEME_KEYS } from './packs.mjs';
-import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited } from './view.mjs';
+import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited, guideOf } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
 import css from './style.mjs';
@@ -40,14 +41,14 @@ export async function play(sdk, manifest, load) {
   const root = document.createElement('div');
   root.className = 'hr-card-wolf';
   root.lang = lang;
-  root.innerHTML = `<div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
+  root.innerHTML = `<div id="wf-app"><header id="wf-top"></header><section id="wf-scene" aria-hidden="true"></section><main id="wf-stage"></main><div id="wf-status"></div><div id="wf-pad" hidden><div id="wf-pt"></div><div class="pr"><textarea id="wf-ta" rows="1" maxlength="${MAX_SPEECH + 200}" enterkeyhint="enter" autocomplete="off"></textarea><div class="ps"><button id="wf-pb" class="btn"></button><span id="wf-cnt"></span></div></div><div id="wf-tam" aria-hidden="true"></div></div><div id="wf-actions"></div><aside id="wf-side"></aside><aside id="wf-tbl"></aside><nav id="wf-dock"></nav><div id="wf-qbar" role="group" hidden></div><div id="wf-kbl"></div><section id="wf-sheet" hidden></section><div id="wf-zoom" hidden></div><section id="wf-guide" role="dialog" hidden></section><div id="wf-lock"></div><div id="wf-toast" role="status" hidden></div></div><div id="wf-say" aria-live="polite"></div>`;
   // Made here, not written in the markup: the platform takes a style tag out of the card's text, also
   // out of a string in its script.
   root.prepend(Object.assign(document.createElement('style'), { textContent: css }));
   const host = sdk.stage.el();
   host.replaceChildren(root);
   const $ = (id) => root.querySelector('#wf-' + id);
-  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), lock: $('lock'), pt: $('pt'), qbar: $('qbar'), kbl: $('kbl') };
+  const box = { top: $('top'), scene: $('scene'), stage: $('stage'), side: $('side'), tbl: $('tbl'), status: $('status'), actions: $('actions'), dock: $('dock'), sheet: $('sheet'), zoom: $('zoom'), guide: $('guide'), lock: $('lock'), pt: $('pt'), qbar: $('qbar'), kbl: $('kbl') };
   const app = $('app'), pad = $('pad'), ta = $('ta'), cnt = $('cnt'), padBtn = $('pb'), mirror = $('tam'), toastBox = $('toast');
   box.dock.setAttribute('aria-label', w('dock.aria'));
   box.side.setAttribute('aria-label', w('side.recordsAria'));
@@ -59,7 +60,7 @@ export async function play(sdk, manifest, load) {
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
 
   // ---- what is not game state
-  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, labels: {}, showMarks: true });
+  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, labels: {}, showMarks: true, pace: [], pack: 0 });
   let notes = blank(null), p = startPages();
   const ui = { sel: null, open: new Set(), pin: 'seat', sheet: null, guess: [], setup: { players: 9, level: 'standard', prefer: 'random', advisor: true, ...store.get(SETUP_KEY) } };
   if (!BOARDS[ui.setup.players]) ui.setup.players = 9;
@@ -73,11 +74,11 @@ export async function play(sdk, manifest, load) {
   const lost = new Set(); // backgrounds of a pack that did not load: the page shows its own instead
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
-  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, switched = 0, moving = 0, resumed = null, reconnect = false;
+  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, switched = 0, moving = 0, resumed = null;
   let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false, line = null;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
-  let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
+  let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false;
   let clock = 0, clockAt = Date.now(); // stops while the player's stop holds
   const sound = blips();
   const juice = (key) => { if (!muted) sound.play(key); };
@@ -160,7 +161,7 @@ export async function play(sdk, manifest, load) {
       // Night steps carry no actor label: nothing on the page may say who acts in secret.
       const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: stepFor(s0(), id) }), actorLabel: s0().phase === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
       const r = await turnUx.execute(steps).catch((e) => { console.warn('AI seat turn did not run', e?.message || e); return null; });
-      if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) pace = [...pace, (Date.now() - at) / seats.length].slice(-30);
+      if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) timed([{ n: seats.length, ms: Date.now() - at }]);
       return;
     }
     // Without AI contexts (a local preview) every seat plays its rule-book move.
@@ -177,14 +178,21 @@ export async function play(sdk, manifest, load) {
     try { await aiTurn(a); } finally { busy = false; mark(); }
   }
 
+  // Times the player has seen go by, which later nights are planned from.
+  const timed = (list) => { notes.pace = [...(notes.pace ?? []), ...list].slice(-30); saveNotes(); };
+
   // ---- the loop
   const inPlay = () => ['night', 'day', 'end'].includes(s0().phase);
   function beginNight(kept) {
     const s = s0(), order = nightSteps(s.n, s.level), role = s.secret.roles[me()];
     const step = !aliveIds(s).includes(me()) ? null : isWolf(role) ? 'wolves' : order.includes(role) ? role : null;
     const wolves = WOLF_TEAM.reduce((a, r) => a + (boardOf(s.n, s.level)[r] ?? 0), 0);
-    night = { day: kept?.day ?? s.day, own: kept ? kept.own : step, acked: false,
-      clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace: paceOf(pace), random: Math.random }), at: kept?.at ?? 0, own: kept ? kept.own : step, now: clock }) };
+    const seen = notes.pace ?? [], pace = paceOf(seen), { roles, potions } = s.secret;
+    // The seats nobody asks tonight, as the rules skip them: only how long dawn may wait depends on it.
+    const absent = { wolves: wolves - aliveIds(s).filter((id) => isWolf(roles[id])).length, parts: order.filter((r) => r !== 'wolves' && r !== step && !aliveIds(s).some((id) => roles[id] === r && (r !== 'witch' || potions.save || potions.poison))).length };
+    const day = kept?.day ?? s.day, own = kept ? kept.own : step;
+    night = { day, own, acked: false, clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace, pack: notes.pack, random: Math.random }),
+      absent: kept ? kept.absent ?? 0 : absentMs(absent, pace, Math.random), at: kept?.at ?? 0, own, now: clock, follow: day === 1, resumed: Boolean(kept) }) };
     Object.assign(ui, { sel: null, potion: undefined, packSay: '', signal: null });
     if (!kept) juice('night:start');
     saveNotes(); mark();
@@ -202,7 +210,7 @@ export async function play(sdk, manifest, load) {
     // next one: the player's own part is over, and the page says nothing of it.
     const engine = s.phase === 'night' && s.day === night.day ? plan.indexOf(s.night.step) + (current(s)?.kind === 'choose' ? 0.5 : 0) : plan.length;
     const step = night.clock.view().step;
-    if (night.clock.tick(clock, { engine, holding: !night.acked && ownResult(), fast: fast === 'dawn' })) { mark(); if (night.clock.view().step !== step) saveNotes(); }
+    if (night.clock.tick(clock, { engine, holding: !night.acked && ownResult(), fast: fast === 'dawn', alive: fast === 'dawn' && !factsOf(s, p.seen).out.some((d) => d.seat === me()) })) { mark(); if (night.clock.view().step !== step) saveNotes(); }
     // The player's part of the night takes the draft's place: it waits for them to stop typing too.
     if (night.clock.view().mine && !night.open) { if (typing()) { if (!night.hold) mark(); night.hold = true; } else if (!night.hold) night.open = true; }
     if (!night.clock.view().over) return;
@@ -212,7 +220,10 @@ export async function play(sdk, manifest, load) {
   }
   function endNight() {
     const s = s0();
+    const took = night.clock.took();
     night = null; fast = null;
+    notes.pack = took.find((x) => x.step === 'wolves')?.ms ?? notes.pack;
+    if (took.length) timed(took.filter((x) => x.step !== 'wolves').map((x) => ({ n: 1, ms: x.ms })));
     const dawn = beatsOf(s).find((e) => e.seq > p.seen && e.action?.kind === 'dawn');
     if (dawn) juice(dawn.action.meta.out.length ? 'dawn:death' : 'dawn:safe');
     void game.save.checkpoint().catch(() => {});
@@ -303,7 +314,7 @@ export async function play(sdk, manifest, load) {
     const pack = packNow();
     if (!act('deal', { players, level, prefer, lang, ...(pack ? { pack } : {}) })) return;
     juice('card:flip');
-    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; pace = []; resumed = null;
+    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; resumed = null;
     notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = ''; ta.blur();
     Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
@@ -424,7 +435,7 @@ export async function play(sdk, manifest, load) {
   // player presses for it: every answer is charged.
   async function askAdvisor() {
     if (advice?.busy || inFlight() || !live()) return;
-    const mine = { busy: true };
+    const mine = { busy: true }, late = setTimeout(() => { mine.slow = true; mark(); }, SLOW_S * 1000);
     advice = mine; mark();
     let out = null;
     try {
@@ -433,6 +444,7 @@ export async function play(sdk, manifest, load) {
       out = r?.toolCall?.valid ? r.toolCall.args : null;
       if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
     } catch (e) { console.warn('Advisor did not answer', e?.code || e?.message || e); }
+    clearTimeout(late);
     // Another match or save was opened meanwhile: the answer is about a table no longer here.
     if (advice !== mine) return;
     advice = { busy: false, out, failed: !out }; mark();
@@ -626,7 +638,7 @@ export async function play(sdk, manifest, load) {
       ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), badPacks: packNotes, lost,
       modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
-    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { step: null, mine: false, over: false } }, seat: 0, mine: !night.done } : newPage });
+    const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { ...night.clock.view(), step: null, mine: false, slow: false, wait: night.done ? 'over' : 'turn' } }, seat: 0, mine: !night.done } : newPage });
     // Out by what the page has told, never by what the rules already know.
     view.advisorOn &&= !m.iAmOut;
     view.canSkip = m.iAmOut && ['read', 'wait'].includes(m.page.v) && (m.page.e?.phase ?? m.page.why) === 'day' && !fast;
@@ -640,7 +652,7 @@ export async function play(sdk, manifest, load) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking: taking.on || reconnect, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+      checking: taking.on, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.
@@ -701,6 +713,9 @@ export async function play(sdk, manifest, load) {
     fill('status', barOf(bar, m, { beside: canNext, open: more }));
     if (bar && bar.title !== barSaid) say([bar.title, bar.lead, bar.body].filter(Boolean).join(' '));
     barSaid = bar?.title ?? '';
+    root.classList.toggle('halted', holds(bar));
+    if (cur.now && cur.now !== nowSaid) say(cur.now);
+    nowSaid = cur.now ?? '';
     paintSide(m, turned);
     fill('zoom', box.zoom.hidden ? '' : zoomOf(m)); box.zoom.style.setProperty('--zc', Math.ceil(m.n / 2));
     fill('lock', moving ? movingOf(m) : game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
@@ -708,7 +723,7 @@ export async function play(sdk, manifest, load) {
     pad.inert = Boolean(moving || game.locked);
     paintClock(); keyboard(); paintTyping(); clearChip(); fit(); sliders(); anchor();
   }
-  let barSaid = '', nxSeen = '', mentionAt = -1;
+  let barSaid = '', nowSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
     const use = layout.side && !cur.wide, sheet = ui.sheet && (ui.sheet.k !== 'watch') ? ui.sheet : null;
     m.ui.hold = Boolean(ui.seatAt) && ui.seatAt === pageKey;
@@ -727,6 +742,7 @@ export async function play(sdk, manifest, load) {
     const s = waitedFor(), slow = Math.floor(s / 5);
     shown.ui.waited = s;
     const wt = $('wt'); if (wt) { const text = waited(shown); if (wt.textContent !== text) wt.textContent = text; }
+    if ((s >= SLOW_S) !== Boolean(ui.late)) { ui.late = s >= SLOW_S; mark(); }
     if (slow !== ui.slow) { ui.slow = slow; const b = barNow(shown); if (JSON.stringify(b) !== JSON.stringify(bar)) mark(); }
     if (turnUx.getState().status === 'rate_limited') mark();
     if (cur.wide || cur.pick) return;
@@ -802,6 +818,39 @@ export async function play(sdk, manifest, load) {
   const sideUsed = () => layout.side && !cur?.wide;
   function openSheet(sheet) { if (!ui.sheet) lastFocus = document.activeElement; zoom(false); ui.sheet = sheet; if (sheet.k !== 'saves') savesNote = ''; mark(); paintNow(); if (!sideUsed() && !typing()) box.sheet.querySelector('[data-a="close"]')?.focus({ preventScroll: true }); }
   const paintNow = () => paint();
+  // ---- what a role is: beside the pointer on a wide page, from the bottom on a phone. Pointing at
+  // a role shows it for as long as the pointer stays; a click keeps it.
+  const hovers = () => Boolean(globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
+  let guide = null, guideTimer = 0;
+  function showGuide(by, pin) {
+    clearTimeout(guideTimer);
+    const el = box.guide, r = by.dataset.k;
+    if (guide?.by !== by) el.innerHTML = guideOf(shown, r);
+    guide = { by, r, pin, page: pageKey };
+    el.hidden = false; el.setAttribute('aria-label', w('role.name.' + r)); el.classList.toggle('pin', pin);
+    const near = root.clientWidth >= 700 && hovers();
+    el.classList.toggle('at', near);
+    if (!near) { el.style.left = el.style.top = ''; return; }
+    // The host may show the page scaled: measure in the page's own pixels.
+    const a = app.getBoundingClientRect(), k = a.width / app.offsetWidth || 1, b = by.getBoundingClientRect(), gap = 6, high = el.offsetHeight, wide = el.offsetWidth;
+    const top = (b.top - a.top) / k, end = (b.bottom - a.top) / k, x = (b.left + b.width / 2 - a.left) / k - wide / 2;
+    el.style.left = Math.max(12, Math.min(app.offsetWidth - wide - 12, x)) + 'px';
+    el.style.top = Math.max(8, end + gap + high <= app.offsetHeight - 8 ? end + gap : top - gap - high >= 8 ? top - gap - high : app.offsetHeight - high - 8) + 'px';
+  }
+  function hideGuide(back) {
+    clearTimeout(guideTimer);
+    if (!guide) return;
+    const { by } = guide; guide = null; box.guide.hidden = true;
+    if (back && by.isConnected && !typing()) by.focus({ preventScroll: true });
+  }
+  root.addEventListener('mouseover', (e) => {
+    if (guide?.pin || !hovers()) return;
+    if (e.target.closest('#wf-guide')) { clearTimeout(guideTimer); return; }
+    const by = e.target.closest('[data-a="guide"]');
+    if (by) { if (guide?.by === by) clearTimeout(guideTimer); else { clearTimeout(guideTimer); guideTimer = setTimeout(() => { if (by.isConnected && !guide?.pin && booted) showGuide(by, false); }, 150); } }
+    else { clearTimeout(guideTimer); if (guide) guideTimer = setTimeout(() => hideGuide(), 220); }
+  });
+  root.addEventListener('mouseleave', () => { if (!guide?.pin) hideGuide(); });
   function zoom(on) { if (box.zoom.hidden === !on) return; box.zoom.hidden = !on; mark(); }
   const records = (tab) => { if (sideUsed() && ['t', 'w'].includes(tab)) { ui.pin = tab === 't' ? 'table' : 'watch'; ui.sheet = null; mark(); } else { ui.rtab = tab; openSheet({ k: 'rec' }); } };
   // A wolf speaks with its own tool, and so do the last words of a seat that may shoot: the report a
@@ -822,6 +871,8 @@ export async function play(sdk, manifest, load) {
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
+    guide(d, e) { const by = e.target.closest('[data-a="guide"]'); if (guide?.pin && guide.by === by) { hideGuide(true); return; } showGuide(by, true); if (!typing()) box.guide.querySelector('.x').focus({ preventScroll: true }); },
+    guideOff() { hideGuide(true); },
     close() { ui.sheet = null; ui.explodeAsk = false; mark(); paintNow(); if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); },
     pin(d) { ui.pin = d.k; ui.seatAt = d.k === 'seat' ? pageKey : ''; ui.sheet = null; mark(); }, tab(d) { ui.tab = d.k; if (ui.sheet?.t) ui.sheet = { ...ui.sheet, t: undefined }; mark(); }, rtab(d) { ui.rtab = d.k; mark(); paintNow(); box[sideUsed() ? 'side' : 'sheet'].scrollTop = 0; },
     open(d) { const i = Number(d.i); if (!ui.open.delete(i)) ui.open.add(i); mark(); },
@@ -900,6 +951,8 @@ export async function play(sdk, manifest, load) {
   const freshGame = async () => { if (starting) return true; const ok = await newGame(); if (!ok) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); return ok; };
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
+    // A click beside the explanation only puts it away; the bars around the page keep working.
+    if (guide && !e.target.closest('#wf-guide,[data-a="guide"]')) { hideGuide(); if (e.target.closest('#wf-stage,#wf-sheet,#wf-side,#wf-tbl')) return; }
     const b = e.target.closest('[data-a]');
     if (!b || !b.dataset.a || b.disabled || !root.contains(b) || ((moving || game.locked) && !['copy', 'leave'].includes(b.dataset.a))) return;
     ACT[b.dataset.a]?.(b.dataset, e);
@@ -922,7 +975,7 @@ export async function play(sdk, manifest, load) {
   root.addEventListener('scroll', (e) => { if (e.target.classList?.contains('chips')) sliders(); }, true);
   const onKey = (e) => {
     if (!booted || barrier.blocked || game.locked || picking || !cur) return;
-    if (e.key === 'Escape') { if (!box.zoom.hidden) zoom(false); else if (ui.sheet) ACT.close(); return; }
+    if (e.key === 'Escape') { if (guide) hideGuide(true); else if (!box.zoom.hidden) zoom(false); else if (ui.sheet) ACT.close(); return; }
     if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return;
     if (e.target?.id === 'wf-speech' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) {
       const l = [...e.target.querySelectorAll('.s')]; let i = l.findIndex((x) => x.classList.contains('kb'));
@@ -988,11 +1041,10 @@ export async function play(sdk, manifest, load) {
   // This chat was playing a match of the version before: say why it is not here.
   if (!restored) { const here = await currentChat(); updated = oldSaves(sdk.save, def.id).some((x) => x.conversation && x.conversation === here); }
   if (restored) resume(); else { loadNotes(); count(); }
-  const settling = game.turn.pending?.() ? setTimeout(() => { reconnect = true; mark(); }, 1500) : null;
   await barrier.mounted();
   if (!booted) { booted = true; ro.observe(root); measure(); startClock(); }
-  await game.turn.resume().catch(() => null);
-  clearTimeout(settling); reconnect = false; started = true;
+  // A step left on its way is checked by the turn component, which then finishes that turn.
+  started = true;
   turnUx.refresh();
   mark(); paintNow();
 
