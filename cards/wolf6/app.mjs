@@ -520,7 +520,8 @@ export async function play(sdk, manifest, load) {
 
   // ---- stop, go on, try again, check
   function stop() {
-    if (paused || !inPlay() || roleUp) return;
+    // What can be stopped is a call, not what the page says: one still on its way is always stopped.
+    if ((paused && !inFlight()) || !inPlay() || roleUp) return;
     paused = true; more = false; line = null; turnUx.stop(); mark();
   }
   async function resumeTurn() {
@@ -577,8 +578,7 @@ export async function play(sdk, manifest, load) {
     try { savesNote = (await run()) || done || ''; } catch (e) { console.warn('Save slot action failed', e?.code || e?.message || e); savesNote = w(e?.code === 'BUSY' ? 'saves.busy' : e?.code === 'slot_busy' || (e?.code === 'not_ready' && (held() || paused)) ? 'saves.unsettled' : offline() ? 'setup.unlinked' : 'saves.failed'); }
     savesBusy = false; mark();
   }
-  // With a call on its way the match has found its place, though that is written only once the call is settled.
-  const unstored = () => !inFlight() && (saveFull() || Boolean(room.none));
+  const unstored = () => saveFull() || Boolean(room.none);
   async function deleteSave(key) {
     const full = unstored(), low = roomLow(), row = slotRows().find((x) => x.key === key);
     if (!row) return;
@@ -644,9 +644,9 @@ export async function play(sdk, manifest, load) {
     const s = s0(), st = turnUx.getState(), playing = inPlay();
     const role = playing ? s.secret.roles[me()] : null;
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
-    const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
+    const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, flying: inFlight(), fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: unstored(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, starting, packs, pack: packNow(), badPacks: packNotes, lost,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: unstored() && !inFlight(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, starting, packs, pack: packNow(), badPacks: packNotes, lost,
       modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { ...night.clock.view(), step: null, mine: false, slow: false, wait: night.done ? 'over' : 'turn' } }, seat: 0, mine: !night.done } : newPage });
@@ -662,7 +662,7 @@ export async function play(sdk, manifest, load) {
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
-    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: unstored(), saveLow: roomLow(), out: m.iAmOut,
+    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: unstored(), flying: inFlight(), saveLow: roomLow(), out: m.iAmOut,
       checking: taking.on || checkSoon(), checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true)}, w);
   }
   const REGIONS = {};
@@ -699,7 +699,7 @@ export async function play(sdk, manifest, load) {
     if (inPlay() && !roleUp && !night && !fast) follow();
     dirty = false;
     const m = model();
-    shown = m; bar = barNow(m); m.ui.halt = haltOf(bar); cur = screenOf(m);
+    shown = m; bar = barNow(m); m.ui.halt = haltOf(bar, inFlight()); cur = screenOf(m);
     const v = m.page, key = [v.v, v.e?.seq ?? '', v.why ?? '', m.next ?? '', m.tonight?.step ?? '', Boolean(cur.ack), s0().match].join('|'), turned = key !== pageKey;
     pageKey = key;
     root.classList.toggle('night', m.night || v.v === 'role'); root.classList.toggle('v-pick', Boolean(cur.pick)); root.classList.toggle('v-compose', Boolean(cur.comp)); root.classList.toggle('still', !turned);

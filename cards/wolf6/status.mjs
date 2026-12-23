@@ -12,7 +12,7 @@ export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_f
  *   turn: turnUx.getState(), seat: the failed or awaited seat's number (0 unknown), night,
  *   secret: the step may not be named by day either, speech: the seat was asked to speak,
  *   paused: the player's stop holds, waited: seconds an AI seat has been awaited, sent: a call is
- *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
+ *   on its way, flying: a call is on its way or about to be, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
  *   line: the seat that stopped was switched off a line that other seats use too; { model } is
  *   what it was switched to, '' for the chat's own, { down } that the line is out of service
  *   toVote: { left } the player skips to the vote, with that many seats still to speak,
@@ -40,7 +40,8 @@ export function statusOf(x, w) {
   const lines = (...list) => list.filter(Boolean).join(' ');
 
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
-  if (x.saveFull) return row({ own: true, full: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
+  // With a call on its way the match has found its place, though that is written once the call is settled.
+  if (x.saveFull && !x.flying) return row({ own: true, full: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
   if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'top.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
   // The seat that stopped has its new model; the others on the line it left are asked about.
   if (x.line) return row({ title: x.line.model ? w('line.title', { model: x.line.model }) : w('line.titleFollow'), body: w(x.line.down ? 'line.body' : 'line.bodyKeep'), main: ['lineall', 'line.all'], side: ['lineone', 'line.one'] });
@@ -94,5 +95,5 @@ export function statusOf(x, w) {
 /** Whether the bar holds the match: its button takes the place of the page's Next. */
 export const holds = (b) => Boolean(b) && !b.info && !b.own;
 /** What the page says in place of who is at work while only the player can move the match on, as a
- * text key; '' while a seat answers, a stop is under way or the match goes on by itself. */
-export const haltOf = (b) => (b?.full ? 'next.fullSaves' : holds(b) && !b.stopping && !b.wait ? 'next.halted' : '');
+ * text key; '' while a call is on its way (flying), whatever the bar says, a stop is under way or the match goes on by itself. */
+export const haltOf = (b, flying = false) => (flying ? '' : b?.full ? 'next.fullSaves' : holds(b) && !b.stopping && !b.wait ? 'next.halted' : '');
