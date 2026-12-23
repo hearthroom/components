@@ -35,13 +35,14 @@ const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 
 export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
 class Bad extends Error {}
+const why = (e) => (e instanceof Error ? e.message : 'it cannot be read');
 const need = (ok, what) => { if (!ok) throw new Bad(what); };
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 // One line of plain text: no line breaks or control characters, which a seat's brief could be split by,
 // none that hide or turn the text round, and no half of a pair, which cannot be put in an address
 // (initialArt). The two joiners stay: emoji and some scripts are written with them.
 const UNSEEN = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
-const text = (x, max, at) => { need(typeof x === 'string' && x.trim() && [...x].length <= max && !UNSEEN.test(x), at); return x.trim(); };
+const text = (x, max, at) => { need(typeof x === 'string' && x.replace(/\p{Default_Ignorable_Code_Point}/gu, '').trim() && [...x].length <= max && !UNSEEN.test(x), at); return x.trim(); };
 const words = (x, max, at) => { need(isObject(x), at); return Object.fromEntries(PACK_LANGS.map((l) => [l, text(x[l], max, `${at}.${l}`)])); };
 const url = (x, at) => { need(typeof x === 'string' && x.length <= PACK_LIMITS.url && URL_OK.test(x), at); return x; };
 
@@ -66,7 +67,7 @@ export function readPack(given) {
   // Read once, as plain data: what is checked below is then what the page and the deal use. A value
   // that changes between two reads or throws, and a list with holes, end here.
   let raw;
-  try { raw = JSON.parse(JSON.stringify(given) ?? 'null'); } catch (e) { return { why: 'broken', at: String(e?.message ?? e), id: null }; }
+  try { raw = JSON.parse(JSON.stringify(given) ?? 'null'); } catch (e) { return { why: 'broken', at: why(e), id: null }; }
   const id = isObject(raw) && typeof raw.id === 'string' && KEY.test(raw.id) ? raw.id : null;
   try {
     need(isObject(raw), 'pack');
@@ -120,7 +121,7 @@ export function readPacks(list) {
   if (!Array.isArray(list)) return { packs, bad: list === undefined || list === null ? bad : [{ id: null, why: 'broken', at: 'the list of packs' }] };
   for (let i = 0; i < list.length; i++) {
     let r;
-    try { r = readPack(list[i]); } catch (e) { r = { why: 'broken', at: String(e?.message ?? e), id: null }; }
+    try { r = readPack(list[i]); } catch (e) { r = { why: 'broken', at: why(e), id: null }; }
     if (!r.pack) bad.push({ id: r.id ?? null, why: r.why, at: r.at });
     else if (!packs.some((p) => p.id === r.pack.id)) packs.push(r.pack);
     if (r.dropped) bad.push({ id: r.pack.id, why: 'theme', at: r.dropped });

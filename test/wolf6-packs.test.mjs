@@ -136,6 +136,9 @@ test('what is checked is what is used: a pack is read once, as plain data', () =
   Object.defineProperty(list, 0, { enumerable: true, get() { throw new Error('no'); } });
   const r = readPacks(list);
   assert.deepEqual([r.packs.map((x) => x.id), r.bad.length], [['test_b'], 1]);
+  // What is thrown need not be an Error, nor anything that can be written out.
+  Object.defineProperty(list, 0, { enumerable: true, get() { throw Object.create(null); } });
+  assert.deepEqual(readPacks(list).packs.map((x) => x.id), ['test_b']);
   // Lists with holes would be refused by the deal, after the setup page had offered the pack.
   const holes = fakePack('test_a'); holes.bonds = Array(1);
   assert.equal(readPack(holes).why, 'broken');
@@ -149,6 +152,7 @@ test('a text of a pack holds no character that cannot be drawn or that hides in 
     assert.equal(at((x) => { x.people[0].name.en = `${c}Ann`; }).why, 'broken', c.charCodeAt(0).toString(16));
     assert.equal(at((x) => { x.people[0].play = `Short${c} sentences.`; }).why, 'broken', c.charCodeAt(0).toString(16));
   }
+  for (const c of ['\u3164', '\ufe0f', '\u200d ']) assert.equal(at((x) => { x.work.en = c; }).why, 'broken', 'nothing to see');
   assert.ok(at((x) => { x.people[0].name.en = '\u{1f600} Ann'; x.people[1].lines.win.en = 'Ours \u{1f469}\u200d\u{1f4bb}\ufe0f'; }).pack);
 });
 
