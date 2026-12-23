@@ -41,7 +41,7 @@ export function statusOf(x, w) {
 
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
   if (x.saveFull) return row({ own: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
-  if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'status.checking.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
+  if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'top.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
   // The seat that stopped has its new model; the others on the line it left are asked about.
   if (x.line) return row({ title: x.line.model ? w('line.title', { model: x.line.model }) : w('line.titleFollow'), body: w(x.line.down ? 'line.body' : 'line.bodyKeep'), main: ['lineall', 'line.all'], side: ['lineone', 'line.one'] });
   if (x.paused) return row({ title: w(night ? 'status.nstopped.title' : 'status.stopped.title'), press: 'press.resume', more: night ? w('error.charge.dawn') : lines(charged, w('status.stopped.more')), main: RESUME, side: MODEL, stopped: true });

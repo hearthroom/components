@@ -81,7 +81,7 @@ test('stopped or failed for any cause, a switch asks about the other seats of th
 test('a check that lasts offers a way out, and skipping to the vote says how many are left', () => {
   const base = { turn: { status: 'running' }, seat: 0, night: true, checking: true }, w = (k, v) => (v?.n ? `${k}:${v.n}` : k);
   const soon = statusOf({ ...base, checkedFor: 10 }, w), late = statusOf({ ...base, checkedFor: 40 }, w);
-  assert.equal(soon.main, null); assert.deepEqual(late.main, ['stop', 'status.checking.stop']);
+  assert.equal(soon.main, null); assert.deepEqual(late.main, ['stop', 'top.stop']);
   assert.equal(late.title, soon.title, 'at night it still names nobody'); assert.ok(late.info && late.own, 'the page keeps its own button');
   const skip = (left) => statusOf({ turn: { status: 'running' }, seat: 3, out: true, toVote: { left } }, w);
   assert.equal(skip(4).body, 'status.tovote.body:4'); assert.equal(skip(0).body, 'status.tovote.last'); assert.equal(skip(4).main[0], 'ffoff');
