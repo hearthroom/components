@@ -9,7 +9,7 @@ const say = (lang) => (k, v = {}) => { assert.ok(TEXT[lang][k] !== undefined, `$
 const w = say('zh-Hant');
 const CHARGE = /扣|charg|消費|차감/i;
 const STATUSES = ['ready', 'running', 'needs_reconcile', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported'];
-const SITUATIONS = [{}, { paused: true }, { saveFull: true }, { why: '原因' }, { checking: true }, { checked: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { line: { model: 'M' } }, { line: { model: 'M', down: true } }];
+const SITUATIONS = [{}, { paused: true }, { saveFull: true }, { why: '原因' }, { checking: true }, { checking: true, checkedFor: 40 }, { toVote: { left: 3 } }, { toVote: { left: 0 } }, { checked: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { line: { model: 'M' } }, { line: { model: 'M', down: true } }];
 
 test('what is wrong and what a press does never speaks of credits being charged', () => {
   for (const lang of Object.keys(TEXT)) for (const status of STATUSES) for (const charge of ['none', 'some', 'unknown', undefined]) for (const canRetry of [true, false]) for (const x of SITUATIONS)
@@ -76,4 +76,14 @@ test('a check pressed on a kept failure counts too, also when it needs no call',
 test('stopped or failed for any cause, a switch asks about the other seats of the line', () => {
   const src = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8'), body = src.slice(src.indexOf('async function switchModel()'), src.indexOf('async function goOn('));
   assert.match(body, /others = sameLine\(/);
+});
+
+test('a check that lasts offers a way out, and skipping to the vote says how many are left', () => {
+  const base = { turn: { status: 'running' }, seat: 0, night: true, checking: true }, w = (k, v) => (v?.n ? `${k}:${v.n}` : k);
+  const soon = statusOf({ ...base, checkedFor: 10 }, w), late = statusOf({ ...base, checkedFor: 40 }, w);
+  assert.equal(soon.main, null); assert.deepEqual(late.main, ['stop', 'status.checking.stop']);
+  assert.equal(late.title, soon.title, 'at night it still names nobody'); assert.ok(late.info && late.own, 'the page keeps its own button');
+  const skip = (left) => statusOf({ turn: { status: 'running' }, seat: 3, out: true, toVote: { left } }, w);
+  assert.equal(skip(4).body, 'status.tovote.body:4'); assert.equal(skip(0).body, 'status.tovote.last'); assert.equal(skip(4).main[0], 'ffoff');
+  assert.equal(statusOf({ turn: { status: 'failed_uncharged', canRetry: true }, seat: 3, speech: true, toVote: { left: 4 } }, w).main[0], 'retry', 'trouble comes first');
 });

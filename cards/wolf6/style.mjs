@@ -309,6 +309,8 @@ export default `
 .hr-card-wolf .fld{display:grid;gap:6px}
 .hr-card-wolf .fld>b{font-size:15px}
 .hr-card-wolf .two>.fld+.fld{margin-top:14px}
+.hr-card-wolf .toroles{align-self:flex-start}
+.hr-card-wolf #wf-roles{outline:none;scroll-margin-top:12px}
 .hr-card-wolf .rolecard{display:flex;gap:14px;align-items:flex-start}
 .hr-card-wolf .rolecard>img{width:132px;border-radius:8px;flex:none}
 .hr-card-wolf .wide #wf-stage{grid-row:2/7;display:flex;flex-direction:column}
@@ -448,6 +450,7 @@ export default `
 .hr-card-wolf .wide .wrap{max-width:1080px;padding:28px 32px}
 .hr-card-wolf .wide .two{display:grid;grid-template-columns:1fr 1fr;gap:18px 48px;align-items:start}
 .hr-card-wolf .wide .two>.fld+.fld{margin-top:0}
+.hr-card-wolf .wide .toroles{display:none}
 .hr-card-wolf.v-pick #wf-dock{display:none}
 .hr-card-wolf.v-pick #wf-app{grid-template-rows:52px minmax(0,1fr) auto auto auto 0}
 .hr-card-wolf .grid{padding:0 28px;gap:10px}

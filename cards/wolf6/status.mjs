@@ -2,6 +2,8 @@
 // were charged is told in its details only. Built from the turn component's status; the page draws
 // it. At night it never says which seat, what it was doing or how often it failed.
 
+import { LONG_CHECK_S } from './waiting.mjs';
+
 /** Trouble that has a cause to tell: what failed is not the seat's answer. */
 export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_full', 'context_unavailable', 'conflict', 'conversation_changed', 'saves_missing', 'contexts_missing', 'save_write', 'unsaved_progress', 'ai_moderated', 'card_updated', 'card_error', 'slot_busy', 'slot_unreadable'];
 
@@ -13,7 +15,8 @@ export const WHY = ['signed_out', 'charge_cap', 'conversations_full', 'context_f
  *   on its way, idle: seconds nothing moved with no call on its way, saveFull, switched, resume,
  *   line: the seat that stopped was switched off a line that other seats use too; { model } is
  *   what it was switched to, '' for the chat's own, { down } that the line is out of service
- *   out: the player watches, checking: a check is running, checked: it came back with nothing,
+ *   toVote: { left } the player skips to the vote, with that many seats still to speak,
+ *   out: the player watches, checking: a check is running, checkedFor: for how many seconds, checked: it came back with nothing,
  *   why: the component's sentence for trouble of its own kind (WHY), or for a line out of service
  * @returns null or { info, title, body, more, code, main, side, own, act }
  *   main / side: [action, text key]; own: the bar carries its own button even beside a page's
@@ -38,7 +41,7 @@ export function statusOf(x, w) {
 
   if (turn.stopping) return row({ title: w('status.stopping.title'), body: w('status.stopping.body'), stopping: true });
   if (x.saveFull) return row({ own: true, title: w('status.savefull.title'), body: w('status.savefull.body'), more: w('status.savefull.more'), main: ['saves', 'error.viewSaves'], code });
-  if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), body: w('status.checking.body'), more: w('status.checking.more') });
+  if (x.checking) return row({ info: true, title: night ? w('status.nchecking.title') : no ? w('status.checking.title', { seat: no }) : w('status.checkingStep.title'), ...(x.checkedFor >= LONG_CHECK_S ? { own: true, body: w('status.checking.long'), main: ['stop', 'status.checking.stop'] } : { body: w('status.checking.body') }), more: w('status.checking.more') });
   // The seat that stopped has its new model; the others on the line it left are asked about.
   if (x.line) return row({ title: x.line.model ? w('line.title', { model: x.line.model }) : w('line.titleFollow'), body: w(x.line.down ? 'line.body' : 'line.bodyKeep'), main: ['lineall', 'line.all'], side: ['lineone', 'line.one'] });
   if (x.paused) return row({ title: w(night ? 'status.nstopped.title' : 'status.stopped.title'), press: 'press.resume', more: night ? w('error.charge.dawn') : lines(charged, w('status.stopped.more')), main: RESUME, side: MODEL, stopped: true });
@@ -83,6 +86,8 @@ export function statusOf(x, w) {
   // The night's length says who is at work, so a slow night says nothing.
   if (!night && no && x.waited >= 120) return row({ info: true, title: w('status.slow2.title', { seat: no }), body: w('status.slow2.body'), code: 'WF-WAITING' });
   if (!night && no && x.waited >= 45) return row({ info: true, title: w('status.slow.title', { seat: no }), body: w('status.slow.body') });
+  // Skipping to the vote: the speeches still go out one by one, so say how many are left.
+  if (x.toVote) return row({ info: true, own: true, title: w('status.tovote.title'), body: x.toVote.left ? w('status.tovote.body', { n: x.toVote.left }) : w('status.tovote.last'), main: ['ffoff', 'status.tovote.off'] });
   if (x.saveLow) return row({ info: true, own: true, title: w('status.savelow.title'), body: w('status.savelow.body'), main: ['saves', 'error.viewSaves'], side: ['roomok', 'status.savelow.later'] });
   if (x.resume) return row({ info: true, own: true, title: w('status.resume.title', { day: x.resume.day, seat: w('common.seatNo', { n: x.resume.seat }) }),
     body: x.resume.top ? w('status.resume.body', { seat: w('common.seatNo', { n: x.resume.top[0] }), n: x.resume.top[1].length }) : '', main: ['clear', 'common.gotIt'] });
