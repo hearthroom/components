@@ -1,0 +1,63 @@
+# Character packs
+
+A character pack puts another work's cast at the table: portraits, names, how they sound, colours, the
+day and night backgrounds, and a few fixed lines. It never changes the rules, the strategy guide, the
+tools or what a seat is told about the match.
+
+A pack is a DLC by the card's own author. Only the author's DLCs may carry display rules, so nobody
+else can put words in front of the AI seats this way.
+
+## From a file to a DLC
+
+```
+node scripts/build-wolf-pack.mjs base.json lines.json voices.json > rule.json
+```
+
+The files are laid over each other in order; people are matched by `key`. To change a voice, change
+its file, raise `version` and build again: the game's program does not change. The script makes the
+same check as the game and also refuses words for roles in any language ("hunter", "騎士"), because
+the page and the table read "I am the hunter" as a claim. Put the rule it prints into the DLC's
+`rules`; the DLC needs no opening, lorebook, contexts or tools.
+
+## Format 1
+
+| Field | What it is | Limit |
+|---|---|---|
+| `format` | `1`. A higher number is told to the player as "needs a newer version of this game" | |
+| `id` | the pack's code, the same in every version | `a-z`, `0-9`, `_`; 32 |
+| `version` | `1.2.3` | |
+| `name` | shown on the setup page, 5 languages | 24 each |
+| `people` | exactly 12 (the deal then draws as it does for the game's own cast) | |
+| `people[].key` | the person's code, once in a pack | `a-z`, `0-9`, `_`; 32 |
+| `people[].label` | the nickname **the AI seats read**, in Latin letters | 14 |
+| `people[].play` | how the person sounds, **the AI seat reads it**; one line | 240 |
+| `people[].name`, `.style` | shown to the player, 5 languages | 24, 60 |
+| `people[].color` | `#rrggbb`, behind the portrait | |
+| `people[].art` | portrait, 3:4, in the platform's library | |
+| `people[].lines` | `out`, `win`, `voted`, 5 languages each | 120 |
+| `bonds` | optional: `{ who, about, when, text }`, `who` says it about `about`; `when` is `out`, `voted` or `win` | 24; text 120 |
+| `backgrounds` | optional: `day`, `night`, `daySoft`, `nightSoft`, all four | |
+| `theme` | optional: `day` and `night`, each any of `bg paper raise field soft line foot bar0 bar bar2 bar3 barl` | `#rrggbb` |
+
+The 5 languages are `zh-Hant`, `zh-Hans`, `en`, `ja`, `ko`; none may be missing. A whole pack is at
+most 32 KB. Pictures must be `https://assets.harperharbor.com/…` or `https://assets.arkolink.com/…`.
+
+`theme` sets surfaces only. The text and role colours are the game's own, and a surface they do not
+read on (4.5:1) drops the theme; the rest of the pack still plays.
+
+## What the player sees
+
+- The setup page has a row for the cast only while a pack is on. One pack on: that pack. Several:
+  the last one picked, or the game's own cast when none was.
+- A pack that is broken or too new is left out with a sentence saying so. The match can always start.
+- A fixed line shows only on a page whose result everyone has just been told: who left, a day vote,
+  the end. What one person says to another comes before the person's own line. The player's own seat
+  never speaks. Lines are not in the record of the match and are never sent to an AI seat.
+- No portrait: the person's colour with the first letter of the name. No background: the game's own.
+
+## What a match keeps
+
+The deal copies the pack's name, version, look and the people dealt in into the match
+(`state.pack`). A match goes on with the same people after the DLC is turned off, updated or taken
+down; the next deal reads what is on then. So **a picture that was ever published must stay in the
+library under the same name**: old matches still point at it. Give a changed picture a new name.

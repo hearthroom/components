@@ -8,8 +8,10 @@ import { makeWolf, PERSONAS, SIZES, levelsFor, current, stepFor, advisorVars, pl
 import { readPack, readPacks, chosenPack, pickOf, castFrom, lineFor, initialArt, PACK_LIMITS, PACK_PEOPLE, PACK_LANGS } from '../cards/wolf6/packs.mjs';
 import { asRead } from '../cards/wolf6/facts.mjs';
 import { claimIn } from '../cards/wolf6/talk.mjs';
-import { packRule, roleWordsIn } from '../scripts/build-wolf-pack.mjs';
+import { packRule, roleWordsIn, mergePack } from '../scripts/build-wolf-pack.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
+import { compressValue, storedBytes } from '../components/game-core/src/slot-codec.mjs';
+import { lowRoom, ROOM_FOR_A_MATCH, ROOM_FOR_A_PACK } from '../cards/wolf6/save-name.mjs';
 import { draw, drawMatches, match, nightOf, LANGS } from './support/wolf6-pages-drawn.mjs';
 
 const def = makeWolf(T);
@@ -130,6 +132,22 @@ test('unknown fields of a pack go no further, and colours that hide the text are
   assert.equal(r.pack.people.length, PACK_PEOPLE);
 });
 
+test('a pack has a size, and a match with one asks for the room it takes', () => {
+  // Text that does not compress, up to the size a pack may have: the most one can add to a save.
+  let n = 0;
+  const word = (len) => Array.from({ length: len }, () => String.fromCodePoint(0x4e00 + ((n = (n * 1103515245 + 12345) & 0x7fffffff) >> 8) % 20000)).join('');
+  const filled = (len) => { const x = fakePack('test_a'); for (const p of x.people) for (const k of Object.keys(p.lines)) for (const l of PACK_LANGS) p.lines[k][l] = word(len); return x; };
+  let len = 1;
+  while (readPack(filled(len + 1)).pack) len++;
+  assert.equal(readPack(filled(PACK_LIMITS.line)).at, 'size');
+  const { pack } = readPack(filled(len)), kept = castFrom(pack, pack.people.map((p) => p.key));
+  const bytes = storedBytes(compressValue({ pack: kept }));
+  assert.ok(2 * bytes <= ROOM_FOR_A_PACK, `${bytes} bytes in a save`);
+  const rows = [{ key: 'a', bytes: 1_000_000 - ROOM_FOR_A_MATCH - 10 }];
+  assert.equal(lowRoom(rows, 'b', 1_000_000), false);
+  assert.equal(lowRoom(rows, 'b', 1_000_000, true), true);
+});
+
 test('which pack the setup page starts on', () => {
   assert.equal(chosenPack([], pickOf([A], 'test_a')), '');
   assert.equal(chosenPack([A], undefined), 'test_a');
@@ -202,6 +220,15 @@ test('the rule a DLC carries gives back the same pack, whatever its texts hold',
   assert.deepEqual(readPack(window.__wolf6Packs[0]).pack, readPack(raw).pack);
   assert.equal('x'.replace(/x/, rule.replace), rule.replace);
   assert.throws(() => packRule({ ...raw, people: [] }), /people/);
+});
+
+test('a pack written in several files is the same pack, and a voice is changed in its own file', () => {
+  const raw = fakePack('test_a'), voices = { people: raw.people.map(({ key, play }) => ({ key, play })).reverse() };
+  const base = { ...raw, people: raw.people.map(({ play: _p, ...p }) => p) };
+  assert.deepEqual(mergePack([base, voices]), raw);
+  assert.ok(!('play' in base.people[0]), 'the files read are left as they were');
+  assert.equal(mergePack([base, voices, { people: [{ key: raw.people[3].key, play: 'New.' }] }]).people[3].play, 'New.');
+  assert.throws(() => mergePack([base, { people: [{ key: 'typo', play: 'x' }] }]), /typo/);
 });
 
 test('nobody in a pack is named for a role, and a fixed line is never read as a claim', () => {

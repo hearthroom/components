@@ -528,7 +528,7 @@ export async function play(sdk, manifest, load) {
   // Asked once a match, and only while an older save could make the room.
   function checkRoom() {
     const rows = slotRows(), own = rows.find((x) => x.current)?.key ?? null;
-    room.low = inPlay() && rows.some((x) => x.key !== own) && lowRoom(rows, own, sdk.save?.limits?.()?.maxTotalBytes);
+    room.low = inPlay() && rows.some((x) => x.key !== own) && lowRoom(rows, own, sdk.save?.limits?.()?.maxTotalBytes, Boolean(s0().pack));
   }
   // The chat did not open (a lost connection): its records cannot be read, so a match of this
   // chat can be neither found nor stored, though the saves are listed.

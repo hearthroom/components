@@ -16,7 +16,8 @@ export const LINE_KINDS = ['out', 'win', 'voted'];
 export const BOND_KINDS = ['out', 'voted', 'win'];
 export const PACK_BACKGROUNDS = ['day', 'night', 'daySoft', 'nightSoft'];
 // label and play are the only words of a pack an AI seat reads.
-export const PACK_LIMITS = { label: 14, play: 240, name: 24, style: 60, line: 120, bonds: 24, url: 300 };
+// bytes: the whole pack as JSON. A match keeps a copy of it, and all saves share 1 MB (save-name.mjs).
+export const PACK_LIMITS = { label: 14, play: 240, name: 24, style: 60, line: 120, bonds: 24, url: 300, bytes: 32 * 1024 };
 
 // The colours a pack may set. The text colours stay the game's own, so the check below can tell
 // whether every text still reads on the pack's surfaces.
@@ -94,7 +95,9 @@ export function readPack(raw) {
     }
     let colours = null, dropped = null;
     try { colours = theme(raw.theme); } catch (e) { if (!(e instanceof Bad)) throw e; dropped = e.message; }
-    return { pack: { format: PACK_FORMAT, id, version: raw.version, name, people, bonds, backgrounds, theme: colours }, ...(dropped ? { dropped } : {}) };
+    const pack = { format: PACK_FORMAT, id, version: raw.version, name, people, bonds, backgrounds, theme: colours };
+    need(new TextEncoder().encode(JSON.stringify(pack)).length <= PACK_LIMITS.bytes, 'size');
+    return { pack, ...(dropped ? { dropped } : {}) };
   } catch (e) {
     if (e instanceof Bad) return { why: 'broken', at: e.message, id };
     throw e;
