@@ -249,7 +249,6 @@ export async function play(sdk, manifest, load) {
     if (next === p) return;
     newPage = null;
     const to = next.at;
-    if (next.seen > p.seen) resumed = null;
     p = next; ui.sel = null; ui.explodeAsk = false; showLine(null);
     const e = to === 'live' ? null : beatsOf(s0()).find((x) => x.seq === to), k = e?.action?.kind;
     if (e && ['explode', 'shot', 'claw'].includes(k)) juice(k); else if (e?.action?.meta?.why && ['exile', 'tie', 'sheriff', 'badge-lost'].includes(k)) juice('vote:reveal');
@@ -659,7 +658,7 @@ export async function play(sdk, manifest, load) {
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
     const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
     return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking: taking.on || checkSoon(), checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+      checking: taking.on || checkSoon(), checkedFor: checkAt ? (Date.now() - checkAt) / 1000 : 0, toVote: fast === 'vote' && s.phase === 'day' ? { left: s.step?.kind === 'speak' ? Math.max(0, s.step.order.length - s.step.at) : 0 } : null, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true)}, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.
@@ -874,7 +873,7 @@ export async function play(sdk, manifest, load) {
     sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
-    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; resumed = null; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
+    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { void check(); }, clear() { switched = 0; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
@@ -1031,14 +1030,17 @@ export async function play(sdk, manifest, load) {
     // over the match on screen those notes tell of what came after it, unless a call still runs.
     if (notEntered(s) && (!notes.night || (loaded && !game.turn.pending?.()))) { p = startPages(); roleUp = true; turnUx.refresh(); showModels(); mark(); return; }
     const r = resumePages(s, notes.pages);
-    p = { seen: r.seen, at: notes.pages && notes.pages.at === 'live' && unread(s, r) === 0 ? 'live' : r.at };
+    p = { seen: r.seen, at: r.at };
     const kept = notes.night;
     if (kept && kept.day === s.day) { p = { ...p, at: 'live' }; beginNight(kept); }
     else if (s.phase === 'night' && unread(s, p) === 0 && r.fresh) p = { ...p, at: 'live' };
-    const f = factsOf(s, p.seen), last = f.rows.at(-1);
-    if (last && !night) { const top = Object.entries(suspicion(f)).sort((a, b) => b[1].length - a[1].length)[0]; resumed = { day: last.day, seat: num(last.seat), top: top ? [num(top[0]), top[1]] : null }; }
+    const last = factsOf(s, p.seen).rows.at(-1);
+    resumed = last && !night ? { day: last.day, seat: num(last.seat) } : null;
+    if (started) sayWhere();
     turnUx.refresh(); showModels(); mark();
   }
+  // A few words that go away by themselves; the page behind them can be read and used at once.
+  function sayWhere() { if (resumed) toast(w('status.resume.title', { day: resumed.day, seat: w('common.seatNo', { n: resumed.seat }) })); resumed = null; }
   game.on('state:change', (e) => { if (e.reason === 'restore') resume({ loaded: started }); else mark(); });
   game.on('slots:change', () => { slotsSeen = null; checkRoom(); freed(); mark(); });
 
@@ -1054,7 +1056,7 @@ export async function play(sdk, manifest, load) {
   // A step left on its way is checked by the turn component, which then finishes that turn.
   started = true; soonTill = Date.now() + 1500;
   turnUx.refresh();
-  mark(); paintNow();
+  mark(); paintNow(); sayWhere();
 
   async function currentChat() {
     try { return (await sdk.archive.list()).items.find((x) => x.isCurrent)?.id ?? null; } catch { return null; }

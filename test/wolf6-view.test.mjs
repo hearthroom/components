@@ -32,10 +32,10 @@ test('every panel and the page before the deal draw in every language', () => {
       for (const rtab of ['t', 's', 'v', 'l', 'w']) { m.ui.rtab = rtab; sound(V.panelOf(m, { k: 'rec' }), `${lang} records ${rtab}`); }
       assert.ok(!V.panelOf(m, { k: 'saves' }).includes('<b>old</b>'), 'a save name is text, never markup');
       for (const status of ['ready', 'running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const out of [false, true])
-        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { why: 'the cause' }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
+        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { why: 'the cause' }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }]) for (const canRetry of [true, false]) {
           const b = statusOf({ turn: { status, charge: 'unknown', canRetry, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, failedStops: canRetry ? 0 : 3, error: { key: 'ai_bad_action', code: 'X-1' } }, seat: night ? 0 : 3, night, out, waited: 0, idle: 0, ...x }, m.w);
-          // Where the reader left off is public; anything else on the bar at night may not name a seat.
-          if (b && night && !x.resume) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
+          // The bar at night may not name a seat.
+          if (b && night) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
           if (b) sound(V.barOf(b, m, { beside: Boolean(cur.nx), open: true }), `${lang} bar ${status} ${JSON.stringify(x)}`);
         }
     });

@@ -89,8 +89,6 @@ export function statusOf(x, w) {
   // Skipping to the vote: the speeches still go out one by one, so say how many are left.
   if (x.toVote) return row({ info: true, own: true, title: w('status.tovote.title'), body: x.toVote.left ? w('status.tovote.body', { n: x.toVote.left }) : w('status.tovote.last'), main: ['ffoff', 'status.tovote.off'] });
   if (x.saveLow) return row({ info: true, own: true, title: w('status.savelow.title'), body: w('status.savelow.body'), main: ['saves', 'error.viewSaves'], side: ['roomok', 'status.savelow.later'] });
-  if (x.resume) return row({ info: true, own: true, title: w('status.resume.title', { day: x.resume.day, seat: w('common.seatNo', { n: x.resume.seat }) }),
-    body: x.resume.top ? w('status.resume.body', { seat: w('common.seatNo', { n: x.resume.top[0] }), n: x.resume.top[1].length }) : '', main: ['clear', 'common.gotIt'] });
   return null;
 }
 /** Whether the bar holds the match: its button takes the place of the page's Next. */
