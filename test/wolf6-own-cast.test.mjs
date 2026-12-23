@@ -199,7 +199,7 @@ test('the setup page tells what is picked, and how many will be drawn', () => {
   const ui = (setup, x = {}) => ({ packs: [A, B], pack: null, mix: true, setup: { players: 9, level: 'standard', prefer: 'random', advisor: true, ...setup }, ...x });
   const page = (setup, lang = 'zh-Hant') => draw(lobby.state, startPages(), { lang, ui: ui(setup) }).html;
   const five = NINE.slice(0, 5), ten = people.slice(0, 10).map((p) => p.id);
-  assert.match(page({ picks: five }), /已選 5／8 位/);
+  assert.match(page({ picks: five }), /同桌 5／8 位/);
   assert.match(page({ picks: ten }), /同桌已選 10 位，發牌時抽 8 位/);
   assert.match(page({ picks: five, mine: id(A, 7) }), new RegExp(`你是${A.people[7].name['zh-Hant']}`));
   assert.match(page({}), /data-k="\*" aria-pressed="true"/);
@@ -219,6 +219,8 @@ test('the list shows everyone once, marks who is picked, and says why a person c
   const mates = page(''), me = page('me');
   assert.match(cell(mates, id(A, 0)), /aria-pressed="true"/);
   assert.match(cell(mates, 'nurse'), /disabled/);
+  // The count leaves the player out, and says so by naming them.
+  assert.match(mates, /同桌 2／8 位，你：護理師/);
   assert.match(cell(mates, id(twin, 0)), new RegExp(`disabled.*和${A.people[0].name['zh-Hant']}同名`));
   assert.match(cell(me, 'nurse'), /aria-pressed="true"/);
   assert.match(cell(me, 'poet'), /aria-pressed="false"/);
