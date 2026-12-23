@@ -99,7 +99,11 @@ test('a DOM card with extra community components gets them in the lock and as bo
   assert.deepEqual(ids, ['community/ai-player-roster', 'community/game-barrier', 'community/virtual-input', 'official/game-core']);
   assert.ok(read(join(dir, 'rules.json')).rules[0].replace.includes('/*hr:engine*/"dom"/*/hr:engine*/'));
   assert.ok(!existsSync(join(dir, 'build.json')), 'build settings stay out of the card');
-  assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'), readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8'), 'card page intro copied');
+  // Push turns only assets/ paths into addresses, so a promo picture in the introduction moves there.
+  assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'),
+    readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8').replace('](promo/one.webp)', '](assets/promo/one.webp)'), 'card page intro copied');
+  assert.deepEqual(readFileSync(join(dir, 'assets/promo/one.webp')), readFileSync(join(root, 'test/fixtures/cards/extras/promo/one.webp')));
+  assert.equal(manifest.assets['promo/one.webp'].group, 'cover', 'listed, and never preloaded');
 });
 
 test('a card that names its app gets it as a file of its own, and a rule that says where it is', (t) => {
