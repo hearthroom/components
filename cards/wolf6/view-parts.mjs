@@ -131,7 +131,7 @@ export function parts(m) {
   const scene = (n, sub, cls = '', cap = '') => ({ cls, h: `<div class="art" style="background-image:${img(n)}"></div><div class="cap">${cap ? `<span class="cap2">${esc(cap)}</span>` : ''}<div class="num">${esc(no(n))}<small>${esc(name(n))}</small></div><div class="tags">${sub}</div></div>` });
   // Three dots that move while somebody is being waited for (not while the game is stopped).
   // They stay on the line of the last word.
-  const busy = (text) => { const at = text.includes(' ') ? text.lastIndexOf(' ') + 1 : text.length - 1; return `${esc(text.slice(0, at))}<span class="nb">${esc(text.slice(at))}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span>`; };
+  const busy = (line) => { const text = line.replace(/[。.]$/, ''), at = text.includes(' ') ? text.lastIndexOf(' ') + 1 : text.length - 1; return `${esc(text.slice(0, at))}<span class="nb">${esc(text.slice(at))}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span>`; };
   const place = (art, title, sub) => ({ cls: '', h: `<div class="art" style="background-image:${m.art(art)};background-position:${art.startsWith('bg') ? '78% 0' : '50% 30%'}"></div><div class="cap"><h1>${title}</h1><p>${esc(sub)}</p></div>` });
   const depart = (ns, text, alive) => `<div class="depart ${ns.length < 2 ? 'one' : ''}">${ns.map((n) => `<div class="${alive ? '' : 'gone'}"><i style="background-image:${img(n)}"></i><span>${esc(no(n))} ${esc(name(n))}<small>${esc(text)}</small></span></div>`).join('')}</div>`;
   // What one of a character pack's people says about what everyone has just seen. Not part of the match.

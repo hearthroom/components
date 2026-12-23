@@ -6,7 +6,7 @@ import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps
 import { wolfLocale } from './copy.mjs';
 import { asRead, factsOf, beatsOf, suspicion } from './facts.mjs';
 import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages, notEntered } from './pages.mjs';
-import { createNight, planNight, paceOf } from './night.mjs';
+import { absentMs, createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
@@ -59,7 +59,7 @@ export async function play(sdk, manifest, load) {
   const game = core.createGame(def, sdk, { assetManifest: manifest, seed: seed(), slots: { label: nameSave, max: MAX_SLOTS } });
 
   // ---- what is not game state
-  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, labels: {}, showMarks: true });
+  const blank = (runId) => ({ runId, marks: {}, memo: {}, lines: [], draft: '', guesses: [], peek: false, pages: null, night: null, queued: undefined, ran: undefined, labels: {}, showMarks: true, pace: [], pack: 0 });
   let notes = blank(null), p = startPages();
   const ui = { sel: null, open: new Set(), pin: 'seat', sheet: null, guess: [], setup: { players: 9, level: 'standard', prefer: 'random', advisor: true, ...store.get(SETUP_KEY) } };
   if (!BOARDS[ui.setup.players]) ui.setup.players = 9;
@@ -77,7 +77,7 @@ export async function play(sdk, manifest, load) {
   let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false, line = null;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
-  let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false, pace = [];
+  let muted = Boolean(store.get(MUTE_KEY)), explodeWaits = false, freedRetry = false, more = false;
   let clock = 0, clockAt = Date.now(); // stops while the player's stop holds
   const sound = blips();
   const juice = (key) => { if (!muted) sound.play(key); };
@@ -159,7 +159,7 @@ export async function play(sdk, manifest, load) {
       // Night steps carry no actor label: nothing on the page may say who acts in secret.
       const steps = seats.map((id) => ({ ...table.buildTurnStep(id, { step: stepFor(s0(), id) }), actorLabel: s0().phase === 'night' ? undefined : w('common.seatNo', { n: num(id) }) }));
       const r = await turnUx.execute(steps).catch((e) => { console.warn('AI seat turn did not run', e?.message || e); return null; });
-      if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) pace = [...pace, (Date.now() - at) / seats.length].slice(-30);
+      if (r && (a.kind === 'vote' || a.kind === 'run') && !held()) timed([{ n: seats.length, ms: Date.now() - at }]);
       return;
     }
     // Without AI contexts (a local preview) every seat plays its rule-book move.
@@ -176,14 +176,21 @@ export async function play(sdk, manifest, load) {
     try { await aiTurn(a); } finally { busy = false; mark(); }
   }
 
+  // Times the player has seen go by, which later nights are planned from.
+  const timed = (list) => { notes.pace = [...(notes.pace ?? []), ...list].slice(-30); saveNotes(); };
+
   // ---- the loop
   const inPlay = () => ['night', 'day', 'end'].includes(s0().phase);
   function beginNight(kept) {
     const s = s0(), order = nightSteps(s.n, s.level), role = s.secret.roles[me()];
     const step = !aliveIds(s).includes(me()) ? null : isWolf(role) ? 'wolves' : order.includes(role) ? role : null;
     const wolves = WOLF_TEAM.reduce((a, r) => a + (boardOf(s.n, s.level)[r] ?? 0), 0);
-    night = { day: kept?.day ?? s.day, own: kept ? kept.own : step, acked: false,
-      clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace: paceOf(pace), random: Math.random }), at: kept?.at ?? 0, own: kept ? kept.own : step, now: clock }) };
+    const seen = notes.pace ?? [], pace = paceOf(seen), { roles, potions } = s.secret;
+    // The parts nobody plays tonight, as the rules skip them: only how long dawn may wait depends on it.
+    const absent = order.filter((r) => r !== 'wolves' && r !== step && !aliveIds(s).some((id) => roles[id] === r && (r !== 'witch' || potions.save || potions.poison))).length;
+    const day = kept?.day ?? s.day, own = kept ? kept.own : step;
+    night = { day, own, acked: false, clock: createNight({ plan: kept?.plan ?? planNight({ order, wolves, pace, pack: notes.pack, own, random: Math.random }),
+      absent: kept ? kept.absent ?? 0 : absentMs(absent, pace, Math.random), at: kept?.at ?? 0, own, now: clock, follow: day === 1, resumed: Boolean(kept) }) };
     Object.assign(ui, { sel: null, potion: undefined, packSay: '', signal: null });
     if (!kept) juice('night:start');
     saveNotes(); mark();
@@ -211,7 +218,10 @@ export async function play(sdk, manifest, load) {
   }
   function endNight() {
     const s = s0();
+    const took = night.clock.took();
     night = null; fast = null;
+    notes.pack = took.find((x) => x.step === 'wolves')?.ms ?? notes.pack;
+    if (took.length) timed(took.filter((x) => x.step !== 'wolves').map((x) => ({ n: 1, ms: x.ms })));
     const dawn = beatsOf(s).find((e) => e.seq > p.seen && e.action?.kind === 'dawn');
     if (dawn) juice(dawn.action.meta.out.length ? 'dawn:death' : 'dawn:safe');
     void game.save.checkpoint().catch(() => {});
@@ -303,7 +313,7 @@ export async function play(sdk, manifest, load) {
     const pack = packNow();
     if (!act('deal', { players, level, prefer, lang, ...(pack ? { pack } : {}) })) return;
     juice('card:flip');
-    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; pace = []; resumed = null;
+    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; resumed = null;
     notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = ''; ta.blur();
     Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
