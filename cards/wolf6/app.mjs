@@ -10,6 +10,7 @@ import { createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
+import { createTaking, sinceSent } from './taking.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, THEME_KEYS } from './packs.mjs';
@@ -72,7 +73,7 @@ export async function play(sdk, manifest, load) {
   const lost = new Set(); // backgrounds of a pack that did not load: the page shows its own instead
   let layout = { side: false, desk: false, big: false, strip: true };
   let booted = false, busy = false, gen = 0, dirty = true, roleUp = false, night = null, paused = false, fast = null;
-  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, checking = false, checked = false, switched = 0, moving = 0, resumed = null, reconnect = false;
+  let watch = { key: '', since: 0 }, idleSince = 0, refusal = null, switched = 0, moving = 0, resumed = null, reconnect = false;
   let switchedModel = false, picking = false, modelsBusy = false, advice = null, shownModels = {}, savesBusy = false, savesNote = '', updated = false, unlinked = false, line = null;
   let newPage = null, lastLive = null; // what came while the player was typing (see follow), and the page it waits behind
   let room = { low: false, asked: false }; // the store may not hold this match to its end
@@ -122,7 +123,8 @@ export async function play(sdk, manifest, load) {
   void roster.syncFromHost().then(() => { showModels(); mark(); }).catch(() => {});
 
   // ---- AI turns
-  const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: () => mark(), onSwitchModel: async () => { switchedModel = await pickSeatModel(); },
+  const taking = createTaking();
+  const turnUx = createTurnUx({ game, sdk, locale: lang, barrier: true, dismissible: false, onStatusChange: (state) => { taking.see(state.status); mark(); }, onSwitchModel: async () => { switchedModel = await pickSeatModel(); },
     seatModel: (state) => { const step = state?.error?.step; const x = rosterSeat(stepInfo(step)?.ctx); return x?.modelId ? fullName(x) : x?.modelName ? `${x.modelName} (follows the chat model)` : ''; } });
   sdk.on('dispose', () => turnUx.dispose());
   const live = () => game.capabilities.contexts && game.capabilities.saves;
@@ -266,10 +268,9 @@ export async function play(sdk, manifest, load) {
     }
     if (explodeWaits && !inFlight()) { explodeWaits = false; if (canExplode()) act('explode', {}); }
     const key = a && a.seat !== me() ? `${s.table.nextSeq}|${a.seat}|${a.kind}` : '';
-    if (key !== watch.key) watch = { key, since: clock };
+    watch = sinceSent(watch, key, clock, inFlight());
     if (!inPlay() || roleUp || !ready() || inFlight() || blocked()) idleSince = clock; else if (clock - idleSince > 60000) mark();
     if ((game.locked ?? null) !== (ui.locked ?? null)) { ui.locked = game.locked ?? null; mark(); }
-    if (checked && !held()) checked = false;
     if (switched && now - switched > 8000) { switched = 0; mark(); }
     void drive();
     if (dirty) paint(); else paintClock();
@@ -458,13 +459,13 @@ export async function play(sdk, manifest, load) {
   // after one. The turn goes on once the component is done with it, not from inside its call.
   async function switchModel() {
     const wasHeld = held() || paused, ctx = failedCtx() ?? s0().ctx[current(s0())?.seat], my = gen;
-    const from = rosterSeat(ctx)?.modelId ?? null, before = lineSeats(), down = held() && game.turn.retryable?.()?.reason === 'service_unavailable';
+    const from = rosterSeat(ctx)?.modelId ?? null, before = lineSeats(), down = turnUx.getState().error?.key === 'line_down';
     const secret = dark() || current(s0())?.kind === 'choose';
     switchedModel = false;
     await turnUx.switchModel();
     if (!switchedModel || !wasHeld || my !== gen) return;
-    const to = rosterSeat(ctx)?.modelId ?? null, others = down ? sameLine(before, ctx, from, to) : null;
-    if (others) { line = { ctx, to, name: to ? fullName(rosterSeat(ctx)) : '', others, secret, held: secret ? [] : heldLabels(before, ctx) }; mark(); return; }
+    const to = rosterSeat(ctx)?.modelId ?? null, others = sameLine(before, ctx, from, to);
+    if (others) { line = { ctx, to, name: to ? fullName(rosterSeat(ctx)) : '', down, others, secret, held: secret ? [] : heldLabels(before, ctx) }; mark(); return; }
     await goOn(ctx);
   }
   async function goOn(ctx) {
@@ -511,10 +512,10 @@ export async function play(sdk, manifest, load) {
     mark();
   }
   async function check() {
-    if (checking) return;
-    checking = true; more = false; mark();
+    if (inFlight()) return;
+    more = false; taking.press();
     try { await (turnUx.getState().status === 'needs_reconcile' ? turnUx.reconcile() : turnUx.recheck()); } catch (e) { console.warn('The check did not finish', e?.message || e); }
-    checking = false; checked = held(); mark();
+    taking.pressed(turnUx.getState().status); mark();
   }
 
   // ---- saves
@@ -637,9 +638,9 @@ export async function play(sdk, manifest, load) {
     const ctx = held() ? failedCtx() : null, seat = ctx ? seatOfCtx(ctx) : a && a.seat !== me() ? a.seat : null;
     // An AI's choice (a shot, the badge) is waited for without saying whose it is.
     const secret = a?.kind === 'choose' && a.seat !== me(), hidden = m.night || dark() || secret;
-    const why = WHY.includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
-    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: busy && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
-      checking, checked, reconnect, line: line && { model: line.name }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
+    const why = [...WHY, 'line_down'].includes(st.error?.key) ? TURN_TEXT[turnLocale(lang)][`e_${st.error.key}`] : '';
+    return statusOf({ turn: st, why, seat: seat && !hidden ? num(seat) : 0, night: m.night || dark(), secret, speech: a?.kind === 'speak', paused, waited: inFlight() && ready() ? waitedFor() : 0, idle: (clock - idleSince) / 1000, saveFull: saveFull(), saveLow: roomLow(), out: m.iAmOut,
+      checking: taking.on || reconnect, checked: taking.checked, line: line && { model: line.name, down: line.down }, switched: Boolean(switched) && (ui.switchedSeat || true), resume: resumed }, w);
   }
   const REGIONS = {};
   // Fill a region only when it reads differently, and keep the focus on the same control.

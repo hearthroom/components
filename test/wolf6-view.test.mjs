@@ -102,11 +102,12 @@ test('a failed step names its seat only when that gives nothing away', () => {
   const shot = statusOf({ turn, seat: 0, secret: true }, w);
   assert.ok(!/號|你/.test(shot.title + shot.more), shot.title);
   // Said beside a Retry button, so it may not speak of the other button.
-  assert.match(statusOf({ turn, seat: 3 }, w).body, /可能已扣積分，重試/);
+  assert.match(statusOf({ turn, seat: 3 }, w).body, /「重試」/);
+  assert.match(statusOf({ turn, seat: 3 }, w).more, /可能已扣積分/);
 });
 
 test('the bar says nothing was charged only when that is certain', () => {
-  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]), said = (turn, x = {}) => statusOf({ turn: { canRetry: true, error: { code: 'X' }, ...turn }, seat: 3, ...x }, w).body;
+  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]), said = (turn, x = {}) => statusOf({ turn: { canRetry: true, error: { code: 'X' }, ...turn }, seat: 3, ...x }, w).more;
   for (const night of [false, true]) {
     assert.match(said({ status: 'insufficient' }, { night }), /沒有扣積分/);
     assert.match(said({ status: 'insufficient', charge: 'some' }, { night }), /已扣積分/);
