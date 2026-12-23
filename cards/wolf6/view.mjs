@@ -131,7 +131,7 @@ const V = {
 <div class="fld"><b>${h('setup.roles')}<span class="sub gt">${h('role.guideTip')}</span></b>${P.roleCards(board)}<p class="sub">${h(players >= 9 ? 'setup.ruleSheriff' : 'setup.ruleNoSheriff')}</p></div>
 <div class="two"><div class="fld"><b>${h('setup.preferRole')}</b><div class="row">${roles.map((r) => `<button class="btn ${prefer === r ? 'on' : r === 'random' ? '' : 'rw rc-' + r}" data-a="prefer" data-k="${r}" aria-pressed="${prefer === r}">${r === 'random' ? h('setup.random') : esc(P.roleName(r))}</button>`).join('')}</div></div>
 <div class="fld"><b>${h('setup.ai')}</b><button class="btn sb" data-a="models">${h(m.ui.ownModels ? 'setup.modelPerSeat' : 'setup.modelFollowAll')} <span>${h('setup.perSeat')}</span></button><button class="btn sb" data-a="advisor0" aria-pressed="${advisor}">${h('setup.advisorToggle')} <span>${h(advisor ? 'common.on' : 'common.off')}</span></button><p class="sub">${h('setup.advisorNote')}</p></div></div></div>`,
-      act: btn('saves', w('setup.loadSave')) + btn('deal', w('setup.deal'), { cls: 'go' }) };
+      act: btn('saves', w('setup.loadSave')) + btn('deal', w(m.ui.starting ? 'setup.saving' : 'setup.deal'), { cls: 'go', on: !m.ui.starting }) };
   },
   role(m, P) {
     const { h, no } = P, w = m.w, r = m.role, { good, bad } = winsOf(w, m.n, m.level);

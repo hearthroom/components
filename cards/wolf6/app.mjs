@@ -305,7 +305,8 @@ export async function play(sdk, manifest, load) {
     return r.ok;
   }
   function deal() {
-    if (game.locked || inFlight()) return;
+    // While the match before is still being written, a deal would be undone by newGame()'s end.
+    if (game.locked || inFlight() || starting) return;
     if (unlinked) { toast(w('setup.unlinked')); return; }
     // Every slot taken (older versions' saves count too): deleting one comes first.
     const rows = slotRows(), usage = slotUsage(), own = rows.find((x) => x.current);
@@ -638,7 +639,7 @@ export async function play(sdk, manifest, load) {
     if (ui.sheet?.k === 'saves' || ui.sheet?.k === 'menu' || !slotsSeen) slotsSeen = { ...slotUsage(), rows: ui.sheet?.k === 'saves' ? slotRows().sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || (b.savedAt ?? 0) - (a.savedAt ?? 0)) : [] };
     const view = { ...ui, ran: notes.ran, waited: waitedFor(), muted, full: fullBtn() ? isFull() : null, stopping: Boolean(st.stopping), stopped: paused && !st.stopping, fast: Boolean(fast), advice,
       advisorOn: playing && ui.setup.advisor && live(), canAdvise: live() && playing && !inFlight(), canExplode: Boolean(role) && isWolf(role) && canExplode(), updated, unlinked,
-      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, packs, pack: packNow(), badPacks: packNotes, lost,
+      ownModels: Object.keys(shownModels).length > 0, modelsBusy, savesBusy, savesNote, slots: { ...slotsSeen, unsaved: saveFull(), low: roomLow() }, canSaveCopy: playing && Boolean(game.slots), canSkip: false, starting, packs, pack: packNow(), badPacks: packNotes, lost,
       modelName: (n) => shownModels[s.ctx?.[seatId(n)]]?.full || w('models.followChat'),
       lobbyModel: (n) => { const x = rosterSeat(AI_CONTEXTS[n - 1]); return x?.modelId ? fullName(x) : ''; } };
     const m = modelOf({ s, p, notes, ui: view, lang, art, artUrl, layout, night: night?.clock.view() ?? null, role: roleUp, held: night?.done || night?.hold ? { page: { v: 'night', night: { ...night.clock.view(), step: null, mine: false, slow: false, wait: night.done ? 'over' : 'turn' } }, seat: 0, mine: !night.done } : newPage });
@@ -945,10 +946,10 @@ export async function play(sdk, manifest, load) {
   // changes in between never meets half of one.
   async function newGame() {
     if (starting || inFlight()) return false;
-    starting = true;
+    starting = true; mark();
     try { if (game.slots) await game.slots.startNew({ seed: seed() }); else if (game.save.startNew(seed()) === false) return false; }
     catch (e) { console.warn('A new game did not start', e?.code || e?.message || e); return false; }
-    finally { starting = false; }
+    finally { starting = false; mark(); }
     line = null; moving = 0; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
     return true;
   }

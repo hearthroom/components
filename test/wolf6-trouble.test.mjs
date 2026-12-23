@@ -87,3 +87,9 @@ test('a check that lasts offers a way out, and skipping to the vote says how man
   assert.equal(skip(4).body, 'status.tovote.body:4'); assert.equal(skip(0).body, 'status.tovote.last'); assert.equal(skip(4).main[0], 'ffoff');
   assert.equal(statusOf({ turn: { status: 'failed_uncharged', canRetry: true }, seat: 3, speech: true, toVote: { left: 4 } }, w).main[0], 'retry', 'trouble comes first');
 });
+
+test('no deal while the match before is still being written', () => {
+  const src = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8'), body = src.slice(src.indexOf('  function deal() {'), src.indexOf('  function confirmPick('));
+  assert.match(body, /if \(.*\bstarting\) return;/);
+  for (const lang of Object.keys(TEXT)) assert.notEqual(TEXT[lang]['setup.saving'], TEXT[lang]['setup.deal']);
+});
