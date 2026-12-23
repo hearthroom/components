@@ -64,10 +64,28 @@ background that does not load, and the page keeps the game's own of both. The pa
   never speaks. Lines are not in the record of the match and are never sent to an AI seat.
 - No portrait: the person's colour with the first letter of the name. No background: the game's own.
 
+## A cast the player picks
+
+While a pack is on, "Pick your own" lets the player choose people from every pack that is on and from
+the game's own twelve, and who the player is (`own-cast.mjs`).
+
+- The page draws who sits down and sends only them to the deal, which checks every person again
+  (`readMix()` in `packs.mjs`). Seats left over go to people of the works picked from; when more are
+  picked than there are seats, the deal draws from them.
+- Nobody sits twice, and neither do two people under one nickname (`label`, whatever its case): the
+  AI seats tell people apart by it alone. Give the people of a new pack nicknames no other pack uses.
+- The table wears the game's own colours and backgrounds.
+- The seats and roles are drawn as for any other cast. That the player chose who they are is not
+  written anywhere an AI seat reads.
+- The people of a pack that is off are skipped, not forgotten: they are back when the pack is.
+- The size limit of one pack holds for a picked table too. When the people picked are larger, the
+  lines between two of them are left out first, then the longest fixed lines. The voices never are.
+
 ## What a match keeps
 
 The deal copies the pack's name, version, look and the people dealt in into the match
-(`state.pack`). A match goes on with the same people after the DLC is turned off, updated or taken
+(`state.pack`). For a picked cast that is the people from packs, under the pack's id and their own key
+(`star_rail:kafka`); the game's own people keep their plain key. A match goes on with the same people after the DLC is turned off, updated or taken
 down; the next deal reads what is on then. So **a picture that was ever published must stay in the
 library under the same name**: old matches still point at it. Give a changed picture a new name.
 
