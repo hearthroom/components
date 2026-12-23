@@ -62,6 +62,8 @@ export function modelOf({ s, p, notes, ui = {}, lang, art: cardArt, artUrl = () 
   const voted = s.step?.kind === 'vote' && s.voted.includes(s.human);
   const queued = voted ? (s.secret.votes[s.human].target ? s.seats.indexOf(s.secret.votes[s.human].target) + 1 : 0)
     : notes.queued && notes.queued.open === s.step?.open ? notes.queued.n : undefined;
+  // The seat everyone waits for in a round of votes or choices, unless it is the player's own.
+  const waitedFor = () => { const a = current(s); return a && a.seat !== s.human ? num(a.seat) : 0; };
   let page = held?.page ?? pageOf(s, p, { night, role });
   if (page.v === 'vote' && queued !== undefined) page = { ...page, v: 'voting' };
   const over = page.v === 'end';
@@ -113,8 +115,12 @@ export function modelOf({ s, p, notes, ui = {}, lang, art: cardArt, artUrl = () 
   if (page.v === 'cands') m.speakers = s.step?.kind === 'speak' && s.step.why === 'campaign' ? s.step.order.map(num) : page.e.action.meta.cands;
   if (page.v === 'wait') m.next = num(page.seat);
   m.queued = queued;
-  if (page.v === 'vote' || page.v === 'voting') m.count = { done: s.step.at + (queued !== undefined && s.step.order.includes(s.human) && !s.voted.includes(s.human) ? 1 : 0), total: s.step.order.length, cands: page.cands.map(num), voters: s.step.order.map(num) };
-  if (page.v === 'askwait' || page.v === 'ask') m.count = { done: s.step?.at ?? n, total: s.step?.order?.length ?? n };
+  if (page.v === 'vote' || page.v === 'voting') {
+    // The votes in, and the player's own where it is chosen ahead of their turn.
+    const voters = s.step.order.map(num), did = voters.filter((k, i) => i < s.step.at || (k === me && queued !== undefined));
+    m.count = { done: did.length, did, total: voters.length, cands: page.cands.map(num), voters, now: waitedFor() };
+  }
+  if (page.v === 'askwait' || page.v === 'ask') m.count = { done: s.step?.at ?? n, total: s.step?.order?.length ?? n, now: waitedFor() };
   if (page.v === 'night') m.tonight = tonightOf(m, s, page.night);
   if (page.v === 'order') m.order = directions(m);
   if (over) m.end = endOf(m, s);
