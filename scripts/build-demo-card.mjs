@@ -16,8 +16,9 @@
 // each is locked and its dist/index.mjs becomes a boot key named after it (virtual-input).
 // A launch rule holds 512 KB. A card whose program is larger names its main module there
 // ({ "app": "app.mjs" }): it is bundled into assets/app/ under the boot key `app`, and the rule,
-// which then must not import it, loads it by URL. The library names a file by its hash, so the
-// rule of one version can never load the program of another.
+// which then must not import it, loads it by URL. A push writes over the library file of the
+// same name, so the file is named by its hash: the rule of one version can never load the program
+// of another, also when two cards share a folder.
 // The file has a public URL, and it is not minified: anyone can read the program without opening
 // the card. Leave `app` out of a card whose author wants to keep the program back.
 // Every published version needs its own file for as long as it can be played: do not delete an
@@ -251,8 +252,9 @@ if (APP) {
   // Push rewrites asset paths in the rules only.
   if (/["'`(]assets\//.test(text)) throw new Error(`${APP} names a file under assets/ itself; read it from the manifest the rule hands over`);
   await mkdir(path.join(out, 'assets/app'), { recursive: true });
-  await writeFile(path.join(out, 'assets/app/app.mjs'), text);
-  await add('app', 'assets/app/app.mjs', 'boot', 'script');
+  const file = `assets/app/app-${sha256(Buffer.from(text)).slice(0, 12)}.mjs`;
+  await writeFile(path.join(out, file), text);
+  await add('app', file, 'boot', 'script');
 }
 await mkdir(path.join(out, 'assets/art'), { recursive: true });
 for (const [key, file] of Object.entries(ART)) {
@@ -305,7 +307,7 @@ for (const [name, value] of [['manifest', bootManifest], ['engine', opts.engine]
   launch = launch.replace(token, () => `/*hr:${name}*/${JSON.stringify(value)}/*/hr:${name}*/`);
 }
 if (APP) launch = `// This rule only starts the game. The whole program, not minified, is the file
-// assets/app/app.mjs
+// assets/${assets.app.path}
 // ${assets.app.bytes} bytes, sha256 ${assets.app.sha256}
 ${launch}`;
 if (launch.includes('</script')) throw new Error('launch.mjs must not contain a closing script tag');
