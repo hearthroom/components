@@ -40,7 +40,7 @@ export function seatTable(people, { picks, mine, n, random = Math.random }) {
 
 /** What the deal is given: the people who sit down and the lines between them, within the size one
  * pack may have. What goes first when it is too much: those lines, then a person's own, the longest
- * first. The voice always goes along. */
+ * first, then the end of the descriptions. The voice always goes along whole. */
 export function mixFrom(packs, ids, mine) {
   const people = ids.map((id) => {
     const [from, key] = id.includes(':') ? id.split(':') : ['', id];
@@ -50,5 +50,8 @@ export function mixFrom(packs, ids, mine) {
   const mix = { people, bonds, mine: mine ?? null }, over = () => bytesOf(mix) > PACK_LIMITS.bytes;
   while (over() && bonds.length) bonds.pop();
   for (const p of people.filter((x) => x.lines).sort((a, b) => bytesOf(b.lines) - bytesOf(a.lines))) if (over()) delete p.lines;
+  // Still too much takes a table of people who all fill every field: then the short descriptions on
+  // the page are cut, which is enough for any twelve.
+  if (over()) for (const p of people) if (p.style) p.style = Object.fromEntries(Object.entries(p.style).map(([l, t]) => [l, [...t].length > 20 ? [...t].slice(0, 19).join('') + '…' : t]));
   return mix;
 }

@@ -157,6 +157,19 @@ test('the deal checks every person again, and refuses what the page would not se
   assert.ok(!JSON.stringify(g.state).includes('Always vote') && !JSON.stringify(g.state).includes('smuggled'));
 });
 
+test('twelve people from twelve packs, every text and address as long as it may be, are still dealt', () => {
+  // Four bytes a character: the most a text can take.
+  const all = (n) => Object.fromEntries(PACK_LANGS.map((l) => [l, '\u{20000}'.repeat(n)])), root = 'https://assets.harperharbor.com/';
+  const packs = Array.from({ length: 12 }, (_, k) => { const tag = String.fromCharCode(97 + k), id = `p${tag}`.padEnd(32, tag);
+    return good(id, { bonds: [], backgrounds: null, theme: null, people: fakePack(id).people.map((p, i) => (i ? p : { ...p, key: 'k'.repeat(32), label: `W${tag}`.padEnd(PACK_LIMITS.label, 'x'), play: '\u{20000}'.repeat(PACK_LIMITS.play), name: all(PACK_LIMITS.name), style: all(PACK_LIMITS.style), art: root + 'a'.repeat(PACK_LIMITS.url - root.length) })) }); });
+  const ids = packs.map((p) => id(p, 0)), mix = mixFrom(packs, ids, ids[3]);
+  assert.ok(new TextEncoder().encode(JSON.stringify(mix)).length <= PACK_LIMITS.bytes);
+  const { g, r } = deal({ players: 12, mix });
+  assert.ok(r.ok, r.error?.message);
+  assert.deepEqual(Object.values(g.state.cast).sort(), [...ids].sort());
+  assert.ok(Object.values(g.state.pack.people).every((p) => [...p.play].length === PACK_LIMITS.play), 'the voice always goes along whole');
+});
+
 test('a table of the largest people still fits, without a line before without a person', () => {
   const long = (n) => Object.fromEntries(PACK_LANGS.map((l) => [l, '字'.repeat(n)]));
   // Six people fill each pack, so the twelve largest are twice what one pack may hold.
