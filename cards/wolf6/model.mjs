@@ -115,7 +115,11 @@ export function modelOf({ s, p, notes, ui = {}, lang, art: cardArt, artUrl = () 
   if (page.v === 'cands') m.speakers = s.step?.kind === 'speak' && s.step.why === 'campaign' ? s.step.order.map(num) : page.e.action.meta.cands;
   if (page.v === 'wait') m.next = num(page.seat);
   m.queued = queued;
-  if (page.v === 'vote' || page.v === 'voting') m.count = { done: s.step.at + (queued !== undefined && s.step.order.includes(s.human) && !s.voted.includes(s.human) ? 1 : 0), total: s.step.order.length, cands: page.cands.map(num), voters: s.step.order.map(num), now: waitedFor() };
+  if (page.v === 'vote' || page.v === 'voting') {
+    // The votes in, and the player's own where it is chosen ahead of their turn.
+    const voters = s.step.order.map(num), did = voters.filter((k, i) => i < s.step.at || (k === me && queued !== undefined));
+    m.count = { done: did.length, did, total: voters.length, cands: page.cands.map(num), voters, now: waitedFor() };
+  }
   if (page.v === 'askwait' || page.v === 'ask') m.count = { done: s.step?.at ?? n, total: s.step?.order?.length ?? n, now: waitedFor() };
   if (page.v === 'night') m.tonight = tonightOf(m, s, page.night);
   if (page.v === 'order') m.order = directions(m);

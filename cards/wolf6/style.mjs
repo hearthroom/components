@@ -231,6 +231,7 @@ export default `
 .hr-card-wolf .hero.card::before{content:"";display:block;z-index:0;inset:0 auto 0 42%;aspect-ratio:464/150;background:var(--b) 0 43.3%/auto 400% no-repeat;-webkit-mask:linear-gradient(90deg,#0000 17%,#000 27%,#000 48%,#0000 82%);mask:linear-gradient(90deg,#0000 17%,#000 27%,#000 48%,#0000 82%)}
 .hr-card-wolf .wrap{padding:14px 16px 20px;max-width:46em;margin:0 auto;display:grid;gap:14px}
 .hr-card-wolf .wrap>*{min-width:0}
+.hr-card-wolf .nb{white-space:nowrap}
 .hr-card-wolf .dots{display:inline-flex;gap:.18em;margin-left:.3em;vertical-align:.12em}
 .hr-card-wolf .dots i{width:.24em;height:.24em;border-radius:50%;background:currentColor}
 .hr-card-wolf.halted .dots{display:none}

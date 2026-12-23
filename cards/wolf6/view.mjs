@@ -135,7 +135,7 @@ const V = {
     const { h } = P, w = m.w;
     const said = m.day > 1 ? m.rows.filter((r) => r.d === m.day - 1 && r.x && r.s !== m.me).slice(-3) : [];
     const x = m.page.night, now = nightNow(m), text = w(x.wait === 'over' ? 'night.overSub' : x.slow ? 'night.slow' : 'night.noResultsYet');
-    const title = h(now.title) + (['over', 'turn'].includes(x.wait) ? '' : P.dots), art = x.step ? 'role-' + (x.step === 'wolves' ? 'wolf' : x.step) : 'bg-night';
+    const title = ['over', 'turn'].includes(x.wait) ? h(now.title) : P.busy(w(now.title)), art = x.step ? 'role-' + (x.step === 'wolves' ? 'wolf' : x.step) : 'bg-night';
     // The board's own order: which part is playing is told by the page's clock alone.
     const order = x.order ? `<ol class="nord" aria-label="${h('night.order')}">${x.order.map((r, i) => `<li class="rc-${r === 'wolves' ? 'wolf' : r}${i < x.at ? ' did' : i > x.at ? '' : x.step ? ' on' : ' nxt'}"${i === x.at && x.step ? ' aria-current="step"' : ''}><b class="rw">${esc(P.roleName(r === 'wolves' ? 'wolf' : r))}</b></li>`).join('')}</ol>` : '';
     return { now: w(now.title), sc: P.place(art, title, text), nx: 'night',
@@ -156,7 +156,7 @@ const V = {
   askwait(m, P) {
     const { h } = P, w = m.w, { done, total } = m.count, mine = m.ui.ran;
     const chose = mine === undefined ? '' : `<p>${h(m.page.why === 'withdraw' ? (mine ? 'sheriff.stay' : 'sheriff.withdraw') : mine ? 'sheriff.youRun' : 'sheriff.youPass')}</p>`;
-    const who = m.count.now ? `<p>${h(m.page.why === 'withdraw' ? 'sheriff.thinkingStay' : 'sheriff.thinking', { seat: P.no(m.count.now) })}${P.dots}</p>` : '';
+    const who = m.count.now ? `<p>${P.busy(w(m.page.why === 'withdraw' ? 'sheriff.thinkingStay' : 'sheriff.thinking', { seat: P.no(m.count.now) }))}</p>` : '';
     return { nx: 'wait', live: 1, sc: P.place('bg-day', h('sheriff.waitTitle'), w('sheriff.noEarlyReveal')),
       h: P.hero('bg-day', h('sheriff.decidedCount', { done, total }), chose) + `<div class="wrap">${who}<div class="pips" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div><p class="sub">${h('sheriff.revealTogether')}</p><div><h2>${h('sheriff.watchForTitle')}</h2>${P.bullets(['sheriff.watchFor.first', 'sheriff.watchFor.noReason'])}</div><div><h2>${h('setup.roles')}</h2>${P.roleCards(boardList(m.n, m.level))}</div></div>` };
   },
@@ -193,10 +193,10 @@ const V = {
   },
   read(m, P) { return { nx: 'read', ...speechPage(m, P, m.row, { next: m.talk.next, chain: chainOf(m, P, m.row) }) }; },
   wait(m, P) {
-    const { h, no } = P, w = m.w, n = m.next, clock = '<span class="tag" id="wf-wt"></span>', busy = `<span class="tag">${h(m.page.why === 'last' ? 'wait.lastWords' : 'wait.thinking')}${P.dots}</span>`;
+    const { h, no } = P, w = m.w, n = m.next, clock = '<span class="tag" id="wf-wt"></span>', busy = `<span class="tag">${P.busy(w(m.page.why === 'last' ? 'wait.lastWords' : 'wait.thinking'))}</span>`;
     // Whose choice it is would tell a role, so the page says only that it goes on.
     const late = w((m.ui.waited ?? 0) >= SLOW_S ? 'wait.slow' : 'wait.stepSub');
-    if (!n) return { nx: 'wait', live: 1, sc: P.place('bg-day', h('wait.step') + P.dots, late), h: P.hero('bg-day', h('wait.step') + P.dots, `<p>${esc(late)}</p>`) + `<div class="wrap"><div><h2>${h('wait.soFar')}</h2>${P.tally()}</div></div>` };
+    if (!n) return { nx: 'wait', live: 1, sc: P.place('bg-day', P.busy(w('wait.step')), late), h: P.hero('bg-day', P.busy(w('wait.step')), `<p>${esc(late)}</p>`) + `<div class="wrap"><div><h2>${h('wait.soFar')}</h2>${P.tally()}</div></div>` };
     const about = P.about(n, m.day), last = m.rows.filter((r) => r.s === n && r.x).at(-1);
     const vote = m.votes.find((v) => v.ph === 'sheriff')?.ballots.find(([a]) => a === n)?.[1];
     return { nx: 'wait', sc: P.scene(n, busy), h: P.band(n, 0, busy + clock)
@@ -221,7 +221,7 @@ const V = {
     const { h, no } = P, w = m.w, c = m.count, mine = m.queued;
     const line = m.iAmOut ? w('vote.youOutNoVote') : !m.page.mayVote ? w(c.cands.includes(m.me) ? 'vote.youTiedNoVote' : 'vote.revealAll') : mine ? w('vote.youVoted', { seat: no(mine) }) : w('vote.youAbstained');
     return { nx: 'wait', live: 1, sc: P.place('bg-day', h('vote.progress', { done: c.done, total: c.total }), w('vote.revealAll')), h: P.hero('bg-day', h('vote.progress', { done: c.done, total: c.total }), `<p>${esc(line)}</p>`)
-      + `<div class="wrap">${c.now ? `<p>${h('vote.thinking', { seat: no(c.now) })}${P.dots}</p>` : ''}<div><p class="sub">${h('vote.doneList')}</p>${P.faces(c.voters.slice(0, c.done))}</div>${skipped(m, P)}<div><h2>${h('vote.beforeVote')}</h2>${P.tally()}</div></div>` };
+      + `<div class="wrap">${c.now ? `<p>${P.busy(w('vote.thinking', { seat: no(c.now) }))}</p>` : ''}<div><p class="sub">${h('vote.doneList')}</p>${P.faces(c.did)}</div>${skipped(m, P)}<div><h2>${h('vote.beforeVote')}</h2>${P.tally()}</div></div>` };
   },
   result(m, P) {
     const { h, no, name } = P, w = m.w, e = m.page.e, k = e.action.kind, why = e.action.meta.why;
@@ -337,7 +337,7 @@ export function nextOf(m, cur, bar, { small = false } = {}) {
     case 'read': return !t.next ? (t.ready ? go(w('next.go')) : hold(sp(w('next.waitingAll')) + sm(waited(m)))) : t.next === m.me ? go(w('next.yourTurn')) : t.ready ? go(w('next.speaks', { seat: no(t.next) })) : { a: 'next', cls: 'wait', h: sp(w('next.waiting', { seat: no(t.next) })) + sm(waited(m)) };
     case 'mine': return hold(sp(w('next.yourTurn')) + sm(w('next.mineSub')));
     case 'wait': return hold(sp(m.next ? w('next.waiting', { seat: no(m.next) }) : w('next.waitingAll')) + sm(waited(m)));
-    case 'night': return m.iAmOut && !m.ui.fast ? { a: 'ff', cls: '', h: sp(w('night.skipToDawn')) } : hold(sp(w('night.label')) + sm(w(nightNow(m).short)));
+    case 'night': return m.iAmOut && !m.ui.fast ? { a: 'ff', cls: '', h: sp(w('night.skipToDawn')) } : hold(m.page.night?.step ? sp(w('role.name.' + (m.page.night.step === 'wolves' ? 'wolf' : m.page.night.step))) + sm(w('night.acting')) : sp(w('night.label')) + sm(w(nightNow(m).short)));
     case 'ok': return go(w('next.go'), cur.ack ? 'ack' : 'next');
     default: return hold(sm(w('next.chooseAbove')));
   }
@@ -465,7 +465,7 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
   adv(m, P) {
     const { h, no } = P, w = m.w, a = m.ui.advice, top = m.press.filter(([n]) => n !== m.me).slice(0, 2);
     const own = `<p style="line-height:1.7">${top[0] ? h('advisor.mostSuspected', { n: top[0][1].length, seat: no(top[0][0]) }) : h('advisor.noSuspects')}</p>${top.length ? `<div class="ent">${top.map(([n, by]) => `<div class="row nw" style="padding:5px 0">${P.face(n)}<p><b>${esc(no(n))}</b>　${h('advisor.namedBy', { list: P.list(by) })}</p></div>`).join('')}</div>` : ''}`;
-    const said = a?.out ? `<p style="line-height:1.7">${P.tint(a.out.read)}</p>${a.out.suspects.length ? `<div class="ent">${a.out.suspects.map((x) => { const n = m.num(x.seat); return `<div class="row nw" style="padding:5px 0">${P.face(n)}<p><b>${esc(no(n))}</b>　${P.tint(x.why)}</p></div>`; }).join('')}</div>` : ''}<p style="padding:10px 0"><b>${h('advisor.tip')}</b>　${P.tint(a.out.tip)}</p>` : a?.busy ? `<p>${h('advisor.busy')}${P.dots}</p>${a.slow ? `<p class="sub">${h('wait.slow')}</p>` : ''}` : a?.failed ? `<p>${h('advisor.failed')}</p>` : '';
+    const said = a?.out ? `<p style="line-height:1.7">${P.tint(a.out.read)}</p>${a.out.suspects.length ? `<div class="ent">${a.out.suspects.map((x) => { const n = m.num(x.seat); return `<div class="row nw" style="padding:5px 0">${P.face(n)}<p><b>${esc(no(n))}</b>　${P.tint(x.why)}</p></div>`; }).join('')}</div>` : ''}<p style="padding:10px 0"><b>${h('advisor.tip')}</b>　${P.tint(a.out.tip)}</p>` : a?.busy ? `<p>${P.busy(w('advisor.busy'))}</p>${a.slow ? `<p class="sub">${h('wait.slow')}</p>` : ''}` : a?.failed ? `<p>${h('advisor.failed')}</p>` : '';
     return head(P, w('advisor.title'), w('advisor.sub')) + `<div class="pb">${said}${own}${m.ui.canAdvise ? btn('advise', w(a?.out ? 'advisor.again' : 'advisor.ask'), { on: !a?.busy }) : ''}</div>`;
   },
   saves(m, P, sheet) {

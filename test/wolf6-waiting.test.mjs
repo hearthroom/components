@@ -10,6 +10,7 @@ import * as V from '../cards/wolf6/view.mjs';
 import { LANGS, draw, match, nightOf } from './support/wolf6-pages-drawn.mjs';
 
 const T = TEXT['zh-Hant'], dark = (s, p) => s.phase === 'night' && p.at === 'live' && unread(s, p) === 0;
+const plain = (html) => html.replace(/<[^>]*>/g, '');
 const BOARDS = [[6, 'standard'], [8, 'standard'], [9, 'standard'], [10, 'standard'], [12, 'standard'], [12, 'advanced']];
 
 test('every part of the night says what is going on, on the page, the button and the header', () => {
@@ -20,8 +21,8 @@ test('every part of the night says what is going on, on the page, the button and
       for (const lang of LANGS) for (const night of nightOf(s)) {
         const { m, cur } = draw(s, p, { night, lang }), key = night.step ? `night.step.${night.step}` : `night.${night.wait}`, title = TEXT[lang][key];
         assert.ok(title, `${lang} ${key}`);
-        assert.ok(cur.h.includes(title) && cur.sc.h.includes(title), `${lang} ${key} on the page`);
-        if (night.step) { const short = TEXT[lang][`night.short.${night.step}`]; assert.ok(V.nextOf(m, cur, null).h.includes(short) && V.headOf(m, cur)[1] === short, `${lang} ${short}`); }
+        assert.ok(plain(cur.h).includes(title) && plain(cur.sc.h).includes(title), `${lang} ${key} on the page`);
+        if (night.step) { const short = TEXT[lang][`night.short.${night.step}`]; assert.ok(V.nextOf(m, cur, null).h.includes(TEXT[lang]['night.acting']) && V.headOf(m, cur)[1] === short, `${lang} ${short}`); }
         // The whole order of this board, no more: a role that is not on it is not hinted at.
         assert.equal((cur.h.match(/<ol class="nord".*?<\/ol>/s)?.[0].match(/<li\b/g) ?? []).length, nightSteps(s.n, s.level).length, `${lang} ${key}`);
       }
@@ -49,10 +50,10 @@ test('by day a wait names who is thinking about what, unless that would tell a s
   for (const seed of ['d1', 'd2', 'd3']) match({ players: 12, level: 'standard', prefer: 'hunter', seed }, (s, p) => {
     if (p.at !== 'live' || s.phase !== 'day') return;
     const { m, cur, html } = draw(s, p), v = m.page.v, no = (n) => `${n}號`;
-    if (v === 'wait' && m.next) { seen.speak = 1; assert.ok(html.includes(T[m.page.why === 'last' ? 'wait.lastWords' : 'wait.thinking'])); }
-    if (v === 'wait' && !m.next) { seen.secret = 1; assert.ok(cur.h.includes(T['wait.step'])); assert.doesNotMatch(cur.h.split('class="wrap"')[0], /\d+號/); }
-    if (v === 'voting' && m.count.done < m.count.total && m.count.voters[m.count.done] !== m.me) { seen.voting = 1; assert.ok(cur.h.includes(T['vote.thinking'].replace('{seat}', no(m.count.voters[s.step.at])))); }
-    if (v === 'askwait') { seen.ask = 1; assert.match(cur.h, /號正在決定/); }
+    if (v === 'wait' && m.next) { seen.speak = 1; assert.ok(plain(html).includes(T[m.page.why === 'last' ? 'wait.lastWords' : 'wait.thinking'])); }
+    if (v === 'wait' && !m.next) { seen.secret = 1; assert.ok(plain(cur.h).includes(T['wait.step'])); assert.doesNotMatch(cur.h.split('class="wrap"')[0], /\d+號/); }
+    if (v === 'voting' && m.count.done < m.count.total && m.count.voters[m.count.done] !== m.me) { seen.voting = 1; assert.ok(plain(cur.h).includes(T['vote.thinking'].replace('{seat}', no(m.count.voters[s.step.at])))); }
+    if (v === 'askwait') { seen.ask = 1; assert.match(plain(cur.h), /號正在決定/); }
   });
   for (const k of ['speak', 'voting', 'ask']) assert.ok(seen[k], k);
 });
@@ -78,4 +79,15 @@ test('a seat is waited for from the moment it is asked', () => {
   x = sinceSent(x, 'a', 90000, false); assert.equal(x.since, 90000, 'not asked yet');
   x = sinceSent(x, 'a', 95000, true); assert.equal(x.since, 90000);
   assert.equal(sinceSent(x, 'b', 99000, true).since, 99000, 'the next seat of the same turn starts over');
+});
+
+test('a vote chosen ahead counts as the player\'s own, not as the seat still deciding', () => {
+  let seen = 0;
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'ahead' }, (s, p) => {
+    if (seen || p.at !== 'live' || s.step?.kind !== 'vote' || s.voted.includes(s.human) || s.step.order.indexOf(s.human) <= s.step.at) return;
+    const n = { marks: {}, memo: {}, lines: [], guesses: [], peek: false, showMarks: true, draft: '', queued: { open: s.step.open, n: 0 } }, { m } = draw(s, p, { n });
+    if (m.page.v !== 'voting') return;
+    seen++; assert.equal(m.count.done, s.step.at + 1); assert.ok(m.count.did.includes(m.me)); assert.ok(!m.count.did.includes(m.count.now));
+  });
+  assert.ok(seen);
 });
