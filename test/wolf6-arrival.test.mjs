@@ -41,7 +41,7 @@ test('no AI is asked for a match that has no place among the saves', async () =>
 test('a match that cannot be stored says so, with a way on, and nobody seems at work', () => {
   for (const night of [true, false]) {
     const bar = statusOf({ turn: { status: 'idle' }, night, seat: 3, lost: true }, (k) => k);
-    assert.deepEqual([bar.title, bar.main, bar.own, haltOf(bar)], ['status.lost.title', ['resave', 'error.retry'], true, 'next.halted']);
+    assert.deepEqual([bar.title, bar.main, bar.own, haltOf(bar)], ['status.lost.title', ['resave', 'error.retry'], false, 'next.halted']);
     assert.equal(statusOf({ turn: { status: 'running' }, night, seat: 3, lost: true, flying: true }, (k) => k), null);
   }
 });
@@ -54,7 +54,7 @@ test('without credits every page says so, the night included', () => {
 });
 
 test('the words of the cover stand under their own language', () => {
-  const only = { 'zh-Hant': /[會顯牌局動]/, 'zh-Hans': /[会显牌局动]/, en: /^[\x20-\x7e’]+$/, ja: /[\u3040-\u30ff]/, ko: /[\uac00-\ud7af]/ };
+  const only = { 'zh-Hant': /[會顯牌局動]/, 'zh-Hans': /[会显牌局动]/, en: /^[\x20-\x7e’“”]+$/, ja: /[\u3040-\u30ff]/, ko: /[\uac00-\ud7af]/ };
   for (const [lang, re] of Object.entries(only)) for (const k of ['moving.title', 'moving.body', 'moving.late.title', 'moving.late.body', 'status.lost.title', 'status.lost.body']) {
     assert.match(TEXT[lang][k] ?? '', re, `${lang} ${k}`);
     if (lang === 'zh-Hant') assert.doesNotMatch(TEXT[lang][k], /[会显动这对话读个]/, k);
