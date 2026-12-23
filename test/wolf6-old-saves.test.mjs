@@ -48,6 +48,10 @@ async function play(g, step, stop) {
     assert.equal(r.rows.at(-1).status, 'applied', JSON.stringify(r.rows.at(-1)));
   }
 }
+async function until(seen) {
+  for (let i = 0; i < 1000 && !seen(); i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(seen(), String(seen));
+}
 const oldStep = (s, a) => `${a.kind}_${s.ctx[a.seat]}`;
 async function inWorld(run) {
   const realNow = Date.now; let clock = realNow(); Date.now = () => (clock += 2100);
@@ -71,9 +75,12 @@ test('a player left inside a call of an old match opens to no match and no pendi
   const { seat } = current(g.state);
   ok(g.dispatch('begin_turn', { seatId: seat }, { source: 'system' }));
   w.hold = true;
+  const sent = w.calls.length;
   g.turn.run([T.attachTable(g.state.table).buildTurnStep(seat, { step: `vote_${g.state.ctx[seat]}` })]).catch(() => {});
-  await new Promise((r) => setTimeout(r, 30));
+  // A busy machine can take longer than any fixed wait: the call must be out, and the save of leaving must have landed.
+  await until(() => w.calls.length > sent);
   await leave();
+  await until(() => w.stored.get('hg-s0')?.h.unsettled);
   // A seat keeps one place on the stream for every match, so the new match must empty it.
   const { history, input } = w.sdk.channelHost.lastRun;
   assert.ok(JSON.stringify([history, input]).includes(OLD_LINE), 'the old match did leave its lines there');
