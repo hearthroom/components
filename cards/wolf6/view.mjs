@@ -165,7 +165,7 @@ const V = {
     if (own) return own;
     const { h } = P, w = m.w;
     const said = m.day > 1 ? m.rows.filter((r) => r.d === m.day - 1 && r.x && r.s !== m.me).slice(-3) : [];
-    const x = m.page.night, now = nightNow(m), text = w(x.wait === 'over' ? 'night.overSub' : x.slow ? 'night.slow' : 'night.noResultsYet');
+    const x = m.page.night, now = nightNow(m), text = w(x.wait === 'over' ? 'night.overSub' : x.slow && !m.ui.halt ? 'night.slow' : 'night.noResultsYet');
     const title = ['over', 'turn'].includes(x.wait) ? h(now.title) : P.busy(w(now.title)), art = x.step ? 'role-' + (x.step === 'wolves' ? 'wolf' : x.step) : 'bg-night';
     // The board's own order: which part is playing is told by the page's clock alone.
     const order = x.order ? `<ol class="nord" aria-label="${h('night.order')}">${x.order.map((r, i) => `<li class="rc-${r === 'wolves' ? 'wolf' : r}${i < x.at ? ' did' : i > x.at ? '' : x.step ? ' on' : ' nxt'}"${i === x.at && x.step ? ' aria-current="step"' : ''}><b class="rw">${esc(P.roleName(r === 'wolves' ? 'wolf' : r))}</b></li>`).join('')}</ol>` : '';
