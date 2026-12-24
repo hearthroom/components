@@ -319,7 +319,7 @@ export async function play(sdk, manifest, load) {
   function deal() {
     // While the match before is still being written, a deal would be undone by newGame()'s end.
     if (game.locked || inFlight() || starting) return;
-    if (unlinked) { toast(w('setup.unlinked')); return; }
+    if (unlinked) return;
     // Every slot taken (older versions' saves count too): deleting one comes first.
     const rows = slotRows(), usage = slotUsage(), own = rows.find((x) => x.current);
     if (!own && usage.used >= usage.total) { const old = rows.some(isOld); savesNote = old ? '' : w('saves.fullFirst'); openSheet({ k: 'saves', del: true, deal: old }); return; }

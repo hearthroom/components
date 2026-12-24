@@ -240,6 +240,9 @@ test('a chat that did not connect says so before the deal, ahead of the note on 
     assert.notEqual(page({ unlinked: true }), page({ updated: true }), lang);
     assert.equal(page({ unlinked: true, updated: true }), page({ unlinked: true }), lang);
     assert.equal(cue({ unlinked: true, updated: true }), 1, lang);
+    // The line above says why; a press that only said it again would cover the button.
+    const deal = (ui) => page(ui).match(/<button class="btn go" data-a="deal"[^>]*>/)[0];
+    assert.match(deal({ unlinked: true }), / disabled>/, lang); assert.doesNotMatch(deal({}), / disabled>/, lang);
   }
 });
 
