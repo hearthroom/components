@@ -663,6 +663,8 @@ export async function play(sdk, manifest, load) {
     const label = nameSave(s0(), { kept: true, ...(there?.kept && there.thread === thread ? { thread: newThread() } : {}) });
     await game.slots.saveAs(key ?? undefined, { label, overwrite: Boolean(key) });
   }
+  // The question opens inside the list: on a phone its buttons would be under the edge.
+  const showAsk = () => requestAnimationFrame(() => { paintNow(); box.sheet.querySelector('.sv.ask')?.scrollIntoView({ block: 'nearest' }); });
   // then: { load: key } or { new: true }. drop: the player gives up the match on the table.
   function goTo(then, drop = false) {
     void onSaves(async () => {
@@ -670,7 +672,7 @@ export async function play(sdk, manifest, load) {
       if (keep) try { await keepMatch(then.load); } catch (e) {
         // room.none: every place was taken when it opened, so it has none of its own to be written to first.
         if (!NO_ROOM.includes(e?.code) && !(room.none && e?.code === 'save_unavailable')) throw e;
-        ui.sheet = { k: 'saves', ...then, full: true };
+        ui.sheet = { k: 'saves', ...then, full: true }; showAsk();
         return '';
       }
       if (then.new) {
@@ -1065,17 +1067,17 @@ export async function play(sdk, manifest, load) {
     model(d) { void (d.n ? pickSeatModel(Number(d.n)) : switchModel()); }, mall() { void allModels(() => roster.clearSeatModels()); }, mrnd() { void allModels(() => roster.randomizeSeatModels()); }, advise() { void askAdvisor(); },
     leave() { exit.click(); },
     fs() { fullBtn()?.click(); }, snd() { muted = !muted; store.set(MUTE_KEY, muted); mark(); },
-    svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); }, svdel1(d) { void deleteSave(d.i); }, svold() { void deleteOld(Boolean(ui.sheet?.deal)); },
+    svdel() { savesNote = ''; ui.sheet = { k: 'saves', del: !ui.sheet.del }; mark(); }, svask(d) { ui.sheet = { ...ui.sheet, ask: d.i || undefined }; mark(); showAsk(); }, svdel1(d) { void deleteSave(d.i); }, svold() { void deleteOld(Boolean(ui.sheet?.deal)); },
     svcopy() { void onSaves(async () => { await game.slots.saveAs(); }, w('saves.copied')); },
     // The match on the table is kept first, so going to another never costs the player this one. With
     // no slot for it the same question offers to delete one, to go without keeping it, or to stay.
     svnew(d) {
       if (d.k === 'yes' || d.k === 'drop') { goTo({ new: true }, d.k === 'drop'); return; }
-      savesNote = ''; ui.sheet = d.k === 'no' ? { k: 'saves' } : d.k === 'del' ? { k: 'saves', del: true, then: { new: true } } : { k: 'saves', new: true, full: toKeep() && !roomToKeep() }; mark();
+      savesNote = ''; ui.sheet = d.k === 'no' ? { k: 'saves' } : d.k === 'del' ? { k: 'saves', del: true, then: { new: true } } : { k: 'saves', new: true, full: toKeep() && !roomToKeep() }; mark(); showAsk();
     },
     svload(d) {
       if (d.i && (d.k === 'yes' || d.k === 'drop' || (!d.k && !toKeep()))) { goTo({ load: d.i }, d.k === 'drop'); return; }
-      savesNote = ''; ui.sheet = !d.i ? { k: 'saves' } : d.k === 'del' ? { k: 'saves', del: true, then: { load: d.i } } : { k: 'saves', load: d.i, full: !roomToKeep(d.i) }; mark();
+      savesNote = ''; ui.sheet = !d.i ? { k: 'saves' } : d.k === 'del' ? { k: 'saves', del: true, then: { load: d.i } } : { k: 'saves', load: d.i, full: !roomToKeep(d.i) }; mark(); showAsk();
     },
   };
   const fixPrefer = () => { if (ui.setup.prefer !== 'random' && !boardOf(ui.setup.players, ui.setup.level)[ui.setup.prefer]) ui.setup.prefer = 'random'; mark(); };
