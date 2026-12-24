@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { statusOf } from '../cards/wolf6/status.mjs';
-import { createTaking } from '../cards/wolf6/taking.mjs';
+import { createTaking, stopHolds } from '../cards/wolf6/taking.mjs';
 import { TEXT } from '../cards/wolf6/text.mjs';
 
 const say = (lang) => (k, v = {}) => { assert.ok(TEXT[lang][k] !== undefined, `${lang} ${k}`); return TEXT[lang][k].replace(/\{(\w+)\}/g, (_, x) => v[x]); };
@@ -92,4 +92,13 @@ test('no deal while the match before is still being written', () => {
   const src = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8'), body = src.slice(src.indexOf('  function deal() {'), src.indexOf('  function confirmPick('));
   assert.match(body, /if \(.*\bstarting\) return;/);
   for (const lang of Object.keys(TEXT)) assert.notEqual(TEXT[lang]['setup.saving'], TEXT[lang]['setup.deal']);
+});
+
+test('a stop pressed while a step is checked holds when the match is read back', () => {
+  assert.equal(stopHolds({ paused: true, flying: true, moving: false }), true);
+  assert.equal(stopHolds({ paused: false, flying: true, moving: false }), false, 'nothing was stopped');
+  assert.equal(stopHolds({ paused: true, flying: false, moving: false }), false, 'another save was opened');
+  assert.equal(stopHolds({ paused: true, flying: true, moving: true }), false, 'another chat was opened');
+  const src = readFileSync(new URL('../cards/wolf6/app.mjs', import.meta.url), 'utf8'), body = src.slice(src.indexOf('  function resume({'), src.indexOf('  function sayWhere('));
+  assert.match(body, /stopHolds\(/); assert.doesNotMatch(body, /paused = false/);
 });

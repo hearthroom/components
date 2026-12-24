@@ -23,3 +23,8 @@ export function createTaking() {
     pressed(status) { if (asked) checked = failed(status); asked = false; },
   };
 }
+
+/** The core reads the match back too while it checks a call left on its way. A stop pressed during
+ * that check still holds once the call has ended, and no other seat is asked; another chat's match,
+ * or a save opened with nothing on its way, starts without it. */
+export const stopHolds = ({ paused, flying, moving }) => Boolean(paused && flying && !moving);
