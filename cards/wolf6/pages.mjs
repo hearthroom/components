@@ -65,6 +65,9 @@ export function resumePages(s, saved) {
   const last = beats.at(-1)?.seq ?? 0;
   if (!Number.isFinite(saved?.seen)) return { seen: last, at: last || 'live', fresh: true };
   const seen = Math.min(saved.seen, last);
+  // Left waiting for the next one: still waiting, or on it if it has come. A page left open for
+  // reading stays open, whatever has come since.
+  if (saved.at === 'live') return settle(s, { seen, at: 'live' });
   return { seen, at: beats.findLast((e) => e.seq <= seen)?.seq ?? 'live' };
 }
 

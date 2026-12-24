@@ -169,6 +169,22 @@ test('a reload goes on from the last page read, and a record that no longer hold
   assert.equal(forward(s, resumePages(s, { seen: 1 })).at, cut);
 });
 
+test('opened again: a page being read stays open, a player who was waiting gets what came', () => {
+  const g = deal({ players: 9, seed: 'load' });
+  let p = settle(g.state, startPages());
+  for (let i = 0; beatsOf(g.state).length < 6; i++) { const a = current(g.state); if (a.seat === g.state.human) myMove(g, i); else aiMove(g, i); p = settle(g.state, forward(g.state, p)); }
+  while (p.at !== 'live') p = forward(g.state, p);
+  const before = structuredClone(g.state), seen = p.seen;
+  assert.deepEqual([resumePages(before, { seen, at: 'live' }).at, unread(before, p)], ['live', 0], 'still waiting');
+  for (let i = 9; unread(g.state, p) === 0; i++) { const a = current(g.state); if (a.seat === g.state.human) myMove(g, i); else aiMove(g, i); }
+  const next = beatsOf(g.state).find((e) => e.seq > seen).seq;
+  assert.equal(resumePages(g.state, { seen, at: 'live' }).at, next, 'the one waited for came while the page was closed');
+  assert.equal(settle(g.state, resumePages(before, { seen, at: 'live' })).at, next, 'and it comes after the page is open');
+  const reading = resumePages(g.state, { seen, at: seen });
+  assert.deepEqual([reading.at, unread(g.state, reading) > 0], [seen, true], 'a page being read is not turned');
+  assert.equal(settle(g.state, reading).at, seen);
+});
+
 test('deaths, the badge and the votes still add up after the table drops its oldest lines', () => {
   const g = deal({ players: 12, level: 'advanced', seed: 'evict' });
   playThrough(g);

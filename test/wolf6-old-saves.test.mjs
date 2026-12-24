@@ -128,3 +128,33 @@ test('with every place taken by old matches the first AI turn is refused before 
   assert.equal(back.state.table.runId, n.state.table.runId);
   for (let i = 0; i < 10; i += 1) if (i !== 4) assert.deepEqual(w.stored.get(`hg-s${i}`), one);
 }));
+
+test('with every place taken, a saved match opened in another chat sends nothing on its next AI turn; freeing one place lets it go on and be saved', () => inWorld(async ({ leave }) => {
+  const w = world(); w.old = false;
+  const speaking = (s) => s.step?.kind === 'speak';
+  const next = (g, stop) => play(g, (s, x) => stepFor(s, x.seat), stop);
+  const g = createGame(makeWolf(T), w.sdk, { seed: 'saved', slots: true }); w.game = g;
+  await g.save.restore(); assert.equal(g.save.startNew('saved'), true);
+  ok(g.dispatch('deal', { players: 9, level: 'standard', prefer: 'villager', lang: 'en' }));
+  await next(g, speaking);
+  assert.ok((await g.save.checkpoint()).ok);
+  await leave();
+  const one = structuredClone(w.stored.get('hg-s0'));
+  // The same match, kept by other chats in every place.
+  for (let i = 0; i < 10; i += 1) w.stored.set(`hg-s${i}`, JSON.parse(JSON.stringify(one).replaceAll('"local"', `"chat-${i}"`)));
+  const n = createGame(makeWolf(T), w.sdk, { seed: 'fresh', slots: true }); w.game = n;
+  await n.save.restore();
+  assert.ok(n.slots.list().every((row) => !row.current), 'this chat has no place of its own');
+  // It is on the table, though it could not be stored: the page says so and offers the saves.
+  await assert.rejects(n.slots.load('hg-s3'), { code: 'save_unavailable' });
+  assert.equal(n.state.step?.kind, 'speak', 'the saved match is on the table');
+  const before = w.calls.length; const { day } = n.state;
+  const onward = () => next(n, (s) => s.day !== day || s.step?.kind === 'vote');
+  await assert.rejects(onward(), { code: 'slots_full', sent: false, charged: 0 });
+  assert.equal(w.calls.length, before, 'nothing was sent');
+  w.stored.delete('hg-s4');
+  await onward();
+  assert.ok(w.calls.length > before);
+  await leave();
+  assert.ok(w.stored.has('hg-s4'), 'the match has a place now');
+}));

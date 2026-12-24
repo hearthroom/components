@@ -7,6 +7,7 @@ import { nightSteps } from '../cards/wolf6/rules.mjs';
 import { unread } from '../cards/wolf6/pages.mjs';
 import { sinceSent } from '../cards/wolf6/waiting.mjs';
 import * as V from '../cards/wolf6/view.mjs';
+import { statusOf, haltOf } from '../cards/wolf6/status.mjs';
 import { LANGS, draw, match, nightOf } from './support/wolf6-pages-drawn.mjs';
 
 const T = TEXT['zh-Hant'], dark = (s, p) => s.phase === 'night' && p.at === 'live' && unread(s, p) === 0;
@@ -93,4 +94,52 @@ test('a vote chosen ahead counts as the player\'s own, not as the seat still dec
     seen++;
   });
   assert.ok(seen);
+});
+
+// Every state in which the match waits for the player.
+const HELD = { full: { saveFull: true }, credits: { turn: { status: 'insufficient', canRetry: true } }, failed: { turn: { status: 'failed_uncharged', canRetry: true, error: { code: 'X' } } },
+  unsure: { turn: { status: 'needs_reconcile' } }, tools: { turn: { status: 'tool_unsupported' } }, stopped: { paused: true }, line: { line: { model: 'M' } } };
+
+test('while only the player can move the match on, no page says that somebody is at work', () => {
+  const seen = { night: 0, wait: 0 };
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'held' }, (s, p) => {
+    const night = dark(s, p), base = draw(s, p);
+    if (seen[night ? 'night' : 'wait'] || (!night && (base.m.page.v !== 'wait' || !base.m.next))) return;
+    seen[night ? 'night' : 'wait'] += 1;
+    for (const lang of LANGS) for (const [name, x] of Object.entries(HELD)) for (const at of night ? nightOf(s).filter((n) => n.step) : [null]) {
+      const bar = statusOf({ turn: { status: 'idle' }, night, seat: night ? 0 : 3, speech: true, ...x }, (k, v) => base.m.w(k, v)), halt = haltOf(bar);
+      const { m, cur } = draw(s, p, { lang, ...(at ? { night: at } : {}), ui: { halt } }), said = TEXT[lang][name === 'full' ? 'next.fullSaves' : 'next.halted'], where = `${lang} ${name}`;
+      assert.ok(said, where);
+      for (const html of [cur.h, cur.sc.h]) { assert.ok(html.includes(said), where); assert.ok(!html.includes('class="dots"') && !html.includes('wf-wt'), `${where}: nothing moves`); }
+      assert.ok(V.headOf(m, cur).join(' ').includes(said), `${where} in the header`);
+      assert.match(V.topBar(m, cur), /class="stop" data-a="stop" disabled/, `${where}: nothing to stop`);
+      const next = V.nextOf(m, cur, bar);
+      if (name === 'full') assert.ok(next.a === '' && next.h.includes(said), where); else assert.ok(!next.h.includes(TEXT[lang]['night.acting']), where);
+    }
+  });
+  assert.deepEqual(seen, { night: 1, wait: 1 });
+  // What goes on by itself keeps its own words and its Stop.
+  for (const night of [true, false]) { const bar = statusOf({ turn: { status: 'running', rejoining: true }, night, seat: 3, checking: true, rejoin: 'R' }, (k) => k); assert.deepEqual([bar.title, bar.info, bar.main, haltOf(bar)], ['R', true, null, '']); }
+  const w = (k) => k;
+  for (const x of [{ turn: { status: 'rate_limited' } }, { turn: { status: 'idle', stopping: true } }, { turn: { status: 'running' }, checking: true }, { turn: { status: 'running' }, seat: 3, waited: 60 }]) assert.equal(haltOf(statusOf(x, w)), '');
+});
+
+test('while a call is on its way Stop can be pressed and nothing says the match is held, whatever the page was showing', () => {
+  let seen = 0;
+  match({ players: 9, level: 'standard', prefer: 'villager', seed: 'held' }, (s, p) => {
+    const night = dark(s, p), base = draw(s, p);
+    if (seen & (night ? 1 : 2) || (!night && (base.m.page.v !== 'wait' || !base.m.next))) return;
+    seen |= night ? 1 : 2;
+    for (const [name, x] of Object.entries(HELD)) {
+      const bar = statusOf({ turn: { status: 'idle' }, night, seat: night ? 0 : 3, speech: true, ...x }, base.m.w);
+      assert.ok(haltOf(bar), name); assert.equal(haltOf(bar, true), '', name);
+      for (const halt of [haltOf(bar), haltOf(bar, true)]) for (const stopped of [true, false]) {
+        const { m, cur } = draw(s, p, { ...(night ? { night: nightOf(s).find((n) => n.step) } : {}), ui: { halt, stopped, flying: true } });
+        assert.doesNotMatch(V.topBar(m, cur), /data-a="stop" disabled/, `${name}: a call on its way can be stopped`);
+      }
+      // The bar of a match with no free place goes with the first call, not once it is answered.
+      if (name === 'full') assert.equal(statusOf({ turn: { status: 'running' }, night, seat: 3, saveFull: true, flying: true }, base.m.w), null);
+    }
+  });
+  assert.equal(seen, 3);
 });
