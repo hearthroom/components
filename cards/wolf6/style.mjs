@@ -22,6 +22,8 @@ export default `
 .hr-card-wolf .sub{color:var(--sub);font-size:15px;line-height:1.45}
 .hr-card-wolf .hot{color:var(--hot);font-weight:700}
 .hr-card-wolf #wf-app{position:absolute;inset:0;display:grid;grid-template:44px minmax(0,1fr) auto auto auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "status" "pad" "actions" "dock";background:var(--paper)}
+/* The strip that offers to restore a match from the chat (game-barrier): the calls of this card leave out the moves, as they would tell the seats' secrets, so without a save there is nothing to restore from. */
+.hr-card-wolf>.hr-game-resume--hint{display:none}
 .hr-card-wolf #wf-top{grid-area:top;display:flex;background:var(--bar);color:var(--bart);z-index:30;position:relative}
 .hr-card-wolf #wf-top button{min-width:44px;height:100%;display:grid;place-items:center}
 .hr-card-wolf #wf-top button.title{flex:1;min-width:0;display:block;text-align:left;padding:0 4px;line-height:1.2}
