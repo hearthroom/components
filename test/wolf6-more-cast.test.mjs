@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { makeWolf } from '../cards/wolf6/rules.mjs';
-import { readPack, packJustOn } from '../cards/wolf6/packs.mjs';
+import { readPack, packJustOn, dlcWords } from '../cards/wolf6/packs.mjs';
 import { startPages } from '../cards/wolf6/pages.mjs';
 import { panelOf } from '../cards/wolf6/view.mjs';
 import { parts } from '../cards/wolf6/view-parts.mjs';
@@ -24,6 +24,14 @@ test('the button is there when the author has DLC, with a pack on or without', (
     assert.equal(html.includes('data-k="*"'), packs.length > 0);
     sound(panelOf(m, { k: 'dlc' }), `${lang} list`);
   }
+});
+
+test('the list names a pack by its work alone, and says once what a pack is', () => {
+  assert.deepEqual(dlcWords({ name: '狼人殺大亂鬥：明日方舟', summary: 'x' }), { name: '明日方舟', summary: '' });
+  // Anything else the author publishes keeps the words it was published with.
+  for (const name of ['狼人殺大亂鬥', '狼人殺大亂鬥：', '原神', '']) assert.deepEqual(dlcWords({ name, summary: 'x' }), {});
+  const lines = LANGS.map((lang) => panelOf(draw(lobby, startPages(), { lang, ui: { packs: [A], more: true } }).m, { k: 'dlc' }).match(/<p class="sub">([^<]+)<\/p>/)[1]);
+  assert.equal(new Set(lines).size, LANGS.length); for (const x of lines) assert.match(x, /12/);
 });
 
 test('without DLC, or where the platform does not offer it, the setup page is as it was', () => {

@@ -130,6 +130,10 @@ export function readPack(given) {
   }
 }
 
+/** How the list of the author's DLC on the setup page words one. The workshop needs the card's name
+ * before the work's; here it is said already, and what a pack does is said once above the list. */
+export const dlcWords = ({ name }) => { const work = /^狼人殺大亂鬥：\s*(\S.*)$/.exec(name ?? '')?.[1]; return work ? { name: work, summary: '' } : {}; };
+
 /** Every pack the page was given: the ones that can be played, in order, and what is wrong with the
  * rest. Whatever is in the list, this never throws: a bad pack must not keep the game from starting. */
 export function readPacks(list) {

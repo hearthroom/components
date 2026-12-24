@@ -504,7 +504,7 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
     return head(P, w('advisor.title'), w('advisor.sub')) + `<div class="pb">${said}${own}${m.ui.canAdvise ? btn('advise', w(a?.out ? 'advisor.again' : 'advisor.ask'), { on: !a?.busy }) : ''}</div>`;
   },
   // The author's DLC, drawn into #wf-dlc by community/dlc-manager (app.mjs).
-  dlc: (m, P) => head(P, m.w('setup.castMore')) + '<div class="pb"><div id="wf-dlc"></div></div>',
+  dlc: (m, P) => head(P, m.w('setup.castMore')) + `<div class="pb"><p class="sub">${P.h('setup.castMoreLead')}</p><div id="wf-dlc"></div></div>`,
   // Two pages of the same faces: who sits with the player, and who the player is.
   cast(m, P) {
     const { h } = P, w = m.w, c = ownCast(m), me = m.ui.castTab === 'me', packs = m.ui.packs ?? [];

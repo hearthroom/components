@@ -14,7 +14,7 @@ import { createTaking, stopHolds } from './taking.mjs';
 import { LONG_CHECK_S, SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
-import { readPacks, chosenPack, dressOf, dressKey, packJustOn, THEME_KEYS, MIX } from './packs.mjs';
+import { readPacks, chosenPack, dressOf, dressKey, packJustOn, dlcWords, THEME_KEYS, MIX } from './packs.mjs';
 import { peopleOf, pickedNow, seatTable, mixFrom } from './own-cast.mjs';
 import { packWatch } from './pack-watch.mjs';
 import { createArrival, createKeeper, keptFor } from './arrival.mjs';
@@ -82,7 +82,7 @@ export async function play(sdk, manifest, load) {
   // unless the player is picking people one by one.
   let moreCast = false, dlcSlot = null, dlcGone = null, turningOn = false;
   const dlc = createDlcManager({
-    sdk, locale: lang,
+    sdk, locale: lang, words: dlcWords,
     beforeReload: ({ on }) => { turningOn = on; store.set(SETUP_KEY, { ...ui.setup, prefer: 'random' }); return s0().phase === 'lobby' || game.save.checkpoint(); },
     // The table goes in the note too: either store may be closed to the page.
     screen: () => ({ on: turningOn, setup: ui.setup, mix: Boolean(mixNow()), packs: packs.map((x) => x.id) }),
