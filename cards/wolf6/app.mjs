@@ -830,14 +830,16 @@ export async function play(sdk, manifest, load) {
     }
   }
   // The rows of works keep their place over a repaint; a work picked out of sight is brought in.
-  const rowAt = {}, rowOn = {}; let jumped = null;
+  // Put back only on a node just drawn: anywhere else it would undo the move being made.
+  const rowAt = {}, rowOn = {}, drawn = new WeakSet(); let jumped = null;
+  const rowTo = (c, x) => { c.scrollLeft = x; rowAt[c.dataset.row] = c.scrollLeft; };
   function rowsBack() {
     for (const c of root.querySelectorAll('.works .chips')) {
       const k = c.dataset.row, on = c.querySelector('[aria-pressed=true],[aria-current]'), id = on?.dataset.k;
-      if (c.scrollLeft !== (rowAt[k] ?? 0)) c.scrollLeft = rowAt[k] ?? 0;
+      if (!drawn.has(c)) { drawn.add(c); rowTo(c, rowAt[k] ?? 0); }
       if (id === undefined || rowOn[k] === id) continue;
       rowOn[k] = id; const a = on.getBoundingClientRect(), b = c.getBoundingClientRect();
-      if (a.left < b.left + 48 || a.right > b.right - 48) c.scrollLeft += a.left - b.left - 48;
+      if (a.left < b.left + 48 || a.right > b.right - 48) rowTo(c, c.scrollLeft + a.left - b.left - 48);
     }
   }
   // Which work of the list is on screen: the last one whose name has reached the bar above, or the
@@ -978,7 +980,7 @@ export async function play(sdk, manifest, load) {
       b.classList.add('on'); b.firstElementChild.textContent = w(l.length > 1 ? 'read.mentionAtNext' : 'read.mentionAt', { i: mentionAt + 1, n: l.length });
       l[mentionAt].scrollIntoView({ block: 'center' }); say(l[mentionAt].textContent);
     },
-    hs(d, e) { const c = e.target.closest('.hs').firstElementChild; c.scrollLeft += Number(d.k) * c.clientWidth * 0.8; sliders(); },
+    hs(d, e) { const c = e.target.closest('.hs').firstElementChild; const x = c.scrollLeft + Number(d.k) * c.clientWidth * 0.8; if (c.dataset.row) rowTo(c, x); else c.scrollLeft = x; sliders(); },
     strip(d, e) {
       if (!box.zoom.hidden) { zoom(false); return; }
       // Straight to the seat when the tap is on a number; between two, or by keyboard, enlarge first.
