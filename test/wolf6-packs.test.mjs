@@ -11,6 +11,7 @@ import { startPages } from '../cards/wolf6/pages.mjs';
 import { panelOf } from '../cards/wolf6/view.mjs';
 import { claimIn } from '../cards/wolf6/talk.mjs';
 import { packRule, roleWordsIn, mergePack } from '../scripts/build-wolf-pack.mjs';
+import { mixFrom } from '../cards/wolf6/own-cast.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
 import { compressValue, storedBytes } from '../components/game-core/src/slot-codec.mjs';
 import { lowRoom, ROOM_FOR_A_MATCH, ROOM_FOR_A_PACK } from '../cards/wolf6/save-name.mjs';
@@ -124,6 +125,36 @@ test('a pack that is broken or newer is told apart, and never throws', () => {
   for (const odd of ['x', {}, 5]) { const x = readPacks(odd); assert.deepEqual(x.packs, []); assert.equal(x.bad[0]?.why, 'broken'); }
   // The deal refuses what the reader refuses, so nothing unread gets into a save.
   assert.equal(createGame(def, {}, { seed: 'x' }).dispatch('deal', { players: 6, level: 'easy', prefer: 'random', lang: 'en', pack: broken.eleven }).ok, false);
+});
+
+test('a pack comes in with pictures of the platform\'s library alone, and a match dealt with others is still read', () => {
+  // A saved match may hold the deal as it was sent, with the addresses of that day: it is run again.
+  const old = JSON.parse(JSON.stringify(fakePack('test_a')).replaceAll('https://assets.arkolink.com/', 'https://assets.example.com/'));
+  assert.deepEqual(readPacks([old]).bad.map((x) => [x.id, x.why, x.at]), [['test_a', 'broken', 'people[0].art']]);
+  const args = { players: 9, level: 'advanced', prefer: 'random', lang: 'en' }, g = createGame(def, {}, { seed: 'old' }), r = g.dispatch('deal', { ...args, pack: old });
+  assert.ok(r.ok, r.error?.message);
+  assert.ok(Object.values(g.state.pack.people).every((p) => p.art.startsWith('https://assets.example.com/')));
+  // It is that library all the same: nothing else gets in through a save's deal, or into a style.
+  for (const art of ['https://example.com/a.webp', "https://assets.example.com/a.webp');color:red", 'http://assets.example.com/a.webp', 'javascript:alert(1)']) {
+    const bad = structuredClone(old); bad.people[0].art = art;
+    assert.equal(createGame(def, {}, { seed: 'old' }).dispatch('deal', { ...args, pack: bad }).ok, false, art);
+  }
+});
+
+test('a match dealt when the library stood elsewhere shows every picture from where it is now, and its save is left alone', () => {
+  const old = (x) => JSON.parse(JSON.stringify(x).replaceAll('https://assets.arkolink.com/', 'https://assets.example.com/'));
+  const mix = mixFrom([A, B], [...A.people.slice(0, 3).map((p) => `test_a:${p.key}`), ...B.people.slice(3, 6).map((p) => `test_b:${p.key}`)], null);
+  for (const cast of [{ pack: fakePack('test_a') }, { mix }]) {
+    const args = { players: 6, level: 'standard', prefer: 'random', lang: 'zh-Hant' }, now = createGame(def, {}, { seed: 'move' }), then = createGame(def, {}, { seed: 'move' });
+    assert.ok(now.dispatch('deal', { ...args, ...cast }).ok); assert.ok(then.dispatch('deal', { ...args, ...old(cast) }).ok);
+    const before = JSON.stringify(then.state);
+    for (const role of [true, false]) {
+      const page = draw(then.state, startPages(), { role }), same = draw(now.state, startPages(), { role });
+      assert.ok(same.html.includes('https://assets.arkolink.com/')); assert.ok(!page.html.includes('assets.example.com')); assert.equal(page.html, same.html);
+      assert.deepEqual(page.m.look, same.m.look, 'the backgrounds too');
+    }
+    assert.equal(JSON.stringify(then.state), before);
+  }
 });
 
 test('what is checked is what is used: a pack is read once, as plain data', () => {

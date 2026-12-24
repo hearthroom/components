@@ -161,7 +161,7 @@ test('the deal checks every person again, and refuses what the page would not se
 
 test('twelve people from twelve packs, every text and address as long as it may be, are still dealt', () => {
   // Four bytes a character: the most a text can take.
-  const all = (n) => Object.fromEntries(PACK_LANGS.map((l) => [l, '\u{20000}'.repeat(n)])), root = 'https://assets.harperharbor.com/';
+  const all = (n) => Object.fromEntries(PACK_LANGS.map((l) => [l, '\u{20000}'.repeat(n)])), root = 'https://assets.arkolink.com/';
   const packs = Array.from({ length: 12 }, (_, k) => { const tag = String.fromCharCode(97 + k), id = `p${tag}`.padEnd(32, tag);
     return good(id, { bonds: [], backgrounds: null, theme: null, people: fakePack(id).people.map((p, i) => (i ? p : { ...p, key: 'k'.repeat(32), label: `W${tag}`.padEnd(PACK_LIMITS.label, 'x'), play: '\u{20000}'.repeat(PACK_LIMITS.play), name: all(PACK_LIMITS.name), style: all(PACK_LIMITS.style), art: root + 'a'.repeat(PACK_LIMITS.url - root.length) })) }); });
   const ids = packs.map((p) => id(p, 0)), mix = mixFrom(packs, ids, ids[3]);

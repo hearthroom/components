@@ -32,7 +32,8 @@ const BAR_INK = ['#fbf2e2', '#d6c5ab'], BAR_INK_NIGHT = ['#eef0f8', '#b9c0d8'];
 
 const KEY = /^[a-z][a-z0-9_]{0,31}$/, HEX = /^#[0-9a-f]{6}$/i;
 // Only the platform's own library: a picture somewhere else can go or change without notice.
-const URL_OK = /^https:\/\/assets\.(?:arkolink|harperharbor)\.com\/[\w\-./%~]+$/;
+// The library has had other names, which matches dealt then still hold.
+const LIBRARY = 'https://assets.arkolink.com/', ADDRESS = /^https:\/\/assets\.[\w-]+\.com\/[\w\-./%~]+$/, NAMED = /^https:\/\/assets\.[\w-]+\.com\//;
 const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
@@ -51,7 +52,8 @@ const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x)
 const UNSEEN = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
 const text = (x, max, at) => { need(typeof x === 'string' && x.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '').trim() && [...x].length <= max && !UNSEEN.test(x), at); return x.trim(); };
 const words = (x, max, at) => { need(isObject(x), at); return Object.fromEntries(PACK_LANGS.map((l) => [l, text(x[l], max, `${at}.${l}`)])); };
-const url = (x, at) => { need(typeof x === 'string' && x.length <= PACK_LIMITS.url && URL_OK.test(x), at); return x; };
+const address = (x, at) => { need(typeof x === 'string' && x.length <= PACK_LIMITS.url && ADDRESS.test(x), at); return x; };
+const picture = (x, at) => { need(address(x, at).startsWith(LIBRARY), at); return x; };
 
 function theme(raw) {
   if (raw === undefined || raw === null) return null;
@@ -69,7 +71,7 @@ function theme(raw) {
 
 export const bytesOf = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
 const lines = (x, at) => Object.fromEntries(LINE_KINDS.map((k) => [k, words(x?.[k], PACK_LIMITS.line, `${at}.lines.${k}`)]));
-function person(p, at) {
+function person(p, at, url) {
   need(isObject(p) && typeof p.key === 'string' && KEY.test(p.key), `${at}.key`);
   need(/^[A-Za-z][A-Za-z .'-]*$/.test(p.label ?? ''), `${at}.label`);
   need(HEX.test(p.color ?? ''), `${at}.color`);
@@ -94,8 +96,10 @@ function bondsOf(list, ids) {
 
 /** A pack as the game uses it, with everything it does not know left out: { pack } or
  * { why: 'newer' | 'broken', at }. A theme whose texts would not read is dropped with the
- * backgrounds, not the pack. */
-export function readPack(given) {
+ * backgrounds, not the pack. dealt: the pack is one a match was dealt with. A save may run its deal
+ * again, so that one keeps the addresses of its day, wherever the library was then. */
+export function readPack(given, { dealt = false } = {}) {
+  const url = dealt ? address : picture;
   // Read once, as plain data: what is checked below is then what the page and the deal use. A value
   // that changes between two reads or throws, and a list with holes, end here.
   let raw;
@@ -109,7 +113,7 @@ export function readPack(given) {
     need(typeof raw.version === 'string' && /^\d+\.\d+\.\d+$/.test(raw.version), 'version');
     const work = words(raw.work, PACK_LIMITS.name, 'work'), name = words(raw.name, PACK_LIMITS.name, 'name');
     need(Array.isArray(raw.people) && raw.people.length === PACK_PEOPLE, 'people');
-    const people = raw.people.map((p, i) => ({ ...person(p, `people[${i}]`), lines: lines(p.lines, `people[${i}]`) }));
+    const people = raw.people.map((p, i) => ({ ...person(p, `people[${i}]`, url), lines: lines(p.lines, `people[${i}]`) }));
     apart(people.map((p) => p.key), people.map((p) => p.label));
     const bonds = bondsOf(raw.bonds ?? [], people.map((p) => p.key));
     let backgrounds = null;
@@ -171,6 +175,15 @@ export function dressOf(look, lost) {
  * forget the version, and a save dealt before that keeps the old one. '' is the game's own. */
 export const dressKey = (dress, time) => (dress ? time + JSON.stringify(dress) : '');
 
+/** The pack a match keeps, as the page shows it: every picture from where the library is now. The
+ * match itself is not touched, so a save stays what it was. */
+export function asShown(kept) {
+  if (!kept) return null;
+  const here = (u) => (typeof u === 'string' ? u.replace(NAMED, LIBRARY) : u);
+  return { ...kept, backgrounds: kept.backgrounds && Object.fromEntries(Object.entries(kept.backgrounds).map(([k, u]) => [k, here(u)])),
+    people: Object.fromEntries(Object.entries(kept.people).map(([k, p]) => [k, { ...p, art: here(p.art) }])) };
+}
+
 /** What a match keeps of its pack: the people dealt in, the lines between them and the look. */
 export function castFrom(pack, keys) {
   const here = new Set(keys);
@@ -192,7 +205,7 @@ export function readMix(given, { n, own }) {
       const at = `people[${i}]`;
       if (p?.from === '') { need(typeof p.key === 'string' && Object.hasOwn(own, p.key), `${at}.key`); return { id: p.key, label: own[p.key].label }; }
       need(typeof p?.from === 'string' && KEY.test(p.from), `${at}.from`);
-      const { key, ...kept } = person(p, at);
+      const { key, ...kept } = person(p, at, address);
       return { id: `${p.from}:${key}`, label: kept.label, kept: { ...kept, ...(p.lines === undefined ? {} : { lines: lines(p.lines, at) }) } };
     });
     const ids = people.map((p) => p.id), guests = people.filter((p) => p.kept);

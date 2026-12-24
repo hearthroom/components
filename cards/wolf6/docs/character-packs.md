@@ -49,7 +49,9 @@ Texts are one line of what can be seen: control characters, invisible ones (but 
 half pairs are refused.
 
 The 5 languages are `zh-Hant`, `zh-Hans`, `en`, `ja`, `ko`; none may be missing. A whole pack is at
-most 32 KB. Pictures must be `https://assets.harperharbor.com/…` or `https://assets.arkolink.com/…`.
+most 32 KB. Pictures must be `https://assets.arkolink.com/…`. A match already dealt keeps
+the pictures it was dealt with, so one a published pack once named must stay in the library. The page
+shows them from there even when the match was dealt while the library had another name.
 
 `theme` sets surfaces only. The text and role colours are the game's own, and a surface they do not
 read on (4.5:1) drops them. `theme` and `backgrounds` come together: one without the other, or a
