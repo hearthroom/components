@@ -32,10 +32,10 @@ test('every panel and the page before the deal draw in every language', () => {
       for (const rtab of ['t', 's', 'v', 'l', 'w']) { m.ui.rtab = rtab; sound(V.panelOf(m, { k: 'rec' }), `${lang} records ${rtab}`); }
       assert.ok(!V.panelOf(m, { k: 'saves' }).includes('<b>old</b>'), 'a save name is text, never markup');
       for (const status of ['ready', 'running', 'needs_reconcile', 'locked', 'rate_limited', 'failed_uncharged', 'failed_charged', 'insufficient', 'tool_unsupported']) for (const night of [false, true]) for (const out of [false, true])
-        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { why: 'the cause' }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }, { resume: { day: 2, seat: 3, top: [4, [1, 2]] } }]) for (const canRetry of [true, false]) {
+        for (const x of [{}, { paused: true }, { saveFull: true }, { saveLow: true }, { why: 'the cause' }, { checking: true }, { checked: true }, { switched: true }, { reconnect: true }, { idle: 90 }, { waited: 130 }, { waited: 50 }]) for (const canRetry of [true, false]) {
           const b = statusOf({ turn: { status, charge: 'unknown', canRetry, canSwitchModel: true, canRecheck: true, retryAfterSec: 9, failedStops: canRetry ? 0 : 3, error: { key: 'ai_bad_action', code: 'X-1' } }, seat: night ? 0 : 3, night, out, waited: 0, idle: 0, ...x }, m.w);
-          // Where the reader left off is public; anything else on the bar at night may not name a seat.
-          if (b && night && !x.resume) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
+          // The bar at night may not name a seat.
+          if (b && night) assert.ok(!/3\s?(號|号|番|번)|Seat 3/i.test([b.title, b.body, b.more].join()), `${lang} names a seat at night: ${b.title}`);
           if (b) sound(V.barOf(b, m, { beside: Boolean(cur.nx), open: true }), `${lang} bar ${status} ${JSON.stringify(x)}`);
         }
     });
@@ -102,11 +102,12 @@ test('a failed step names its seat only when that gives nothing away', () => {
   const shot = statusOf({ turn, seat: 0, secret: true }, w);
   assert.ok(!/號|你/.test(shot.title + shot.more), shot.title);
   // Said beside a Retry button, so it may not speak of the other button.
-  assert.match(statusOf({ turn, seat: 3 }, w).body, /可能已扣積分，重試/);
+  assert.match(statusOf({ turn, seat: 3 }, w).body, /「重試」/);
+  assert.match(statusOf({ turn, seat: 3 }, w).more, /可能已扣積分/);
 });
 
 test('the bar says nothing was charged only when that is certain', () => {
-  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]), said = (turn, x = {}) => statusOf({ turn: { canRetry: true, error: { code: 'X' }, ...turn }, seat: 3, ...x }, w).body;
+  const w = (k, v = {}) => TEXT['zh-Hant'][k].replace(/\{(\w+)\}/g, (_, x) => v[x]), said = (turn, x = {}) => statusOf({ turn: { canRetry: true, error: { code: 'X' }, ...turn }, seat: 3, ...x }, w).more;
   for (const night of [false, true]) {
     assert.match(said({ status: 'insufficient' }, { night }), /沒有扣積分/);
     assert.match(said({ status: 'insufficient', charge: 'some' }, { night }), /已扣積分/);

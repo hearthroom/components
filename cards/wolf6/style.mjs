@@ -138,6 +138,7 @@ export default `
 .hr-card-wolf .next{grid-column:7;grid-row:1/3;background:var(--go);color:var(--goi);font-size:15px;font-weight:700;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 2px;text-align:center}
 .hr-card-wolf .next svg{width:18px;height:18px}
 .hr-card-wolf .next small{font-size:15px;font-weight:600}
+.hr-card-wolf .next>span{text-wrap:balance}
 .hr-card-wolf .next.wait{background:var(--bar3);color:var(--bart)}
 .hr-card-wolf .next.fix,.hr-card-wolf .btn.fix{background:#ffc75a;color:#2a1c00}
 .hr-card-wolf #wf-actions:empty,.hr-card-wolf #wf-status:empty{display:none}
@@ -309,6 +310,8 @@ export default `
 .hr-card-wolf .fld{display:grid;gap:6px}
 .hr-card-wolf .fld>b{font-size:15px}
 .hr-card-wolf .two>.fld+.fld{margin-top:14px}
+.hr-card-wolf .toroles{align-self:flex-start}
+.hr-card-wolf #wf-roles{outline:none;scroll-margin-top:12px;margin-top:18px}
 .hr-card-wolf .rolecard{display:flex;gap:14px;align-items:flex-start}
 .hr-card-wolf .rolecard>img{width:132px;border-radius:8px;flex:none}
 .hr-card-wolf .mates{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
@@ -452,6 +455,8 @@ export default `
 .hr-card-wolf .wide .wrap{max-width:1080px;padding:28px 32px}
 .hr-card-wolf .wide .two{display:grid;grid-template-columns:1fr 1fr;gap:18px 48px;align-items:start}
 .hr-card-wolf .wide .two>.fld+.fld{margin-top:0}
+.hr-card-wolf .wide .toroles{display:none}
+.hr-card-wolf .wide #wf-roles{margin-top:0}
 .hr-card-wolf.v-pick #wf-dock{display:none}
 .hr-card-wolf.v-pick #wf-app{grid-template-rows:52px minmax(0,1fr) auto auto auto 0}
 .hr-card-wolf .grid{padding:0 28px;gap:10px}
@@ -621,7 +626,7 @@ export default `
 .hr-card-wolf .pts li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sub);flex:none;margin-top:.6em}
 .hr-card-wolf .wl li{display:flex;gap:10px;align-items:flex-start}
 .hr-card-wolf .wl li>b{flex:none;width:26px;text-align:center;border-radius:4px;background:var(--soft)}
-.hr-card-wolf #wf-toast{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:70;max-width:calc(100cqw - 24px);width:max-content;background:#14161f;color:#fff;border:1px solid #6a708a;border-radius:6px;padding:10px 14px;font-size:15px}
+.hr-card-wolf #wf-toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);z-index:70;max-width:calc(100cqw - 24px);width:max-content;background:#14161f;color:#fff;border:1px solid #6a708a;border-radius:6px;padding:10px 14px;font-size:15px}
 .hr-card-wolf #wf-toast[hidden]{display:none}
 @container wf (max-width:599px){
 .hr-card-wolf #wf-top .sndx{display:none}

@@ -12,14 +12,14 @@ const total = plan.reduce((n, x) => n + x.ms, 0);
 
 // Runs a night on a fake clock. calls: [step, ms] for each answer the rules wait for, in order.
 // player: { step, ms } when the player acts that night. Returns what the screen showed and when.
-function watch({ calls, player = null, night = createNight({ plan, own: player?.step ?? null, now: 0 }), fast = () => false, from = 0 }) {
+function watch({ calls, player = null, night = createNight({ plan, own: player?.step ?? null, now: 0 }), fast = () => false, alive = false, from = 0 }) {
   const shown = []; let last = null; let i = 0; let spent = 0; let acted = null;
   const queue = player ? [...calls.filter(([s]) => ORDER.indexOf(s) < ORDER.indexOf(player.step)), [player.step, null], ...calls.filter(([s]) => ORDER.indexOf(s) > ORDER.indexOf(player.step))] : calls;
   for (let now = from; now < from + 3_600_000; now += 250) {
     const up = queue[i];
     if (up && up[1] === null) { if (night.view().mine) { acted ??= now; if (now - acted >= player.ms) { i++; spent = 0; } } }
     else if (up) { spent += 250; if (spent >= up[1]) { i++; spent = 0; } }
-    night.tick(now, { engine: queue[i] ? ORDER.indexOf(queue[i][0]) : ORDER.length, holding: false, fast: fast(now) });
+    night.tick(now, { engine: queue[i] ? ORDER.indexOf(queue[i][0]) : ORDER.length, holding: false, fast: fast(now), alive });
     const v = night.view();
     const line = v.over ? 'dawn' : v.step ?? 'going on';
     if (line !== last) { shown.push([line, now - from]); last = line; }
@@ -78,6 +78,19 @@ test('a player who is out may skip the parts, and then sees only that the night 
   const skipped = watch({ calls: FULL, fast: (now) => now >= 5000 });
   assert.deepEqual(skipped.map(([line]) => line), ['guard', 'going on', 'dawn']);
   assert.equal(skipped.at(-1)[1], FULL.reduce((n, [, ms]) => n + ms, 0) - 250);
+});
+
+test('a player still in may skip too, and waits as long as with every seat in', () => {
+  const answers = FULL.reduce((n, [, ms]) => n + ms, 0), [first] = FULL, short = FULL.slice(1);
+  const skip = (calls, absent) => watch({ calls, night: createNight({ plan, now: 0, absent }), fast: (now) => now >= 1000, alive: true }).at(-1)[1];
+  assert.ok(Math.abs(skip(FULL, 0) - skip(short, first[1])) <= 500, 'a seat that is out is waited for all the same');
+  assert.ok(skip(FULL, 0) < answers + 500, 'nothing but the answers is waited for');
+  let at = 0; const night = createNight({ plan, now: 0, own: 'witch' }), can = (upTo, engine) => { for (; at < upTo; at += 1000) night.tick(at, { engine }); return night.view().skip; };
+  assert.equal(can(1000, 0), false, 'not while their own part is still to come: how soon it comes would tell');
+  assert.equal(can(10 * total, 2), false, 'nor in it'); assert.equal(can(10 * total + 2000, 3), true, 'once it is over');
+  const one = createNight({ plan, now: 0, follow: true }); one.tick(100, { engine: 0 }); assert.equal(one.view().skip, false, 'the first night follows the answers as it is');
+  night.tick(10 * total + 3000, { engine: 3, fast: true, alive: true });
+  assert.deepEqual([night.view().wait, night.view().order], ['fast', null], 'the page does not claim that every part is done');
 });
 
 test('later nights are planned from times the player has seen, for the board and not for who is left', () => {
