@@ -6,7 +6,7 @@ import { createGame } from '../components/game-core/src/index.mjs';
 import * as T from '../components/multi-context-table/src/index.mjs';
 import { makeWolf, PERSONAS, current, stepFor, advisorVars } from '../cards/wolf6/rules.mjs';
 import { readPack, readMix, lineFor, PACK_LIMITS, PACK_LANGS, MIX } from '../cards/wolf6/packs.mjs';
-import { peopleOf, pickedNow, seatTable, mixFrom } from '../cards/wolf6/own-cast.mjs';
+import { peopleOf, pickedNow, seatTable, mixFrom, workOnScreen } from '../cards/wolf6/own-cast.mjs';
 import { asRead } from '../cards/wolf6/facts.mjs';
 import { startPages } from '../cards/wolf6/pages.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
@@ -259,4 +259,15 @@ test('the works stand in one order on the setup page and in the list, and many o
 
 test('every page of a match draws with a picked cast', () => {
   drawMatches([9], { mix: mixOf(NINE, 'nurse') });
+});
+
+test('the work marked above the list is the one on screen, and at the very end the last one', () => {
+  const at = (...tops) => tops.map((top, i) => ({ k: ['', 'a', 'b'][i], top })), edge = 100;
+  assert.equal(workOnScreen(at(120, 500, 900), edge, { scrolled: 0, left: 800 }), '', 'the first before any has reached the bar');
+  assert.equal(workOnScreen(at(-300, 90, 480), edge, { scrolled: 420, left: 200 }), 'a');
+  // The last work is shorter than the page: its name never gets up to the bar.
+  assert.equal(workOnScreen(at(-540, -140, 379), edge, { scrolled: 638, left: 0.4 }), 'b');
+  // A list that fits the page whole is not at its end: it has not been moved.
+  assert.equal(workOnScreen(at(120, 300, 480), edge, { scrolled: 0, left: 0 }), '');
+  assert.equal(workOnScreen([], edge, { scrolled: 0, left: 0 }), undefined);
 });

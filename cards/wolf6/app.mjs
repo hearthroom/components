@@ -15,7 +15,7 @@ import { LONG_CHECK_S, SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, packJustOn, dlcWords, THEME_KEYS, MIX } from './packs.mjs';
-import { peopleOf, pickedNow, seatTable, mixFrom } from './own-cast.mjs';
+import { peopleOf, pickedNow, seatTable, mixFrom, workOnScreen } from './own-cast.mjs';
 import { packWatch } from './pack-watch.mjs';
 import { createArrival, createKeeper } from './arrival.mjs';
 import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited, guideOf } from './view.mjs';
@@ -854,12 +854,12 @@ export async function play(sdk, manifest, load) {
       if (a.left < b.left + 48 || a.right > b.right - 48) rowTo(c, c.scrollLeft + a.left - b.left - 48);
     }
   }
-  // Which work of the list is on screen: the last one whose name has reached the bar above, or the
-  // one jumped to, as the last works may not be long enough to get there.
+  // Which work of the list is on screen, or the one jumped to, as the last works may not be long
+  // enough to get to the bar.
   function jumpMark() {
     const s = box.sheet, bar = s.querySelector('.jump'); if (!bar) return;
     const edge = s.querySelector('.top').getBoundingClientRect().bottom + 24, names = [...s.querySelectorAll('h2[data-from]')];
-    const k = jumped && Math.abs(jumped.at - s.scrollTop) < 2 ? jumped.k : (names.filter((x) => x.getBoundingClientRect().top <= edge).at(-1) ?? names[0])?.dataset.from;
+    const k = jumped && Math.abs(jumped.at - s.scrollTop) < 2 ? jumped.k : workOnScreen(names.map((x) => ({ k: x.dataset.from, top: x.getBoundingClientRect().top })), edge, { scrolled: s.scrollTop, left: s.scrollHeight - s.clientHeight - s.scrollTop });
     for (const b of bar.querySelectorAll('.jw')) { if (b.dataset.k === k) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
   }
   function sliders() {

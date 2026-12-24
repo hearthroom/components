@@ -55,3 +55,8 @@ export function mixFrom(packs, ids, mine) {
   if (over()) for (const p of people) if (p.style) p.style = Object.fromEntries(Object.entries(p.style).map(([l, t]) => [l, [...t].length > 20 ? [...t].slice(0, 19).join('') + '…' : t]));
   return mix;
 }
+
+/** Which work of the list is on screen: the last whose name has reached the bar above it, and at the
+ * end of the list the last of all, which may be too short to get there. names: { k, top } in order;
+ * scrolled, left: how far the list has gone and how far it can still go. */
+export const workOnScreen = (names, edge, { scrolled, left }) => (scrolled > 0 && left < 2 ? names.at(-1) : names.filter((x) => x.top <= edge).at(-1) ?? names[0])?.k;
