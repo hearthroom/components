@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "name": "App file fixture",
+  "summary": "開船載貨、回港賣錢，港務長決定下一段的天氣。",
+  "tags": [
+    "遊戲"
+  ],
+  "type": "game",
+  "language": "zh-Hant",
+  "media": {
+    "folder": "app-file-fixture"
+  },
+  "game": {
+    "engine": "dom",
+    "tags": [
+      597,
+      4182
+    ]
+  }
+}

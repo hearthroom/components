@@ -2,7 +2,8 @@
 // and committed official/community components. Component and card files must be committed:
 // the lock pins each component's release tag commit (or repo HEAD when untagged) and hashes
 // its committed manifest bytes.
-// Usage: node scripts/build-demo-card.mjs [--card cards/harbor] --engine phaser|three|dom
+// Usage: node scripts/build-demo-card.mjs [--card cards/harbor | --card ../components-community/cards/wolf6]
+//          --engine phaser|three|dom
 //          --hosting library|github [--repo owner/repo --ref main --root assets]
 //          [--community-repo ../components-community] [--barrier official|community] --out <dir>
 //
@@ -14,9 +15,18 @@
 // A card's build.json may list more official or community components
 // ({ "components": ["community/virtual-input", "community/game-hud-kit"] });
 // each is locked and its dist/index.mjs becomes a boot key named after it (virtual-input).
+// A launch rule holds 512 KB. A card whose program is larger names its main module there
+// ({ "app": "app.mjs" }): it is bundled into assets/app/ under the boot key `app`, and the rule,
+// which then must not import it, loads it by URL. A push writes over the library file of the
+// same name, so the file is named by its hash: the rule of one version can never load the program
+// of another, also when two cards share a folder.
+// The file has a public URL, and it is not minified: anyone can read the program without opening
+// the card. Leave `app` out of a card whose author wants to keep the program back.
+// Every published version needs its own file for as long as it can be played: do not delete an
+// older one from the library while a published card still loads it.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -83,15 +93,22 @@ function resolveCommitForComponent(ref, headCommit, headManifestBytes) {
   return headCommit;
 }
 
-const CARD = path.relative(root, path.resolve(root, opts.card)).split(path.sep).join('/');
+// The card is in this repository or in the community one. Real paths, so a link on the way
+// (macOS links its temporary folder) does not make the same folder look like another.
+const real = (p) => (existsSync(p) ? realpathSync(p) : p);
+const cardFolder = real(path.resolve(root, opts.card));
+const cardIn = (repo) => path.relative(real(repo), cardFolder).split(path.sep).join('/');
+const COMMUNITY_CARD = communityRoot !== null && /^cards\/[^/]+$/.test(cardIn(communityRoot));
+const cardRoot = COMMUNITY_CARD ? real(communityRoot) : real(root), CARD = cardIn(cardRoot);
+const inCard = (...p) => path.join(cardFolder, ...p);
 // test/fixtures/cards/ holds the build's own test card.
-if (!/^(test\/fixtures\/)?cards\/[^/]+$/.test(CARD) || !existsSync(at(CARD, 'card.json'))) throw new Error('--card must name a folder under cards/ with a card.json');
+if (!/^(test\/fixtures\/)?cards\/[^/]+$/.test(CARD) || !existsSync(inCard('card.json'))) throw new Error('--card must name a folder under cards/ with a card.json, here or in the community repository');
 // The harbor is the platform's own game template card: its template, tools and contexts come
 // from template-harbor, and its name and engine tag follow the engine.
-const HARBOR = CARD === 'cards/harbor';
+const HARBOR = !COMMUNITY_CARD && CARD === 'cards/harbor';
 // Cards pushed from one account share its media library; each card keeps its own folder
 // so one card's component files never overwrite another's.
-const folder = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.folder;
+const folder = JSON.parse(await readFile(inCard('card.json'), 'utf8')).media?.folder;
 if (!HARBOR && (!folder || folder === 'harbor-demo')) throw new Error('card.json media.folder must name this card\'s own library folder');
 
 if (HARBOR && opts.engine === 'dom') throw new Error('The harbor template needs a 2D or 3D engine');
@@ -99,7 +116,9 @@ if (HARBOR && opts.engine === 'dom') throw new Error('The harbor template needs 
 const barrierKind = opts.barrier
   || (communityRoot && existsSync(path.join(communityRoot, 'components/game-barrier/component.json')) ? 'community' : 'official');
 const barrierId = `${barrierKind}/game-barrier`;
-const extras = existsSync(at(CARD, 'build.json')) ? JSON.parse(await readFile(at(CARD, 'build.json'), 'utf8')).components ?? [] : [];
+const settings = existsSync(inCard('build.json')) ? JSON.parse(await readFile(inCard('build.json'), 'utf8')) : {};
+const extras = settings.components ?? [], APP = settings.app ?? null;
+if (APP !== null && (!/^[a-z0-9-]+\.mjs$/.test(APP) || !existsSync(inCard(APP)))) throw new Error('build.json app must name a .mjs file of the card folder');
 
 const componentIds = [...new Set([
   'official/game-core',
@@ -123,7 +142,7 @@ if (HARBOR) {
 
 const officialPaths = [
   ...COMPONENT_REFS.filter((c) => c.sourceKind === 'official').map((c) => c.relDir),
-  CARD,
+  ...(COMMUNITY_CARD ? [] : [CARD]),
   ...(HARBOR && harborTemplateRoot.startsWith(root + path.sep) ? ['components/template-harbor'] : []),
 ];
 const officialDirty = gitAt(root, 'status', '--porcelain', '--', ...officialPaths).trim();
@@ -131,11 +150,12 @@ if (officialDirty) throw new Error('Commit the official component and card files
 
 const communityPaths = [
   ...COMPONENT_REFS.filter((c) => c.sourceKind === 'community').map((c) => c.relDir),
+  ...(COMMUNITY_CARD ? [CARD] : []),
   ...(HARBOR && communityRoot && harborTemplateRoot.startsWith(communityRoot + path.sep) ? ['components/template-harbor'] : []),
 ];
 if (communityPaths.length > 0) {
   const communityDirty = gitAt(communityRoot, 'status', '--porcelain', '--', ...communityPaths).trim();
-  if (communityDirty) throw new Error('Commit the community component files first:\n' + communityDirty);
+  if (communityDirty) throw new Error('Commit the community component and card files first:\n' + communityDirty);
 }
 
 const headBySource = {
@@ -179,13 +199,13 @@ const KEYS = {
 };
 const KIND = { webp: 'image', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', mp3: 'audio', ogg: 'audio', wav: 'audio', m4a: 'audio',
   mp4: 'video', webm: 'video', woff: 'font', woff2: 'font', json: 'json', wasm: 'wasm', js: 'script', mjs: 'script' };
-const artFiles = existsSync(at(CARD, 'art')) ? (await readdir(at(CARD, 'art'))).filter((f) => !f.startsWith('.')).sort() : [];
+const artFiles = existsSync(inCard('art')) ? (await readdir(inCard('art'))).filter((f) => !f.startsWith('.')).sort() : [];
 const ART = HARBOR ? {
   phaser: { boat: 'boat.webp', crate: 'crate.webp', 'sfx-pick': 'pick.mp3' },
   three: { water: 'water.webp', crate: 'crate.webp', 'sfx-pick': 'pick.mp3' },
 }[opts.engine] : Object.fromEntries(artFiles.map((f) => [f.replace(/\.[^.]+$/, ''), f]));
-const artMeta = existsSync(at(CARD, 'art.json')) ? JSON.parse(await readFile(at(CARD, 'art.json'), 'utf8')) : {};
-for (const key of Object.keys(ART)) if (KEYS[key]) throw new Error(`art/${ART[key]} uses the reserved asset key ${key}`);
+const artMeta = existsSync(inCard('art.json')) ? JSON.parse(await readFile(inCard('art.json'), 'utf8')) : {};
+for (const key of Object.keys(ART)) if (KEYS[key] || (APP && key === 'app')) throw new Error(`art/${ART[key]} uses the reserved asset key ${key}`);
 
 const lock = { lock: 1, components: [], hosting: opts.hosting === 'library'
   ? { assets: 'library', github: null }
@@ -234,9 +254,22 @@ for (const item of lock.components) {
     if (kind) await add(`${item.id.split('/')[1]}/${f.path}`, `${item.dir}/${f.path}`, 'components', kind);
   }
 }
+// Paths in the output are written from the card's repository, so the same source always makes the
+// same program, wherever the repository is checked out.
+const BUNDLE = { absWorkingDir: cardRoot, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', charset: 'utf8', legalComments: 'inline', logLevel: 'error' };
+if (APP) {
+  // Not minified: it is what a reviewer reads.
+  const text = (await build({ entryPoints: [inCard(APP)], ...BUNDLE })).outputFiles[0].text;
+  // Push rewrites asset paths in the rules only.
+  if (/["'`(]assets\//.test(text)) throw new Error(`${APP} names a file under assets/ itself; read it from the manifest the rule hands over`);
+  await mkdir(path.join(out, 'assets/app'), { recursive: true });
+  const file = `assets/app/app-${sha256(Buffer.from(text)).slice(0, 12)}.mjs`;
+  await writeFile(path.join(out, file), text);
+  await add('app', file, 'boot', 'script');
+}
 await mkdir(path.join(out, 'assets/art'), { recursive: true });
 for (const [key, file] of Object.entries(ART)) {
-  await cp(at(CARD, 'art', file), path.join(out, 'assets/art', file));
+  await cp(inCard('art', file), path.join(out, 'assets/art', file));
   const kind = KIND[file.split('.').pop().toLowerCase()];
   if (!kind) throw new Error(`art/${file}: unsupported file type`);
   // Three preloads each art asset on its own, so a sound that cannot load before
@@ -246,12 +279,21 @@ for (const [key, file] of Object.entries(ART)) {
 }
 // The cover is the card's own file, named in card.json media.portrait. Push uploads it from
 // under assets/; it is listed like every asset there, in a group the game never preloads.
-const portrait = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8')).media?.portrait;
+const portrait = JSON.parse(await readFile(inCard('card.json'), 'utf8')).media?.portrait;
 const COVER = portrait && !/^https?:/.test(portrait) ? `assets/${path.basename(portrait)}` : null;
 if (COVER) {
   if (assets.cover) throw new Error('art/cover uses the asset key the card cover needs');
-  await cp(at(CARD, portrait), path.join(out, COVER));
+  await cp(inCard(portrait), path.join(out, COVER));
   await add('cover', COVER, 'cover', 'image');
+}
+// Push turns only paths under assets/ into addresses, so a picture the introduction shows from
+// promo/ is copied there. The card keeps no address of its own, which would name one card's id.
+let intro = existsSync(inCard('intro.md')) ? await readFile(inCard('intro.md'), 'utf8') : null;
+for (const file of new Set([...(intro ?? '').matchAll(/!\[[^\]]*\]\((promo\/[^\s()]+)\)/g)].map((m) => m[1]))) {
+  await mkdir(path.dirname(path.join(out, 'assets', file)), { recursive: true });
+  await cp(inCard(file), path.join(out, 'assets', file));
+  await add(file, `assets/${file}`, 'cover', 'image');
+  intro = intro.replaceAll(`](${file})`, `](assets/${file})`);
 }
 const assetManifest = { version: 1, assets };
 
@@ -264,20 +306,24 @@ const bootManifest = opts.hosting === 'library'
 // comments and would reformat the JSON. The manifest goes back in verbatim afterwards,
 // so the CLI sees each asset URL exactly as it is in assets/manifest.json.
 const PLACEHOLDER = { manifest: '__hr_manifest_placeholder__', engine: '__hr_engine_placeholder__' };
-const source = (await readFile(at(CARD, 'launch.mjs'), 'utf8'))
+const source = (await readFile(inCard('launch.mjs'), 'utf8'))
   .replace(/\/\*hr:manifest\*\/[\s\S]*?\/\*\/hr:manifest\*\//, () => JSON.stringify(PLACEHOLDER.manifest))
   .replace(/\/\*hr:engine\*\/[\s\S]*?\/\*\/hr:engine\*\//, () => JSON.stringify(PLACEHOLDER.engine));
-const bundled = await build({ stdin: { contents: source, resolveDir: at(CARD), sourcefile: 'launch.mjs', loader: 'js' },
-  bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', legalComments: 'inline', logLevel: 'error' });
+const bundled = await build({ stdin: { contents: source, resolveDir: cardFolder, sourcefile: 'launch.mjs', loader: 'js' },
+  ...BUNDLE });
 let launch = bundled.outputFiles[0].text;
 for (const [name, value] of [['manifest', bootManifest], ['engine', opts.engine]]) {
   const token = JSON.stringify(PLACEHOLDER[name]);
   if (launch.split(token).length !== 2) throw new Error(`launch.mjs must contain the hr:${name} marker exactly once`);
   launch = launch.replace(token, () => `/*hr:${name}*/${JSON.stringify(value)}/*/hr:${name}*/`);
 }
+if (APP) launch = `// This rule only starts the game. The whole program, not minified, is the file
+// assets/${assets.app.path}
+// ${assets.app.bytes} bytes, sha256 ${assets.app.sha256}
+${launch}`;
 if (launch.includes('</script')) throw new Error('launch.mjs must not contain a closing script tag');
 
-const card = JSON.parse(await readFile(at(CARD, 'card.json'), 'utf8'));
+const card = JSON.parse(await readFile(inCard('card.json'), 'utf8'));
 if (COVER) card.media.portrait = COVER;
 card.game.engine = opts.engine;
 card.hosting = lock.hosting.assets === 'library' ? { assets: 'library' } : { assets: 'github', github: lock.hosting.github };
@@ -291,16 +337,17 @@ if (HARBOR) {
   }
 }
 
-const contextDir = HARBOR ? path.join(harborTemplateRoot, 'templates/contexts') : at(CARD, 'contexts');
+const contextDir = HARBOR ? path.join(harborTemplateRoot, 'templates/contexts') : inCard('contexts');
 const contextFiles = HARBOR ? ['harbormaster.json', 'harbormaster.preset.json']
   : existsSync(contextDir) ? (await readdir(contextDir)).filter((f) => f.endsWith('.json')).sort() : [];
 if (contextFiles.length) await mkdir(path.join(out, 'contexts'), { recursive: true });
 for (const file of contextFiles) await cp(path.join(contextDir, file), path.join(out, 'contexts', file));
 // cards/harbor/README.md documents the repository card, not the card itself.
-for (const file of ['definition.md', 'welcome.md', 'intro.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(at(CARD, file))) await cp(at(CARD, file), path.join(out, file));
+if (intro !== null) await writeFile(path.join(out, 'intro.md'), intro);
+for (const file of ['definition.md', 'welcome.md', ...(HARBOR ? [] : ['README.md'])]) if (existsSync(inCard(file))) await cp(inCard(file), path.join(out, file));
 for (const file of card.game.promoImages || []) {
   await mkdir(path.dirname(path.join(out, file)), { recursive: true });
-  await cp(at(CARD, file), path.join(out, file));
+  await cp(inCard(file), path.join(out, file));
 }
 if ((!card.game.promoImages || card.game.promoImages.length === 0) && preservedPromo) {
   card.game.promoImages = preservedPromo.list;
