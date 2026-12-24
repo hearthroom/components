@@ -585,6 +585,7 @@ export default `
 .hr-card-wolf .capw{display:flex;align-items:baseline;gap:8px}
 .hr-card-wolf .works .chips{--l:0px;--r:0px;gap:8px;scroll-snap-type:x mandatory;scroll-padding-left:48px;-webkit-mask:linear-gradient(90deg,#0000 var(--l),#000 var(--l) calc(100% - var(--r)),#0000 calc(100% - var(--r)));mask:linear-gradient(90deg,#0000 var(--l),#000 var(--l) calc(100% - var(--r)),#0000 calc(100% - var(--r)))}
 .hr-card-wolf .works .chips>*{scroll-snap-align:start}
+.hr-card-wolf .works .chips:after{content:"";flex:none;width:var(--end,0px)}
 .hr-card-wolf .hs.works:has(>.hr:not(.l):not([hidden])) .chips{--r:48px;margin-right:0}
 .hr-card-wolf .hs.works:has(>.hr.l:not([hidden])) .chips{--l:48px}
 .hr-card-wolf #wf-stage .works .btn{font-size:16px;padding:8px 14px}

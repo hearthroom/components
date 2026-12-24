@@ -833,8 +833,17 @@ export async function play(sdk, manifest, load) {
   // Put back only on a node just drawn: anywhere else it would undo the move being made.
   const rowAt = {}, rowOn = {}, drawn = new WeakSet(); let jumped = null;
   const rowTo = (c, x) => { c.scrollLeft = x; rowAt[c.dataset.row] = c.scrollLeft; };
+  // The far end of a row comes to rest on a whole button too: as much room is left after the last one.
+  function rowEnd(c) {
+    if (c.dataset.w === String(c.clientWidth)) return;
+    c.dataset.w = c.clientWidth; c.style.setProperty('--end', '0px');
+    const far = c.scrollWidth - c.clientWidth, from = c.getBoundingClientRect().left - c.scrollLeft + 48;
+    const stop = far > 0 ? [...c.children].map((x) => x.getBoundingClientRect().left - from).find((x) => x >= far) : undefined;
+    if (stop !== undefined) c.style.setProperty('--end', `${Math.ceil(stop - far)}px`);
+  }
   function rowsBack() {
     for (const c of root.querySelectorAll('.works .chips')) {
+      rowEnd(c);
       const k = c.dataset.row, on = c.querySelector('[aria-pressed=true],[aria-current]'), id = on?.dataset.k;
       if (!drawn.has(c)) { drawn.add(c); rowTo(c, rowAt[k] ?? 0); }
       if (id === undefined || rowOn[k] === id) continue;
