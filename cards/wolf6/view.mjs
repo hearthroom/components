@@ -438,8 +438,6 @@ export function barOf(b, m, { beside, open }) {
   const list = [...(b.side ? [[...b.side, 0]] : []), ...(b.main && (!beside || b.own) ? [[...b.main, 1]] : [])];
   return `<div class="${b.info ? 'info' : ''}"><div class="msg"><b>${esc(b.title)}</b><span>${b.lead ? `<strong>${esc(b.lead)}</strong>` : ''}${esc(b.body)}${more ? `<button class="more1" data-a="more" aria-expanded="${open}">${h(open ? 'common.collapse' : 'common.details')}</button>` : ''}</span></div>${list.length ? `<div class="bs">${list.map(([a, k, p]) => `<button class="${p ? 'p' : ''}" data-a="${a}">${esc(w(k))}</button>`).join('')}</div>` : ''}${open && more ? `<div class="more">${esc(b.more)}${b.code ? `${b.more ? '<br>' : ''}${h('error.code', { code: b.code })}<div class="bs"><button data-a="copy">${h('error.copyReport')}</button></div>` : ''}</div>` : ''}</div>`;
 }
-/** late: the match of this chat could not be read for a while. */
-export const movingOf = (m, late = false) => { const { h } = parts(m), k = late ? 'moving.late' : 'moving'; return `<div class="locked" role="status"><div><h1>${h(`${k}.title`)}</h1><p>${h(`${k}.body`)}</p>${late ? btn('reread', m.w('error.retry'), { cls: 'go' }) : ''}</div></div>`; };
 export const lockOf = (m, code) => { const { h } = parts(m); return `<div class="locked" role="alertdialog" aria-label="${h('lock.title')}"><div><h1>${h('lock.title')}</h1><p>${h('lock.body')}</p><p><b>${h('lock.action')}</b></p><p>${h('lock.last')}</p><button class="btn rd go" data-a="leave">${h('top.backToChat')}</button><p class="code">${h('error.charge.records')}<br>${h('error.code', { code })}</p></div></div>`; };
 
 // ---- panels
