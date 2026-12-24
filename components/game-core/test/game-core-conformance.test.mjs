@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifyPlayableCanvas } from '../components/game-core/conformance/canvas.mjs';
-import { runRuntimeConformance } from '../components/game-core/conformance/runtime.mjs';
+import { verifyPlayableCanvas } from '../conformance/canvas.mjs';
+import { runRuntimeConformance } from '../conformance/runtime.mjs';
 
 const before = {
   turn: 1, attached: true, pixelRatio: 2, viewport: { width: 360, height: 480 },
