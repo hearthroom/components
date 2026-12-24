@@ -6,13 +6,17 @@ export const LATE_MS = 20_000;
  * chat left behind. Only a match that was read, a new one, or a page that takes over ends that: a
  * tap let through after a while could start a match over the one still being read. */
 export function createArrival() {
-  let since = null, late = false, count = 0;
+  let since = null, late = false, count = 0, unfit = false;
   return {
     get on() { return since !== null; },
     get late() { return late; },
     /** How often the chat changed: tells whoever waited for an answer that it was for another chat. */
     get count() { return count; },
-    leave(now) { count++; since = now; late = false; },
+    /** The save of this chat was read and no longer fits its record: the barrier asks the player, who
+     * may choose a new match. A save that could not be read (no such word from the core) stays. */
+    get unfit() { return unfit; },
+    missed(e) { unfit = Boolean(e?.localSlotMismatch); },
+    leave(now) { count++; since = now; late = false; unfit = false; },
     again(now) { since = now; late = false; },
     unread() { since ??= 0; late = true; },
     done() { since = null; late = false; },

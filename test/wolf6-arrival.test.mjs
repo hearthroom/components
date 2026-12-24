@@ -29,6 +29,14 @@ test('a chat whose own save is not open yet gets no new match over it', () => {
   assert.equal(keptFor([{ key: 'x', conversation: 'B', old: true }, { key: 'legacy', legacy: true }], 'B'), false);
 });
 
+test('a save that was read and does not fit may be left for a new match; one that was not read may not', () => {
+  const a = createArrival();
+  a.missed({ localSlotMismatch: false }); assert.equal(a.unfit, false, 'nothing was read');
+  a.missed({ localSlotMismatch: true }); assert.equal(a.unfit, true);
+  a.leave(1); assert.equal(a.unfit, false, 'that was the save of the chat left behind');
+  a.missed({ localSlotMismatch: true }); a.missed(); assert.equal(a.unfit, false);
+});
+
 test('no AI is asked for a match that has no place among the saves', async () => {
   let own = false, writes = 0, gives = false;
   const k = createKeeper({ own: () => own, store: async () => { writes++; if (gives) own = true; else throw Object.assign(new Error('no slot'), { code: 'save_unavailable' }); } });

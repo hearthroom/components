@@ -570,7 +570,8 @@ export async function play(sdk, manifest, load) {
   function arrived(now) { if (arrival.tick(now, Boolean(barrier.blocked || barrier.restoreOffered || game.locked))) mark(); }
   // A save picked in the chat left behind is not asked about in this one.
   sdk.on('conversation:switch', (e) => { here = e?.conversationId ?? null; arrival.leave(Date.now()); if (ui.sheet?.k === 'saves') ui.sheet = null; mark(); });
-  const kept = () => Boolean(game.slots) && keptFor(slotRows(), here);
+  game.on('save:missing', (e) => arrival.missed(e));
+  const kept = () => Boolean(game.slots) && !arrival.unfit && keptFor(slotRows(), here);
   const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
