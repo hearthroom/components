@@ -237,7 +237,7 @@ test('mixes official core and community components via --community-repo and pins
   assert.throws(() => execFileSync(process.execPath, [
     'scripts/build-demo-card.mjs', '--card', 'cards/starport', '--engine', 'phaser',
     '--hosting', 'library', '--community-repo', commRepo, '--out', join(work, 'out-dirty'),
-  ], { cwd: root, stdio: 'pipe' }), /Commit the community component files first/);
+  ], { cwd: root, stdio: 'pipe' }), /Commit the community component and card files first/);
 });
 
 test('a card kept in the community repository builds from there, with its program in a file of its own', (t) => {
