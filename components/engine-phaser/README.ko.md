@@ -2,7 +2,7 @@
 
 이 컴포넌트(`official/engine-phaser`)를 쓰면 널리 쓰이는 2D 웹 게임 엔진인 Phaser로 전체 화면 게임을 그릴 수 있어요. 점수, 규칙, 저장은 `official/game-core`가 맡고, Phaser는 현재 상태를 화면에 그리며 클릭을 조작 명령으로 바꾸는 역할만 담당해요. 화면 크기 조절, 백그라운드 일시 정지, 모바일 첫 탭 오디오 잠금 해제, 종료 시 정리까지 알아서 처리해 줘요.
 
-패키지에는 Phaser 4.3.0 본체, 연동 래퍼, 바로 플레이할 수 있는 항구 예제 화면(`dist/templates/harbor.mjs`에서 `harborScene`과 항구 게임 정의를 내보냄, 자세한 내용은 `official/template-harbor` 참고)이 함께 들어 있어요.
+패키지에는 Phaser 4.3.0 본체, 연동 래퍼, 바로 플레이할 수 있는 항구 예제 화면(`dist/templates/harbor.mjs`에서 `harborScene`과 항구 게임 정의를 내보냄, 자세한 내용은 `community/template-harbor` 참고)이 함께 들어 있어요.
 
 **언제 쓰나요**: 스프라이트, 타일 맵, 가벼운 물리, 트윈 애니메이션이 있는 2D 게임에 잘 맞아요. 3D는 `official/engine-three`를 쓰세요. 버튼, 텍스트, 카드처럼 일반 웹 요소만으로 충분한 게임이라면 두 엔진 모두 필요 없어요.
 
@@ -92,7 +92,7 @@ await adapter.mount(sdk.stage.el(), game);
 아니요. 페이지가 숨겨지면 자동으로 일시 정지하고, 첫 탭에 오디오 잠금을 풀며, `stage:close`와 `dispose`를 받으면 자동으로 정리해요.
 
 **직접 만든 닫기 버튼으로 닫았더니 정리가 안 돼요.**
-`sdk.stage.close()`를 직접 호출하면 `stage:close` 이벤트가 전달되지 않아요. `official/game-barrier`의 닫기 버튼을 쓰면 정리까지 함께 처리돼요.
+`sdk.stage.close()`를 직접 호출하면 `stage:close` 이벤트가 전달되지 않아요. `community/game-barrier`의 닫기 버튼을 쓰면 정리까지 함께 처리돼요.
 
 **스크립트와 이미지를 왜 모두 에셋 매니페스트로 불러오나요?**
 매니페스트를 거치면 같은 카드가 사이트 보관소와 GitHub 호스팅 어느 쪽에서도 그대로 동작해요.

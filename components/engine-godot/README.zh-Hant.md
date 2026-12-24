@@ -148,4 +148,4 @@ Godot 4 官方不支援 C# 專案匯出為網頁版；多執行緒網頁版則�
 不能。世界書、提示詞與回應格式規則都在伺服器端組裝；瀏覽器內的橋接物件已凍結，只傳遞 JSON 格式的動作、步驟輸入與狀態快照，不會對 GDScript 暴露原始 `sdk`、`window.parent` 或 `postMessage`。
 
 **用自己的按鈕關掉全頁遊戲時，為什麼沒有釋放資源？**
-直接呼叫 `sdk.stage.close()` 不會發出 `stage:close` 事件。改用 `official/game-barrier` 的關閉按鈕，它會一併觸發退出與 WebGL 資源清理；版面變動時也請呼叫 `adapter.resize()`。
+直接呼叫 `sdk.stage.close()` 不會發出 `stage:close` 事件。改用 `community/game-barrier` 的關閉按鈕，它會一併觸發退出與 WebGL 資源清理；版面變動時也請呼叫 `adapter.resize()`。

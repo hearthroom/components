@@ -2,7 +2,7 @@
 
 このコンポーネント（`official/engine-phaser`）を使うと、定番の 2D Web ゲームエンジンである Phaser で全画面のゲームを描画できます。スコアやルール、セーブは `official/game-core` に任せ、Phaser 側は状態の描画とタップ入力の変換だけに集中できます。画面リサイズ、バックグラウンド時の一時停止、モバイルでの初回タップ音声アンロック、終了時の片付けまで自動で処理します。
 
-Phaser 4.3.0 本体、連携ラッパー、そのまま遊べる港のサンプル画面（`dist/templates/harbor.mjs`：`harborScene` と港の定義をエクスポート。詳細は `official/template-harbor`）を同梱しています。
+Phaser 4.3.0 本体、連携ラッパー、そのまま遊べる港のサンプル画面（`dist/templates/harbor.mjs`：`harborScene` と港の定義をエクスポート。詳細は `community/template-harbor`）を同梱しています。
 
 **使いどころ**：スプライト、タイルマップ、軽い物理演算、トゥイーン演出を使う 2D ゲーム向けです。3D なら `official/engine-three` を選びます。ボタンやテキスト、カード UI だけで組めるゲームにはどちらも不要で、通常の HTML だけで十分です。
 
@@ -92,7 +92,7 @@ await adapter.mount(sdk.stage.el(), game);
 不要です。ページが隠れると自動で一時停止し、初回タップで音声をアンロック、`stage:close` と `dispose` で自動終了します。
 
 **自前の閉じるボタンで全画面を閉じたのに片付けが走りません。**
-`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`official/game-barrier` の閉じるボタンを使えば片付けまでまとめて行えます。
+`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`community/game-barrier` の閉じるボタンを使えば片付けまでまとめて行えます。
 
 **スクリプトや画像を必ず素材マニフェスト経由で読み込む理由は？**
 マニフェスト経由にしておくと、サイト内ストレージと GitHub ホスティングのどちらでも同じカードがそのまま動きます。

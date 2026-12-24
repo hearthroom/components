@@ -2,7 +2,7 @@
 
 這個組件（`official/engine-phaser`）讓你用 Phaser（一套常見的 2D 網頁遊戲引擎）畫全頁遊戲畫面。分數、規則和存檔交給 `official/game-core`，Phaser 只負責把狀態畫出來、把玩家點擊轉成動作。畫面縮放、切到背景暫停、手機首次點擊解鎖音效和離開時清理，都由這個組件代管。
 
-組件內含 Phaser 4.3.0 本體、銜接層，以及一份可以直接玩的港口範本畫面（`dist/templates/harbor.mjs`，匯出 `harborScene` 與港口遊戲定義，詳見 `official/template-harbor`）。
+組件內含 Phaser 4.3.0 本體、銜接層，以及一份可以直接玩的港口範本畫面（`dist/templates/harbor.mjs`，匯出 `harborScene` 與港口遊戲定義，詳見 `community/template-harbor`）。
 
 **什麼時候用**：適合做 2D 遊戲，例如圖片角色、格子地圖、簡單物理或補間動畫。要做 3D 改用 `official/engine-three`；如果整張卡只有按鈕、文字、卡牌這類一般網頁元素，兩個引擎都不需要，直接用 HTML 寫就好。
 
@@ -92,7 +92,7 @@ await adapter.mount(sdk.stage.el(), game);
 不用。頁面隱藏時會自動暫停，玩家第一次點擊時自動解鎖音效，收到 `stage:close` 與 `dispose` 時會自動收掉。
 
 **用自己的按鈕關掉全頁遊戲時，為什麼畫面沒有自動收掉？**
-直接呼叫 `sdk.stage.close()` 不會發出 `stage:close` 事件。改用 `official/game-barrier` 的關閉按鈕，它會一併做好收尾。
+直接呼叫 `sdk.stage.close()` 不會發出 `stage:close` 事件。改用 `community/game-barrier` 的關閉按鈕，它會一併做好收尾。
 
 **為什麼腳本和圖片都要透過素材清單載入？**
 從素材清單載入，同一張遊戲卡不管放在站內素材庫還是 GitHub 託管都能正常跑。

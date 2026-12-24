@@ -148,4 +148,4 @@ Use the **Compatibility** renderer and enable **ETC2/ASTC** VRAM texture compres
 No. Lorebooks, prompts, and response formatting rules are assembled on the server. The browser bridge is frozen and exchanges only JSON commands, step inputs, and state snapshots, never exposing raw `sdk`, `window.parent`, or `postMessage` to GDScript.
 
 **Why didn't cleanup run when my custom button closed the full-page game?**
-Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `official/game-barrier` so shutdown and WebGL cleanup run properly, and call `adapter.resize()` whenever your layout changes.
+Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `community/game-barrier` so shutdown and WebGL cleanup run properly, and call `adapter.resize()` whenever your layout changes.

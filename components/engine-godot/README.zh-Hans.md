@@ -148,4 +148,4 @@ Godot 4 官方不支持将 C# 项目导出为网页版；多线程网页版则�
 不能。世界书、提示词与响应格式规则都在服务器端组装；浏览器内的桥接对象已冻结，只传递 JSON 格式的动作、步骤输入与状态快照，不会向 GDScript 暴露原始 `sdk`、`window.parent` 或 `postMessage`。
 
 **用自己的按钮关掉全页游戏时，为什么没有释放资源？**
-直接调用 `sdk.stage.close()` 不会发出 `stage:close` 事件。改用 `official/game-barrier` 的关闭按钮，它会一并触发退出与 WebGL 资源清理；布局变动时也请调用 `adapter.resize()`。
+直接调用 `sdk.stage.close()` 不会发出 `stage:close` 事件。改用 `community/game-barrier` 的关闭按钮，它会一并触发退出与 WebGL 资源清理；布局变动时也请调用 `adapter.resize()`。
