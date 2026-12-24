@@ -254,7 +254,7 @@ test('the works stand in one order on the setup page and in the list, and many o
   assert.match(html, /<span class="sub">3 部作品<\/span>/);
   // One work needs neither: there is nothing further along, and nowhere to jump.
   assert.ok(!/部作品/.test(of([A]).html)); assert.deepEqual(keys(of([A]).list, 'cjump'), []);
-  assert.equal(new Set(LANGS.map((l) => of([A, B, C], l).html.match(/<\/b><span class="sub">([^<]+)<\/span><\/div><div class="hs works/)[1])).size, 4, 'both Chinese texts are the same');
+  assert.equal(new Set(LANGS.map((l) => of([A, B, C], l).html.match(/<\/b><span class="sub">([^<]+)<\/span><\/div>/)[1])).size, 4, 'both Chinese texts are the same');
 });
 
 test('every page of a match draws with a picked cast', () => {

@@ -561,6 +561,19 @@ export default `
 .hr-card-wolf .rc-villager{--rc:var(--r-villager)}
 .hr-card-wolf .rw{color:var(--rc)}
 .hr-card-wolf .cast{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin-top:8px;max-width:640px}
+.hr-card-wolf .capbar{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.hr-card-wolf .capbar button{min-height:44px;display:inline-flex;align-items:center;gap:2px;font-weight:600;color:var(--go)}
+.hr-card-wolf .capbar svg.i{width:18px;height:18px}
+.hr-card-wolf #wf-dlc{--chat-text:var(--ink);--chat-text-muted:var(--sub);--chat-surface:var(--field);--chat-border:var(--line);--chat-accent:var(--go);--chat-danger:var(--hot)}
+.hr-card-wolf .hr-dlc-list{margin-top:12px}
+.hr-card-wolf .hr-dlc-notice{margin-top:12px;border-radius:8px}
+.hr-card-wolf .hr-dlc-notice:not([data-kind="failed"]){background:var(--soft)}
+.hr-card-wolf .hr-dlc-blank{margin-top:12px;border-radius:8px}
+.hr-card-wolf .hr-dlc-row{border-radius:8px}
+.hr-card-wolf .hr-dlc-cover{border-radius:6px}
+.hr-card-wolf .hr-dlc :is(.hr-dlc-lead,.hr-dlc-summary,.hr-dlc-state,.hr-dlc-notice p,.hr-dlc-blank p){font-size:14px}
+.hr-card-wolf .hr-dlc :is(.hr-dlc-summary,.hr-dlc-state){margin-top:3px}
+.hr-card-wolf .hr-dlc .hr-dlc-btn{margin-top:10px;padding:0 16px;border-radius:6px;background:var(--soft);font-weight:600}
 .hr-card-wolf .cast.own{grid-template-columns:repeat(var(--n),minmax(0,1fr));max-width:calc(var(--n)*54px)}
 .hr-card-wolf .cast .q{background:none;border:1.5px dashed var(--sub);display:grid;place-items:center;font-style:normal;font-size:13px;color:var(--sub)}
 .hr-card-wolf .cast .me{outline:3px solid var(--go);outline-offset:-1px}

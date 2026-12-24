@@ -107,13 +107,14 @@ function ownField(m, P) {
   return `<div class="cast own" style="--n:${c.seats + 1}" aria-hidden="true">${faces.join('')}</div><button class="btn sb" data-a="castpick">${h('setup.castChoose')} <span>${esc(c.mine ? w('setup.castYou', { name: c.face(c.mine).name }) : w('setup.castYouRandom'))}</span></button><p class="sub">${esc(c.count)}${rest ? `<br>${esc(rest)}` : ''}</p>`;
 }
 
-// Whose cast plays: shown only while a character pack is on. The strip shows the whole cast picked.
+// Whose cast plays: shown only while there is a character pack, on or to be turned on (u.more: the
+// author has DLC on the platform). The strip shows the whole cast picked.
 function castField(m, P) {
-  const { h } = P, { packs = [], pack = null, mix = false } = m.ui, now = mix ? MIX : pack?.id ?? '';
-  if (!packs.length) return '';
+  const { h } = P, { packs = [], pack = null, mix = false, more = false } = m.ui, now = mix ? MIX : pack?.id ?? '';
+  if (!packs.length && !more) return '';
   const one = (k, name) => `<button class="btn ${now === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${now === k}">${esc(name)}</button>`;
   const faces = pack ? pack.people.map((p) => faceOf(smallArt(p, pack.small), m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
-  return `<div class="fld"><div class="capw"><b>${h('setup.cast')}</b>${packs.length > 1 ? `<span class="sub">${h('setup.castWorks', { n: packs.length })}</span>` : ''}</div>${P.slider(`<div class="chips" data-row="cast">${one('', m.w('setup.castOwn'))}${one(MIX, m.w('setup.castPick'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}</div>`, 'works')}${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
+  return `<div class="fld"><div class="capbar"><div class="capw"><b>${h('setup.cast')}</b>${packs.length > 1 ? `<span class="sub">${h('setup.castWorks', { n: packs.length })}</span>` : ''}</div>${more ? `<button data-a="more">${h('setup.castMore')}${ic('go')}</button>` : ''}</div>${P.slider(`<div class="chips" data-row="cast">${one('', m.w('setup.castOwn'))}${packs.length ? one(MIX, m.w('setup.castPick')) : ''}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}</div>`, 'works')}${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
 }
 
 // What the night is at, in the words of the page and of the narrow places. It reads the page's own
@@ -502,6 +503,8 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
     const said = a?.out ? `<p style="line-height:1.7">${P.tint(a.out.read)}</p>${a.out.suspects.length ? `<div class="ent">${a.out.suspects.map((x) => { const n = m.num(x.seat); return `<div class="row nw" style="padding:5px 0">${P.face(n)}<p><b>${esc(no(n))}</b>　${P.tint(x.why)}</p></div>`; }).join('')}</div>` : ''}<p style="padding:10px 0"><b>${h('advisor.tip')}</b>　${P.tint(a.out.tip)}</p>` : a?.busy ? `<p>${P.busy(w('advisor.busy'))}</p>${a.slow ? `<p class="sub">${h('wait.slow')}</p>` : ''}` : a?.failed ? `<p>${h('advisor.failed')}</p>` : '';
     return head(P, w('advisor.title'), w('advisor.sub')) + `<div class="pb">${said}${own}${m.ui.canAdvise ? btn('advise', w(a?.out ? 'advisor.again' : 'advisor.ask'), { on: !a?.busy }) : ''}</div>`;
   },
+  // The author's DLC, drawn into #wf-dlc by community/dlc-manager (app.mjs).
+  dlc: (m, P) => head(P, m.w('setup.castMore')) + '<div class="pb"><div id="wf-dlc"></div></div>',
   // Two pages of the same faces: who sits with the player, and who the player is.
   cast(m, P) {
     const { h } = P, w = m.w, c = ownCast(m), me = m.ui.castTab === 'me', packs = m.ui.packs ?? [];
