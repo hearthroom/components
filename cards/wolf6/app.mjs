@@ -1180,7 +1180,7 @@ export async function play(sdk, manifest, load) {
     // Left on the page that shows the player's role: the first night, which costs credits, starts
     // when the player says so. A night begun on this device is in the notes; for a save loaded
     // over the match on screen those notes tell of what came after it, unless a call still runs.
-    if (notEntered(s) && (!notes.night || (loaded && !game.turn.pending?.()))) { p = startPages(); roleUp = true; notes.stopped = undefined; turnUx.refresh(); showModels(); mark(); return; }
+    if (notEntered(s) && (!notes.night || (loaded && !game.turn.pending?.()))) { p = startPages(); roleUp = true; notes.stopped = undefined; if (loaded) saveNotes(); turnUx.refresh(); showModels(); mark(); return; }
     if (was.stopped) paused = true;
     if (Boolean(notes.stopped) !== paused) { notes.stopped = paused || undefined; notes.stopWhen = Date.now(); }
     const r = loadedPages(s, notes.pages, opening);
@@ -1188,6 +1188,8 @@ export async function play(sdk, manifest, load) {
     const kept = nightLeft(notes.night, s, opening?.when);
     if (kept) { p = { ...p, at: 'live' }; beginNight(kept); }
     else if (s.phase === 'night' && unread(s, p) === 0 && r.fresh) p = { ...p, at: 'live' };
+    // The notes still tell of the save just left: without this a reload would open on its page.
+    if (loaded) saveNotes();
     const last = factsOf(s, p.seen).rows.at(-1);
     resumed = last && !night ? { day: last.day, seat: num(last.seat) } : null;
     if (started) sayWhere();
