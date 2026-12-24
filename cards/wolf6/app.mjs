@@ -260,10 +260,19 @@ export async function play(sdk, manifest, load) {
     if (to === 'live' && s0().phase === 'end' && !night) { juice('match:end'); void game.save.checkpoint().catch(() => {}); }
     saveNotes(); mark();
   }
+  // The platform's bubble counts the calls under way: at night when it shows, for how long and with
+  // what number tells who is alive and what was done. The page has its own stop key, always there.
+  // Said once per page, when the platform can do it: that may be told a while after the page opens.
+  let bubbleOff = false;
+  function hideBubble() {
+    if (bubbleOff || !sdk.capabilities?.().runningBubble) return;
+    bubbleOff = true;
+    sdk.context.showRunning(false).catch((e) => console.warn('The running bubble stays', e?.code || e?.message || e));
+  }
   function tick() {
     if (!booted) return;
     const now = Date.now(), s = s0();
-    onFull(); link(); arrived(now);
+    hideBubble(); onFull(); link(); arrived(now);
     if (!paused && !barrier.blocked && !held()) clock += now - clockAt;
     clockAt = now;
     if (inPlay() && !roleUp) {
@@ -445,12 +454,12 @@ export async function play(sdk, manifest, load) {
   // player presses for it: every answer is charged.
   async function askAdvisor() {
     if (advice?.busy || inFlight() || !live()) return;
-    const mine = { busy: true }, late = setTimeout(() => { mine.slow = true; mark(); }, SLOW_S * 1000);
+    const call = new AbortController(), mine = { busy: true, stop: () => call.abort() }, late = setTimeout(() => { mine.slow = true; mark(); }, SLOW_S * 1000);
     advice = mine; mark();
     let out = null;
     try {
       const tags = Object.fromEntries(Object.entries(notes.marks).map(([n, k]) => [seatId(Number(n)), ADVISOR_TAG[k]]));
-      const r = await sdk.context.run(ADVISOR, advisorVars(T, asRead(s0(), p.seen), { tags, language: lang }), { tool: 'advise', instance: 'advisor' });
+      const r = await sdk.context.run(ADVISOR, advisorVars(T, asRead(s0(), p.seen), { tags, language: lang }), { tool: 'advise', instance: 'advisor', signal: call.signal });
       out = r?.toolCall?.valid ? r.toolCall.args : null;
       if (!out) console.warn('Advisor answered without its tool', r?.status, r?.reasonCode || '', r?.toolCall?.error || '');
     } catch (e) { console.warn('Advisor did not answer', e?.code || e?.message || e); }
@@ -526,6 +535,7 @@ export async function play(sdk, manifest, load) {
   // ---- stop, go on, try again, check
   function stop() {
     // What can be stopped is a call, not what the page says: one still on its way is always stopped.
+    advice?.stop?.();
     if ((paused && !inFlight()) || !inPlay() || roleUp) return;
     paused = true; more = false; line = null; turnUx.stop(); mark();
   }
@@ -1069,6 +1079,7 @@ export async function play(sdk, manifest, load) {
   game.on('state:change', (e) => { if (e.reason === 'restore') resume({ loaded: started }); else mark(); });
   game.on('slots:change', () => { const none = room.none; slotsSeen = null; checkRoom(); freed(none); mark(); });
 
+  hideBubble();
   let started = false;
   // The chat may change while its match is being read: the answer was for the chat left behind then,
   // and a new game would put an end to the reading of this one's. So this one's is read first.
