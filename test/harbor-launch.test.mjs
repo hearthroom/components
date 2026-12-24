@@ -241,6 +241,7 @@ test('harbor launch: another chat is still being read: no new game can be presse
   const fresh = h.buttonByText('新的一局');
   assert.equal(fresh.disabled, false);
   slow.on = true;
+  h.f.transcript.id = 'another';
   h.f.emit('conversation:switch', { conversationId: 'another' });
   await flush();
   assert.equal(fresh.disabled, true);
@@ -254,6 +255,7 @@ test('harbor launch: another chat is still being read: no new game can be presse
 test('harbor launch: the player turns to another chat while the page opens: the game starts there once it is read', async (t) => {
   const slow = { on: true };
   const h = await mountHarbor(t, { prepare: (f) => slowReads(f, slow) });
+  h.f.transcript.id = 'another';
   h.f.emit('conversation:switch', { conversationId: 'another' });
   await flush();
   // The first chat's messages come; those of the chat on the screen do not yet.
