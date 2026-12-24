@@ -4,7 +4,7 @@ Rules and saves for game cards. You write the opening state and a rule for each 
 
 It does not draw the screen. Build the screen with ordinary web elements, or pair it with `official/engine-phaser` (2D) or `official/engine-three` (3D).
 
-A card keeps either this community version or `official/game-core`, not both. Other components work with either one (`hearthroom` 0.13.43 or later).
+A card keeps either this official version or `community/game-core`, not both. Other components work with either one (`hearthroom` 0.13.43 or later).
 
 **When to use it**: Cards with scores, turns, winning and losing, saves, or an AI that has to follow the rules. A card that moves forward only through AI writing, with no rules in code, does not need it.
 
@@ -14,7 +14,7 @@ A card keeps either this community version or `official/game-core`, not both. Ot
 
 ## Install
 
-A new card made with `hearthroom game init` already includes the official version, so there is nothing to install. To switch to the community version, just install it; it replaces the official one:
+A new card made with `hearthroom game init` already includes the official version, so there is nothing to install. For an older card without it, or to go back from the community version, run this. It replaces the community one:
 
 ```sh
 hearthroom component add official/game-core --dir my-game
@@ -192,7 +192,7 @@ Open the address printed in the terminal. Press Ctrl-C to stop the preview.
 | `game.slots.list()`, `saveAs(key?)`, `load(key)`, `startNew()`, `remove(key)`, `usage()` | Multiple save slots: list, save a copy, load, start new, delete and check usage. `slots` must be on. |
 | `game.assets.url(key)`, `game.assets.preload(group)` | Get the URL of an asset, or load a group of assets ahead of time. |
 
-For details on save slots, the memory of multiple AIs and verification after a dropped connection, see the [development notes](https://github.com/hearthroom/components-community/blob/main/components/game-core/AGENTS.md) (in English).
+For details on save slots, the memory of multiple AIs and verification after a dropped connection, see the [development notes](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md) (in English).
 
 ## Errors
 

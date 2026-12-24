@@ -4,7 +4,7 @@
 
 它不画画面。画面用普通网页元素写，或搭配 `official/engine-phaser`（2D）、`official/engine-three`（3D）。
 
-这个社区版和 `official/game-core` 在同一张卡只能留一个，其他组件搭配哪一个都可以（需要 `hearthroom` 0.13.43 以上）。
+这个官方版和 `community/game-core` 在同一张卡只能留一个，其他组件搭配哪一个都可以（需要 `hearthroom` 0.13.43 以上）。
 
 **什么时候用**：有分数、回合、胜负、存档，或要让 AI 按规则行动的卡片。只靠 AI 写文字推进、没有程序规则的卡片不需要。
 
@@ -14,7 +14,7 @@
 
 ## 安装
 
-用 `hearthroom game init` 建的新卡已经自带官方版，不用另外安装。要换成社区版，直接安装就会取代官方版：
+用 `hearthroom game init` 建的新卡已经自带，不用另外安装。旧卡没有，或要从社区版换回官方版，就用这行安装，会直接取代社区版：
 
 ```sh
 hearthroom component add official/game-core --dir my-game
@@ -192,7 +192,7 @@ hearthroom game preview my-game --serve
 | `game.slots.list()`、`saveAs(key?)`、`load(key)`、`startNew()`、`remove(key)`、`usage()` | 多格存档：列出、另存、加载、开新局、删除、用量。要打开 `slots`。 |
 | `game.assets.url(key)`、`game.assets.preload(group)` | 获取素材网址、预先加载一组素材。 |
 
-存档格、多位 AI 的记忆与断线后的核对，细节在[开发说明](https://github.com/hearthroom/components-community/blob/main/components/game-core/AGENTS.md)（英文）。
+存档格、多位 AI 的记忆与断线后的核对，细节在[开发说明](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md)（英文）。
 
 ## 错误处理
 

@@ -4,7 +4,7 @@
 
 画面は描きません。画面は普通の Web 要素で作るか、`official/engine-phaser`（2D）や `official/engine-three`（3D）と組み合わせてください。
 
-このコミュニティ版と `official/game-core` は、1 枚のカードにどちらか一方だけ入れられます。ほかのコンポーネントはどちらとも組み合わせられます（`hearthroom` 0.13.43 以降が必要です）。
+この公式版と `community/game-core` は、1 枚のカードにどちらか一方だけ入れられます。ほかのコンポーネントはどちらとも組み合わせられます（`hearthroom` 0.13.43 以降が必要です）。
 
 **使いどころ**：点数、ターン、勝ち負け、セーブがあるカードや、AI をルールに沿って動かしたいカードに向いています。AI の文章だけで進み、プログラムのルールがないカードには不要です。
 
@@ -14,7 +14,7 @@
 
 ## インストール
 
-`hearthroom game init` で作った新しいカードには公式版が最初から入っているので、インストールは不要です。コミュニティ版に切り替えるときは、そのままインストールすれば公式版と入れ替わります。
+`hearthroom game init` で作った新しいカードには最初から入っているので、インストールは不要です。入っていない以前のカードに加えるときや、コミュニティ版から公式版に戻すときは、次のコマンドを使います。コミュニティ版は公式版に入れ替わります。
 
 ```sh
 hearthroom component add official/game-core --dir my-game
@@ -192,7 +192,7 @@ hearthroom game preview my-game --serve
 | `game.slots.list()`、`saveAs(key?)`、`load(key)`、`startNew()`、`remove(key)`、`usage()` | 複数のセーブ枠を扱います。一覧、別の枠に保存、読み込み、新規開始、削除、使用量の確認です。`slots` を有効にする必要があります。 |
 | `game.assets.url(key)`、`game.assets.preload(group)` | 素材の URL を取得します。素材のグループを先に読み込みます。 |
 
-セーブ枠、複数の AI の記憶、通信が切れたあとの照合について詳しくは、[開発メモ](https://github.com/hearthroom/components-community/blob/main/components/game-core/AGENTS.md)（英語）を読んでください。
+セーブ枠、複数の AI の記憶、通信が切れたあとの照合について詳しくは、[開発メモ](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md)（英語）を読んでください。
 
 ## エラー処理
 

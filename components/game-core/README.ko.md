@@ -4,7 +4,7 @@
 
 화면은 그리지 않아요. 화면은 일반 웹 요소로 만들거나 `official/engine-phaser`(2D), `official/engine-three`(3D)를 함께 쓰세요.
 
-이 커뮤니티 버전과 `official/game-core`는 카드 한 장에 하나만 둘 수 있어요. 다른 컴포넌트는 어느 쪽과도 함께 쓸 수 있어요(`hearthroom` 0.13.43 이상 필요).
+이 공식 버전과 `community/game-core`는 카드 한 장에 하나만 둘 수 있어요. 다른 컴포넌트는 어느 쪽과도 함께 쓸 수 있어요(`hearthroom` 0.13.43 이상 필요).
 
 **언제 쓰나요**: 점수, 턴, 승패, 저장이 있거나 AI가 규칙에 따라 움직여야 하는 카드에 알맞아요. 코드로 된 규칙 없이 AI가 쓰는 글만으로 진행하는 카드에는 필요 없어요.
 
@@ -14,7 +14,7 @@
 
 ## 설치
 
-`hearthroom game init`으로 만든 새 카드에는 공식 버전이 이미 들어 있어서 따로 설치하지 않아도 돼요. 커뮤니티 버전으로 바꾸려면 바로 설치하세요. 공식 버전이 이 버전으로 바뀌어요.
+`hearthroom game init`으로 만든 새 카드에는 이미 들어 있어서 따로 설치하지 않아도 돼요. 들어 있지 않은 예전 카드에 넣거나 커뮤니티 버전에서 공식 버전으로 돌아오려면 아래 명령으로 설치하세요. 커뮤니티 버전이 공식 버전으로 바뀌어요.
 
 ```sh
 hearthroom component add official/game-core --dir my-game
@@ -192,7 +192,7 @@ hearthroom game preview my-game --serve
 | `game.slots.list()`, `saveAs(key?)`, `load(key)`, `startNew()`, `remove(key)`, `usage()` | 여러 저장 칸을 다뤄요. 목록 보기, 다른 칸에 저장, 불러오기, 새로 시작, 삭제, 사용량 확인이에요. `slots` 옵션을 켜야 해요. |
 | `game.assets.url(key)`, `game.assets.preload(group)` | 에셋 URL을 가져와요. 에셋 묶음을 미리 불러와요. |
 
-저장 칸, 여러 AI의 기억, 연결이 끊긴 뒤의 대조에 대한 자세한 내용은 [개발 안내](https://github.com/hearthroom/components-community/blob/main/components/game-core/AGENTS.md)(영어)에 있어요.
+저장 칸, 여러 AI의 기억, 연결이 끊긴 뒤의 대조에 대한 자세한 내용은 [개발 안내](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md)(영어)에 있어요.
 
 ## 오류 처리
 
