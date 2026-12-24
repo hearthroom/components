@@ -668,7 +668,8 @@ export async function play(sdk, manifest, load) {
     void onSaves(async () => {
       const keep = !drop && toKeep();
       if (keep) try { await keepMatch(then.load); } catch (e) {
-        if (!NO_ROOM.includes(e?.code)) throw e;
+        // room.none: every place was taken when it opened, so it has none of its own to be written to first.
+        if (!NO_ROOM.includes(e?.code) && !(room.none && e?.code === 'save_unavailable')) throw e;
         ui.sheet = { k: 'saves', ...then, full: true };
         return '';
       }
