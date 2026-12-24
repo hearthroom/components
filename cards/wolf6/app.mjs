@@ -1070,15 +1070,17 @@ export async function play(sdk, manifest, load) {
   let started = false;
   // The chat may change while its match is being read: the answer was for the chat left behind then,
   // and a new game would put an end to the reading of this one's. So this one's is read first.
+  // Nothing after the loop waits before the page is settled: a change there would lose its cover.
   let restored = false, readIn = -1, chat;
+  const first = currentChat().then((id) => { here ??= id; });
   game.on('state:change', (e) => { if (e.reason === 'restore') readIn = arrival.count; });
   do {
     chat = arrival.count;
     restored = await game.save.restore();
     if (chat === arrival.count) await barrier.whenPlayable();
+    restored ||= readIn === chat;
+    if (!restored && chat === arrival.count) await first;
   } while (chat !== arrival.count);
-  restored ||= readIn === chat;
-  here ??= await currentChat();
   if (!restored && !barrier.restoreOffered) {
     if (kept()) arrival.unread(); else { if (game.save.startNew(seed()) === false) barrier.offerRestore(); arrival.done(); }
   }
