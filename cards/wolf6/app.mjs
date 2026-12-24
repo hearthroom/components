@@ -10,15 +10,15 @@ import { absentMs, createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, haltOf, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
-import { createTaking, stopHolds } from './taking.mjs';
+import { createTaking, stopHolds, stopKept } from './taking.mjs';
 import { LONG_CHECK_S, SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, packJustOn, dlcWords, THEME_KEYS, MIX } from './packs.mjs';
 import { peopleOf, pickedNow, seatTable, mixFrom } from './own-cast.mjs';
 import { packWatch } from './pack-watch.mjs';
-import { createArrival, createKeeper, keptFor } from './arrival.mjs';
-import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, movingOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited, guideOf } from './view.mjs';
+import { createArrival, createKeeper } from './arrival.mjs';
+import { screenOf, topBar, nextOf, padOf, lineBar, typingLine, dockOf, zoomOf, barOf, lockOf, panelOf, sideOf, sideTabs, tabOf, tableOf, waited, guideOf } from './view.mjs';
 import { sentencesOf } from './talk.mjs';
 import { blips } from './sound.mjs';
 import css from './style.mjs';
@@ -302,7 +302,9 @@ export async function play(sdk, manifest, load) {
   function tick() {
     if (!booted) return;
     const now = Date.now(), s = s0();
-    hideBubble(); onFull(); link(); arrived(now);
+    hideBubble(); onFull(); link();
+    // The core stored the match after all (its chat could be read again): it goes on by itself.
+    if (keeper.lost && game.slots?.list().some((x) => x.current)) { slotsSeen = null; keeper.retry(); mark(); }
     if (!paused && !barrier.blocked && !held()) clock += now - clockAt;
     clockAt = now;
     if (inPlay() && !roleUp) {
@@ -363,7 +365,7 @@ export async function play(sdk, manifest, load) {
     const pack = packNow(), table = mixNow() ? seatTable(everyone, { ...ui.setup, n: players }) : null;
     if (!act('deal', { players, level, prefer, lang, ...(table ? { mix: mixFrom(packs, table.ids, table.mine) } : pack ? { pack } : {}) })) return;
     juice('card:flip');
-    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; resumed = null;
+    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; hold(false); fast = null; roleUp = true; updated = false; advice = null; resumed = null;
     notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = ''; ta.blur();
     Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
@@ -563,14 +565,18 @@ export async function play(sdk, manifest, load) {
   }
 
   // ---- stop, go on, try again, check
+  function hold(stopped) {
+    paused = stopped;
+    if (Boolean(notes.stopped) !== stopped) { notes.stopped = stopped || undefined; saveNotes(); }
+  }
   function stop() {
     // What can be stopped is a call, not what the page says: one still on its way is always stopped.
     advice?.stop?.();
     if ((paused && !inFlight()) || !inPlay() || roleUp) return;
-    paused = true; more = false; line = null; turnUx.stop(); mark();
+    hold(true); more = false; line = null; turnUx.stop(); mark();
   }
   async function resumeTurn() {
-    paused = false; clockAt = Date.now(); mark();
+    hold(false); clockAt = Date.now(); mark();
     // A stopped check left the step unsure: going on means checking it again.
     if (turnUx.getState().canRetry || saveFull()) await turnUx.retry().catch(() => {}); else if (turnUx.getState().status === 'needs_reconcile') await check();
     mark();
@@ -607,13 +613,10 @@ export async function play(sdk, manifest, load) {
     unlinked = off; savesNote = ''; mark();
     if (!off && !inPlay()) void game.save.restore().catch(() => {});
   }
-  // The chat was switched under the page, also while the card was still opening. resume() and
-  // newGame() end the cover; so does a page that takes over.
-  function arrived(now) { if (arrival.tick(now, Boolean(barrier.blocked || barrier.restoreOffered || game.locked))) mark(); }
+  // The chat was switched under the page, also while the card was still opening: until resume() or
+  // newGame() no tap counts and no AI is asked. The barrier covers the page and reads the chat.
   // A save picked in the chat left behind is not asked about in this one.
-  sdk.on('conversation:switch', (e) => { here = e?.conversationId ?? null; arrival.leave(Date.now()); if (['saves', 'cast', 'dlc'].includes(ui.sheet?.k)) ui.sheet = null; mark(); });
-  game.on('save:missing', (e) => arrival.missed(e));
-  const kept = () => Boolean(game.slots) && !arrival.unfit && keptFor(slotRows(), here);
+  sdk.on('conversation:switch', (e) => { here = e?.conversationId ?? null; arrival.leave(); if (['saves', 'cast', 'dlc'].includes(ui.sheet?.k)) ui.sheet = null; mark(); });
   const roomLow = () => room.low && !room.asked;
   const saveFull = () => ['slots_full', 'save_full'].includes(turnUx.getState().error?.key);
   async function onSaves(run, done) {
@@ -779,10 +782,10 @@ export async function play(sdk, manifest, load) {
     nowSaid = cur.now ?? '';
     paintSide(m, turned);
     fill('zoom', box.zoom.hidden ? '' : zoomOf(m)); box.zoom.style.setProperty('--zc', Math.ceil(m.n / 2));
-    fill('lock', arrival.on ? movingOf(m, arrival.late) : game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
+    fill('lock', game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
     for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(arrival.on || game.locked);
     pad.inert = Boolean(arrival.on || game.locked);
-    paintClock(); keyboard(); paintTyping(); clearChip(); fit(); sliders(); anchor();
+    paintClock(); keyboard(); paintTyping(); fit(); sliders(); anchor();
   }
   let barSaid = '', nowSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
@@ -872,30 +875,12 @@ export async function play(sdk, manifest, load) {
     const kept = size.split('x')[0] !== String(W) ? topAt : null, note = document.activeElement?.dataset?.note, el = note ? document.activeElement : null, caret = el ? [el.selectionStart, el.selectionEnd] : null;
     const from = box.sheet.hidden ? box.side : box.sheet, y = from.scrollTop;
     size = `${W}x${H}`;
-    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); clearChip(); fit(); sliders(); }
+    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); fit(); sliders(); }
     const to = box.sheet.hidden ? box.side : box.sheet;
     if (to !== from) to.scrollTop = y;
     if (note) { const i = to.querySelector(`[data-note="${note}"]`); if (i && document.activeElement !== i) { i.focus({ preventScroll: true }); i.setSelectionRange(...caret); } }
     if (kept?.e.isConnected && !root.classList.contains('kb')) { const r = kept.e.getBoundingClientRect(); box.stage.scrollTop += r.top - box.stage.getBoundingClientRect().top - kept.at * (kept.part ? r.height : 1); }
     anchor();
-  }
-  // While an AI answers, the platform lays a chip over the page 97.5 to 133.5px above its bottom
-  // edge, and a card can neither move nor hide it. What would lie under it steps aside: a gap above
-  // the draft box where the box ends below the chip (on a short page the status text moves to the
-  // chip's right instead), or one that stays between the rows and the seats on larger pages.
-  const CHIP = [97.5, 133.5];
-  function clearChip() {
-    const H = root.clientHeight, info = box.status.querySelector('.info'), error = box.status.firstElementChild && !info, acts = box.actions.style.display !== 'none' ? box.actions : null;
-    const was = [pad, box.actions].map((e) => parseFloat(e.style.marginBottom) || 0), want = [0, 0], base = root.getBoundingClientRect().bottom;
-    let over = 0, beside = false;
-    if (inPlay() && !roleUp && !pad.hidden && !cur?.wide && !root.classList.contains('kb') && !(error && H < 700)) {
-      const p = pad.getBoundingClientRect(), last = acts?.getBoundingClientRect(), under = last && last.top >= p.bottom - 1 ? 1 : 0;
-      const push = was[0] + (under ? was[1] : 0), high = base - p.top - push, low = base - (under ? last : p).bottom - was[under], gap = (y) => Math.ceil(CHIP[1] + 4 - y);
-      if (high <= CHIP[0] + 6) { if (gap(high) <= 56 && inFlight()) { beside = H < 620 && Boolean(info); if (!beside) over = gap(high); } } else if (low <= CHIP[0] + 6 && gap(low) <= (H < 600 ? 56 : 72)) want[under] = gap(low);
-    }
-    [pad, box.actions].forEach((e, i) => { if (was[i] !== want[i]) e.style.marginBottom = want[i] ? `${want[i]}px` : ''; });
-    if ((parseFloat(pad.style.marginTop) || 0) !== over) pad.style.marginTop = over ? `${over}px` : '';
-    box.status.classList.toggle('beside', beside);
   }
   let size = '', topAt = null;
   // Where the reader is: the sentence at the top, and how much of it has scrolled away.
@@ -961,8 +946,8 @@ export async function play(sdk, manifest, load) {
     sel(d) { ui.sel = Number(d.n); if (ui.sheet) ui.sheet = null; mark(); }, potion(d) { ui.potion = d.k; ui.sel = null; mark(); }, signal(d) { ui.signal = ui.signal === d.k ? null : d.k; ui.packSay = root.querySelector('#wf-packsay')?.value ?? ''; mark(); },
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
-    reread() { arrival.again(Date.now()); mark(); void game.save.restore().catch(() => {}); }, resave() { keeper.retry(); mark(); },
-    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { paused = false; void check(); }, clear() { switched = 0; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
+    resave() { keeper.retry(); mark(); },
+    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { hold(false); void check(); }, clear() { switched = 0; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
@@ -1048,11 +1033,17 @@ export async function play(sdk, manifest, load) {
   let starting = false;
   // The player's own new game: it is there once it is written, so a page that closes or a chat that
   // changes in between never meets half of one.
-  async function newGame() {
+  // missing: this chat has no match to replace, or its records do not come. The core then starts one
+  // at once, in a place of its own.
+  async function newGame(missing = false) {
     if (starting || inFlight()) return false;
     starting = true;
     const chat = arrival.count; mark();
-    try { if (game.slots) await game.slots.startNew({ seed: seed() }); else if (game.save.startNew(seed()) === false) return false; }
+    try {
+      const started = (missing || !game.slots) && game.save.startNew(seed(), { replace: true });
+      if (!started && !game.slots) return false;
+      if (!started) await game.slots.startNew({ seed: seed() });
+    }
     catch (e) { console.warn('A new game did not start', e?.code || e?.message || e); return false; }
     finally { starting = false; mark(); }
     // The chat changed meanwhile: its own match is on its way.
@@ -1060,14 +1051,14 @@ export async function play(sdk, manifest, load) {
     arrival.done(); keeper.retry(); line = null; night = null; newPage = null; lastLive = null; roleUp = false; p = startPages(); Object.assign(ui, { sheet: null, sel: null, mind: 0 }); loadNotes(); mark();
     return true;
   }
-  const freshGame = async () => { if (starting) return true; const ok = await newGame(); if (!ok) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); return ok; };
+  const freshGame = async (missing) => { if (starting) return true; const ok = await newGame(missing); if (!ok) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); return ok; };
   box.sheet.addEventListener('scroll', () => { if (ui.sheet?.k === 'cast') { castAt[ui.castTab ?? ''] = box.sheet.scrollTop; sliders(); } }, { passive: true });
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
     // A click beside the explanation only puts it away; the bars around the page keep working.
     if (guide && !e.target.closest('#wf-guide,[data-a="guide"]')) { hideGuide(); if (e.target.closest('#wf-stage,#wf-sheet,#wf-side,#wf-tbl')) return; }
     const b = e.target.closest('[data-a]');
-    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || ((arrival.on || game.locked) && !['copy', 'leave', 'reread'].includes(b.dataset.a))) return;
+    if (!b || !b.dataset.a || b.disabled || !root.contains(b) || ((arrival.on || game.locked) && !['copy', 'leave'].includes(b.dataset.a))) return;
     ACT[b.dataset.a]?.(b.dataset, e);
     if (dirty) paintNow();
   });
@@ -1120,8 +1111,7 @@ export async function play(sdk, manifest, load) {
     unmount: putAway, 
     // The barrier has closed by now. If the game could not start, the page behind it may be another
     // chat's match, so the choice comes back instead.
-    // A save of this chat that was not opened is read again, never played over.
-    onNewGame: () => { if (kept()) { arrival.unread(); mark(); return; } void freshGame().then((ok) => { if (!ok) barrier.offerRestore(); }); } });
+    onNewGame: () => { void freshGame(true).then((ok) => { if (!ok) barrier.offerRestore(); }); } });
   exit = barrier.closeButton();
   sdk.on('stage:close', putAway);
   sdk.on('dispose', () => { booted = false; stopClock(); ro.disconnect(); document.removeEventListener('keydown', onKey); barrier.dispose(); dlc.dispose(); sound.close(); });
@@ -1139,6 +1129,7 @@ export async function play(sdk, manifest, load) {
     // when the player says so. A night begun on this device is in the notes; for a save loaded
     // over the match on screen those notes tell of what came after it, unless a call still runs.
     if (notEntered(s) && (!notes.night || (loaded && !game.turn.pending?.()))) { p = startPages(); roleUp = true; turnUx.refresh(); showModels(); mark(); return; }
+    if (stopKept({ noted: notes.stopped, loaded })) paused = true; else if (!paused) notes.stopped = undefined;
     const r = resumePages(s, notes.pages);
     p = { seen: r.seen, at: r.at };
     const kept = notes.night;
@@ -1170,7 +1161,8 @@ export async function play(sdk, manifest, load) {
     if (!restored && chat === arrival.count) await first;
   } while (chat !== arrival.count);
   if (!restored && !barrier.restoreOffered) {
-    if (kept()) arrival.unread(); else { if (game.save.startNew(seed()) === false) barrier.offerRestore(); arrival.done(); }
+    if (game.save.startNew(seed()) === false) barrier.offerRestore();
+    arrival.done();
   }
   // This chat was playing a match of the version before: say why it is not here.
   if (!restored) { updated = oldSaves(sdk.save, def.id).some((x) => x.conversation && x.conversation === here); }

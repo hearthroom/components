@@ -138,11 +138,19 @@ async function start() {
     // page; a new game here would overwrite that progress.
     const stale = !!game.locked;
     ask.disabled = stale || busy || !!s.over || !s.started || !game.capabilities.contexts;
-    fresh.disabled = stale;
+    // While a chat is being read, what is on the screen is not the game a new one would replace.
+    fresh.disabled = stale || reading;
   };
 
   let busy = false;
   let muted = false;
+  // From the moment a chat is turned to (or read again) until its save is there, or surely is not.
+  // A read that failed (unread) is asked again by the core or the barrier, so it is not over yet.
+  let reading = false;
+  let readDone = [];
+  const readEnds = () => { reading = false; for (const go of readDone.splice(0)) go(); draw(); };
+  game.on('route:invalidate', ({ reason }) => { if (reason === 'navigation' || reason === 'restore') { reading = true; draw(); } });
+  game.on('save:missing', ({ unread }) => { if (!unread) readEnds(); });
   const ask = el('button', BUTTON, t.ask);
   const fresh = el('button', BUTTON, t.newGame);
   const mute = el('button', BUTTON, t.mute);
@@ -153,7 +161,7 @@ async function start() {
   const checkpoint = () => { saving = saving || game.save.checkpoint().catch(() => null).finally(() => { saving = null; }); };
 
   game.on('state:change', (e) => {
-    draw();
+    if (e && e.reason === 'restore') readEnds(); else draw();
     if (e && e.reason === 'command' && (e.events || []).some((x) => x.type === 'cargo:sold' || x.type === 'harbor:over')) checkpoint();
   });
   // Either progress lock needs a fresh page; the card shows text only, no button.
@@ -164,7 +172,7 @@ async function start() {
   game.on('capability:missing', () => draw());
   // Main-chat steps are the barrier's; the harbor only has the context step.
   game.on('turn:needs-attention', (e) => {
-    if (LOCKS[e.error]) { draw(); say(t[LOCKS[e.error]]); return; }
+    if (LOCKS[e.error]) { readEnds(); say(t[LOCKS[e.error]]); return; }
     if (e.channel !== 'main') say(t.unknown);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkpoint(); });
@@ -228,12 +236,17 @@ async function start() {
     mute.textContent = muted ? t.unmute : t.mute;
   });
 
-  const restored = await game.save.restore().catch(() => false);
-  // Holds until the barrier knows whether this chat's history has earlier progress.
+  await game.save.restore().catch(() => false);
+  // Holds until the barrier knows whether this chat's history has earlier progress. The player may
+  // have turned to another chat meanwhile: then that one is waited for, not what restore() answered.
   await barrier.whenPlayable();
+  while (reading && !game.locked) {
+    await new Promise((resolve) => { readDone.push(resolve); });
+    await barrier.whenPlayable();
+  }
   // The first load starts its own game (the barrier only offers restore entries); not
   // while R is up, and a refused start asks for R.
-  if (!restored && !barrier.restoreOffered && !game.state.started && !startFresh()) barrier.offerRestore();
+  if (!barrier.restoreOffered && !game.state.started && !startFresh()) barrier.offerRestore();
   draw();
   try {
     await adapter.mount(host, game);
