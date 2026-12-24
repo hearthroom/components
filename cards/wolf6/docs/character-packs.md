@@ -37,6 +37,7 @@ the page and the table read "I am the hunter" as a claim. Put the rule it prints
 | `people[].art` | portrait, 3:4, in the platform's library | |
 | `people[].lines` | `out`, `win`, `voted`, 5 languages each | 120 |
 | `bonds` | optional: `{ who, about, when, text }`, `who` says it about `about`; `when` is `out`, `voted` or `win` | 24; text 120 |
+| `small` | optional: `true` when the library has a small picture beside every portrait, `x.webp` and `x-s.webp` (288×384). The setup page's faces use it; the match keeps the portrait. An older game leaves it out | |
 | `backgrounds` | optional, with `theme`: `day`, `night`, `daySoft`, `nightSoft`, all four | |
 | `theme` | optional, with `backgrounds`: `day` and `night`, each any of `bg paper raise field soft line foot bar0 bar bar2 bar3 barl` | `#rrggbb` |
 

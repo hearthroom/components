@@ -8,6 +8,7 @@ import { makeWolf, PERSONAS, SIZES, levelsFor, current, stepFor, advisorVars, pl
 import { readPack, readPacks, chosenPack, dressOf, dressKey, castFrom, lineFor, initialArt, PACK_LIMITS, PACK_PEOPLE, PACK_LANGS } from '../cards/wolf6/packs.mjs';
 import { asRead } from '../cards/wolf6/facts.mjs';
 import { startPages } from '../cards/wolf6/pages.mjs';
+import { panelOf } from '../cards/wolf6/view.mjs';
 import { claimIn } from '../cards/wolf6/talk.mjs';
 import { packRule, roleWordsIn, mergePack } from '../scripts/build-wolf-pack.mjs';
 import { fakePack } from './support/wolf6-fake-packs.mjs';
@@ -221,6 +222,18 @@ test('the look on the page is told apart by what it is, not by the version its a
   assert.notEqual(dressKey(dressOf(A, none), 'night'), dressKey(dressOf(A, none), 'day'));
   assert.equal(dressKey(dressOf(A, none), 'day'), dressKey(dressOf(castFrom(A, []), none), 'day'));
   assert.equal(dressKey(dressOf(A, new Set([A.backgrounds.day])), 'day'), dressKey(dressOf(null, none), 'night'));
+});
+
+test('the small faces of the setup page come as small pictures when the pack has them, and the match keeps the portraits', () => {
+  const S = readPack({ ...fakePack('test_a'), small: true }).pack, lobby = createGame(def, { capabilities: () => ({}) }, { seed: 'l' }), first = S.people[0].art, little = first.replace(/\.webp$/, '-s.webp');
+  assert.notEqual(little, first); assert.equal(S.small, true); assert.equal('small' in A, false);
+  const page = (pack, ui = {}) => draw(lobby.state, startPages(), { ui: { packs: [pack], pack, ...ui } });
+  assert.ok(page(S).html.includes(little) && !page(S).html.includes(first)); assert.ok(page(A).html.includes(first) && !page(A).html.includes('-s.webp'));
+  const list = (pack) => panelOf(page(pack, { mix: true }).m, { k: 'cast' }); assert.ok(list(S).includes(little) && !list(S).includes(`${first}'`)); assert.ok(!list(A).includes('-s.webp'));
+  assert.equal(castFrom(S, S.people.map((p) => p.key)).people[S.people[0].key].art, first);
+  // Only the picture's own name can say where the small one is: one of another kind has none.
+  const png = fakePack('test_a'); png.people[3].art = png.people[3].art.replace(/webp$/, 'png'); assert.equal('small' in readPack({ ...png, small: true }).pack, false);
+  assert.equal('small' in readPack({ ...fakePack('test_a'), small: 'yes' }).pack, false);
 });
 
 test('the setup page names the work on the button and the whole pack under the faces', () => {

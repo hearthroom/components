@@ -6,11 +6,11 @@ import { PACK_LIMITS, bytesOf } from './packs.mjs';
 
 const nick = (p) => p.label.toLowerCase();
 
-/** Everyone there is to pick: { id, from, label, person }. from: the pack's id, '' for the game's
+/** Everyone there is to pick: { id, from, label, person, small }. from: the pack's id, '' for the game's
  * own, who have no person here: the page knows their names and faces. own: PERSONAS. */
 export const peopleOf = (packs, own) => [
-  ...packs.flatMap((k) => k.people.map((p) => ({ id: `${k.id}:${p.key}`, from: k.id, label: p.label, person: p }))),
-  ...Object.keys(own).map((key) => ({ id: key, from: '', label: own[key].label, person: null })),
+  ...packs.flatMap((k) => k.people.map((p) => ({ id: `${k.id}:${p.key}`, from: k.id, label: p.label, person: p, small: Boolean(k.small) }))),
+  ...Object.keys(own).map((key) => ({ id: key, from: '', label: own[key].label, person: null, small: false })),
 ];
 
 /** What of the setup counts right now. setup: { picks: ids for the table, mine: id | null }, as it

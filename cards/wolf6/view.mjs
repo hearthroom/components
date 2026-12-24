@@ -7,7 +7,7 @@ import { SIZES, levelsFor, isWolf, LIMITS, PERSONAS } from './rules.mjs';
 import { sentencesOf } from './talk.mjs';
 import { saveTime, readSaveName, LOBBY } from './save-name.mjs';
 import { faceOf, LOOKS } from './model.mjs';
-import { MIX } from './packs.mjs';
+import { MIX, smallArt } from './packs.mjs';
 import { peopleOf, pickedNow } from './own-cast.mjs';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -94,7 +94,7 @@ const NIGHT = {
 // The cast the player picks, as the setup page and its list show it. seats: how many sit with the player.
 function ownCast(m) {
   const w = m.w, { packs = [], setup } = m.ui, people = peopleOf(packs, PERSONAS), now = pickedNow(people, setup), seats = setup.players - 1, n = now.picks.length;
-  const face = (p) => (p.person ? faceOf(p.person, m.lang) : { name: w('cast.name.' + LOOKS[p.id][0]), img: m.art('char-' + LOOKS[p.id][0]) });
+  const face = (p) => (p.person ? faceOf(smallArt(p.person, p.small), m.lang) : { name: w('cast.name.' + LOOKS[p.id][0]), img: m.art('char-' + LOOKS[p.id][0]) });
   const over = n > seats, count = w(over ? 'setup.castOver' : 'setup.castCount', { n, seats });
   // The list has no line of its own saying who the player is, and that person is not one of the count.
   return { ...now, people, seats, face, over, count, listCount: over || !now.mine ? count : w('setup.castCountYou', { n, seats, name: face(now.mine).name }) };
@@ -112,7 +112,7 @@ function castField(m, P) {
   const { h } = P, { packs = [], pack = null, mix = false } = m.ui, now = mix ? MIX : pack?.id ?? '';
   if (!packs.length) return '';
   const one = (k, name) => `<button class="btn ${now === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${now === k}">${esc(name)}</button>`;
-  const faces = pack ? pack.people.map((p) => faceOf(p, m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
+  const faces = pack ? pack.people.map((p) => faceOf(smallArt(p, pack.small), m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
   return `<div class="fld"><b>${h('setup.cast')}</b><div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}${one(MIX, m.w('setup.castPick'))}</div>${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
 }
 

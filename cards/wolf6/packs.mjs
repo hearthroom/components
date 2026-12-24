@@ -36,6 +36,11 @@ const URL_OK = /^https:\/\/assets\.(?:arkolink|harperharbor)\.com\/[\w\-./%~]+$/
 const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
+// A pack with `small` has a second, small picture of everyone beside the portrait: x.webp and
+// x-s.webp. The setup page may show a hundred faces at once, and a portrait is ten times as heavy.
+const WEBP = /\.webp$/;
+export const smallArt = (p, small) => (small ? { ...p, art: p.art.replace(WEBP, '-s.webp') } : p);
+
 class Bad extends Error {}
 const why = (e) => (e instanceof Error ? e.message : 'it cannot be read');
 const need = (ok, what) => { if (!ok) throw new Bad(what); };
@@ -115,7 +120,8 @@ export function readPack(given) {
     let colours = null, dropped = null;
     try { colours = theme(raw.theme); } catch (e) { if (!(e instanceof Bad)) throw e; dropped = e.message; }
     if (!colours !== !backgrounds) { dropped ??= 'theme and backgrounds: one without the other'; colours = null; backgrounds = null; }
-    const pack = { format: PACK_FORMAT, id, version: raw.version, work, name, people, bonds, backgrounds, theme: colours };
+    const small = raw.small === true && people.every((p) => WEBP.test(p.art));
+    const pack = { format: PACK_FORMAT, id, version: raw.version, work, name, people, bonds, backgrounds, theme: colours, ...(small ? { small } : {}) };
     need(bytesOf(pack) <= PACK_LIMITS.bytes, 'size');
     return { pack, ...(dropped ? { dropped } : {}) };
   } catch (e) {
