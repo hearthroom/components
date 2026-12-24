@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { createGame } from '../components/game-core/src/index.mjs';
-import { definition, fixture } from '../components/game-core/conformance/fixture.mjs';
+import { createGame } from '../src/index.mjs';
+import { definition, fixture } from '../conformance/fixture.mjs';
 
 function host({ lag = 40, ready = true, unavailableFirst = false } = {}) {
   const f = fixture();

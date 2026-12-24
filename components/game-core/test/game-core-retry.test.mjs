@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../components/game-core/src/index.mjs';
-import { definition, fixture, model, planSteps, tool } from '../components/game-core/conformance/fixture.mjs';
-import { noise } from '../components/game-core/test/stored-noise.mjs';
+import { createGame } from '../src/index.mjs';
+import { definition, fixture, model, planSteps, tool } from '../conformance/fixture.mjs';
+import { noise } from './stored-noise.mjs';
 
 function defWithoutFallback(overrides = {}) {
   const base = definition(overrides);
@@ -548,7 +548,7 @@ test('explicit user cancel before send does not mark the turn retryable', async 
 });
 
 test('built dist/index.mjs bundle exposes turn.retryable and turn.retry cleanly', async () => {
-  const { createGame: createDistGame } = await import('../components/game-core/dist/index.mjs');
+  const { createGame: createDistGame } = await import('../dist/index.mjs');
   const f = fixture();
   const def = defWithoutFallback();
   let calls = 0;
@@ -578,7 +578,7 @@ test('built dist/index.mjs bundle exposes turn.retryable and turn.retry cleanly'
 
 test('two tabs restoring the same failed turn and retrying in parallel share one idempotency key and charge once', async () => {
   for (const impl of ['src', 'dist']) {
-    const { createGame: makeGame } = await import(`../components/game-core/${impl}/index.mjs`);
+    const { createGame: makeGame } = await import(`../${impl}/index.mjs`);
     const f = fixture();
     const def = defWithoutFallback();
     f.sdk.context.run = async (_id, vars) => {
@@ -967,14 +967,14 @@ function hiddenSeatHarness() {
   };
   wrapSdk(f);
 
-  const recordHidden = (context, instance, vars, { status = 'complete', charged = 2, settled = true, includeAssistant = true } = {}) => {
+  const recordHidden = (context, instance, vars, { status = 'complete', charged = 2, settled = true, includeAssistant = true, toolCall } = {}) => {
     const key = scopeId(context, instance, 'card');
     let list = byScope.get(key);
     if (!list) byScope.set(key, list = []);
     const callId = `hidden-call-${++nextCall}`;
     list.push({ role: 'user', seq: list.length + 1, callId, vars: structuredClone(vars) });
     if (includeAssistant) {
-      list.push({ role: 'assistant', seq: list.length + 1, callId, status, settled, charged });
+      list.push({ role: 'assistant', seq: list.length + 1, callId, status, settled, charged, ...(toolCall ? { toolCall } : {}) });
     }
     return callId;
   };
@@ -1074,7 +1074,7 @@ test('1.0.7 + 1.0.6 hidden dynamic-instance mct seat: cross-tab retry after chec
   let bCalls = 0;
   fB.sdk.context.run = async (context, vars, opts = {}) => {
     bCalls += 1;
-    const callId = recordHidden(context, opts.instance ?? '', vars, { status: 'complete', charged: 2, settled: true });
+    const callId = recordHidden(context, opts.instance ?? '', vars, { status: 'complete', charged: 2, settled: true, toolCall: model(7).toolCall });
     return { ...model(7), callId, charged: 2 };
   };
   const tabB = createGame(def, fB.sdk, { seed: 'other' });
@@ -1095,18 +1095,24 @@ test('1.0.7 + 1.0.6 hidden dynamic-instance mct seat: cross-tab retry after chec
   assert.equal(tabA.locked, 'newer_progress');
   assert.equal(aCalls, 0);
 
-  // Tab C reloads with manual:true restore -> hg-meta retryScopes probes hidden seat-2 immediately so stale checkpoint is not restored
+  // Tab C reloads with manual:true restore -> hg-meta retryScopes probes hidden seat-2 immediately, so the stale
+  // checkpoint is not restored: since 1.9.12 Tab B's progress is worked out from the records instead
   const fC = fixture({ stored: structuredClone(f.stored), transcript: f.transcript });
   wrapSdk(fC);
   const tabC = createGame(def, fC.sdk, { seed: 'other' });
-  assert.equal(await tabC.save.restore(undefined, { manual: true }), false);
-  assert.equal(tabC.locked, 'progress_unverified');
+  assert.equal(await tabC.save.restore(undefined, { manual: true }), true);
+  assert.equal(tabC.state.value, 7);
+  assert.equal(tabC.locked, null);
 });
 
 test('1.0.7 captureOutcome isolation: concurrent checkpoint NETWORK failure never masks turn.run fatal capture error', async () => {
   const f = fixture();
   const def = defWithoutFallback();
   const game = await bootGame(def, f);
+
+  // A new game reads its chat once more before its first call (1.9.12); that is over before the two captures.
+  f.sdk.context.run = async (_, vars) => ({ ...model(), callId: f.admit(vars) });
+  assert.equal((await game.turn.run([{ step: 'resolve' }])).rows.at(-1).status, 'applied');
 
   // Start checkpoint (capture #1 -> NETWORK) overlapping with turn.run (capture #2 -> HOST_DENIED)
   const gateRun = Promise.withResolvers();
