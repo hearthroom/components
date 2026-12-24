@@ -243,6 +243,20 @@ test('a wolf reads who the other wolves are by name, not only by seat', () => {
   for (const k of wolves) assert.ok(row.includes(`<b>${m.person(k).name}</b>`), row);
 });
 
+test('the works stand in one order on the setup page and in the list, and many of them say how many', () => {
+  const lobby = createGame(def, { capabilities: () => ({}) }, { seed: 'l' }), C = good('test_c', { people: fakePack('test_c').people.map((p) => ({ ...p, label: `${p.label.slice(0, 10)} c` })) });
+  const of = (packs, lang = 'zh-Hant') => { const { m, html } = draw(lobby.state, startPages(), { lang, ui: { packs, mix: true } }); return { html, list: panelOf(m, { k: 'cast' }) }; };
+  const keys = (html, a) => [...html.matchAll(new RegExp(`data-a="${a}" data-k="([^"]*)"`, 'g'))].map((x) => x[1]);
+  const { html, list } = of([A, B, C]);
+  assert.deepEqual(keys(html, 'cast'), ['', '*', A.id, B.id, C.id]);
+  assert.deepEqual(keys(list, 'cjump'), ['', A.id, B.id, C.id]);
+  assert.deepEqual([...list.matchAll(/<h2 data-from="([^"]*)">/g)].map((x) => x[1]), ['', A.id, B.id, C.id]);
+  assert.match(html, /<span class="sub">3 部作品<\/span>/);
+  // One work needs neither: there is nothing further along, and nowhere to jump.
+  assert.ok(!/部作品/.test(of([A]).html)); assert.deepEqual(keys(of([A]).list, 'cjump'), []);
+  assert.equal(new Set(LANGS.map((l) => of([A, B, C], l).html.match(/<\/b><span class="sub">([^<]+)<\/span><\/div><div class="hs works/)[1])).size, 4, 'both Chinese texts are the same');
+});
+
 test('every page of a match draws with a picked cast', () => {
   drawMatches([9], { mix: mixOf(NINE, 'nurse') });
 });

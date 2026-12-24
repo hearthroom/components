@@ -803,7 +803,27 @@ export async function play(sdk, manifest, load) {
       if (b > H) { e.style.marginTop = Math.ceil(H - (kids[i - 1] ? kids[i - 1].getBoundingClientRect().bottom - top : t) + 2) + 'px'; e.dataset.fit = '1'; break; }
     }
   }
+  // The rows of works keep their place over a repaint; a work picked out of sight is brought in.
+  const rowAt = {}, rowOn = {}; let jumped = null;
+  function rowsBack() {
+    for (const c of root.querySelectorAll('.works .chips')) {
+      const k = c.dataset.row, on = c.querySelector('[aria-pressed=true],[aria-current]'), id = on?.dataset.k;
+      if (c.scrollLeft !== (rowAt[k] ?? 0)) c.scrollLeft = rowAt[k] ?? 0;
+      if (id === undefined || rowOn[k] === id) continue;
+      rowOn[k] = id; const a = on.getBoundingClientRect(), b = c.getBoundingClientRect();
+      if (a.left < b.left + 48 || a.right > b.right - 48) c.scrollLeft += a.left - b.left - 48;
+    }
+  }
+  // Which work of the list is on screen: the last one whose name has reached the bar above, or the
+  // one jumped to, as the last works may not be long enough to get there.
+  function jumpMark() {
+    const s = box.sheet, bar = s.querySelector('.jump'); if (!bar) return;
+    const edge = s.querySelector('.top').getBoundingClientRect().bottom + 24, names = [...s.querySelectorAll('h2[data-from]')];
+    const k = jumped && Math.abs(jumped.at - s.scrollTop) < 2 ? jumped.k : (names.filter((x) => x.getBoundingClientRect().top <= edge).at(-1) ?? names[0])?.dataset.from;
+    for (const b of bar.querySelectorAll('.jw')) { if (b.dataset.k === k) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+  }
   function sliders() {
+    jumpMark(); rowsBack();
     for (const h of root.querySelectorAll('.hs')) { const c = h.firstElementChild, [r, l] = h.querySelectorAll('.hr'); r.hidden = c.scrollLeft + c.clientWidth >= c.scrollWidth - 4; l.hidden = c.scrollLeft < 4; }
   }
   function measure() {
@@ -947,6 +967,7 @@ export async function play(sdk, manifest, load) {
     ffoff() { fast = null; endSkip(p.seen); mark(); }, roles() { const x = root.querySelector('#wf-roles'); x?.scrollIntoView({ block: 'start' }); x?.focus({ preventScroll: true }); },
     mind(d) { ui.mind = ui.mind === Number(d.n) ? 0 : Number(d.n); mark(); },
     players(d) { ui.setup.players = Number(d.n); if (!BOARDS[d.n][ui.setup.level]) ui.setup.level = levelsFor(Number(d.n)).at(-1); fixPrefer(); }, level(d) { ui.setup.level = d.k; fixPrefer(); }, prefer(d) { ui.setup.prefer = d.k; mark(); }, cast(d) { ui.setup.pack = d.k ?? ''; mark(); },
+    cjump(d) { const s = box.sheet, x = [...s.querySelectorAll('h2[data-from]')].find((e) => e.dataset.from === d.k); if (!x) return; s.scrollTop += x.getBoundingClientRect().top - s.querySelector('.top').getBoundingClientRect().bottom - 10; jumped = { k: d.k, at: s.scrollTop }; sliders(); },
     castpick() { openSheet({ k: 'cast' }); }, ctab(d) { ui.castTab = d.k ?? ''; mark(); }, cclear() { ui.setup.picks = []; mark(); }, crand() { ui.setup.mine = null; mark(); },
     // Only the people there are now count; those of a pack that is off stay as they were picked.
     cpick(d) {
@@ -1003,7 +1024,7 @@ export async function play(sdk, manifest, load) {
     return true;
   }
   const freshGame = async () => { if (starting) return true; const ok = await newGame(); if (!ok) toast(w(offline() ? 'setup.unlinked' : 'saves.failed')); return ok; };
-  box.sheet.addEventListener('scroll', () => { if (ui.sheet?.k === 'cast') castAt[ui.castTab ?? ''] = box.sheet.scrollTop; }, { passive: true });
+  box.sheet.addEventListener('scroll', () => { if (ui.sheet?.k === 'cast') { castAt[ui.castTab ?? ''] = box.sheet.scrollTop; sliders(); } }, { passive: true });
   root.addEventListener('click', (e) => {
     if (!box.zoom.hidden && !e.target.closest('#wf-zoom,.strip')) zoom(false);
     // A click beside the explanation only puts it away; the bars around the page keep working.
@@ -1027,7 +1048,7 @@ export async function play(sdk, manifest, load) {
     else if (t.dataset?.note) { notes.memo[t.dataset.note] = t.value; saveNotes(); }
     else if (t.id === 'wf-packsay') ui.packSay = t.value;
   });
-  root.addEventListener('scroll', (e) => { if (e.target.classList?.contains('chips')) sliders(); }, true);
+  root.addEventListener('scroll', (e) => { const c = e.target; if (!c.classList?.contains('chips')) return; if (c.dataset.row) rowAt[c.dataset.row] = c.scrollLeft; sliders(); }, true);
   const onKey = (e) => {
     if (!booted || barrier.blocked || arrival.on || game.locked || picking || !cur) return;
     if (e.key === 'Escape') { if (guide) hideGuide(true); else if (!box.zoom.hidden) zoom(false); else if (ui.sheet) ACT.close(); return; }

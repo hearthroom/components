@@ -113,7 +113,7 @@ function castField(m, P) {
   if (!packs.length) return '';
   const one = (k, name) => `<button class="btn ${now === k ? 'on' : ''}" data-a="cast" data-k="${k}" aria-pressed="${now === k}">${esc(name)}</button>`;
   const faces = pack ? pack.people.map((p) => faceOf(smallArt(p, pack.small), m.lang).img) : Object.values(LOOKS).map(([key]) => m.art('char-' + key));
-  return `<div class="fld"><b>${h('setup.cast')}</b><div class="row">${one('', m.w('setup.castOwn'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}${one(MIX, m.w('setup.castPick'))}</div>${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
+  return `<div class="fld"><div class="capw"><b>${h('setup.cast')}</b>${packs.length > 1 ? `<span class="sub">${h('setup.castWorks', { n: packs.length })}</span>` : ''}</div>${P.slider(`<div class="chips" data-row="cast">${one('', m.w('setup.castOwn'))}${one(MIX, m.w('setup.castPick'))}${packs.map((p) => one(p.id, p.work[m.lang] ?? p.work['zh-Hant'])).join('')}</div>`, 'works')}${mix ? ownField(m, P) : `<div class="cast" aria-hidden="true">${faces.map((x) => `<i style="background-image:${x}"></i>`).join('')}</div>${pack ? `<p class="sub">${esc(pack.name[m.lang] ?? pack.name['zh-Hant'])}</p>` : ''}`}</div>`;
 }
 
 // What the night is at, in the words of the page and of the narrow places. It reads the page's own
@@ -510,10 +510,11 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
       const tag = mine ? `<em class="you">${h('setup.castYouTag')}</em>` : c.picks.includes(p) ? '<em aria-hidden="true">✓</em>' : '';
       return `<button data-a="cpick" data-i="${p.id}" aria-pressed="${on}" ${same || (mine && !me) ? 'disabled' : ''}><i style="background-image:${img}"></i><span>${esc(name)}</span>${tag}${same ? `<small>${esc(w('setup.castSame', { name: c.face(same).name }))}</small>` : ''}</button>`;
     };
-    const group = (from, name) => `<h2>${esc(name)}</h2><div class="castlist">${c.people.filter((p) => p.from === from).map(cell).join('')}</div>`;
+    const works = [['', w('setup.castOwn')], ...packs.map((k) => [k.id, k.work[m.lang] ?? k.work['zh-Hant']])];
+    const group = ([from, name]) => `<h2 data-from="${from}">${esc(name)}</h2><div class="castlist">${c.people.filter((p) => p.from === from).map(cell).join('')}</div>`;
     const tab = (k, key) => `<button data-a="ctab" data-k="${k}" aria-pressed="${(me ? 'me' : '') === k}">${h(key)}</button>`;
-    return `<div class="top">${head(P, w('setup.castChoose'), c.listCount, '', me ? '' : `<button class="btn" data-a="cclear" ${c.picks.length ? '' : 'disabled'}>${h('setup.castClear')}</button>`)}<div class="seg">${tab('', 'setup.castMates')}${tab('me', 'setup.castMine')}</div></div>`
-      + `<div class="pb">${me ? `<div class="row"><button class="btn ${c.mine ? '' : 'on'}" data-a="crand" aria-pressed="${!c.mine}">${h('setup.random')}</button></div>` : ''}${packs.map((k) => group(k.id, k.work[m.lang] ?? k.work['zh-Hant'])).join('')}${group('', w('setup.castOwn'))}</div>`;
+    return `<div class="top">${head(P, w('setup.castChoose'), c.listCount, '', me ? '' : `<button class="btn" data-a="cclear" ${c.picks.length ? '' : 'disabled'}>${h('setup.castClear')}</button>`)}<div class="seg">${tab('', 'setup.castMates')}${tab('me', 'setup.castMine')}</div>${packs.length > 1 ? P.slider(`<div class="chips" data-row="jump">${works.map(([k, name]) => `<button class="jw" data-a="cjump" data-k="${k}">${esc(name)}</button>`).join('')}</div>`, 'works jump') : ''}</div>`
+      + `<div class="pb">${me ? `<div class="row"><button class="btn ${c.mine ? '' : 'on'}" data-a="crand" aria-pressed="${!c.mine}">${h('setup.random')}</button></div>` : ''}${works.map(group).join('')}</div>`;
   },
   saves(m, P, sheet) {
     const { h } = P, w = m.w, { del, ask } = sheet, u = m.ui.slots, full = u.unsaved, low = !full && u.low, dl = del || full || low;

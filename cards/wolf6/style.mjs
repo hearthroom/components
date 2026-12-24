@@ -568,6 +568,18 @@ export default `
 .hr-card-wolf #wf-sheet .top .ph{position:static;border:0}
 .hr-card-wolf #wf-sheet .top .seg{margin:4px 14px 10px}
 .hr-card-wolf #wf-sheet .top~.pb h2{font-size:15px;margin:14px 0 8px}
+/* A row of works longer than the page. What lies under an arrow is faded out, so the arrow never covers a word, and the row comes to rest on a whole button beside it. */
+.hr-card-wolf .capw{display:flex;align-items:baseline;gap:8px}
+.hr-card-wolf .works .chips{--l:0px;--r:0px;gap:8px;scroll-snap-type:x mandatory;scroll-padding-left:48px;-webkit-mask:linear-gradient(90deg,#0000 var(--l),#000 var(--l) calc(100% - var(--r)),#0000 calc(100% - var(--r)));mask:linear-gradient(90deg,#0000 var(--l),#000 var(--l) calc(100% - var(--r)),#0000 calc(100% - var(--r)))}
+.hr-card-wolf .works .chips>*{scroll-snap-align:start}
+.hr-card-wolf .hs.works:has(>.hr:not(.l):not([hidden])) .chips{--r:48px;margin-right:0}
+.hr-card-wolf .hs.works:has(>.hr.l:not([hidden])) .chips{--l:48px}
+.hr-card-wolf #wf-stage .works .btn{font-size:16px;padding:8px 14px}
+.hr-card-wolf #wf-stage .works .btn.on{background:var(--pick);color:var(--picki)}
+.hr-card-wolf .jump{margin:0 14px}
+.hr-card-wolf .jump .chips{gap:4px}
+.hr-card-wolf .jw{flex:none;min-height:44px;padding:0 10px;font-size:15px;font-weight:600;white-space:nowrap;color:var(--sub);border-bottom:3px solid #0000}
+.hr-card-wolf .jw[aria-current]{color:var(--ink);border-color:var(--go)}
 .hr-card-wolf .castlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--fw,76px),1fr));gap:8px;margin-bottom:22px}
 .hr-card-wolf:lang(ja) .castlist,.hr-card-wolf:lang(en) .castlist{--fw:100px}
 .hr-card-wolf .castlist button{scroll-margin:120px 0 12px;position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;justify-items:center;gap:4px;padding:4px 4px 8px;border-radius:8px;font-size:14px;line-height:1.25;font-weight:600;text-align:center;overflow-wrap:anywhere}
