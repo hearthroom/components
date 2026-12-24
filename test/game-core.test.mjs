@@ -2457,7 +2457,8 @@ test('1.0.6: restore() called during an active turn.run() returns false without 
   assert.equal(await restore2, true);
   assert.equal(game.state.value, 6);
 
-  // Slow restore() superseded by startNew() immediately unblocks dispatch/turn.run and does not adopt stale state
+  // Since 1.9.9 startNew() is refused while a slow restore() is still reading: the save it would
+  // start over may be about to come. Once it is read, a new game starts as before.
   const releaseSlow = Promise.withResolvers();
   let hold = true;
   f.sdk.archive.list = async () => {
@@ -2468,10 +2469,12 @@ test('1.0.6: restore() called during an active turn.run() returns false without 
     return origArchive();
   };
   const slowRestore = game.save.restore();
-  assert.equal(game.save.startNew('fresh-seed'), true);
-  assert.equal(game.state.value, 0);
-  assert.equal(game.dispatch('move', { by: 9 }).ok, true);
+  assert.equal(game.save.startNew('fresh-seed'), false);
+  assert.equal(game.state.value, 6);
   releaseSlow.resolve();
-  assert.equal(await slowRestore, false);
+  assert.equal(await slowRestore, true);
+  assert.equal(game.state.value, 6);
+  assert.equal(game.save.startNew('fresh-seed'), true);
+  assert.equal(game.dispatch('move', { by: 9 }).ok, true);
   assert.equal(game.state.value, 9);
 });
