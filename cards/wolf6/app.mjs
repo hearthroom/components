@@ -10,7 +10,7 @@ import { absentMs, createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, haltOf, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
-import { createTaking, stopHolds } from './taking.mjs';
+import { createTaking, stopHolds, stopKept } from './taking.mjs';
 import { LONG_CHECK_S, SLOW_S, sinceSent } from './waiting.mjs';
 import { saveName, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
@@ -340,7 +340,7 @@ export async function play(sdk, manifest, load) {
     const pack = packNow(), table = mixNow() ? seatTable(everyone, { ...ui.setup, n: players }) : null;
     if (!act('deal', { players, level, prefer, lang, ...(table ? { mix: mixFrom(packs, table.ids, table.mine) } : pack ? { pack } : {}) })) return;
     juice('card:flip');
-    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; paused = false; fast = null; roleUp = true; updated = false; advice = null; resumed = null;
+    p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; hold(false); fast = null; roleUp = true; updated = false; advice = null; resumed = null;
     notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks }; ta.value = ''; ta.blur();
     Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
@@ -540,14 +540,18 @@ export async function play(sdk, manifest, load) {
   }
 
   // ---- stop, go on, try again, check
+  function hold(stopped) {
+    paused = stopped;
+    if (Boolean(notes.stopped) !== stopped) { notes.stopped = stopped || undefined; saveNotes(); }
+  }
   function stop() {
     // What can be stopped is a call, not what the page says: one still on its way is always stopped.
     advice?.stop?.();
     if ((paused && !inFlight()) || !inPlay() || roleUp) return;
-    paused = true; more = false; line = null; turnUx.stop(); mark();
+    hold(true); more = false; line = null; turnUx.stop(); mark();
   }
   async function resumeTurn() {
-    paused = false; clockAt = Date.now(); mark();
+    hold(false); clockAt = Date.now(); mark();
     // A stopped check left the step unsure: going on means checking it again.
     if (turnUx.getState().canRetry || saveFull()) await turnUx.retry().catch(() => {}); else if (turnUx.getState().status === 'needs_reconcile') await check();
     mark();
@@ -886,7 +890,7 @@ export async function play(sdk, manifest, load) {
     run(d) { const join = d.k === '1'; if (act('run', { join })) { notes.ran = join; saveNotes(); } }, dir(d) { act('choose', { target: null, dir: Number(d.k) }); },
     ex(d) { if (d.k !== '2') { ui.explodeAsk = d.k === '1'; mark(); return; } ui.explodeAsk = false; ui.sheet = null; if (inFlight()) { explodeWaits = true; turnUx.stop(); } else act('explode', {}); mark(); },
     resave() { keeper.retry(); mark(); },
-    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { paused = false; void check(); }, clear() { switched = 0; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
+    retry() { void resumeTurn(); }, resume() { void resumeTurn(); }, check() { hold(false); void check(); }, clear() { switched = 0; mark(); }, lineall() { void switchLine(); }, lineone() { if (line && !modelsBusy) void goOn(line.ctx); }, more() { more = !more; mark(); },
     copy() { const text = [w('error.reportTitle'), (dark() || current(s0())?.kind === 'choose') && inPlay() ? bar?.code : dayReport() || bar?.code].filter(Boolean).join('\n'); void navigator.clipboard?.writeText(text).then(() => toast(w('error.copied')), () => {}); },
     seat(d) { openSheet({ k: 'seat', n: Number(d.n), t: d.t }); }, me() { openSheet({ k: 'seat', n: num(me()) }); }, src(d) { openSheet({ k: 'src', i: Number(d.i), q: d.q }); },
     rec() { if (ui.rtab === 'w' && !shown.iAmOut) ui.rtab = 't'; openSheet({ k: 'rec' }); }, table() { records('t'); }, watch() { records('w'); }, menu() { openSheet({ k: 'menu' }); }, adv() { openSheet({ k: 'adv' }); }, saves() { openSheet({ k: 'saves' }); }, models() { openSheet({ k: 'models' }); }, skipped() { openSheet({ k: 'skip' }); },
@@ -1067,6 +1071,7 @@ export async function play(sdk, manifest, load) {
     // when the player says so. A night begun on this device is in the notes; for a save loaded
     // over the match on screen those notes tell of what came after it, unless a call still runs.
     if (notEntered(s) && (!notes.night || (loaded && !game.turn.pending?.()))) { p = startPages(); roleUp = true; turnUx.refresh(); showModels(); mark(); return; }
+    if (stopKept({ noted: notes.stopped, loaded })) paused = true; else if (!paused) notes.stopped = undefined;
     const r = resumePages(s, notes.pages);
     p = { seen: r.seen, at: r.at };
     const kept = notes.night;
