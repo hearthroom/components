@@ -5,7 +5,7 @@
 import { makeWolf, PERSONAS, BOARDS, AI_CONTEXTS, ADVISOR, levelsFor, nightSteps, isWolf, current, autoMove, chooseOptions, aliveIds, advisorVars, boardOf, WOLF_TEAM, LIMITS, matchKey, stepFor, stepInfo } from './rules.mjs';
 import { wolfLocale } from './copy.mjs';
 import { asRead, factsOf, beatsOf, suspicion } from './facts.mjs';
-import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages, notEntered } from './pages.mjs';
+import { startPages, unread, settle, forward, back, toLatest, mayRun, livePage, resumePages, notEntered, nightLeft } from './pages.mjs';
 import { absentMs, createNight, planNight, paceOf } from './night.mjs';
 import { modelOf, pageOf, words, LOOKS } from './model.mjs';
 import { statusOf, holds, haltOf, WHY } from './status.mjs';
@@ -683,7 +683,7 @@ export async function play(sdk, manifest, load) {
   }
   async function toSave(key) {
     const was = s0(), name = readSaveName(slotRows().find((x) => x.key === key)?.label);
-    opening = { kept: name?.kept ? name.thread : '', fresh: {}, stopped: Boolean(name?.stopped) };
+    opening = { when: name?.when, kept: name?.kept ? name.thread : '', fresh: {}, stopped: Boolean(name?.stopped) };
     // With every place taken the match opens but cannot be stored: the status line says that, not this page.
     try { await game.slots.load(key); } catch (e) { if (s0() === was || e?.code !== 'save_unavailable') throw e; } finally { opening = null; }
     opened = { key, looks: looks(), stopped: Boolean(notes.stopped) };
@@ -1185,8 +1185,8 @@ export async function play(sdk, manifest, load) {
     if (Boolean(notes.stopped) !== paused) { notes.stopped = paused || undefined; notes.stopWhen = Date.now(); }
     const r = resumePages(s, notes.pages);
     p = { seen: r.seen, at: r.at };
-    const kept = notes.night;
-    if (kept && kept.day === s.day) { p = { ...p, at: 'live' }; beginNight(kept); }
+    const kept = nightLeft(notes.night, s, opening?.when);
+    if (kept) { p = { ...p, at: 'live' }; beginNight(kept); }
     else if (s.phase === 'night' && unread(s, p) === 0 && r.fresh) p = { ...p, at: 'live' };
     const last = factsOf(s, p.seen).rows.at(-1);
     resumed = last && !night ? { day: last.day, seat: num(last.seat) } : null;

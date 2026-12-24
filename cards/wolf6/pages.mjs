@@ -97,3 +97,8 @@ export function livePage(s) {
   if (a.kind === 'speak') return mine ? { kind: 'compose', why: a.why } : { kind: 'wait', seat: a.seat, why: a.why };
   return mine ? { kind: a.why === 'direction' ? 'order' : 'pick', why: a.why } : { kind: 'wait', seat: null };
 }
+
+/** The night this device was still showing (its notes), if the match opened goes on with it. The notes
+ * are kept per match: for an older or newer save of that match they tell of the one just left, so
+ * when a save is opened, its name says whether the player was still in the night (when: 'n'). */
+export const nightLeft = (night, s, when) => (night && night.day === s.day && (when === undefined || when === 'n') ? night : null);

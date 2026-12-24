@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saveName, readSaveName, keepPlan, keepThen, newThread, sameMatch, KEPT_PER_MATCH } from '../cards/wolf6/save-name.mjs';
 import { stopNow } from '../cards/wolf6/taking.mjs';
+import { nightLeft } from '../cards/wolf6/pages.mjs';
 
 const at = { players: 9, level: 'standard', role: 'seer', seat: 3, day: 2, when: 'd' };
 const row = (key, extra, more) => ({ key, label: saveName({ ...at, ...extra }), savedAt: 1, ...more });
@@ -97,4 +98,13 @@ test('stopped: the later of what this device noted and what the save says', () =
   assert.equal(stopNow({ note: { on: true, when: 5 }, label: going, savedAt: 9 }), false, 'played on since on another device');
   assert.equal(stopNow({ note: { on: false, when: 9 }, label: stopped, savedAt: 5 }), false, 'went on, reloaded while the answer was coming');
   assert.equal(stopNow({ note: { on: true, when: 0 }, label: null, savedAt: 9 }), true, 'a stop noted by the version before');
+});
+
+test('a save opened by day is not shown as the night of the save just left', () => {
+  const night = { day: 1 }, s = { day: 1 };
+  assert.equal(nightLeft(night, s, 'd'), null);
+  assert.equal(nightLeft(night, s, 'n'), night, 'saved during the night, it opens in the night');
+  assert.equal(nightLeft(night, s), night, 'a page opened again goes on with its own night');
+  assert.equal(nightLeft(night, { day: 2 }), null);
+  assert.equal(nightLeft(null, s, 'n'), null);
 });
