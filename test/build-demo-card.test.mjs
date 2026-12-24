@@ -33,6 +33,8 @@ test('a card under cards/ builds with its own art, contexts, promo images and bu
     assert.deepEqual(readdirSync(join(out, 'contexts')).sort(), ['fixture.json', 'fixture.preset.json']);
     assert.ok(existsSync(join(out, 'welcome.md')) && existsSync(join(out, 'README.md')) && !existsSync(join(out, 'definition.md')));
 
+    // A launch rule may hold 512 KB. Written as \u escapes, a Chinese character takes twice its bytes.
+    assert.match(JSON.stringify(read(join(out, 'rules.json'))), /狼人殺 인랑/, 'text is kept as UTF-8');
     const manifest = read(join(out, 'assets/manifest.json'));
     const scripts = engine === 'phaser' ? ['engine/adapter', 'engine/phaser'] : ['engine/three'];
     const boot = Object.entries(manifest.assets).filter(([, a]) => a.group === 'boot').map(([k]) => k);
@@ -97,7 +99,29 @@ test('a DOM card with extra community components gets them in the lock and as bo
   assert.deepEqual(ids, ['community/ai-player-roster', 'community/game-barrier', 'community/virtual-input', 'official/game-core']);
   assert.ok(read(join(dir, 'rules.json')).rules[0].replace.includes('/*hr:engine*/"dom"/*/hr:engine*/'));
   assert.ok(!existsSync(join(dir, 'build.json')), 'build settings stay out of the card');
-  assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'), readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8'), 'card page intro copied');
+  // Push turns only assets/ paths into addresses, so a promo picture in the introduction moves there.
+  assert.equal(readFileSync(join(dir, 'intro.md'), 'utf8'),
+    readFileSync(join(root, 'test/fixtures/cards/extras/intro.md'), 'utf8').replace('](promo/one.webp)', '](assets/promo/one.webp)'), 'card page intro copied');
+  assert.deepEqual(readFileSync(join(dir, 'assets/promo/one.webp')), readFileSync(join(root, 'test/fixtures/cards/extras/promo/one.webp')));
+  assert.equal(manifest.assets['promo/one.webp'].group, 'cover', 'listed, and never preloaded');
+});
+
+test('a card that names its app gets it as a file of its own, and a rule that says where it is', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'card-build-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', 'test/fixtures/cards/app-file', '--engine', 'dom',
+    '--hosting', 'library', '--out', dir], { cwd: root });
+  const listed = read(join(dir, 'assets/manifest.json')).assets.app, app = readFileSync(join(dir, 'assets', listed.path));
+  // A push writes over the library file of the same name, which a published version may still load.
+  assert.equal(listed.path, `app/app-${sha256(app).slice(0, 12)}.mjs`, 'another program is another file');
+  assert.deepEqual(readdirSync(join(dir, 'assets/app')), [listed.path.slice(4)]);
+  assert.ok(app.includes('only-in-the-app-file 狼人殺') && !/from\s*["']\.\/lib/.test(app), 'bundled, text kept as UTF-8');
+  assert.deepEqual([listed.bytes, listed.sha256, listed.group, listed.kind], [app.length, sha256(app), 'boot', 'script']);
+  const rule = read(join(dir, 'rules.json')).rules[0].replace;
+  assert.ok(!rule.includes('only-in-the-app-file'), 'the rule holds the start only');
+  // A reviewer reads the rule: its first lines name the program's file, its size and its hash.
+  const top = rule.split('\n').slice(0, 4).join('\n');
+  assert.ok(top.includes('assets/' + listed.path) && top.includes(sha256(app)) && top.includes(String(app.length)));
 });
 
 test('build.json may only name official or community components that exist', (t) => {
@@ -214,4 +238,35 @@ test('mixes official core and community components via --community-repo and pins
     'scripts/build-demo-card.mjs', '--card', 'cards/starport', '--engine', 'phaser',
     '--hosting', 'library', '--community-repo', commRepo, '--out', join(work, 'out-dirty'),
   ], { cwd: root, stdio: 'pipe' }), /Commit the community component files first/);
+});
+
+test('a card kept in the community repository builds from there, with its program in a file of its own', (t) => {
+  const work = mkdtempSync(join(tmpdir(), 'card-build-community-card-'));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const comm = join(work, 'components-community'), card = join(comm, 'cards/table'), out = join(work, 'out');
+  const git = (...args) => execFileSync('git', ['-C', comm, '-c', 'user.name=Suki', '-c', 'user.email=suki@sukisuki.ai', ...args], { encoding: 'utf8' }).trim();
+  const run = (from, to = out) => execFileSync(process.execPath, ['scripts/build-demo-card.mjs', '--card', from, '--engine', 'dom', '--hosting', 'library',
+    '--community-repo', comm, '--out', to], { cwd: root, stdio: 'pipe', encoding: 'utf8' });
+  cpSync(join(root, 'test/fixtures/cards/app-file'), card, { recursive: true });
+  cpSync(card, join(comm, 'elsewhere/table'), { recursive: true });
+  cpSync(card, join(comm, 'cards/harbor'), { recursive: true });
+  const barrier = Buffer.from('export const createBarrier = () => ({});\n');
+  mkdirSync(join(comm, 'components/game-barrier/dist'), { recursive: true });
+  writeFileSync(join(comm, 'components/game-barrier/dist/index.mjs'), barrier);
+  writeFileSync(join(comm, 'components/game-barrier/component.json'), JSON.stringify({ id: 'community/game-barrier', version: '1.0.0',
+    files: [{ path: 'dist/index.mjs', bytes: barrier.length, sha256: sha256(barrier) }] }) + '\n');
+  writeFileSync(join(comm, 'hearthroom-source.json'), JSON.stringify({ protocol: 1, name: 'community', components: ['components/game-barrier'] }) + '\n');
+  git('init', '-b', 'main'); git('add', '.'); git('commit', '-m', 'a card');
+
+  assert.equal(JSON.parse(run(card)).communityCommit, git('rev-parse', 'HEAD'), 'says which community commit the card came from');
+  const listed = read(join(out, 'assets/manifest.json')).assets.app, app = readFileSync(join(out, 'assets', listed.path), 'utf8');
+  assert.ok(app.includes('only-in-the-app-file') && app.includes('// cards/table/lib.mjs'), 'named from its own repository, so where that is checked out never changes the program');
+  assert.ok(!app.includes(work));
+  run(join(comm, 'cards/harbor'), join(work, 'harbor'));
+  assert.equal(read(join(work, 'harbor/card.json')).name, 'App file fixture', 'only the harbor of this repository is the template card');
+
+  assert.throws(() => run(join(comm, 'elsewhere/table')), /--card must name a folder under cards\//);
+  assert.throws(() => run(join(comm, 'cards/none')), /--card must name a folder under cards\//);
+  writeFileSync(join(card, 'lib.mjs'), "export const word = 'changed';\n");
+  assert.throws(() => run(card), /Commit the community component and card files first/);
 });
