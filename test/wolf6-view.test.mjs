@@ -288,6 +288,9 @@ test('leaving a match asks in the save list; with every slot taken it says which
     const T = TEXT[lang], page = (sheet) => V.panelOf(m, { k: 'saves', ...sheet }), full = T['saves.askFull'].split('{what}');
     const list = page({});
     assert.equal(list.split(T['saves.kept']).length, 2, `${lang}: only the save the game keeps is marked, not the match being played`);
+    // Red is for what cannot be undone; a match that stays in the saves is no such thing.
+    const red = (sheet) => /class="sv ask lose"/.test(page(sheet));
+    assert.deepEqual([{ load: 'hg-s2' }, { new: true }, { load: 'hg-s2', full: true }, { new: true, full: true }, { del: true, ask: 'hg-s2' }].map(red), [false, false, true, true, true]);
     assert.ok(page({ load: 'hg-s2' }).includes(T['saves.askLoad']) && page({ new: true }).includes(T['saves.askNew']), lang);
     for (const [sheet, act, drop] of [[{ load: 'hg-s2', full: true }, 'svload', 'saves.dropLoad'], [{ new: true, full: true }, 'svnew', 'saves.dropNew']]) {
       const html = page(sheet), box = html.slice(html.indexOf('<div class="q">')), at = (k) => box.search(new RegExp(`<button[^>]*data-a="${act}"[^>]*data-k="${k}"`)), del = at('del'), lose = at('drop');

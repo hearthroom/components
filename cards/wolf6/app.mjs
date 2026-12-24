@@ -12,7 +12,7 @@ import { statusOf, holds, haltOf, WHY } from './status.mjs';
 import { sameLine, heldLabels } from './line.mjs';
 import { createTaking, stopHolds, stopNow } from './taking.mjs';
 import { LONG_CHECK_S, SLOW_S, sinceSent } from './waiting.mjs';
-import { saveName, readSaveName, keptSlot, newThread, LOBBY, lowRoom } from './save-name.mjs';
+import { saveName, readSaveName, keepPlan, keepThen, newThread, sameMatch, LOBBY, lowRoom } from './save-name.mjs';
 import { oldSaves } from './old-saves.mjs';
 import { readPacks, chosenPack, dressOf, dressKey, packJustOn, dlcWords, THEME_KEYS, MIX } from './packs.mjs';
 import { peopleOf, pickedNow, seatTable, mixFrom, workOnScreen } from './own-cast.mjs';
@@ -135,7 +135,10 @@ export async function play(sdk, manifest, load) {
   // The thread of the match s and whether the player stopped it. The core may write a save before the
   // page has the match: then its last name and this device's note tell, or that write would lose both.
   function marksOf(s) {
-    if (opening) return opening;
+    if (opening) { // its match is known once it is read: a save the game kept goes on as its thread, any other starts one
+      const match = matchKey(T, s);
+      return { thread: sameMatch(opening.kept, match) ? opening.kept : (opening.fresh[match] ??= newThread(match)), stopped: opening.stopped };
+    }
     if (onPage(s)) return { thread, stopped: Boolean(notes.stopped) };
     const row = rowNow(), name = readSaveName(row?.label), label = name?.thread ? name : null, kept = store.get(NOTES_KEY);
     const mine = kept?.runId === matchKey(T, s) && !(kept.thread && label && kept.thread !== label.thread);
@@ -381,7 +384,7 @@ export async function play(sdk, manifest, load) {
     if (!act('deal', { players, level, prefer, lang, ...(table ? { mix: mixFrom(packs, table.ids, table.mine) } : pack ? { pack } : {}) })) return;
     juice('card:flip');
     p = startPages(); night = null; newPage = null; lastLive = null; room = { low: false, asked: false }; hold(false); fast = null; roleUp = true; updated = false; advice = null; resumed = null;
-    thread = newThread(); notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks, thread }; ta.value = ''; ta.blur();
+    thread = newThread(matchKey(T, s0())); notes = { ...blank(matchKey(T, s0())), showMarks: notes.showMarks, thread }; ta.value = ''; ta.blur();
     Object.assign(ui, { sheet: null, sel: null, guess: [], skipped: [], open: new Set(), pin: 'seat', mind: 0 });
     saveNotes();
     void game.save.checkpoint().catch(() => {});
@@ -656,38 +659,36 @@ export async function play(sdk, manifest, load) {
     if (!inPlay() || readSaveName(nameSave(s0()))?.when === 'e') return false;
     return !(opened && opened.stopped === Boolean(notes.stopped) && slotRows().some((x) => x.key === opened.key) && opened.looks === looks());
   }
-  const roomToKeep = (except) => Boolean(keptSlot(slotRows(), thread, except)) || slotUsage().used < slotUsage().total;
-  async function keepMatch(except) {
-    const rows = slotRows(), key = keptSlot(rows, thread, except), there = readSaveName(rows.find((x) => x.key === except)?.label);
-    // Going back to the very save the game kept: that one goes on as this thread, so this copy is another.
-    const label = nameSave(s0(), { kept: true, ...(there?.kept && there.thread === thread ? { thread: newThread() } : {}) });
-    await game.slots.saveAs(key ?? undefined, { label, overwrite: Boolean(key) });
-  }
+  const roomToKeep = (except) => Boolean(keepPlan(slotRows(), thread, except).key) || slotUsage().used < slotUsage().total;
   // The question opens inside the list: on a phone its buttons would be under the edge.
   const showAsk = () => requestAnimationFrame(() => { paintNow(); box.sheet.querySelector('.sv.ask')?.scrollIntoView({ block: 'nearest' }); });
   // then: { load: key } or { new: true }. drop: the player gives up the match on the table.
   function goTo(then, drop = false) {
     void onSaves(async () => {
-      const keep = !drop && toKeep();
-      if (keep) try { await keepMatch(then.load); } catch (e) {
+      const keep = !drop && toKeep(), go = () => (then.new ? toNew(keep) : toSave(then.load));
+      if (!keep) return go();
+      const plan = keepPlan(slotRows(), thread, then.load); let left = false;
+      try { return await keepThen(game.slots, plan, nameSave(s0(), { kept: true, thread: plan.thread }), () => { left = true; return go(); }); } catch (e) {
         // room.none: every place was taken when it opened, so it has none of its own to be written to first.
-        if (!NO_ROOM.includes(e?.code) && !(room.none && e?.code === 'save_unavailable')) throw e;
+        if (left || (!NO_ROOM.includes(e?.code) && !(room.none && e?.code === 'save_unavailable'))) throw e;
         ui.sheet = { k: 'saves', ...then, full: true }; showAsk();
         return '';
       }
-      if (then.new) {
-        if (!(await newGame())) { ui.sheet = { k: 'saves' }; return keep ? w('saves.copied') : w('saves.failed'); }
-        if (keep) toast(w('saves.copied'));
-        return '';
-      }
-      const was = s0(), name = readSaveName(slotRows().find((x) => x.key === then.load)?.label);
-      opening = { thread: name?.kept && name.thread ? name.thread : newThread(), stopped: Boolean(name?.stopped) };
-      // With every place taken the match opens but cannot be stored: the status line says that, not this page.
-      try { await game.slots.load(then.load); } catch (e) { if (s0() === was || e?.code !== 'save_unavailable') throw e; } finally { opening = null; }
-      opened = { key: then.load, looks: looks(), stopped: Boolean(notes.stopped) };
-      checkRoom(); ui.sheet = null;
-      return '';
     });
+  }
+  async function toNew(kept) {
+    if (!(await newGame())) { ui.sheet = { k: 'saves' }; return kept ? w('saves.copied') : w('saves.failed'); }
+    if (kept) toast(w('saves.copied'));
+    return '';
+  }
+  async function toSave(key) {
+    const was = s0(), name = readSaveName(slotRows().find((x) => x.key === key)?.label);
+    opening = { kept: name?.kept ? name.thread : '', fresh: {}, stopped: Boolean(name?.stopped) };
+    // With every place taken the match opens but cannot be stored: the status line says that, not this page.
+    try { await game.slots.load(key); } catch (e) { if (s0() === was || e?.code !== 'save_unavailable') throw e; } finally { opening = null; }
+    opened = { key, looks: looks(), stopped: Boolean(notes.stopped) };
+    checkRoom(); ui.sheet = null;
+    return '';
   }
   const unstored = () => saveFull() || Boolean(room.none);
   async function deleteSave(key) {
@@ -1171,7 +1172,7 @@ export async function play(sdk, manifest, load) {
   // loaded: another save was opened, not the page.
   function resume({ loaded = false } = {}) {
     const s = s0(), stay = stopHolds({ paused, flying: inFlight(), moving: arrival.on }), was = marksOf(s);
-    thread = was.thread || newThread(); gen++; line = null; arrival.done(); keeper.retry(); night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = stay; fast = null; roleUp = false; resumed = null; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
+    thread = was.thread || newThread(matchKey(T, s)); gen++; line = null; arrival.done(); keeper.retry(); night = null; advice = null; newPage = null; lastLive = null; room = { low: false, asked: false }; checkRoom(); paused = stay; fast = null; roleUp = false; resumed = null; ui.sheet = null; ui.sel = null; ui.guess = []; ui.skipped = [];
     loadNotes(); notes.thread = thread; count();
     // A vote chosen ahead was for the table left behind: this one asks again.
     if (loaded) notes.queued = undefined;

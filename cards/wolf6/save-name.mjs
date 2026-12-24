@@ -23,16 +23,28 @@ export function readSaveName(label) {
   return { players: n, level, role, seat: me, day: d, when, state, thread, kept: flags.includes('k'), stopped: flags.includes('s') };
 }
 
-/** One way a match was played on. Going back to an earlier save of it starts another, or leaving that
- * one would write over how far the first had come. */
-export const newThread = () => Math.random().toString(36).slice(2, 9);
+/** One way a match was played on: the match, and a mark of its own. Going back to an earlier save
+ * starts another, or leaving that one would write over how far the first had come. */
+export const newThread = (match) => (match ? `${match.slice(-8)}.${Math.random().toString(36).slice(2, 8)}` : '');
+export const sameMatch = (thread, match) => Boolean(thread && match) && thread.split('.')[0] === match.slice(-8);
 
-/** The slot the game keeps this thread in when the player goes to another match, or null: it takes a
- * free one then. Never a save the player made, nor the one being opened (except). rows: game.slots.list() */
-export function keptSlot(rows, thread, except = null) {
-  if (!thread) return null;
-  const mine = rows.filter((x) => { const s = readSaveName(x.label); return s?.kept && s.thread === thread && x.key !== except && !x.current && !x.unsettled; });
-  return mine.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0]?.key ?? null;
+/** How many slots the game itself uses for one match: with one more each time the player goes back,
+ * the saves would soon be full. The player's own saves are not counted and never written over. */
+export const KEPT_PER_MATCH = 2;
+/** Where the match on the table is kept when the player goes to another: { key, thread }, key null for
+ * a free slot. Never the save being opened (except), which goes on as the thread it has. */
+export function keepPlan(rows, thread, except = null) {
+  if (!thread) return { key: null, thread };
+  const [match] = thread.split('.'), name = (x) => readSaveName(x.label);
+  const kept = rows.filter((x) => !x.current && !x.unsettled && name(x)?.kept && sameMatch(name(x).thread, match)).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+  const usable = kept.filter((x) => x.key !== except), own = usable.find((x) => name(x).thread === thread);
+  if (own) return { key: own.key, thread };
+  return { key: kept.length >= KEPT_PER_MATCH ? usable.at(-1).key : null, thread: kept.some((x) => name(x).thread === thread) ? newThread(match) : thread };
+}
+/** The match on the table is kept first; what replaces it (then) runs only once that is done. */
+export async function keepThen(slots, plan, label, then) {
+  await slots.saveAs(plan.key ?? undefined, { label, overwrite: Boolean(plan.key) });
+  return then();
 }
 
 /** What a whole match may need. A long twelve-seat match with every speech at its limit takes up to

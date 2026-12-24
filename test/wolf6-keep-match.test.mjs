@@ -2,7 +2,7 @@
 // stopped wherever it is opened: both are read from the save's name (save-name.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { saveName, readSaveName, keptSlot, newThread } from '../cards/wolf6/save-name.mjs';
+import { saveName, readSaveName, keepPlan, keepThen, newThread, sameMatch, KEPT_PER_MATCH } from '../cards/wolf6/save-name.mjs';
 import { stopNow } from '../cards/wolf6/taking.mjs';
 
 const at = { players: 9, level: 'standard', role: 'seer', seat: 3, day: 2, when: 'd' };
@@ -17,26 +17,75 @@ test('a name tells the thread, whether the game kept it and whether it is stoppe
 
 test('the version before reads a new name as it always did', () => {
   // Its reader takes the first eight parts and no others.
-  const [tag, players, level, role, seat, day, when, state] = saveName({ ...at, state: 'o', thread: newThread(), kept: true, stopped: true }).split('|');
+  const [tag, players, level, role, seat, day, when, state] = saveName({ ...at, state: 'o', thread: newThread('m1_481034692cfd0b24'), kept: true, stopped: true }).split('|');
   assert.deepEqual([tag, players, level, role, seat, day, when, state], ['wf1', '9', 'standard', 'seer', '3', '2', 'd', 'o']);
-  assert.ok(saveName({ players: 12, level: 'standard', role: 'whitewolf', seat: 12, day: 99, when: 'n', state: 'o', thread: newThread(), kept: true, stopped: true }).length <= 100, 'the store cuts a name at 100');
+  assert.ok(saveName({ players: 12, level: 'standard', role: 'whitewolf', seat: 12, day: 99, when: 'n', state: 'o', thread: newThread('m999_481034692cfd0b24'), kept: true, stopped: true }).length <= 100, 'the store cuts a name at 100');
 });
 
-test('a match goes back to the slot the game kept it in, never to one the player saved', () => {
-  const rows = [row('hg-s1', { thread: 'aaa' }), row('hg-s2', { thread: 'bbb', kept: true }), row('hg-s3', { thread: 'aaa', kept: true })];
-  assert.equal(keptSlot(rows, 'aaa'), 'hg-s3');
-  assert.equal(keptSlot(rows.slice(0, 2), 'aaa'), null, 'the player\'s own save of it is left alone');
-  assert.equal(keptSlot(rows, 'ccc'), null);
-  assert.equal(keptSlot(rows, ''), null, 'a match without a thread has no slot of its own');
-  assert.equal(keptSlot([row('hg-s1', { kept: true })], ''), null);
+const A = newThread('m1_aaaaaaaaaaaaaaaa'), A2 = newThread('m1_aaaaaaaaaaaaaaaa'), A3 = newThread('m1_aaaaaaaaaaaaaaaa'), B = newThread('m1_bbbbbbbbbbbbbbbb');
+
+test('a thread tells its match, and two ways of playing one match are two threads', () => {
+  assert.ok(sameMatch(A, 'm1_aaaaaaaaaaaaaaaa') && !sameMatch(A, 'm1_bbbbbbbbbbbbbbbb') && !sameMatch('', 'm1_aaaaaaaaaaaaaaaa'));
+  assert.notEqual(A, A2);
 });
 
-test('the slot being opened, being played, or waiting for a turn is not written over', () => {
-  const kept = { thread: 'aaa', kept: true };
-  assert.equal(keptSlot([row('hg-s3', kept)], 'aaa', 'hg-s3'), null);
-  assert.equal(keptSlot([row('hg-s3', kept, { current: true })], 'aaa'), null);
-  assert.equal(keptSlot([row('hg-s3', kept, { unsettled: true })], 'aaa'), null);
-  assert.equal(keptSlot([row('hg-s1', kept, { savedAt: 5 }), row('hg-s2', kept, { savedAt: 9 })], 'aaa'), 'hg-s2', 'the newest of two');
+test('a match goes back to the slot the game kept it in, and takes a free one the first time', () => {
+  const rows = [row('hg-s1', { thread: A }), row('hg-s2', { thread: B, kept: true }), row('hg-s3', { thread: A, kept: true })];
+  assert.deepEqual(keepPlan(rows, A), { key: 'hg-s3', thread: A });
+  assert.deepEqual(keepPlan(rows.slice(0, 2), A), { key: null, thread: A }, 'the player\'s own save of it is left alone, and so is another match');
+  assert.deepEqual(keepPlan([row('hg-s1', { kept: true })], ''), { key: null, thread: '' }, 'a save from before has no thread to go by');
+});
+
+test('the slot being opened is not written over: the match on the table becomes a thread of its own', () => {
+  const plan = keepPlan([row('hg-s3', { thread: A, kept: true })], A, 'hg-s3');
+  assert.equal(plan.key, null);
+  assert.ok(plan.thread !== A && sameMatch(plan.thread, 'm1_aaaaaaaaaaaaaaaa'));
+  for (const more of [{ current: true }, { unsettled: true }]) assert.equal(keepPlan([row('hg-s3', { thread: A, kept: true }, more)], A).key, null);
+});
+
+test('one match is kept twice at most: the older makes room, whatever else is in the list', () => {
+  const kept = (key, thread, savedAt) => row(key, { thread, kept: true }, { savedAt });
+  assert.equal(KEPT_PER_MATCH, 2);
+  assert.equal(keepPlan([kept('hg-s1', A, 9), kept('hg-s2', A2, 5), kept('hg-s4', B, 1)], A3).key, 'hg-s2');
+  assert.equal(keepPlan([kept('hg-s1', A, 9), kept('hg-s2', A2, 5)], A3, 'hg-s2').key, 'hg-s1', 'the older is the one being opened');
+  assert.equal(keepPlan([kept('hg-s1', A, 5), row('hg-s2', { thread: A2 }, { savedAt: 1 }), row('hg-s3', { thread: A3 }, { savedAt: 1 })], A3).key, null, 'saves the player made do not count');
+});
+
+/** The saves of one chat, as the core keeps them: a slot is written over only when asked to. */
+function store(size = 8) {
+  const at = new Map(); let clock = 0;
+  return { at, rows: (now) => [{ key: 'now', current: true, label: now }, ...[...at].map(([key, x]) => ({ key, ...x }))],
+    async saveAs(key, { label, overwrite }) {
+      const k = key ?? Array.from({ length: size }, (_, i) => `hg-s${i + 1}`).find((x) => !at.has(x));
+      if (!k) throw Object.assign(new Error('full'), { code: 'slots_full' });
+      if (at.has(k) && !overwrite) throw Object.assign(new Error('taken'), { code: 'slot_taken' });
+      at.set(k, { label, savedAt: ++clock }); return k;
+    } };
+}
+
+test('going back time after time: two kept at most, the player\'s saves never written over, the match just left always there', async () => {
+  for (const from of ['a save the game kept', 'a save the player made']) {
+    const s = store(), own = saveName({ ...at, day: 1, thread: A }); await s.saveAs(undefined, { label: own }); await s.saveAs(undefined, { label: saveName({ ...at, day: 1, thread: A2, kept: true }) });
+    let thread = A2;
+    for (let i = 0; i < 9; i++) {
+      const target = from === 'a save the player made' ? 'hg-s1' : [...s.at].find(([, x]) => readSaveName(x.label).kept)[0], day = 10 + i, plan = keepPlan(s.rows(''), thread, target), was = s.at.get(target).label;
+      await keepThen(s, plan, saveName({ ...at, day, thread: plan.thread, kept: true }), async () => {
+        const names = [...s.at.values()].map((x) => readSaveName(x.label));
+        assert.ok(names.some((x) => x.kept && x.day === day), `${from}: kept before the other one opens`);
+        assert.equal(s.at.get(target).label, was, 'the save being opened is as it was');
+      });
+      const opened = readSaveName(s.at.get(target).label); thread = opened.kept ? opened.thread : newThread('m1_aaaaaaaaaaaaaaaa');
+      assert.equal(s.at.get('hg-s1').label, own, 'the save the player made is never written over');
+      assert.ok([...s.at.values()].filter((x) => readSaveName(x.label).kept).length <= 2, `${from}: two at most`);
+    }
+  }
+});
+
+test('a match that could not be kept is not left: nothing opens', async () => {
+  const s = store(1); await s.saveAs(undefined, { label: saveName({ ...at, thread: A }) });
+  let opened = false;
+  await assert.rejects(keepThen(s, keepPlan(s.rows(''), A2), 'x', async () => { opened = true; }), { code: 'slots_full' });
+  assert.equal(opened, false);
 });
 
 test('stopped: the later of what this device noted and what the save says', () => {
