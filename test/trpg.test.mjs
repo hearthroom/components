@@ -253,7 +253,8 @@ for (const scenario of [
     const reboot = createGame(trpg, sdk);
     await reboot.save.restore();
     const onOpen = await recover(reboot);
-    assert.deepEqual(contextCalls, []);
+    // A chat without a save is looked at once, read-only; nothing is sent, and one with a save is not read.
+    assert.deepEqual(contextCalls.filter((method) => admitted || !['instances', 'list'].includes(method)), []);
     if (admitted) {
       assert.equal(onOpen.charged, null);
       assert.equal(onOpen.rows.at(-1).status, 'unknown');

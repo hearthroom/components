@@ -2,7 +2,7 @@
 
 This component (`official/engine-phaser`) lets you draw full-page 2D visuals with Phaser, a widely used 2D web game engine. `official/game-core` owns scores, rules, and saves; Phaser renders the current state and turns taps or clicks into commands. Resizing, pausing in the background, unlocking mobile audio on first tap, and tearing down on exit are all handled for you.
 
-The package bundles Phaser 4.3.0, the lifecycle wrapper, and a playable harbor scene (`dist/templates/harbor.mjs`, exporting `harborScene` and the harbor definition; see `official/template-harbor`).
+The package bundles Phaser 4.3.0, the lifecycle wrapper, and a playable harbor scene (`dist/templates/harbor.mjs`, exporting `harborScene` and the harbor definition; see `community/template-harbor`).
 
 **When to use it**: Choose this for 2D games with sprites, tile maps, lightweight physics, or tween animations. For 3D scenes, use `official/engine-three`. If your card only needs buttons, text, or HTML cards, skip both engines and write plain HTML.
 
@@ -92,7 +92,7 @@ Call `adapter.resize()` before enabling input for the next turn. Do not call Pha
 No. The wrapper pauses when the page hides, unlocks audio on the first tap, and tears down on `stage:close` and `dispose`.
 
 **Why didn't Phaser clean up when my custom button closed the game?**
-Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `official/game-barrier` so cleanup runs automatically.
+Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `community/game-barrier` so cleanup runs automatically.
 
 **Why load scripts and images through the asset manifest?**
 Using the manifest keeps the same card working whether assets are hosted in the site library or on GitHub.

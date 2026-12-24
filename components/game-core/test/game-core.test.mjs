@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { createGame, hashState } from '../components/game-core/src/index.mjs';
+import { createGame, hashState } from '../src/index.mjs';
 
-import { completeMainReply, definition, fixture, model, nextGameEvent, noArgs, planSteps, quote, tool } from '../components/game-core/conformance/fixture.mjs';
-import { registerRuntimeConformance } from '../components/game-core/conformance/runtime.mjs';
-import { noise, read } from '../components/game-core/test/stored-noise.mjs';
+import { completeMainReply, definition, fixture, model, nextGameEvent, noArgs, planSteps, quote, tool } from '../conformance/fixture.mjs';
+import { registerRuntimeConformance } from '../conformance/runtime.mjs';
+import { noise, read } from './stored-noise.mjs';
 
 registerRuntimeConformance(test, { createGame, hashState });
 
@@ -347,7 +347,7 @@ test('repair and late denial use the confirmed budget and keep adopted game hist
 });
 
 test('portable browser bundle exposes the same deterministic API and does not need runtime imports', async () => {
-  const built = await import('../components/game-core/dist/index.mjs');
+  const built = await import('../dist/index.mjs');
   const def = definition();
   const game = built.createGame(def, {}, { seed: 'bundle-match' });
   game.dispatch('roll', {});
@@ -584,16 +584,21 @@ test('a cold fork with indistinguishable paid history cannot adopt an older repl
   const forkSdk = fixture({ transcript: { ...f.transcript, id: 'fork' } }).sdk;
   const fork = createGame(def, forkSdk);
   const previous = fork.state;
+  // Refused, and since 1.9.12 nothing locks: a new game can be started.
   assert.equal(await fork.save.restore(undefined, { manual: true }), false);
-  assert.equal(fork.locked, 'progress_unverified');
+  assert.equal(fork.locked, null);
   assert.deepEqual(fork.state, previous);
-  assert.deepEqual(await fork.save.checkpoint(), { ok: false, reason: 'denied' });
+  assert.equal(fork.save.startNew(), true);
 });
 
 test('a fork without the required paid checkpoint locks without adopting incomplete progress', async () => {
   const def = definition();
   const f = fixture();
-  f.sdk.context.run = async (_, vars) => ({ ...model(), callId: f.admit(vars) });
+  f.sdk.context.run = async (_, vars) => {
+    const callId = f.admit(vars);
+    f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.at(-1).seq + 1, callId, ...model() });
+    return { ...model(), callId };
+  };
   const play = async page => page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
   const parent = createGame(def, f.sdk, { seed: 'parent' });
   assert.equal((await play(parent)).rows.at(-1).status, 'applied');
@@ -602,20 +607,22 @@ test('a fork without the required paid checkpoint locks without adopting incompl
   const continued = createGame(def, f.sdk);
   assert.equal(await continued.save.restore(), true);
   assert.equal((await play(continued)).rows.at(-1).status, 'applied');
-  assert.deepEqual(f.transcript.contexts.map(entry => entry.vars.hg.base.kind), ['initial', 'snapshot']);
+  assert.deepEqual(f.transcript.contexts.filter(entry => entry.vars).map(entry => entry.vars.hg.base.kind), ['initial', 'snapshot']);
 
   const child = fixture({ transcript: { ...f.transcript, id: 'fork' } });
   const fork = createGame(def, child.sdk, { seed: 'fork' });
   assert.equal(await fork.save.restore(), false);
-  assert.equal(await fork.save.historyAvailable(), true);
+  // The parent's own move after its first call is only in the parent's save: since 1.9.12 a restore that
+  // could not keep its word is not offered, and one asked for all the same locks nothing.
+  assert.equal(await fork.save.historyAvailable(), false);
   const notice = [];
   fork.on('turn:needs-attention', row => notice.push(row.error));
   assert.equal(await fork.save.restore(undefined, { manual: true }), false);
-  assert.equal(fork.locked, 'progress_unverified');
-  assert.deepEqual(notice, ['progress_unverified']);
+  assert.equal(fork.locked, null);
+  assert.deepEqual(notice, []);
   assert.equal(fork.state.value, 0);
   assert.equal(fork.turn.pending(), null);
-  assert.equal(fork.save.startNew(), false);
+  assert.equal(fork.save.startNew(), true);
   assert.deepEqual(child.writes, []);
   assert.equal(child.calls.some(([kind]) => kind === 'open' || kind === 'run'), false);
 });
@@ -1014,7 +1021,9 @@ test('a failed denial receipt and failed batch close leave earlier paid state wi
   await game.ai.narrate(refused.context, facts);
   const otherEntry = f.transcript.contexts.at(-1);
   assert.equal(otherEntry.vars.hg.operation, undefined);
-  assert.deepEqual({ ...otherEntry.vars, hg: { ...otherEntry.vars.hg, operation: hg.operation } }, refused.vars);
+  const { answer, ...sent } = otherEntry.vars.hg;
+  assert.equal(answer, 'text');
+  assert.deepEqual({ ...otherEntry.vars, hg: { ...sent, operation: hg.operation } }, refused.vars);
   const reopened = createGame(definition(), f.sdk);
   assert.equal(await reopened.save.restore(), true);
   await reopened.turn.resume();
@@ -2147,7 +2156,7 @@ test('1.0.6: hidden context supports historyAvailable() and manual restore prote
   assert.equal(replayed.state.value, 7);
 
   // 2) After a paid turn on hidden judge + local storage wipe, historyAvailable() returns true
-  // and manual restore detects the uncovered paid progress instead of silently discarding it
+  // and, since 1.9.12, a manual restore brings the paid progress back instead of locking
   const r = await replayed.turn.run([{ step: 'resolve' }]);
   assert.equal(r.rows[0].status, 'applied');
   assert.equal(replayed.state.value, 9);
@@ -2156,8 +2165,8 @@ test('1.0.6: hidden context supports historyAvailable() and manual restore prote
   const wiped = createGame(def, f.sdk, { seed: 'wiped' });
   assert.equal(await wiped.save.restore(), false);
   assert.equal(await wiped.save.historyAvailable(), true);
-  assert.equal(await wiped.save.restore(undefined, { manual: true }), false);
-  assert.equal(wiped.locked, 'progress_unverified');
+  assert.equal(await wiped.save.restore(undefined, { manual: true }), true);
+  assert.deepEqual([wiped.state.value, wiped.locked], [9, null]);
 });
 
 test('1.0.6: hidden context fails closed on NETWORK error and detects cross-tab newer_progress', async () => {

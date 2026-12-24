@@ -74,10 +74,14 @@ const cases = {
     check(!HINT() && !game.locked, 'restored after the start, strip gone, no lock');
     barrier.dispose();
   },
-  async 'a paid fork without its snapshot locks, and the strip goes away'() {
+  async 'a paid fork without its snapshot: no restore is offered, nothing locks, and a new game starts'() {
     const def = definition();
     const f = fixture();
-    f.sdk.context.run = async (_, vars) => ({ ...model(), callId: f.admit(vars) });
+    f.sdk.context.run = async (_, vars) => {
+      const callId = f.admit(vars);
+      f.transcript.contexts.push({ role: 'assistant', seq: f.transcript.contexts.at(-1).seq + 1, callId, ...model() });
+      return { ...model(), callId };
+    };
     const play = async (page) => page.turn.run(await page.turn.plan(planSteps), { maxCharge: 6 });
     const parent = createGame(def, f.sdk, { seed: 'parent' });
     await play(parent);
@@ -92,11 +96,12 @@ const cases = {
     check(await game.save.restore() === false, 'no save here');
     await barrier.whenPlayable();
     barrier.mounted();
-    check(HINT(), 'strip offered');
-    HINT().querySelector('button').click();
     await settle();
-    check(game.locked === 'progress_unverified', 'core locked: ' + game.locked);
-    check(!HINT() && !RESTORE() && !log.includes('new-game'), 'no strip, no dialog, no new game');
+    check(await game.save.historyAvailable() === false, 'the records cannot bring it back');
+    check(!HINT() && !RESTORE() && !log.includes('new-game'), 'no strip, no dialog, no new game by itself');
+    // Asked for all the same: refused, and since game-core 1.9.12 nothing locks.
+    check(await game.save.restore(undefined, { manual: true }) === false && game.locked === null, 'refused without a lock: ' + game.locked);
+    check(game.save.startNew() === true, 'a new game starts');
     barrier.dispose();
   },
   async 'a slow history read on the first load still ends in the strip'() {

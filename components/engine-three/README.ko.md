@@ -2,7 +2,7 @@
 
 이 컴포넌트(`official/engine-three`)를 쓰면 웹에서 가장 널리 쓰이는 3D 그래픽 라이브러리인 Three.js로 전체 화면 3D 씬을 만들 수 있어요. 점수, 규칙, 저장은 `official/game-core`가 맡고, Three.js는 상태에 맞춰 도형과 이미지 텍스처 오브젝트를 배치하며 클릭을 조작 명령으로 바꿔요. 렌더러, 카메라, 클릭 선택, GPU 리소스 정리를 알아서 관리하며, 브라우저가 WebGL 컨텍스트를 잃어도 자동으로 복구해요.
 
-`dist/index.mjs` 하나에 Three.js r187과 연동 래퍼가 함께 묶여 있어요. 바로 플레이할 수 있는 항구 예제 화면(`dist/templates/harbor.mjs`에서 `harborScene`과 항구 게임 정의를 내보냄, 자세한 내용은 `official/template-harbor` 참고)도 들어 있어요.
+`dist/index.mjs` 하나에 Three.js r187과 연동 래퍼가 함께 묶여 있어요. 바로 플레이할 수 있는 항구 예제 화면(`dist/templates/harbor.mjs`에서 `harborScene`과 항구 게임 정의를 내보냄, 자세한 내용은 `community/template-harbor` 참고)도 들어 있어요.
 
 **언제 쓰나요**: 도형과 이미지 텍스처로 꾸미는 3D 보드, 지도, 작은 씬에 잘 맞아요. 2D 게임은 `official/engine-phaser`를 쓰세요. 외부 3D 모델 파일 불러오기는 아직 지원하지 않으니 캐릭터 모델이 필요하면 2D 이미지나 텍스처 평면을 활용하세요.
 
@@ -98,4 +98,4 @@ await adapter.mount(sdk.stage.el(), game);
 네. 페이지가 숨겨지거나 WebGL 컨텍스트가 끊기면 자동으로 일시 정지하고, 복구되면 씬을 다시 만들어요. `stage:close`와 `dispose` 시 지오메트리, 머티리얼, 텍스처, 렌더러를 모두 해제해요.
 
 **직접 만든 닫기 버튼으로 닫았더니 정리가 안 돼요.**
-`sdk.stage.close()`를 직접 호출하면 `stage:close` 이벤트가 전달되지 않아요. `official/game-barrier`의 닫기 버튼을 쓰고, 레이아웃이 바뀔 때는 `adapter.resize()`를 호출하세요.
+`sdk.stage.close()`를 직접 호출하면 `stage:close` 이벤트가 전달되지 않아요. `community/game-barrier`의 닫기 버튼을 쓰고, 레이아웃이 바뀔 때는 `adapter.resize()`를 호출하세요.

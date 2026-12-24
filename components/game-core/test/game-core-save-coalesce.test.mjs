@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, hashState } from '../components/game-core/src/index.mjs';
-import { definition, fixture, model } from '../components/game-core/conformance/fixture.mjs';
+import { createGame, hashState } from '../src/index.mjs';
+import { definition, fixture, model } from '../conformance/fixture.mjs';
 
 function createVirtualClock() {
   const realDateNow = Date.now;
