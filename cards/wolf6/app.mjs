@@ -756,7 +756,7 @@ export async function play(sdk, manifest, load) {
     fill('lock', game.locked ? lockOf(m, game.locked === 'newer_progress' ? 'HR-NEWER-SAVE' : 'HR-SAVE-UNCHECKED') : '');
     for (const k of ['stage', 'side', 'tbl', 'dock', 'actions', 'status']) box[k].inert = Boolean(arrival.on || game.locked);
     pad.inert = Boolean(arrival.on || game.locked);
-    paintClock(); keyboard(); paintTyping(); clearChip(); fit(); sliders(); anchor();
+    paintClock(); keyboard(); paintTyping(); fit(); sliders(); anchor();
   }
   let barSaid = '', nowSaid = '', nxSeen = '', mentionAt = -1;
   function paintSide(m, turned) {
@@ -814,30 +814,12 @@ export async function play(sdk, manifest, load) {
     const kept = size.split('x')[0] !== String(W) ? topAt : null, note = document.activeElement?.dataset?.note, el = note ? document.activeElement : null, caret = el ? [el.selectionStart, el.selectionEnd] : null;
     const from = box.sheet.hidden ? box.side : box.sheet, y = from.scrollTop;
     size = `${W}x${H}`;
-    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); clearChip(); fit(); sliders(); }
+    if (JSON.stringify(next) !== JSON.stringify(layout)) { layout = next; if (booted) paint(); } else { keyboard(); grow(); fit(); sliders(); }
     const to = box.sheet.hidden ? box.side : box.sheet;
     if (to !== from) to.scrollTop = y;
     if (note) { const i = to.querySelector(`[data-note="${note}"]`); if (i && document.activeElement !== i) { i.focus({ preventScroll: true }); i.setSelectionRange(...caret); } }
     if (kept?.e.isConnected && !root.classList.contains('kb')) { const r = kept.e.getBoundingClientRect(); box.stage.scrollTop += r.top - box.stage.getBoundingClientRect().top - kept.at * (kept.part ? r.height : 1); }
     anchor();
-  }
-  // While an AI answers, the platform lays a chip over the page 97.5 to 133.5px above its bottom
-  // edge, and a card can neither move nor hide it. What would lie under it steps aside: a gap above
-  // the draft box where the box ends below the chip (on a short page the status text moves to the
-  // chip's right instead), or one that stays between the rows and the seats on larger pages.
-  const CHIP = [97.5, 133.5];
-  function clearChip() {
-    const H = root.clientHeight, info = box.status.querySelector('.info'), error = box.status.firstElementChild && !info, acts = box.actions.style.display !== 'none' ? box.actions : null;
-    const was = [pad, box.actions].map((e) => parseFloat(e.style.marginBottom) || 0), want = [0, 0], base = root.getBoundingClientRect().bottom;
-    let over = 0, beside = false;
-    if (inPlay() && !roleUp && !pad.hidden && !cur?.wide && !root.classList.contains('kb') && !(error && H < 700)) {
-      const p = pad.getBoundingClientRect(), last = acts?.getBoundingClientRect(), under = last && last.top >= p.bottom - 1 ? 1 : 0;
-      const push = was[0] + (under ? was[1] : 0), high = base - p.top - push, low = base - (under ? last : p).bottom - was[under], gap = (y) => Math.ceil(CHIP[1] + 4 - y);
-      if (high <= CHIP[0] + 6) { if (gap(high) <= 56 && inFlight()) { beside = H < 620 && Boolean(info); if (!beside) over = gap(high); } } else if (low <= CHIP[0] + 6 && gap(low) <= (H < 600 ? 56 : 72)) want[under] = gap(low);
-    }
-    [pad, box.actions].forEach((e, i) => { if (was[i] !== want[i]) e.style.marginBottom = want[i] ? `${want[i]}px` : ''; });
-    if ((parseFloat(pad.style.marginTop) || 0) !== over) pad.style.marginTop = over ? `${over}px` : '';
-    box.status.classList.toggle('beside', beside);
   }
   let size = '', topAt = null;
   // Where the reader is: the sentence at the top, and how much of it has scrolled away.
