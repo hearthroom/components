@@ -522,7 +522,7 @@ ${tab === 'b' ? P.says(about) + (got.length ? `<div class="ent"><div class="hd">
     const { h } = P, w = m.w, { del, ask } = sheet, u = m.ui.slots, full = u.unsaved, low = !full && u.low, dl = del || full || low;
     // Before another match opens. Without a slot for the one on the table, it says which match would be lost.
     const leave = (a, data) => (sheet.full
-      ? `<div class="q"><p>${h('saves.askFull', { what: [u.here && w('role.' + u.here.role), whenOf(u.here)].filter(Boolean).join(w('common.listSep')) })}</p>${btn(a, w('saves.manage'), { cls: 'go all', data: `${data} data-k="del"`, on: !m.ui.savesBusy })}${btn(a, w(a === 'svnew' ? 'saves.dropNew' : 'saves.dropLoad'), { cls: 'all', data: `${data} data-k="drop"`, on: !m.ui.savesBusy })}${btn(a, w('common.cancel'), { cls: 'all', data: a === 'svnew' ? 'data-k="no"' : 'data-i=""' })}</div>`
+      ? `<div class="q"><p>${h('saves.askFull', { what: [u.here && w('role.name.' + u.here.role), whenOf(u.here)].filter(Boolean).join(w('common.listSep')) })}</p>${btn(a, w('saves.manage'), { cls: 'go all', data: `${data} data-k="del"`, on: !m.ui.savesBusy })}${btn(a, w(a === 'svnew' ? 'saves.dropNew' : 'saves.dropLoad'), { cls: 'all', data: `${data} data-k="drop"`, on: !m.ui.savesBusy })}${btn(a, w('common.cancel'), { cls: 'all', data: a === 'svnew' ? 'data-k="no"' : 'data-i=""' })}</div>`
       : `<div class="q"><p>${h(a === 'svnew' ? 'saves.askNew' : 'saves.askLoad')}</p>${btn(a, w('common.cancel'), { data: a === 'svnew' ? 'data-k="no"' : 'data-i=""' })}${btn(a, w(a === 'svnew' ? 'saves.new' : 'common.load'), { cls: 'go', data: `${data} data-k="yes"`, on: !m.ui.savesBusy })}</div>`);
     const row = (x) => {
       const s = readSaveName(x.label), when = whenOf(s);
