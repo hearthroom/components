@@ -2,7 +2,7 @@
 
 This component (`official/engine-three`) lets you build full-page 3D scenes with Three.js, the standard 3D graphics library for the web. `official/game-core` owns scores, rules, and saves; Three.js builds geometry and textured meshes from state and turns clicks into commands. Renderer, camera, raycast picking, and GPU cleanup are managed for you, including automatic recovery if the browser loses its WebGL context.
 
-`dist/index.mjs` bundles Three.js r187 and the lifecycle wrapper into a single module. The package also includes a playable harbor scene (`dist/templates/harbor.mjs`, exporting `harborScene` and the harbor definition; see `official/template-harbor`).
+`dist/index.mjs` bundles Three.js r187 and the lifecycle wrapper into a single module. The package also includes a playable harbor scene (`dist/templates/harbor.mjs`, exporting `harborScene` and the harbor definition; see `community/template-harbor`).
 
 **When to use it**: Best for 3D boards, maps, and compact scenes built from geometry and image textures with a camera you control. Use `official/engine-phaser` for 2D games. External 3D model files are not supported yet; use 2D sprites or textured planes if you need character models.
 
@@ -98,4 +98,4 @@ The drawing buffer is capped at 2.4 million pixels and a device pixel ratio of 2
 Yes. Rendering pauses when the page hides or WebGL context is lost, and rebuilds once the context returns. On `stage:close` and `dispose`, geometries, materials, textures, and the renderer are disposed automatically.
 
 **Why didn't cleanup run when my custom button closed the game?**
-Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `official/game-barrier` so cleanup runs properly, and call `adapter.resize()` whenever your layout changes.
+Calling `sdk.stage.close()` directly does not emit `stage:close`. Use the close button from `community/game-barrier` so cleanup runs properly, and call `adapter.resize()` whenever your layout changes.

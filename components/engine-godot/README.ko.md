@@ -148,4 +148,4 @@ Godot 4 공식 웹 내보내기가 C# 프로젝트를 지원하지 않고, 멀�
 읽을 수 없어요. Lorebook, 프롬프트, 응답 서식 규칙은 모두 서버에서 조립돼요. 브라우저 안의 브리지 객체는 동결되어 JSON 형식의 명령, 단계 입력, 상태 스냅샷만 주고받으며 원본 `sdk`, `window.parent`, `postMessage`를 GDScript에 노출하지 않아요.
 
 **직접 만든 닫기 버튼으로 전체 화면 게임을 닫았더니 리소스가 정리되지 않아요.**
-`sdk.stage.close()`를 직접 호출하면 `stage:close` 이벤트가 전달되지 않아요. `official/game-barrier`의 닫기 버튼을 쓰면 종료 처리와 WebGL 정리까지 함께 실행돼요. 레이아웃이 바뀔 때는 `adapter.resize()`도 호출하세요.
+`sdk.stage.close()`를 직접 호출하면 `stage:close` 이벤트가 전달되지 않아요. `community/game-barrier`의 닫기 버튼을 쓰면 종료 처리와 WebGL 정리까지 함께 실행돼요. 레이아웃이 바뀔 때는 `adapter.resize()`도 호출하세요.

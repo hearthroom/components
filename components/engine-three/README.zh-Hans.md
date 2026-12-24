@@ -2,7 +2,7 @@
 
 这个组件（`official/engine-three`）让你用 Three.js（网页上最常见的 3D 绘图库）做全页 3D 游戏场景。分数、规则和存档由 `official/game-core` 管理，Three.js 负责按状态搭出方块、平面和图片贴图对象，并把玩家点击转成动作。渲染器、镜头、点击选取判定和显卡资源释放都由这个组件代管，浏览器丢失 WebGL 环境时也会自动重建。
 
-`dist/index.mjs` 已把 Three.js r187 和衔接层打包成单个模块，另附一份可以直接玩的港口模板画面（`dist/templates/harbor.mjs`，导出 `harborScene` 和港口游戏定义，详见 `official/template-harbor`）。
+`dist/index.mjs` 已把 Three.js r187 和衔接层打包成单个模块，另附一份可以直接玩的港口模板画面（`dist/templates/harbor.mjs`，导出 `harborScene` 和港口游戏定义，详见 `community/template-harbor`）。
 
 **什么时候用**：适合 3D 棋盘、地图或小场景（几何形状搭配图片贴图，镜头由你控制）。要做 2D 改用 `official/engine-phaser`。目前不支持加载 3D 模型文件，需要角色模型的游戏建议改用 2D 图片或贴图平面。
 
@@ -98,4 +98,4 @@ await adapter.mount(sdk.stage.el(), game);
 会。页面隐藏或 WebGL 环境丢失时会自动暂停，环境回来后自动重建；收到 `stage:close` 和 `dispose` 时会释放几何体、材质、贴图和渲染器。
 
 **用自己的按钮关掉全页游戏时，为什么没有触发清理？**
-直接调用 `sdk.stage.close()` 不会发出 `stage:close` 事件。改用 `official/game-barrier` 的关闭按钮，它会一并做好收尾；布局变动时也请调用 `adapter.resize()`。
+直接调用 `sdk.stage.close()` 不会发出 `stage:close` 事件。改用 `community/game-barrier` 的关闭按钮，它会一并做好收尾；布局变动时也请调用 `adapter.resize()`。

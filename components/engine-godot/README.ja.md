@@ -148,4 +148,4 @@ Godot 4 公式が C# プロジェクトの Web 出力に対応しておらず、
 読めません。Lorebook、プロンプト、出力整形ルールはすべてサーバー側で組み立てられます。ブラウザ内のブリッジは凍結されており、JSON 形式のコマンド、ステップ入力、状態スナップショットだけをやり取りし、生の `sdk`、`window.parent`、`postMessage` は GDScript に公開されません。
 
 **自前の閉じるボタンで全画面ゲームを閉じたのにリソースが解放されません。**
-`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`official/game-barrier` の閉じるボタンを使えば終了処理と WebGL の片付けまで自動で走ります。レイアウト変更時は `adapter.resize()` も呼んでください。
+`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`community/game-barrier` の閉じるボタンを使えば終了処理と WebGL の片付けまで自動で走ります。レイアウト変更時は `adapter.resize()` も呼んでください。

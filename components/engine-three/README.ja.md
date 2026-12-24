@@ -2,7 +2,7 @@
 
 このコンポーネント（`official/engine-three`）を使うと、Web 向けの定番 3D 描画ライブラリである Three.js で全画面の 3D シーンを作れます。スコアやルール、セーブは `official/game-core` に任せ、Three.js 側は状態に合わせてジオメトリや画像テクスチャを配置し、クリックをコマンドへ変換します。レンダラー、カメラ、クリック判定、GPU リソースの解放まで自動で管理し、WebGL コンテキストが失われた場合も再構築します。
 
-`dist/index.mjs` に Three.js r187 と連携ラッパーを 1 つのモジュールへまとめています。そのまま遊べる港のサンプル画面（`dist/templates/harbor.mjs`：`harborScene` と港の定義をエクスポート。詳細は `official/template-harbor`）も同梱しています。
+`dist/index.mjs` に Three.js r187 と連携ラッパーを 1 つのモジュールへまとめています。そのまま遊べる港のサンプル画面（`dist/templates/harbor.mjs`：`harborScene` と港の定義をエクスポート。詳細は `community/template-harbor`）も同梱しています。
 
 **使いどころ**：ジオメトリと画像テクスチャで組む 3D ボード、マップ、小さなシーン向けです。2D なら `official/engine-phaser` を選びます。外部の 3D モデルファイル読み込みにはまだ対応していないため、キャラクターモデルが必要な場合は 2D 画像やテクスチャ板を使ってください。
 
@@ -98,4 +98,4 @@ await adapter.mount(sdk.stage.el(), game);
 はい。ページが隠れたり WebGL コンテキストが失われたりすると自動で一時停止し、復帰後に再構築します。`stage:close` と `dispose` でジオメトリ、マテリアル、テクスチャ、レンダラーを解放します。
 
 **自前の閉じるボタンで全画面を閉じたのに片付けが走りません。**
-`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`official/game-barrier` の閉じるボタンを使い、レイアウト変更時は `adapter.resize()` を呼んでください。
+`sdk.stage.close()` を直接呼ぶと `stage:close` イベントが届きません。`community/game-barrier` の閉じるボタンを使い、レイアウト変更時は `adapter.resize()` を呼んでください。

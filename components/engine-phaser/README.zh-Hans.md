@@ -2,7 +2,7 @@
 
 这个组件（`official/engine-phaser`）让你用 Phaser（一套常见的 2D 网页游戏引擎）画全页游戏画面。分数、规则和存档交给 `official/game-core`，Phaser 只负责把状态画出来、把玩家点击转成动作。画面缩放、切到后台暂停、手机首次点击解锁音效和离开时清理，都由这个组件代管。
 
-组件内置 Phaser 4.3.0 本体、衔接层，以及一份可以直接玩的港口模板画面（`dist/templates/harbor.mjs`，导出 `harborScene` 和港口游戏定义，详见 `official/template-harbor`）。
+组件内置 Phaser 4.3.0 本体、衔接层，以及一份可以直接玩的港口模板画面（`dist/templates/harbor.mjs`，导出 `harborScene` 和港口游戏定义，详见 `community/template-harbor`）。
 
 **什么时候用**：适合做 2D 游戏，例如图片角色、格子地图、简单物理或补间动画。要做 3D 改用 `official/engine-three`；如果整张卡只有按钮、文字、卡牌这类普通网页元素，两个引擎都不需要，直接用 HTML 写就好。
 
@@ -92,7 +92,7 @@ await adapter.mount(sdk.stage.el(), game);
 不用。页面隐藏时会自动暂停，玩家第一次点击时自动解锁音效，收到 `stage:close` 和 `dispose` 时会自动收掉。
 
 **用自己的按钮关掉全页游戏时，为什么画面没有自动收掉？**
-直接调用 `sdk.stage.close()` 不会发出 `stage:close` 事件。改用 `official/game-barrier` 的关闭按钮，它会一并做好收尾。
+直接调用 `sdk.stage.close()` 不会发出 `stage:close` 事件。改用 `community/game-barrier` 的关闭按钮，它会一并做好收尾。
 
 **为什么脚本和图片都要通过素材清单加载？**
 从素材清单加载，同一张游戏卡不管放在站内素材库还是 GitHub 托管都能正常跑。

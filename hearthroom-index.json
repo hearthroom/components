@@ -3,22 +3,22 @@
   "components": [
     {
       "id": "official/engine-godot",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "engine-adapter",
       "engine": "godot",
       "title": {
-        "en": "Godot 4 game engine",
-        "ja": "Godot 4 ゲームエンジン",
-        "ko": "Godot 4 게임 엔진",
-        "zh-Hans": "Godot 4 游戏引擎",
-        "zh-Hant": "Godot 4 遊戲引擎"
+        "en": "Godot 4 engine",
+        "ja": "Godot 4 エンジン",
+        "ko": "Godot 4 엔진",
+        "zh-Hans": "Godot 4 引擎",
+        "zh-Hant": "Godot 4 引擎"
       },
       "summary": {
-        "en": "Runs Godot 4 Web exports inside a card so GDScript scenes can trigger AI turns, sync state, and save progress. Includes a starter project.",
-        "ja": "Godot 4 から Web 出力したゲームをカード内で動かせます。GDScript から直接 AI の手番、状態同期、セーブを扱え、入門プロジェクトも同梱しています。",
-        "ko": "Godot 4에서 웹으로 내보낸 게임을 카드 안에서 실행해요. GDScript에서 바로 AI 차례, 상태 동기화, 저장을 다룰 수 있고 입문 프로젝트도 들어 있어요.",
-        "zh-Hans": "让 Godot 4 导出的网页游戏在卡片里运行，直接从 GDScript 调用 AI、同步状态与存档，附带入门项目。",
-        "zh-Hant": "讓 Godot 4 匯出的網頁遊戲在卡片裡執行，直接從 GDScript 呼叫 AI、同步狀態與存檔，附入門專案。"
+        "en": "Runs Godot 4 web exports in a card and lets GDScript call AI.",
+        "ja": "Godot 4 の Web ゲームをカード内で動かし、GDScript から AI を呼び出せます。",
+        "ko": "Godot 4 웹 게임을 카드에서 실행하고, GDScript에서 AI를 부를 수 있어요.",
+        "zh-Hans": "运行 Godot 4 网页游戏，可从 GDScript 调用 AI。",
+        "zh-Hant": "執行 Godot 4 網頁遊戲，可從 GDScript 呼叫 AI。"
       },
       "rating": "G",
       "license": "MIT",
@@ -26,22 +26,22 @@
     },
     {
       "id": "official/engine-phaser",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "kind": "engine-adapter",
       "engine": "phaser",
       "title": {
-        "en": "Phaser 2D game engine",
-        "ja": "Phaser 2D ゲームエンジン",
-        "ko": "Phaser 2D 게임 엔진",
-        "zh-Hans": "Phaser 2D 游戏引擎",
-        "zh-Hant": "Phaser 2D 遊戲引擎"
+        "en": "Phaser 2D engine",
+        "ja": "Phaser 2D エンジン",
+        "ko": "Phaser 2D 엔진",
+        "zh-Hans": "Phaser 2D 引擎",
+        "zh-Hant": "Phaser 2D 引擎"
       },
       "summary": {
-        "en": "Build full-page 2D visuals with Phaser 4, with resize, pause, and audio unlock handled for you. Includes a harbor example.",
-        "ja": "Phaser 4 で全画面の 2D 画面を作れます。サイズ調整、一時停止、音声のアンロックを自動で処理し、港のサンプルも同梱しています。",
-        "ko": "Phaser 4로 전체 화면 2D 그래픽을 만들 수 있어요. 크기 조절, 일시 정지, 오디오 잠금 해제를 알아서 처리하며 항구 예제가 들어 있어요.",
-        "zh-Hans": "用 Phaser 4 做全页 2D 画面，自动处理缩放、暂停和音效解锁，附带港口示例。",
-        "zh-Hant": "用 Phaser 4 做全頁 2D 畫面，自動處理縮放、暫停與音效解鎖，附港口範例。"
+        "en": "Full-page 2D scenes in Phaser 4, with resizing, pausing and audio handled.",
+        "ja": "Phaser 4 で全画面の 2D を描き、拡大縮小・一時停止・音声の有効化を自動で行います。",
+        "ko": "Phaser 4로 전체 화면 2D를 만들고, 크기 조절·일시정지·소리 켜기를 알아서 처리해요.",
+        "zh-Hans": "用 Phaser 4 做全页 2D 画面，自动处理缩放、暂停与音效启用。",
+        "zh-Hant": "用 Phaser 4 做全頁 2D 畫面，自動處理縮放、暫停與音效啟用。"
       },
       "rating": "G",
       "license": "MIT",
@@ -49,22 +49,22 @@
     },
     {
       "id": "official/engine-three",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "kind": "engine-adapter",
       "engine": "three",
       "title": {
-        "en": "Three.js 3D scene engine",
-        "ja": "Three.js 3D シーンエンジン",
-        "ko": "Three.js 3D 씬 엔진",
-        "zh-Hans": "Three.js 3D 场景引擎",
-        "zh-Hant": "Three.js 3D 場景引擎"
+        "en": "Three.js 3D engine",
+        "ja": "Three.js 3D エンジン",
+        "ko": "Three.js 3D 엔진",
+        "zh-Hans": "Three.js 3D 引擎",
+        "zh-Hant": "Three.js 3D 引擎"
       },
       "summary": {
-        "en": "Build full-page 3D scenes with Three.js, with camera, click picking, and GPU cleanup handled for you. Includes a harbor example.",
-        "ja": "Three.js で全画面の 3D シーンを作れます。カメラ、クリック選択、GPU リソースの解放を自動で処理し、港のサンプルも同梱しています。",
-        "ko": "Three.js로 전체 화면 3D 씬을 만들 수 있어요. 카메라, 클릭 선택, GPU 리소스 정리를 알아서 처리하며 항구 예제가 들어 있어요.",
-        "zh-Hans": "用 Three.js 做全页 3D 场景，自动处理镜头、点击选取和资源释放，附带港口示例。",
-        "zh-Hant": "用 Three.js 做全頁 3D 場景，自動處理鏡頭、點擊選取與資源釋放，附港口範例。"
+        "en": "Full-page 3D scenes in Three.js, with camera, picking and cleanup handled.",
+        "ja": "Three.js で全画面の 3D を描き、カメラ・クリック判定・後片付けを自動で行います。",
+        "ko": "Three.js로 전체 화면 3D를 만들고, 카메라·클릭 선택·자원 정리를 알아서 처리해요.",
+        "zh-Hans": "用 Three.js 做全页 3D 场景，自动处理镜头、点击与资源释放。",
+        "zh-Hant": "用 Three.js 做全頁 3D 場景，自動處理鏡頭、點選與資源釋放。"
       },
       "rating": "G",
       "license": "MIT",
@@ -72,22 +72,22 @@
     },
     {
       "id": "official/game-core",
-      "version": "1.9.10",
+      "version": "1.9.11",
       "kind": "core",
       "engine": "none",
       "title": {
-        "en": "Game rules and save core",
-        "ja": "ゲームルールとセーブコア",
-        "ko": "게임 규칙과 저장 코어",
-        "zh-Hans": "游戏规则与存档核心",
-        "zh-Hant": "遊戲規則與存檔核心"
+        "en": "Game rules and saves",
+        "ja": "ゲームルールとセーブ",
+        "ko": "게임 규칙과 저장",
+        "zh-Hans": "游戏规则与存档",
+        "zh-Hant": "遊戲規則與存檔"
       },
       "summary": {
-        "en": "Manages game rules, saves, and replay so AI moves follow the same checks and reloads keep progress.",
-        "ja": "ゲームのルール管理、セーブ、リプレイをまとめて担当します。AI の操作も同じチェックを通るため、再読み込みしても進行が消えません。",
-        "ko": "게임 규칙, 저장, 리플레이를 한곳에서 관리해요. AI 동작도 같은 검증을 거치고, 새로고침해도 진행 상황이 유지돼요.",
-        "zh-Hans": "帮游戏管规则、存档和回放，AI 操作也走同一套校验，刷新不丢进度。",
-        "zh-Hant": "替遊戲管規則、存檔與重播，AI 操作也走同一套檢查，重整不怕掉進度。"
+        "en": "Handles rules, saves and replays; player and AI moves pass the same checks.",
+        "ja": "ルール・セーブ・リプレイを管理し、人と AI の操作を同じ基準で確かめます。",
+        "ko": "규칙, 저장, 다시 보기를 관리하고, 사람과 AI의 행동을 같은 기준으로 확인해요.",
+        "zh-Hans": "管理规则、存档与重播，玩家和 AI 的操作走同一套检查。",
+        "zh-Hant": "管理規則、存檔與重播，玩家和 AI 的操作走同一套檢查。"
       },
       "rating": "G",
       "license": "MIT",
@@ -95,22 +95,22 @@
     },
     {
       "id": "official/multi-context-table",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "kind": "core",
       "engine": "none",
       "title": {
-        "en": "Multi-AI Independent Memory",
-        "ja": "マルチAI 独立記憶",
-        "ko": "멀티 AI 독립 기억",
-        "zh-Hans": "多 AI 独立记忆",
-        "zh-Hant": "多 AI 獨立記憶"
+        "en": "Separate memory per AI",
+        "ja": "AI ごとに別の記憶",
+        "ko": "AI마다 다른 기억",
+        "zh-Hans": "多 AI 各自记忆",
+        "zh-Hant": "多 AI 各自記憶"
       },
       "summary": {
-        "en": "Lets several AI characters take turns at one table while keeping their own secrets, for Werewolf, auctions, negotiations, and palace intrigue.",
-        "ja": "複数の AI キャラが同じ卓で順番に行動し、それぞれ自分が知るべきことだけを把握します。人狼、オークション、交渉、宮廷の暗躍などにそのまま使えます。",
-        "ko": "여러 AI 캐릭터가 한 테이블에서 차례로 행동하고, 각자 알아야 할 정보만 따로 기억해요. 늑대인간·마피아, 경매, 협상, 궁중 암투 같은 카드에 두루 쓸 수 있어요.",
-        "zh-Hans": "让好几位 AI 角色同桌轮流行动，每个人只知道自己该知道的事，狼人杀、拍卖、谈判、宫斗暗线都用得上。",
-        "zh-Hant": "讓好幾位 AI 角色同桌輪流行動，每個人只知道自己該知道的事，狼人殺、拍賣、談判、宮鬥暗線都用得上。"
+        "en": "Several AI characters take turns at one table, each seeing only what it should.",
+        "ja": "複数の AI が同じ卓で順番に行動し、それぞれ自分が知ってよいことだけを見ます。",
+        "ko": "여러 AI가 한 테이블에서 번갈아 행동하고, 각자 알아야 할 것만 볼 수 있어요.",
+        "zh-Hans": "让多位 AI 角色同桌轮流行动，各自只看得到自己该知道的事。",
+        "zh-Hant": "讓多位 AI 角色同桌輪流行動，各自只看得到自己該知道的事。"
       },
       "rating": "G",
       "license": "MIT",
