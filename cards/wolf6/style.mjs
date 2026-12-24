@@ -21,8 +21,10 @@ export default `
 .hr-card-wolf h2{font-size:16px;line-height:1.4;font-weight:700}
 .hr-card-wolf .sub{color:var(--sub);font-size:15px;line-height:1.45}
 .hr-card-wolf .hot{color:var(--hot);font-weight:700}
-.hr-card-wolf #wf-app{position:absolute;inset:0;display:grid;grid-template:44px minmax(0,1fr) auto auto auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "status" "pad" "actions" "dock";background:var(--paper)}
-.hr-card-wolf #wf-top{grid-area:top;display:flex;background:var(--bar);color:var(--bart);z-index:30;position:relative}
+/* The bar's height, and the strip that offers to restore this chat's earlier match (game-barrier) right under it: the page makes room for the strip while it shows. */
+.hr-card-wolf #wf-app,.hr-card-wolf>.hr-game-resume--hint{--toph:44px;--hr-game-strip-top:var(--toph)}
+.hr-card-wolf #wf-app{position:absolute;inset:0;display:grid;grid-template:calc(var(--toph) + var(--hr-game-strip-h,0px)) minmax(0,1fr) auto auto auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "status" "pad" "actions" "dock";background:var(--paper)}
+.hr-card-wolf #wf-top{grid-area:top;align-self:start;height:var(--toph);display:flex;background:var(--bar);color:var(--bart);z-index:30;position:relative}
 .hr-card-wolf #wf-top button{min-width:44px;height:100%;display:grid;place-items:center}
 .hr-card-wolf #wf-top button.title{flex:1;min-width:0;display:block;text-align:left;padding:0 4px;line-height:1.2}
 .hr-card-wolf #wf-top .title b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -343,7 +345,7 @@ export default `
 .hr-card-wolf .band .num{font-size:28px}
 }
 @container wf (min-width:600px) and (max-height:449px){
-.hr-card-wolf #wf-app{grid-template:44px minmax(0,1fr) auto auto auto/minmax(0,1fr) auto;grid-template-areas:"top top" "stage dock" "status dock" "pad dock" "actions dock"}
+.hr-card-wolf #wf-app{grid-template:calc(var(--toph) + var(--hr-game-strip-h,0px)) minmax(0,1fr) auto auto auto/minmax(0,1fr) auto;grid-template-areas:"top top" "stage dock" "status dock" "pad dock" "actions dock"}
 .hr-card-wolf .wide{grid-template-columns:minmax(0,1fr) 0!important}
 .hr-card-wolf #wf-dock{grid-template-columns:repeat(2,52px) 76px;grid-template-rows:repeat(var(--lr),minmax(44px,1fr));width:182px;align-content:stretch}
 .hr-card-wolf .next{grid-column:3;grid-row:1/-1}
@@ -364,7 +366,8 @@ export default `
 .hr-card-wolf .hero{height:70px}
 }
 @container wf (min-width:600px) and (max-width:1099px) and (min-height:450px){
-.hr-card-wolf #wf-app{grid-template:48px minmax(0,1fr) auto auto minmax(0,300px) auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "status" "pad" "side" "actions" "dock"}
+.hr-card-wolf #wf-app,.hr-card-wolf>.hr-game-resume--hint{--toph:48px}
+.hr-card-wolf #wf-app{grid-template:calc(var(--toph) + var(--hr-game-strip-h,0px)) minmax(0,1fr) auto auto minmax(0,300px) auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "status" "pad" "side" "actions" "dock"}
 .hr-card-wolf .wide{grid-template-rows:48px minmax(0,1fr) 0 0 0 0 0!important}
 .hr-card-wolf #wf-side{display:block;border-top:2px solid var(--ink)}
 .hr-card-wolf #wf-dock{grid-template-columns:repeat(var(--tc),minmax(0,1fr)) minmax(110px,1fr)!important}
@@ -395,7 +398,8 @@ export default `
 .hr-card-wolf .next small{font-size:15px}
 }
 @container wf (min-width:1100px) and (min-height:450px){
-.hr-card-wolf #wf-app{grid-template:52px minmax(0,1fr) auto auto auto 88px/clamp(230px,20cqw,380px) minmax(0,1fr) clamp(340px,28cqw,520px);grid-template-areas:"top top top" "scene stage side" "scene status side" "scene pad side" "scene actions side" "dock dock dock"}
+.hr-card-wolf #wf-app,.hr-card-wolf>.hr-game-resume--hint{--toph:52px}
+.hr-card-wolf #wf-app{grid-template:calc(var(--toph) + var(--hr-game-strip-h,0px)) minmax(0,1fr) auto auto auto 88px/clamp(230px,20cqw,380px) minmax(0,1fr) clamp(340px,28cqw,520px);grid-template-areas:"top top top" "scene stage side" "scene status side" "scene pad side" "scene actions side" "dock dock dock"}
 .hr-card-wolf #wf-side{display:block;border-left:1px solid var(--line)}
 .hr-card-wolf #wf-top{padding:0 8px}
 .hr-card-wolf #wf-top button{padding:0 12px;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600}
@@ -679,8 +683,9 @@ export default `
 .hr-card-wolf.v-pick #wf-actions{border-top:1px solid var(--line)}
 }
 @container wf ((min-width:600px) and (max-width:1099px) and (min-height:450px) and (max-height:999px)) or ((min-width:600px) and (max-width:1099px) and (min-height:450px) and (min-aspect-ratio:1/1)){
-.hr-card-wolf #wf-app{grid-template:48px minmax(0,1fr) auto auto auto auto/minmax(0,1fr) clamp(296px,37cqw,380px);grid-template-areas:"top top" "stage side" "status side" "pad side" "actions side" "dock dock"}
-.hr-card-wolf .wide{grid-template:48px minmax(0,1fr)/minmax(0,1fr)!important;grid-template-areas:"top" "stage"!important}
+.hr-card-wolf #wf-app,.hr-card-wolf>.hr-game-resume--hint{--toph:48px}
+.hr-card-wolf #wf-app{grid-template:calc(var(--toph) + var(--hr-game-strip-h,0px)) minmax(0,1fr) auto auto auto auto/minmax(0,1fr) clamp(296px,37cqw,380px);grid-template-areas:"top top" "stage side" "status side" "pad side" "actions side" "dock dock"}
+.hr-card-wolf .wide{grid-template:calc(var(--toph) + var(--hr-game-strip-h,0px)) minmax(0,1fr)/minmax(0,1fr)!important;grid-template-areas:"top" "stage"!important}
 .hr-card-wolf .wide #wf-stage{grid-row:2}
 .hr-card-wolf .wide #wf-side{display:none}
 .hr-card-wolf.v-pick #wf-app{grid-template-rows:48px minmax(0,1fr) auto auto auto auto}
