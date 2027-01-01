@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -22,7 +22,7 @@ function git(cwd, ...args) {
   }).trim();
 }
 
-function manifest({ id, version, distBytes, coverBytes }) {
+function manifest({ id, version, distBytes, coverBytes, deps = {} }) {
   return {
     id,
     version,
@@ -36,7 +36,7 @@ function manifest({ id, version, distBytes, coverBytes }) {
     cover: 'media/cover.webp',
     screenshots: ['media/cover.webp'],
     entry: 'dist/index.mjs',
-    requires: { protocol: 2, capabilities: [], components: {} },
+    requires: { protocol: 2, capabilities: [], components: deps },
     files: [
       { path: 'dist/index.mjs', bytes: distBytes.length, sha256: sha256(distBytes), license: 'MIT' },
       { path: 'conformance/fixture.mjs', bytes: 7, sha256: sha256(Buffer.from('fixture')), license: 'MIT' },
@@ -54,7 +54,11 @@ function createFixture(t) {
   const communityDir = join(root, 'community');
   const dist = Buffer.from('export const table = "2.0.0";\n');
   const cover = Buffer.from('cover-webp');
-  for (const [dir, id] of [[communityDir, 'community/multi-context-table'], [officialDir, 'official/multi-context-table']]) {
+  const variants = [
+    [communityDir, 'community/multi-context-table', { 'community/game-core': '^1.0.8' }],
+    [officialDir, 'official/multi-context-table', { 'official/game-core': '^1.0.8' }],
+  ];
+  for (const [dir, id, deps] of variants) {
     mkdirSync(join(dir, 'components/multi-context-table/dist'), { recursive: true });
     mkdirSync(join(dir, 'components/multi-context-table/conformance'), { recursive: true });
     mkdirSync(join(dir, 'components/multi-context-table/media'), { recursive: true });
@@ -63,7 +67,7 @@ function createFixture(t) {
     writeFileSync(join(dir, 'components/multi-context-table/conformance/fixture.mjs'), 'fixture');
     writeFileSync(join(dir, 'components/multi-context-table/media/cover.webp'), cover);
     writeFileSync(join(dir, 'components/multi-context-table/media/extra.webp'), 'extra-media');
-    writeFileSync(join(dir, 'components/multi-context-table/component.json'), JSON.stringify(manifest({ id, version: '2.0.0', distBytes: dist, coverBytes: cover }), null, 2) + '\n');
+    writeFileSync(join(dir, 'components/multi-context-table/component.json'), JSON.stringify(manifest({ id, version: '2.0.0', distBytes: dist, coverBytes: cover, deps }), null, 2) + '\n');
   }
   writeFileSync(
     join(officialDir, 'components/multi-context-table/README.md'),
@@ -75,6 +79,7 @@ function createFixture(t) {
   git(communityDir, 'commit', '-m', 'release 2.0.0');
   const tagCommit = git(communityDir, 'rev-parse', 'HEAD');
   git(communityDir, 'tag', 'multi-context-table@2.0.0');
+  git(communityDir, 'update-ref', 'refs/remotes/origin/main', tagCommit);
   return { officialDir, communityDir, tagCommit, dist, cover };
 }
 
@@ -103,7 +108,7 @@ test('rejects a changed official published file even when the manifest carries t
   assert.notEqual(sha256(changed), sha256(dist));
   assert.throws(
     () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
-    /dist\/index\.mjs.*tag/i,
+    /differs from tag|dist\/index\.mjs.*tag/i,
   );
 });
 
@@ -128,7 +133,7 @@ test('reads the release tag, not the community working tree or another commit', 
   assert.notEqual(sha256(changed), sha256(dist));
   assert.throws(
     () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
-    /dist\/index\.mjs.*tag/i,
+    /differs from tag|dist\/index\.mjs.*tag/i,
   );
 });
 
@@ -149,7 +154,7 @@ test('rejects a missing release tag and a manifest hash that disagrees with the 
   writeFileSync(join(component, 'component.json'), JSON.stringify(m, null, 2) + '\n');
   assert.throws(
     () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
-    /sha256/i,
+    /differs from tag|sha256/i,
   );
 });
 
@@ -184,5 +189,48 @@ test('rejects extra official dist or media files and missing tag media', (t) => 
   assert.throws(
     () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
     /media\/extra\.webp.*missing in the official component/i,
+  );
+});
+
+test('compares the whole component manifest, allowing only the id and core dependency prefix to differ', (t) => {
+  const { officialDir, communityDir, dist, cover } = createFixture(t);
+  // Fixture community depends on community/game-core and official on official/game-core: allowed.
+  verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] });
+  const component = join(officialDir, 'components/multi-context-table');
+  const m = JSON.parse(readFileSync(join(component, 'component.json'), 'utf8'));
+  m.rating = 'R';
+  writeFileSync(join(component, 'component.json'), JSON.stringify(m, null, 2) + '\n');
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /manifest.*tag|differs/i,
+  );
+  // Changing a dependency range is also rejected.
+  m.rating = 'G';
+  m.requires.components['official/game-core'] = '^9.0.0';
+  writeFileSync(join(component, 'component.json'), JSON.stringify(m, null, 2) + '\n');
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /manifest.*tag|differs/i,
+  );
+  assert.ok(dist && cover);
+});
+
+test('rejects a release tag that is not an ancestor of community origin/main', (t) => {
+  const { officialDir, communityDir } = createFixture(t);
+  const tree = git(communityDir, 'rev-parse', 'HEAD^{tree}');
+  const orphan = git(communityDir, 'commit-tree', tree, '-m', 'not on main');
+  git(communityDir, 'tag', '-f', 'multi-context-table@2.0.0', orphan);
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /not.*origin\/main|ancestor/i,
+  );
+});
+
+test('rejects symlinks in official dist or media', (t) => {
+  const { officialDir, communityDir } = createFixture(t);
+  symlinkSync('index.mjs', join(officialDir, 'components/multi-context-table/dist/alias.mjs'));
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /symlink/i,
   );
 });

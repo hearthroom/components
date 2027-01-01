@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { CORE_COMPONENTS } from './promote-from-community.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const CORE_SET = new Set(CORE_COMPONENTS);
 
 function safeRelativePath(relPath) {
   if (typeof relPath !== 'string' || relPath.length === 0 || relPath.startsWith('/') || relPath.includes('\\') || /[\x00-\x1f]/.test(relPath)) {
@@ -50,25 +51,33 @@ function taggedFile(repo, commit, relPath) {
   }
 }
 
-function tagTreeFiles(repo, commit, dir) {
+function tagTreeFiles(repo, commit, dir, tag) {
   let out;
   try {
-    out = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '--name-only', commit, '--', dir], {
+    out = execFileSync('git', ['-C', repo, 'ls-tree', '-r', commit, '--', dir], {
       encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
   } catch {
     return [];
   }
   if (!out) return [];
-  return out.split('\n').map((full) => full.slice(dir.length + 1)).sort();
+  return out.split('\n').map((line) => {
+    const tab = line.indexOf('\t');
+    const mode = line.slice(0, tab).split(/\s+/)[0];
+    const full = line.slice(tab + 1);
+    if (mode === '120000') throw new Error(`Symlink ${full} is not allowed at community tag ${tag}`);
+    if (!full.startsWith(`${dir}/`)) throw new Error(`Unexpected path in tag tree: ${full}`);
+    return full.slice(dir.length + 1);
+  }).sort();
 }
 
-function officialTreeFiles(dir) {
+function officialTreeFiles(dir, label) {
   if (!existsSync(dir)) return [];
   const files = [];
   const walk = (at, base) => {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       const rel = base ? `${base}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) throw new Error(`Symlink ${label}/${rel} is not allowed`);
       if (entry.isDirectory()) walk(path.join(at, entry.name), rel);
       else if (entry.isFile()) files.push(rel);
     }
@@ -77,9 +86,46 @@ function officialTreeFiles(dir) {
   return files.sort();
 }
 
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stableValue(value[key])]));
+  }
+  return value;
+}
+
+function normalizedManifest(manifest) {
+  const copy = JSON.parse(JSON.stringify(manifest));
+  copy.id = '<normalized>';
+  const deps = copy.requires?.components;
+  if (deps && typeof deps === 'object' && !Array.isArray(deps)) {
+    const normalized = {};
+    for (const [dep, range] of Object.entries(deps)) {
+      const [source, name, ...rest] = dep.split('/');
+      if ((source === 'official' || source === 'community') && CORE_SET.has(name) && rest.length === 0) {
+        normalized[`*/${name}`] = range;
+      } else {
+        normalized[dep] = range;
+      }
+    }
+    copy.requires.components = normalized;
+  }
+  return copy;
+}
+
+function communityMainCommit(repo) {
+  try {
+    const commit = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    if (/^[a-f0-9]{40}$/.test(commit)) return commit;
+  } catch { /* fall through */ }
+  throw new Error(`Community repository ${repo} has no origin/main to check release tags against`);
+}
+
 function verifyTreeAgainstTag({ componentDir, componentName, folder, tag, communityRepo, communityCommit, results }) {
-  const tagFiles = tagTreeFiles(communityRepo, communityCommit, `components/${componentName}/${folder}`);
-  const officialFiles = officialTreeFiles(path.join(componentDir, folder));
+  const tagFiles = tagTreeFiles(communityRepo, communityCommit, `components/${componentName}/${folder}`, tag);
+  const officialFiles = officialTreeFiles(path.join(componentDir, folder), `components/${componentName}/${folder}`);
   const tagSet = new Set(tagFiles);
   const officialSet = new Set(officialFiles);
   for (const rel of tagFiles) {
@@ -110,6 +156,7 @@ export function verifyPromotedComponents({
   if (!existsSync(path.join(communityRepo, '.git')) && !existsSync(path.join(communityRepo, 'HEAD'))) {
     throw new Error(`Community repository not found at ${communityRepo} (set HEARTHROOM_COMMUNITY_COMPONENTS_DIR or pass --community-repo)`);
   }
+  const communityMain = communityMainCommit(communityRepo);
   const results = [];
   for (const name of components) {
     const componentDir = path.join(targetRoot, 'components', name);
@@ -120,6 +167,13 @@ export function verifyPromotedComponents({
     if (typeof official.version !== 'string' || !official.version) throw new Error(`components/${name}/component.json has no version`);
     const tag = `${name}@${official.version}`;
     const communityCommit = tagCommitFor(communityRepo, tag);
+    try {
+      execFileSync('git', ['-C', communityRepo, 'merge-base', '--is-ancestor', communityCommit, communityMain], {
+        stdio: ['ignore', 'ignore', 'ignore'],
+      });
+    } catch {
+      throw new Error(`Tag ${tag} (${communityCommit}) is not an ancestor of community origin/main (${communityMain})`);
+    }
 
     let tagManifestBytes;
     try {
@@ -130,6 +184,9 @@ export function verifyPromotedComponents({
     const community = JSON.parse(tagManifestBytes.toString('utf8'));
     if (community.id !== `community/${name}`) throw new Error(`Tag ${tag} manifest has id ${community.id}, expected community/${name}`);
     if (community.version !== official.version) throw new Error(`Tag ${tag} manifest has version ${community.version}, expected ${official.version}`);
+    if (JSON.stringify(stableValue(normalizedManifest(official))) !== JSON.stringify(stableValue(normalizedManifest(community)))) {
+      throw new Error(`components/${name}/component.json differs from tag ${tag} outside id and core dependency prefixes`);
+    }
 
     const officialPaths = (official.files || []).map((f) => safeRelativePath(f.path)).sort();
     const communityPaths = (community.files || []).map((f) => safeRelativePath(f.path)).sort();
