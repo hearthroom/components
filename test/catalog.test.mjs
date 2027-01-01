@@ -34,7 +34,7 @@ for (const [dir, { at, manifest }] of manifests) {
     for (const f of manifest.files) {
       // The CLI keeps .author files local. Everything else must be hostable.
       const fileType = f.path.startsWith('.author/')
-        ? /\.(gd|cfg|godot|tscn)$/
+        ? /\.(gd|cfg|godot|tscn|json)$/
         : /\.(mjs|js|wasm|pck|json|png|jpe?g|gif|webp|svg|mp3|wav|ogg|mp4|webm|woff2?)$/;
       assert.match(f.path, fileType, f.path + ' type');
       const bytes = readFileSync(new URL(f.path, at));

@@ -42,12 +42,10 @@ hearthroom game preview my-game --serve
 
 照下面四步，從空資料夾做到在本機預覽裡跑起來，過程不花積分。
 
-**1. 建一張新卡，並安裝組件。**
+**1. 建一張新卡。**
 
 ```sh
 hearthroom game init my-game --engine dom --language zh-Hant
-hearthroom component remove official/game-core --dir my-game
-hearthroom component add official/game-core --dir my-game
 ```
 
 **2. 把 `my-game/rules.json` 整份換成下面的內容。** 這條規則負責啟動你的程式，只要設定一次。
@@ -191,6 +189,8 @@ hearthroom game preview my-game --serve
 | `game.save.continueFromSave()` | 出現 `unsaved_progress` 時，改從存檔接著玩。 |
 | `game.slots.list()`、`saveAs(key?)`、`load(key)`、`startNew()`、`remove(key)`、`usage()` | 多格存檔：列出、另存、載入、開新局、刪除、用量。要開啟 `slots`。 |
 | `game.assets.url(key)`、`game.assets.preload(group)` | 取得素材網址、預先載入一組素材。 |
+
+顯示隔天前先暫停操作，呼叫 `await game.save.checkpoint(undefined, { critical: true })`。只在 `ok` 時繼續。失敗時顯示 `code`，重試同一份狀態，別再發一次獎勵。`SAVE_TIMEOUT` 表示八秒內未確認，寫入仍可能完成。同一局等待中的普通無名存檔可合併，成功後用 `requestedRevision` 與 `savedRevision` 對照請求與實存版次。具名存檔和付費紀錄分開保存。
 
 存檔格、多位 AI 的記憶與斷線後的核對，細節在[開發說明](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md)（英文）。
 

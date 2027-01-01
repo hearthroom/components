@@ -42,12 +42,10 @@ New to the `hearthroom` command? See the [install guide](https://cli.hearthroom.
 
 These steps start from an empty folder and give you something running in the local preview. No credits are used.
 
-**1. Create a card and install the component.**
+**1. Create a card.**
 
 ```sh
 hearthroom game init my-game --engine dom --language en
-hearthroom component remove official/game-core --dir my-game
-hearthroom component add official/game-core --dir my-game
 ```
 
 **2. Replace the whole of `my-game/rules.json`.** This rule starts your code and only needs to be written once.
@@ -191,6 +189,8 @@ Open the address printed in the terminal. Press Ctrl-C to stop the preview.
 | `game.save.continueFromSave()` | When `unsaved_progress` appears, continues from the save instead. |
 | `game.slots.list()`, `saveAs(key?)`, `load(key)`, `startNew()`, `remove(key)`, `usage()` | Multiple save slots: list, save a copy, load, start new, delete and check usage. `slots` must be on. |
 | `game.assets.url(key)`, `game.assets.preload(group)` | Get the URL of an asset, or load a group of assets ahead of time. |
+
+Before showing the next day, pause input and call `await game.save.checkpoint(undefined, { critical: true })`. Continue only on `ok`. If it fails, show `code` and retry the same state without applying rewards again. `SAVE_TIMEOUT` means the write is unconfirmed after eight seconds and may still arrive. Waiting unnamed saves can share a newer checkpoint in the same game. Compare `requestedRevision` and `savedRevision` within that game. Named saves and paid records stay separate.
 
 For details on save slots, the memory of multiple AIs and verification after a dropped connection, see the [development notes](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md) (in English).
 
