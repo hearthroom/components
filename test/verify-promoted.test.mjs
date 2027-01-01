@@ -59,8 +59,10 @@ function createFixture(t) {
     mkdirSync(join(dir, 'components/multi-context-table/conformance'), { recursive: true });
     mkdirSync(join(dir, 'components/multi-context-table/media'), { recursive: true });
     writeFileSync(join(dir, 'components/multi-context-table/dist/index.mjs'), dist);
+    writeFileSync(join(dir, 'components/multi-context-table/dist/LICENSE.txt'), 'licence-bytes');
     writeFileSync(join(dir, 'components/multi-context-table/conformance/fixture.mjs'), 'fixture');
     writeFileSync(join(dir, 'components/multi-context-table/media/cover.webp'), cover);
+    writeFileSync(join(dir, 'components/multi-context-table/media/extra.webp'), 'extra-media');
     writeFileSync(join(dir, 'components/multi-context-table/component.json'), JSON.stringify(manifest({ id, version: '2.0.0', distBytes: dist, coverBytes: cover }), null, 2) + '\n');
   }
   writeFileSync(
@@ -84,7 +86,8 @@ test('verifies published files and media byte for byte against the community rel
   assert.equal(result[0].version, '2.0.0');
   assert.equal(result[0].tag, 'multi-context-table@2.0.0');
   assert.equal(result[0].communityCommit, tagCommit);
-  assert.deepEqual(result[0].files.map((f) => f.path), ['conformance/fixture.mjs', 'dist/index.mjs']);
+  assert.deepEqual(result[0].files.map((f) => f.path), ['conformance/fixture.mjs', 'dist/LICENSE.txt', 'dist/index.mjs']);
+  assert.deepEqual(result[0].media.map((f) => f.path), ['media/cover.webp', 'media/extra.webp']);
 });
 
 test('rejects a changed official published file even when the manifest carries the new hash', (t) => {
@@ -156,5 +159,30 @@ test('rejects catalog media that no longer matches the tag', (t) => {
   assert.throws(
     () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
     /media\/cover\.webp.*tag/i,
+  );
+});
+
+test('rejects a changed dist file that component.json does not list', (t) => {
+  const { officialDir, communityDir } = createFixture(t);
+  writeFileSync(join(officialDir, 'components/multi-context-table/dist/LICENSE.txt'), 'tampered');
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /dist\/LICENSE\.txt.*community tag/i,
+  );
+});
+
+test('rejects extra official dist or media files and missing tag media', (t) => {
+  const { officialDir, communityDir } = createFixture(t);
+  const component = join(officialDir, 'components/multi-context-table');
+  writeFileSync(join(component, 'dist/EXTRA.bin'), 'not-in-tag');
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /dist\/EXTRA\.bin.*not in community tag/i,
+  );
+  rmSync(join(component, 'dist/EXTRA.bin'));
+  rmSync(join(component, 'media/extra.webp'));
+  assert.throws(
+    () => verifyPromotedComponents({ targetRoot: officialDir, communityRepo: communityDir, components: ['multi-context-table'] }),
+    /media\/extra\.webp.*missing in the official component/i,
   );
 });

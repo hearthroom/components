@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -50,6 +50,58 @@ function taggedFile(repo, commit, relPath) {
   }
 }
 
+function tagTreeFiles(repo, commit, dir) {
+  let out;
+  try {
+    out = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '--name-only', commit, '--', dir], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  } catch {
+    return [];
+  }
+  if (!out) return [];
+  return out.split('\n').map((full) => full.slice(dir.length + 1)).sort();
+}
+
+function officialTreeFiles(dir) {
+  if (!existsSync(dir)) return [];
+  const files = [];
+  const walk = (at, base) => {
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      const rel = base ? `${base}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path.join(at, entry.name), rel);
+      else if (entry.isFile()) files.push(rel);
+    }
+  };
+  walk(dir, '');
+  return files.sort();
+}
+
+function verifyTreeAgainstTag({ componentDir, componentName, folder, tag, communityRepo, communityCommit, results }) {
+  const tagFiles = tagTreeFiles(communityRepo, communityCommit, `components/${componentName}/${folder}`);
+  const officialFiles = officialTreeFiles(path.join(componentDir, folder));
+  const tagSet = new Set(tagFiles);
+  const officialSet = new Set(officialFiles);
+  for (const rel of tagFiles) {
+    const clean = safeRelativePath(`${folder}/${rel}`);
+    if (!officialSet.has(rel)) {
+      throw new Error(`components/${componentName}/${clean} is missing in the official component (community tag ${tag})`);
+    }
+    const tagBytes = taggedFile(communityRepo, communityCommit, `components/${componentName}/${clean}`);
+    const tagHash = sha256(tagBytes);
+    const officialBytes = readFileSync(path.join(componentDir, clean));
+    if (Buffer.compare(officialBytes, tagBytes) !== 0) {
+      throw new Error(`components/${componentName}/${clean} does not match community tag ${tag} (${sha256(officialBytes)} != ${tagHash})`);
+    }
+    results.set(clean, { path: clean, bytes: tagBytes.length, sha256: tagHash });
+  }
+  for (const rel of officialFiles) {
+    if (!tagSet.has(rel)) {
+      throw new Error(`components/${componentName}/${folder}/${rel} is not in community tag ${tag}`);
+    }
+  }
+}
+
 export function verifyPromotedComponents({
   targetRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   communityRepo = process.env.HEARTHROOM_COMMUNITY_COMPONENTS_DIR || path.resolve(targetRoot, '..', 'components-community'),
@@ -84,7 +136,7 @@ export function verifyPromotedComponents({
     if (JSON.stringify(officialPaths) !== JSON.stringify(communityPaths)) {
       throw new Error(`components/${name}/component.json files list does not match tag ${tag}`);
     }
-    const files = [];
+    const fileResults = new Map();
     for (const file of [...official.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
       const clean = safeRelativePath(file.path);
       const tagBytes = taggedFile(communityRepo, communityCommit, `components/${name}/${clean}`);
@@ -96,15 +148,18 @@ export function verifyPromotedComponents({
       if (Buffer.compare(officialBytes, tagBytes) !== 0) {
         throw new Error(`components/${name}/${clean} does not match community tag ${tag} (${sha256(officialBytes)} != ${tagHash})`);
       }
-      files.push({ path: clean, bytes: tagBytes.length, sha256: tagHash });
+      fileResults.set(clean, { path: clean, bytes: tagBytes.length, sha256: tagHash });
     }
+    verifyTreeAgainstTag({ componentDir, componentName: name, folder: 'dist', tag, communityRepo, communityCommit, results: fileResults });
 
+    const mediaResults = new Map();
+    verifyTreeAgainstTag({ componentDir, componentName: name, folder: 'media', tag, communityRepo, communityCommit, results: mediaResults });
     const mediaPaths = new Set();
     for (const candidate of [official.cover, ...(official.screenshots || []), community.cover, ...(community.screenshots || [])]) {
       if (typeof candidate === 'string' && candidate) mediaPaths.add(safeRelativePath(candidate));
     }
-    const media = [];
     for (const clean of [...mediaPaths].sort()) {
+      if (mediaResults.has(clean)) continue;
       let tagBytes;
       try {
         tagBytes = taggedFile(communityRepo, communityCommit, `components/${name}/${clean}`);
@@ -113,14 +168,16 @@ export function verifyPromotedComponents({
         throw new Error(`components/${name}/${clean} exists officially but not at tag ${tag}`);
       }
       const officialPath = path.join(componentDir, clean);
-      if (!existsSync(officialPath)) throw new Error(`components/${name}/${clean} is missing in the official component`);
+      if (!existsSync(officialPath)) throw new Error(`components/${name}/${clean} is missing in the official component (community tag ${tag})`);
       const officialBytes = readFileSync(officialPath);
       const tagHash = sha256(tagBytes);
       if (Buffer.compare(officialBytes, tagBytes) !== 0) {
         throw new Error(`components/${name}/${clean} does not match community tag ${tag} (${sha256(officialBytes)} != ${tagHash})`);
       }
-      media.push({ path: clean, bytes: tagBytes.length, sha256: tagHash });
+      mediaResults.set(clean, { path: clean, bytes: tagBytes.length, sha256: tagHash });
     }
+    const files = [...fileResults.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    const media = [...mediaResults.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     results.push({ name, version: official.version, tag, communityCommit, files, media });
   }
   return results;

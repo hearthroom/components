@@ -386,7 +386,7 @@ uses channel=context and does not imply anything about Agent mode.
 Run the shared checks on the files from a pinned `official/game-core` bundle
 with `node conformance/run.mjs`. The command loads the sibling
 `dist/index.mjs`. The SDK fixtures use synthetic records and make no network
-or paid calls. The component's `npm test` registers the same runtime cases
+or paid calls. The community repository's `npm test` registers the same runtime cases
 against source through `registerRuntimeConformance(test, { createGame, hashState })`.
 
 For a demo's browser check, import `capturePlayableCanvas` from

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promoteFromCommunity } from '../scripts/promote-from-community.mjs';
+import { promoteFromCommunity, rewriteOfficialDocs } from '../scripts/promote-from-community.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -298,4 +298,57 @@ test('keeps the official integration test and leaves source and unit tests in th
   assert.equal(readFileSync(join(dest, 'media/cover.webp'), 'utf8'), 'cover-bytes', 'catalog media comes from the tag');
   assert.ok(existsSync(join(dest, 'README.md')), 'README comes from the tag');
   assert.ok(existsSync(join(dest, 'AGENTS.md')), 'agent guide comes from the tag');
+});
+
+test('official doc rewrite speaks as official and keeps community-only source pointers named', () => {
+  const en = rewriteOfficialDocs('game-core', 'README.md', [
+    '# Game rules and saves',
+    '',
+    'A card keeps either this community version or `official/game-core`, not both. Other components work with either one (`hearthroom` 0.13.43 or later).',
+    '',
+    'A new card made with `hearthroom game init` already includes the official version, so there is nothing to install. To switch to the community version, just install it; it replaces the official one:',
+    '',
+    '**1. Create a card and install the component.**',
+    '',
+    '```sh',
+    'hearthroom game init my-game --engine dom --language en',
+    'hearthroom component remove official/game-core --dir my-game',
+    'hearthroom component add community/game-core --dir my-game',
+    '```',
+  ].join('\n'));
+  assert.ok(en.includes('A card keeps either this official version or `community/game-core`, not both.'));
+  assert.ok(en.includes('For an older card without it, or to go back from the community version, run this. It replaces the community one:'));
+  assert.ok(en.includes('**1. Create a card.**'));
+  assert.ok(en.includes('hearthroom game init my-game --engine dom --language en'));
+  assert.ok(!en.includes('hearthroom component remove official/game-core'));
+  assert.ok(!en.includes('hearthroom component add official/game-core'));
+
+  const zh = rewriteOfficialDocs('game-core', 'README.zh-Hant.md', [
+    '這個社群版和 `official/game-core` 在同一張卡只能留一個，其他組件搭配哪一個都可以（需要 `hearthroom` 0.13.43 以上）。',
+    '',
+    '用 `hearthroom game init` 建的新卡已經內附官方版，不用另外安裝。要換成社群版，直接安裝就會取代官方版：',
+    '',
+    '**1. 建一張新卡，並安裝組件。**',
+    '',
+    '```sh',
+    'hearthroom game init my-game --engine dom --language zh-Hant',
+    'hearthroom component remove official/game-core --dir my-game',
+    'hearthroom component add community/game-core --dir my-game',
+    '```',
+  ].join('\n'));
+  assert.ok(zh.includes('這個官方版和 `community/game-core` 在同一張卡只能留一個'));
+  assert.ok(zh.includes('**1. 建一張新卡。**'));
+
+  const agents = rewriteOfficialDocs('game-core', 'AGENTS.md', [
+    "Throw new turn errors through turnError() in src/errors.mjs; a test checks the list.",
+    "The component's `npm test` registers the same runtime cases",
+    'against source through `registerRuntimeConformance(test, { createGame, hashState })`.',
+  ].join('\n'));
+  assert.ok(agents.includes("in the community repository's src/errors.mjs"));
+  assert.ok(agents.includes("The community repository's `npm test` registers the same runtime cases"));
+
+  const godot = rewriteOfficialDocs('engine-godot', 'README.md', '[three-witness tutorial](../../docs/stage-engines/README.md)');
+  assert.ok(godot.includes('https://github.com/hearthroom/components-community/blob/main/docs/stage-engines/README.md'));
+  const starter = rewriteOfficialDocs('engine-godot', 'STARTER-CARD.md', 'The [setup script](templates/starter/setup-lantern.mjs) runs once');
+  assert.ok(starter.includes('https://github.com/hearthroom/components-community/blob/main/components/engine-godot/templates/starter/setup-lantern.mjs'));
 });

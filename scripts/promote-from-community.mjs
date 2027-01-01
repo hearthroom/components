@@ -73,6 +73,102 @@ function rewriteCoreDocRefs(text) {
   return out;
 }
 
+// The community READMEs describe the community copy and link to files that stay in
+// components-community. The official copies keep their own voice and only link to
+// files that ship here; these deterministic edits keep promotion reproducible.
+const GAME_CORE_README_REWRITES = Object.freeze({
+  'README.md': [
+    ['A card keeps either this community version or `official/game-core`, not both. Other components work with either one (`hearthroom` 0.13.43 or later).',
+     'A card keeps either this official version or `community/game-core`, not both. Other components work with either one (`hearthroom` 0.13.43 or later).'],
+    ['A new card made with `hearthroom game init` already includes the official version, so there is nothing to install. To switch to the community version, just install it; it replaces the official one:',
+     'A new card made with `hearthroom game init` already includes the official version, so there is nothing to install. For an older card without it, or to go back from the community version, run this. It replaces the community one:'],
+  ],
+  'README.zh-Hant.md': [
+    ['這個社群版和 `official/game-core` 在同一張卡只能留一個，其他組件搭配哪一個都可以（需要 `hearthroom` 0.13.43 以上）。',
+     '這個官方版和 `community/game-core` 在同一張卡只能留一個，其他組件搭配哪一個都可以（需要 `hearthroom` 0.13.43 以上）。'],
+    ['用 `hearthroom game init` 建的新卡已經內附官方版，不用另外安裝。要換成社群版，直接安裝就會取代官方版：',
+     '用 `hearthroom game init` 建的新卡已經內附，不用另外安裝。舊卡沒有，或要從社群版換回官方版，就用這行安裝，會直接取代社群版：'],
+  ],
+  'README.zh-Hans.md': [
+    ['这个社区版和 `official/game-core` 在同一张卡只能留一个，其他组件搭配哪一个都可以（需要 `hearthroom` 0.13.43 以上）。',
+     '这个官方版和 `community/game-core` 在同一张卡只能留一个，其他组件搭配哪一个都可以（需要 `hearthroom` 0.13.43 以上）。'],
+    ['用 `hearthroom game init` 建的新卡已经自带官方版，不用另外安装。要换成社区版，直接安装就会取代官方版：',
+     '用 `hearthroom game init` 建的新卡已经自带，不用另外安装。旧卡没有，或要从社区版换回官方版，就用这行安装，会直接取代社区版：'],
+  ],
+  'README.ja.md': [
+    ['このコミュニティ版と `official/game-core` は、1 枚のカードにどちらか一方だけ入れられます。ほかのコンポーネントはどちらとも組み合わせられます（`hearthroom` 0.13.43 以降が必要です）。',
+     'この公式版と `community/game-core` は、1 枚のカードにどちらか一方だけ入れられます。ほかのコンポーネントはどちらとも組み合わせられます（`hearthroom` 0.13.43 以降が必要です）。'],
+    ['`hearthroom game init` で作った新しいカードには公式版が最初から入っているので、インストールは不要です。コミュニティ版に切り替えるときは、そのままインストールすれば公式版と入れ替わります。',
+     '`hearthroom game init` で作った新しいカードには最初から入っているので、インストールは不要です。入っていない以前のカードに加えるときや、コミュニティ版から公式版に戻すときは、次のコマンドを使います。コミュニティ版は公式版に入れ替わります。'],
+  ],
+  'README.ko.md': [
+    ['이 커뮤니티 버전과 `official/game-core`는 카드 한 장에 하나만 둘 수 있어요. 다른 컴포넌트는 어느 쪽과도 함께 쓸 수 있어요(`hearthroom` 0.13.43 이상 필요).',
+     '이 공식 버전과 `community/game-core`는 카드 한 장에 하나만 둘 수 있어요. 다른 컴포넌트는 어느 쪽과도 함께 쓸 수 있어요(`hearthroom` 0.13.43 이상 필요).'],
+    ['`hearthroom game init`으로 만든 새 카드에는 공식 버전이 이미 들어 있어서 따로 설치하지 않아도 돼요. 커뮤니티 버전으로 바꾸려면 바로 설치하세요. 공식 버전이 이 버전으로 바뀌어요.',
+     '`hearthroom game init`으로 만든 새 카드에는 이미 들어 있어서 따로 설치하지 않아도 돼요. 들어 있지 않은 예전 카드에 넣거나 커뮤니티 버전에서 공식 버전으로 돌아오려면 아래 명령으로 설치하세요. 커뮤니티 버전이 공식 버전으로 바뀌어요.'],
+  ],
+});
+
+const GAME_CORE_README_FIRST_STEP = Object.freeze({
+  'README.md': '**1. Create a card.**',
+  'README.zh-Hant.md': '**1. 建一張新卡。**',
+  'README.zh-Hans.md': '**1. 新建一张卡。**',
+  'README.ja.md': '**1. 新しいカードを作ります。**',
+  'README.ko.md': '**1. 새 카드를 만드세요.**',
+});
+
+const GAME_CORE_AGENTS_REWRITES = Object.freeze([
+  ["Throw new turn errors through turnError() in src/errors.mjs; a test checks the list.",
+   "Throw new turn errors through turnError() in the community repository's src/errors.mjs; a test checks the list."],
+  ["The component's `npm test` registers the same runtime cases\nagainst source through",
+   "The community repository's `npm test` registers the same runtime cases\nagainst source through"],
+]);
+
+const ENGINE_GODOT_DOC_REWRITES = Object.freeze({
+  'README.md': [[
+    '[three-witness tutorial](../../docs/stage-engines/README.md)',
+    '[three-witness tutorial](https://github.com/hearthroom/components-community/blob/main/docs/stage-engines/README.md)',
+  ]],
+  'README.zh-Hant.md': [[
+    '[三席推理教學](../../docs/stage-engines/README.zh-Hant.md)',
+    '[三席推理教學](https://github.com/hearthroom/components-community/blob/main/docs/stage-engines/README.zh-Hant.md)',
+  ]],
+  'STARTER-CARD.md': [[
+    'The [setup script](templates/starter/setup-lantern.mjs) runs once',
+    'The [setup script](https://github.com/hearthroom/components-community/blob/main/components/engine-godot/templates/starter/setup-lantern.mjs) runs once',
+  ]],
+  'AGENTS.md': [[
+    "Use the repository's `templates/starter/setup-lantern.mjs` after export",
+    "Use the community repository's `templates/starter/setup-lantern.mjs` after export",
+  ]],
+});
+
+export function rewriteOfficialDocs(name, rel, text) {
+  let out = rewriteCoreDocRefs(text);
+  if (name === 'game-core' && GAME_CORE_README_REWRITES[rel]) {
+    for (const [from, to] of GAME_CORE_README_REWRITES[rel]) {
+      if (!out.includes(from)) throw new Error(`Expected official doc text not found in ${name}/${rel}: ${from.slice(0, 60)}`);
+      out = out.replace(from, to);
+    }
+    const firstStep = /\*\*1\. [^\n]+\*\*\n\n```sh\n(hearthroom game init [^\n]+)\nhearthroom component remove official\/game-core --dir my-game\nhearthroom component add official\/game-core --dir my-game\n```/;
+    if (!firstStep.test(out)) throw new Error(`Expected game-core first-step block not found in ${rel}`);
+    out = out.replace(firstStep, GAME_CORE_README_FIRST_STEP[rel] + '\n\n```sh\n$1\n```');
+  }
+  if (name === 'game-core' && rel === 'AGENTS.md') {
+    for (const [from, to] of GAME_CORE_AGENTS_REWRITES) {
+      if (!out.includes(from)) throw new Error(`Expected official doc text not found in ${name}/${rel}: ${from.slice(0, 60)}`);
+      out = out.replace(from, to);
+    }
+  }
+  if (name === 'engine-godot' && ENGINE_GODOT_DOC_REWRITES[rel]) {
+    for (const [from, to] of ENGINE_GODOT_DOC_REWRITES[rel]) {
+      if (!out.includes(from)) throw new Error(`Expected official doc text not found in ${name}/${rel}: ${from.slice(0, 60)}`);
+      out = out.replace(from, to);
+    }
+  }
+  return out;
+}
+
 function assertSafeRelativePath(baseDir, relPath) {
   if (typeof relPath !== 'string' || relPath.length === 0 || relPath.startsWith('/') || relPath.includes('\\') || /[\x00-\x1f]/.test(relPath)) {
     throw new Error(`Unsafe file path in manifest: "${relPath}"`);
@@ -306,11 +402,13 @@ export async function promoteFromCommunity({
     }
     await writeFile(path.join(destDir, 'component.json'), JSON.stringify(manifest, null, 2) + '\n');
 
+    const publishedPaths = new Set(manifest.files.map((file) => file.path));
     for (const rel of copiedPaths) {
-      if (!rel.endsWith('.md')) continue;
+      // Only root-level documentation is rewritten; published files and dist/ stay byte-identical.
+      if (rel.includes('/') || !rel.endsWith('.md') || publishedPaths.has(rel)) continue;
       const mdPath = path.join(destDir, rel);
       const orig = await readFile(mdPath, 'utf8');
-      const next = rewriteCoreDocRefs(orig);
+      const next = rewriteOfficialDocs(name, rel, orig);
       if (next !== orig) await writeFile(mdPath, next);
     }
 
