@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, hashState } from '../components/game-core/src/index.mjs';
+import { createGame, hashState } from '../components/game-core/dist/index.mjs';
 import { roulette, seatVars, safeMove, matchTitles, topQuote, RULES, TOOL, STEP } from '../cards/roulette/rules.mjs';
 
 const ok = (r) => (assert.ok(r.ok, r.error), r);
@@ -367,7 +367,7 @@ function makeDomStub() {
 }
 
 function makeAppManifest() {
-  const coreUrl = new URL('../components/game-core/src/index.mjs', import.meta.url).href;
+  const coreUrl = new URL('../components/game-core/dist/index.mjs', import.meta.url).href;
   const dataMod = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
   return {
     version: 1,

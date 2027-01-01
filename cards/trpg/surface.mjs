@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createGame } from '../../components/game-core/src/index.mjs';
+import { createGame } from '../../components/game-core/dist/index.mjs';
 import { definition, sealSchema } from './game.mjs';
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)));

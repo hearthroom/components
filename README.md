@@ -70,6 +70,6 @@ Worker errors use an { "error": { "code": "...", "retryAfter": 30 } } body and t
 
 ## Verification
 
-Run npm ci and npm test. CI compiles the TypeScript interfaces, checks manifest cases and verifies the shared relay fixture.
+Run `npm ci` and `npm test`. CI compiles the TypeScript interfaces, checks manifest cases and verifies the shared relay fixture. `npm run check:dist` verifies each core component's published files and catalog media byte for byte against its community release tag, and checks that `hearthroom-index.json` matches the manifests; the official repository does not rebuild bundles or run community unit tests.
 
 See [Contributing](CONTRIBUTING.md) for the review and submission process.

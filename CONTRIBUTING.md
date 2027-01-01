@@ -8,7 +8,7 @@ Day-to-day development of the 5 core components also happens in `hearthroom/comp
 node scripts/promote-from-community.mjs <name>@<version>
 ```
 
-The promotion script copies the tagged component directory, rewrites only `id` and core dependency prefixes (`community/*` → `official/*`), verifies byte-for-byte `dist/*` SHA-256 identity, and updates `hearthroom-index.json`.
+The promotion script copies the tag's published files (`files`, `dist/` including licence files), root-level Markdown docs and catalog media; rewrites `id`, core dependency prefixes (`community/*` → `official/*`) and core component references in the docs; keeps the official integration test byte for byte; and updates `hearthroom-index.json`. Source, templates, build inputs and unit tests stay in `components-community`. CI compares the official published files and media byte for byte with the community release tag commit rather than rebuilding them.
 
 ## Requirements
 
@@ -20,11 +20,11 @@ The promotion script copies the tagged component directory, rewrites only `id` a
 
 ## Review
 
-CI builds the Hearthroom CLI and runs `hearthroom component pack --check --catalog --target official`: manifest format, license, file sizes and SHA-256 digests, the source index, catalog dependencies, image formats, the agent guide, and that released versions keep their content. The repository's own tests run as well.
+CI builds the Hearthroom CLI and runs `hearthroom component pack --check --catalog --target official`: manifest format, license, file sizes and SHA-256 digests, the source index, catalog dependencies, image formats, the agent guide, and that released versions keep their content. It also verifies every published file and catalog image byte for byte against the matching community release tag (`scripts/verify-promoted.mjs`), and runs the repository's own tests, installation checks and example cards. It does not rebuild bundles or run community unit tests in the official repository.
 
 ### Checking locally
 
-Run the same checks as CI before you push or open a pull request (`npm test` and `npm run smoke:card` expect a sibling `../components-community` checkout, or `HEARTHROOM_COMMUNITY_COMPONENTS_DIR` pointing at it):
+Run the same checks as CI before you push or open a pull request (`npm test`, `npm run check:dist` and `npm run smoke:card` expect a sibling `../components-community` checkout, or `HEARTHROOM_COMMUNITY_COMPONENTS_DIR` pointing at it; fetch its tags with `git -C ../components-community fetch --tags`):
 
 ```bash
 npm ci

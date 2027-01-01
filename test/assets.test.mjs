@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assetApi } from '../components/game-core/src/assets.mjs';
+import { createGame } from '../components/game-core/dist/index.mjs';
 
 const relay = '/gh/fixture/assets/' + 'a'.repeat(40) + '/pickup.wav?h=' + 'b'.repeat(64) + '&n=3&s=' + 'c'.repeat(43);
 const bytes = [11, 22, 33];
 
-function audioAssets(url, emit = () => {}) {
-  return assetApi({ version: 1, assets: { pickup: { kind: 'audio', group: 'sounds', url } } }, emit);
+function audioAssets(url, emit) {
+  const game = createGame(
+    { id: 'assets-test', saveVersion: 1, initial: () => ({}), commands: {} },
+    {},
+    { assetManifest: { version: 1, assets: { pickup: { kind: 'audio', group: 'sounds', url } } } },
+  );
+  if (emit) for (const type of ['asset:missing', 'asset:fallback']) game.on(type, emit);
+  return game.assets;
 }
 
 test('audio preload and playback share a fetch without waiting for a media element', async (t) => {
@@ -49,7 +55,7 @@ test('an audio fetch already routed through the relay reports its error without 
     return new Response(null, { status: 404, headers: { 'X-HR-Relay-Error': 'source_missing' } });
   });
   const events = [];
-  const assets = audioAssets(relay, (type, data) => events.push([type, data]));
+  const assets = audioAssets(relay, (event) => events.push([event.type, { key: event.key, code: event.code }]));
   await assert.rejects(assets.preload('sounds'), /source_missing/);
   assert.deepEqual(requests, ['https://c123.example.test' + relay]);
   assert.deepEqual(events, [['asset:missing', { key: 'pickup', code: 'source_missing' }]]);

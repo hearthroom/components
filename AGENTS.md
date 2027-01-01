@@ -10,7 +10,7 @@ Read this file when working on `hearthroom/components` contracts or the five sta
   ```bash
   node scripts/promote-from-community.mjs <name>@<version>
   ```
-  Never fork core versions between `community` and `official`, and never modify files under an already-tagged version.
+  Source, unit tests and build inputs stay in `components-community`. The official component receives the tag's published files, `dist/`, catalog docs and media; `scripts/verify-promoted.mjs` (run by `npm run check:dist`) compares those files byte for byte with the community release tag instead of rebuilding them. Never fork core versions between `community` and `official`, and never modify files under an already-tagged version.
 
 ## 2. Layering Boundary: Stage as Canvas
 
@@ -26,7 +26,7 @@ Read this file when working on `hearthroom/components` contracts or the five sta
 - **Verify locally** (expects sibling `../components-community` or `HEARTHROOM_COMMUNITY_COMPONENTS_DIR`):
   ```bash
   npm test
-  npm run check:dist
+  npm run check:dist   # compares official published files and media with the community release tags
   npm run replay:browser
   npm run smoke:card
   hearthroom component pack --check --catalog --target official --base "$(git rev-parse origin/main)"

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../components/game-core/src/index.mjs';
+import { createGame } from '../components/game-core/dist/index.mjs';
 import { cases, salvage, daily, randomCase, pool, cast, choices, inquiry, LINE_MAX } from '../cards/salvage/game.mjs';
 
 const fresh = (id = 0) => createGame(salvage, {}, { seed: 'daily:' + id });

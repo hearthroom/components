@@ -2,8 +2,9 @@
 // Manually promotes a verified core component release tag from
 // hearthroom/components-community into hearthroom/components on the same SemVer line.
 // No scheduling, thresholds, or automation: operators invoke this script explicitly.
-// The component directory is replaced by the tag's copy, except the official
-// test/integration.test.mjs, which is kept byte for byte when it exists.
+// The official component keeps only the published files, dist/, catalog docs and media
+// from the tag. Source, unit tests and build inputs stay in the community repository; the
+// official test/integration.test.mjs is kept byte for byte when it exists.
 //
 // Usage:
 //   node scripts/promote-from-community.mjs <name>@<version> \
@@ -64,6 +65,10 @@ function rewriteCoreDocRefs(text) {
   let out = text;
   for (const coreName of CORE_COMPONENTS) {
     out = out.replace(new RegExp(`(?<![a-z0-9-])community/${coreName}(?![a-z0-9-])`, 'g'), `official/${coreName}`);
+    out = out.replace(
+      new RegExp(`https://github\\.com/hearthroom/components-community/blob/main/components/${coreName}/(AGENTS\\.md|README(?:\\.[a-zA-Z-]+)?\\.md)`, 'g'),
+      `https://github.com/hearthroom/components/blob/main/components/${coreName}/$1`,
+    );
   }
   return out;
 }
@@ -262,25 +267,51 @@ export async function promoteFromCommunity({
       return { name, version, tag, communityCommit, distHashes: beforeDistHashes, dryRun: true, commitMessage };
     }
 
+    // Copy only what the official source publishes or displays: the manifest's files,
+    // everything under dist/ (including bundled licence files), root-level Markdown docs,
+    // and catalog media. Source, unit tests and build inputs stay in the community repo.
+    const copyPaths = new Set();
+    for (const file of manifest.files) copyPaths.add(file.path);
+    for (const rel of await listFilesRecursive(path.join(srcComponentDir, 'dist'))) copyPaths.add(`dist/${rel}`);
+    for (const entry of await readdir(srcComponentDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.md')) copyPaths.add(entry.name);
+    }
+    const mediaDir = path.join(srcComponentDir, 'media');
+    if (existsSync(mediaDir)) {
+      const mediaInfo = await lstat(mediaDir);
+      if (mediaInfo.isDirectory()) for (const rel of await listFilesRecursive(mediaDir)) copyPaths.add(`media/${rel}`);
+    }
+    for (const extra of [manifest.cover, ...(manifest.screenshots || [])]) {
+      if (typeof extra === 'string' && existsSync(path.join(srcComponentDir, extra))) {
+        const info = await lstat(path.join(srcComponentDir, extra));
+        if (info.isFile()) copyPaths.add(extra);
+      }
+    }
+    const copiedPaths = [...copyPaths].sort();
+
     // The official integration test stays: it loads its neighbours from this repo, the
     // community one from the community repo, so the tag's copy would fail here.
     const officialOwn = path.join(destDir, OFFICIAL_OWN_TEST);
     const keptTest = existsSync(officialOwn) ? await readFile(officialOwn) : null;
     await rm(destDir, { recursive: true, force: true });
-    await cp(srcComponentDir, destDir, { recursive: true });
+    for (const rel of copiedPaths) {
+      const from = assertSafeRelativePath(srcComponentDir, rel);
+      const to = assertSafeRelativePath(destDir, rel);
+      await mkdir(path.dirname(to), { recursive: true });
+      await cp(from, to);
+    }
     if (keptTest) {
       await mkdir(path.dirname(officialOwn), { recursive: true });
       await writeFile(officialOwn, keptTest);
     }
     await writeFile(path.join(destDir, 'component.json'), JSON.stringify(manifest, null, 2) + '\n');
 
-    for (const entry of await readdir(destDir)) {
-      if (entry === 'AGENTS.md' || /^README(?:\.[a-zA-Z-]+)?\.md$/.test(entry)) {
-        const mdPath = path.join(destDir, entry);
-        const orig = await readFile(mdPath, 'utf8');
-        const next = rewriteCoreDocRefs(orig);
-        if (next !== orig) await writeFile(mdPath, next);
-      }
+    for (const rel of copiedPaths) {
+      if (!rel.endsWith('.md')) continue;
+      const mdPath = path.join(destDir, rel);
+      const orig = await readFile(mdPath, 'utf8');
+      const next = rewriteCoreDocRefs(orig);
+      if (next !== orig) await writeFile(mdPath, next);
     }
 
     const afterDistHashes = await hashDistFiles(destDir);

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { createGame, hashState } from '../../game-core/src/index.mjs';
+import { createGame, hashState } from '../../game-core/dist/index.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const communityRoot = process.env.HEARTHROOM_COMMUNITY_COMPONENTS_DIR || path.resolve(repoRoot, '..', 'components-community');
@@ -26,7 +26,7 @@ import {
   seatsFromRoster,
   validateSeatTarget,
   assertAllStepsIsolated,
-} from '../src/index.mjs';
+} from '../dist/index.mjs';
 
 function makeFakeSdk(responder) {
   const saves = new Map();
