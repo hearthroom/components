@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, hashState } from '../components/game-core/src/index.mjs';
+import { createGame, hashState } from '../components/game-core/dist/index.mjs';
 import { starport, RULES, TICK_HZ, quantize } from '../cards/starport/rules.mjs';
 
 const fresh = (seed = 'starport-test') => createGame(starport, {}, { seed });

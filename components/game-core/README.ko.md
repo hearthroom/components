@@ -42,12 +42,10 @@ hearthroom game preview my-game --serve
 
 빈 폴더에서 시작해 내 컴퓨터의 미리보기에서 실행하는 것까지 네 단계로 진행해요. 포인트는 쓰지 않아요.
 
-**1. 새 카드를 만들고 컴포넌트를 설치하세요.**
+**1. 새 카드를 만드세요.**
 
 ```sh
 hearthroom game init my-game --engine dom --language ko
-hearthroom component remove official/game-core --dir my-game
-hearthroom component add official/game-core --dir my-game
 ```
 
 **2. `my-game/rules.json` 전체를 아래 내용으로 바꾸세요.** 코드를 시작하는 규칙이고, 한 번만 설정하면 돼요.
@@ -191,6 +189,8 @@ hearthroom game preview my-game --serve
 | `game.save.continueFromSave()` | `unsaved_progress` 오류가 나오면 저장한 시점부터 이어서 해요. |
 | `game.slots.list()`, `saveAs(key?)`, `load(key)`, `startNew()`, `remove(key)`, `usage()` | 여러 저장 칸을 다뤄요. 목록 보기, 다른 칸에 저장, 불러오기, 새로 시작, 삭제, 사용량 확인이에요. `slots` 옵션을 켜야 해요. |
 | `game.assets.url(key)`, `game.assets.preload(group)` | 에셋 URL을 가져와요. 에셋 묶음을 미리 불러와요. |
+
+다음 날을 표시하기 전에 입력을 멈추고 `await game.save.checkpoint(undefined, { critical: true })` 를 호출하세요. `ok` 일 때만 진행하세요. 실패하면 `code` 를 표시하고 보상을 다시 지급하지 않고 같은 상태로 재시도하세요. `SAVE_TIMEOUT` 은 8초 안에 확인되지 않았다는 뜻이며 나중에 저장될 수도 있습니다. 같은 게임에서 대기 중인 이름 없는 일반 저장은 합쳐질 수 있습니다. 성공 시 `requestedRevision` 과 `savedRevision` 으로 요청과 저장 시점의 버전을 비교하세요. 이름 있는 저장과 결제 기록은 개별로 보관됩니다.
 
 저장 칸, 여러 AI의 기억, 연결이 끊긴 뒤의 대조에 대한 자세한 내용은 [개발 안내](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md)(영어)에 있어요.
 

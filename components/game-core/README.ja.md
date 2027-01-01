@@ -42,12 +42,10 @@ hearthroom game preview my-game --serve
 
 空のフォルダーから、手元のプレビューで動くところまでを 4 つの手順で進めます。ポイントは使いません。
 
-**1. 新しいカードを作り、コンポーネントを入れます。**
+**1. 新しいカードを作ります。**
 
 ```sh
 hearthroom game init my-game --engine dom --language ja
-hearthroom component remove official/game-core --dir my-game
-hearthroom component add official/game-core --dir my-game
 ```
 
 **2. `my-game/rules.json` の中身をすべて次の内容に置き換えます。** コードを起動するためのルールで、設定は一度だけです。
@@ -191,6 +189,8 @@ hearthroom game preview my-game --serve
 | `game.save.continueFromSave()` | `unsaved_progress` が出たときに、セーブの時点から続けます。 |
 | `game.slots.list()`、`saveAs(key?)`、`load(key)`、`startNew()`、`remove(key)`、`usage()` | 複数のセーブ枠を扱います。一覧、別の枠に保存、読み込み、新規開始、削除、使用量の確認です。`slots` を有効にする必要があります。 |
 | `game.assets.url(key)`、`game.assets.preload(group)` | 素材の URL を取得します。素材のグループを先に読み込みます。 |
+
+翌日を表示する前に入力を止め、`await game.save.checkpoint(undefined, { critical: true })` を呼び出します。`ok` のときだけ進みます。失敗したら `code` を表示し、報酬を再度付与せずに同じ状態で再試行します。`SAVE_TIMEOUT` は 8 秒以内に確認できなかったことを示し、後から保存が完了する場合があります。同じゲームで待機中の無名の通常セーブはまとめられます。成功時の `requestedRevision` と `savedRevision` で要求時と保存時の版を確認できます。名前付きセーブと課金記録は個別に保存されます。
 
 セーブ枠、複数の AI の記憶、通信が切れたあとの照合について詳しくは、[開発メモ](https://github.com/hearthroom/components/blob/main/components/game-core/AGENTS.md)（英語）を読んでください。
 

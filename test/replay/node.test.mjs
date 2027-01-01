@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, hashState } from '../../components/game-core/src/index.mjs';
+import { createGame, hashState } from '../../components/game-core/dist/index.mjs';
 import { harbor } from '../../cards/harbor/harbor.mjs';
 import { SEED, LOG, drive } from './harbor-log.mjs';
 import expected from './harbor-expected.json' with { type: 'json' };
